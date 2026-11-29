@@ -1,0 +1,321 @@
+package io.github.pocketnative;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/** Immutable, Android-independent models shared by the launcher page components. */
+final class PageModels {
+    static final List<String> ROM_EXTENSIONS = Collections.unmodifiableList(
+            Arrays.asList(".3ds", ".cci", ".cia", ".zcci", ".zcia"));
+
+    abstract static class Item {
+        final String id;
+        final String title;
+        final String description;
+        final String searchTerms;
+        final boolean enabled;
+
+        Item(String id, String title, String description, String searchTerms, boolean enabled) {
+            this.id = required(id, "id");
+            this.title = required(title, "title");
+            this.description = description == null ? "" : description;
+            this.searchTerms = searchTerms == null ? "" : searchTerms;
+            this.enabled = enabled;
+        }
+    }
+
+    static final class Choice {
+        final String label;
+        final String value;
+
+        Choice(String label, String value) {
+            this.label = required(label, "choice label");
+            this.value = required(value, "choice value");
+        }
+    }
+
+    static final class Setting extends Item {
+        final String value;
+        final List<Choice> choices;
+        final boolean followsDefault;
+
+        Setting(String id, String title, String description, String searchTerms,
+                String value, List<Choice> choices, boolean enabled, boolean followsDefault) {
+            super(id, title, description, searchTerms, enabled);
+            this.value = value == null ? "" : value;
+            this.choices = immutable(choices);
+            this.followsDefault = followsDefault;
+            if (this.choices.isEmpty()) {
+                throw new IllegalArgumentException("a setting needs at least one choice");
+            }
+        }
+    }
+
+    static final class Action extends Item {
+        Action(String id, String title, String description, String searchTerms, boolean enabled) {
+            super(id, title, description, searchTerms, enabled);
+        }
+    }
+
+    static final class Info extends Item {
+        Info(String id, String title, String description, String searchTerms) {
+            super(id, title, description, searchTerms, true);
+        }
+    }
+
+    static final class Section {
+        final String id;
+        final String title;
+        final List<Item> items;
+
+        Section(String id, String title, List<Item> items) {
+            this.id = required(id, "section id");
+            this.title = required(title, "section title");
+            this.items = immutable(items);
+        }
+    }
+
+    static final class DeviceValues {
+        final String orientation;
+        final String aspect;
+        final String resolution;
+        final String smooth;
+        final String screens;
+        final String pausedMenuScreen;
+        final String touchControls;
+        final String storageSummary;
+        final String gameRootSummary;
+        final boolean secondDisplayAvailable;
+        /** Current values keyed by the serialized fields in frontend::settings::Settings. */
+        final Map<String, String> serializedSettings;
+
+        DeviceValues(String orientation, String aspect, String resolution, String smooth,
+                String screens, String pausedMenuScreen, String touchControls,
+                String storageSummary, String gameRootSummary, boolean secondDisplayAvailable) {
+            this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
+                    storageSummary, gameRootSummary, secondDisplayAvailable,
+                    Collections.emptyMap());
+        }
+
+        DeviceValues(String orientation, String aspect, String resolution, String smooth,
+                String screens, String pausedMenuScreen, String touchControls,
+                String storageSummary, String gameRootSummary, boolean secondDisplayAvailable,
+                Map<String, String> serializedSettings) {
+            this.orientation = or(orientation, "auto");
+            this.aspect = or(aspect, "Original");
+            this.resolution = or(resolution, "1.0");
+            this.smooth = or(smooth, "true");
+            this.screens = or(screens, "both");
+            this.pausedMenuScreen = or(pausedMenuScreen, "main");
+            this.touchControls = or(touchControls, "true");
+            this.storageSummary = or(storageSummary, "Storage location not available");
+            this.gameRootSummary = or(gameRootSummary,
+                    "Pocket Native scans the app's games/ folders automatically.");
+            this.secondDisplayAvailable = secondDisplayAvailable;
+            this.serializedSettings = Collections.unmodifiableMap(new LinkedHashMap<>(
+                    serializedSettings == null ? Collections.emptyMap() : serializedSettings));
+        }
+
+        String settingValue(String serializedKey) {
+            return or(serializedSettings.get(serializedKey), "");
+        }
+    }
+
+    private PageModels() {
+    }
+
+    /** The global settings shipped by Pocket Native, with current values supplied by the host. */
+    static List<Section> deviceSettings(DeviceValues values) {
+        List<Section> sections = new ArrayList<>();
+        sections.add(section("library", "Library",
+                new Info("game-discovery", "Game folders", values.gameRootSummary,
+                        "automatic discover scan games game folder"),
+                new Action("rescan-games", "Rescan game folders", "Find game folders again.",
+                        "rescan refresh discover game folders", true),
+                new Action("build-games", "Build games",
+                        "Prepare 3DS games on this phone.", "build prepare compile games", true)));
+        sections.add(section("storage", "Storage",
+                new Info("storage-summary", "Current storage", values.storageSummary,
+                        "automatic internal removable volume free space"),
+                new Action("choose-storage", "Choose storage",
+                        "Choose Automatic or a mounted app-specific volume.",
+                        "choose storage automatic internal removable volume", true),
+                new Action("choose-folders", "Choose folders",
+                        "Choose game, save, and build/shader data folders.",
+                        "game files save files build data shader cache folder", true)));
+
+        List<Item> display = new ArrayList<>();
+        display.add(setting("orientation", "Orientation",
+                "How games are held. Auto turns with the device.", values.orientation,
+                choices("Auto", "auto", "Landscape", "landscape", "Portrait", "portrait"),
+                "device turns auto landscape portrait", true));
+        display.add(setting("aspect", "Aspect ratio",
+                "The screens' shape: as on the 3DS, scaled by whole pixels, the top one wider or narrower, or both stretched to fill.",
+                values.aspect, choices("Original", "Original", "Integer scale", "Integer",
+                        "4:3", "FourThree", "16:10", "SixteenTen", "16:9", "SixteenNine",
+                        "Stretch", "Stretch"),
+                "screen shape original integer 4:3 16:10 16:9 stretch", true));
+        display.add(setting("resolution", "Resolution",
+                "How sharp the 3D is drawn, times the 3DS's own. Higher takes more of the GPU.",
+                values.resolution, choices("Native", "1.0", "1.25x", "1.25", "1.5x", "1.5",
+                        "1.75x", "1.75", "2x", "2.0", "2.25x", "2.25", "2.5x", "2.5",
+                        "2.75x", "2.75", "3x", "3.0", "3.25x", "3.25", "3.5x", "3.5"),
+                "sharp 3d gpu native scale", true));
+        display.add(setting("smooth", "Smooth scaling",
+                "Blends the pixels as the screens are scaled to fit. Off is sharper, with uneven pixels.",
+                values.smooth, choices("On", "true", "Off", "false"),
+                "blends pixels sharp scaling", true));
+        display.add(setting("screens", "Screens",
+                values.secondDisplayAvailable
+                        ? "With a second display, the bottom screen can go on it by itself."
+                        : "For handhelds with a second display. This one has one.",
+                values.screens, choices("Bottom on the second", "bottom-on-second",
+                        "Both on this one", "both"),
+                "second display bottom both screens", values.secondDisplayAvailable));
+        display.add(setting("paused-menu-screen", "Paused menu screen",
+                values.secondDisplayAvailable
+                        ? "Show the in-game menu over the bottom screen while paused. Both game screens stay in place; B, Back or Menu resumes the game."
+                        : "Needs an active second display. Without one, the menu stays on the main screen.",
+                values.pausedMenuScreen, choices("Main screen", "main",
+                        "Bottom screen", "bottom"),
+                "paused menu overlay second display bottom screen", values.secondDisplayAvailable));
+        sections.add(new Section("display", "Screen & display", display));
+
+        sections.add(section("performance", "Performance",
+                setting("frame_cap", "Frame cap",
+                        "The most pictures shown a second. Lower lasts longer and runs cooler.",
+                        values.settingValue("frame_cap"),
+                        choices("20 fps", "20", "30 fps", "30", "60 fps", "60"),
+                        "frame rate pictures per second", true),
+                setting("power", "Power",
+                        "How fast the CPU and GPU run. Performance is fastest and warmest, Saver lasts longest.",
+                        values.settingValue("power"),
+                        choices("Saver", "Saver", "Balanced", "Balanced",
+                                "Performance", "Performance"),
+                        "cpu gpu speed saver balanced performance", true),
+                setting("interpolate_to", "Frame interpolation",
+                        "Fills in pictures halfway between a game's, up to 30 or 60 a second.",
+                        values.settingValue("interpolate_to"),
+                        choices("Off", "0", "Up to 30 fps", "30", "Up to 60 fps", "60"),
+                        "frame interpolation fps", true),
+                setting("show_fps", "Show FPS",
+                        "Displays FPS and temperature in the corner of the main screen.",
+                        values.settingValue("show_fps"), choices("Off", "false", "On", "true"),
+                        "fps temperature", true),
+                setting("show_performance", "Performance HUD",
+                        "Shows live performance information on a second display, when one is available.",
+                        values.settingValue("show_performance"),
+                        choices("Off", "false", "On", "true"), "performance hud",
+                        values.secondDisplayAvailable),
+                setting("show_clock", "Clock and battery",
+                        "Shows the battery and the time under the screens.",
+                        values.settingValue("show_clock"), choices("Off", "false", "On", "true"),
+                        "clock battery", true),
+                setting("show_building", "Shader popup",
+                        "Shows a popup while new shaders build.",
+                        values.settingValue("show_building"),
+                        choices("Off", "false", "On", "true"), "shader building popup", true),
+                setting("show_saving", "Saving popup",
+                        "Shows a notice while the game saves.",
+                        values.settingValue("show_saving"),
+                        choices("Off", "false", "On", "true"), "saving popup", true)));
+
+        sections.add(section("controls", "Controls",
+                setting("touch_speed", "Touch cursor speed",
+                        "How fast the right stick moves the touch cursor.",
+                        values.settingValue("touch_speed"),
+                        choices("Slow", "Slow", "Normal", "Normal", "Fast", "Fast"),
+                        "touch cursor speed", true),
+                setting("cursor", "Touch cursor",
+                        "Whether the touch cursor is drawn over the bottom screen.",
+                        values.settingValue("cursor"),
+                        choices("Auto", "Auto", "Shown", "Shown", "Hidden", "Hidden"),
+                        "touch cursor visibility", true),
+                setting("buttons", "A/B layout",
+                        "Choose Nintendo or Xbox face-button labels.",
+                        values.settingValue("buttons"),
+                        choices("Nintendo", "Nintendo", "Xbox", "Xbox"),
+                        "a b button layout nintendo xbox", true),
+                setting("left_stick", "Left stick",
+                        "Choose what the left stick controls.",
+                        values.settingValue("left_stick"),
+                        choices("Circle pad", "CirclePad", "D-pad", "Dpad",
+                                "Touch cursor", "Touch"),
+                        "left stick circle pad dpad touch cursor", true),
+                setting("dpad", "D-pad",
+                        "Choose what the D-pad controls.",
+                        values.settingValue("dpad"),
+                        choices("D-pad", "Dpad", "Circle pad", "CirclePad",
+                                "Touch cursor", "Touch"),
+                        "dpad circle pad touch cursor", true),
+                setting("right_stick", "Right stick",
+                        "Use the right stick as the touch cursor or the C-stick.",
+                        values.settingValue("right_stick"),
+                        choices("Touch cursor", "Cursor", "C-stick", "CStick"),
+                        "right stick touch cursor c-stick", true),
+                setting("reverse_tilt_x", "Reverse tilt X",
+                        "Reverses the horizontal direction while tilting.",
+                        values.settingValue("reverse_tilt_x"),
+                        choices("Off", "false", "On", "true"), "reverse tilt horizontal", true),
+                setting("reverse_tilt_y", "Reverse tilt Y",
+                        "Reverses the vertical direction while tilting.",
+                        values.settingValue("reverse_tilt_y"),
+                        choices("Off", "false", "On", "true"), "reverse tilt vertical", true),
+                setting("touch-controls", "Touch controls",
+                        "Buttons and a circle pad on the screen. They hide while a gamepad is used.",
+                        values.touchControls, choices("On", "true", "Off", "false"),
+                        "buttons circle pad gamepad", true)));
+        sections.add(section("system", "3DS system",
+                new Action("edit-console-name", "Console name",
+                        values.settingValue("name").isEmpty()
+                                ? "Set the name games see for this console."
+                                : "Current name: " + values.settingValue("name"),
+                        "3ds console owner name system", true)));
+        sections.add(section("diagnostics", "Diagnostics",
+                new Action("copy-logs", "Copy game logs to Downloads",
+                        "Copy the latest game logs and Android exit details.",
+                        "copy game logs downloads diagnostics report", true)));
+        return Collections.unmodifiableList(sections);
+    }
+
+    static List<Choice> choices(String... labelValuePairs) {
+        if (labelValuePairs == null || labelValuePairs.length == 0
+                || labelValuePairs.length % 2 != 0) {
+            throw new IllegalArgumentException("choices must be label/value pairs");
+        }
+        List<Choice> result = new ArrayList<>();
+        for (int i = 0; i < labelValuePairs.length; i += 2) {
+            result.add(new Choice(labelValuePairs[i], labelValuePairs[i + 1]));
+        }
+        return Collections.unmodifiableList(result);
+    }
+
+    private static Section section(String id, String title, Item... items) {
+        return new Section(id, title, Arrays.asList(items));
+    }
+
+    private static Setting setting(String id, String title, String description, String value,
+            List<Choice> choices, String terms, boolean enabled) {
+        return new Setting(id, title, description, terms, value, choices, enabled, false);
+    }
+
+    private static <T> List<T> immutable(List<T> values) {
+        return Collections.unmodifiableList(new ArrayList<>(values == null
+                ? Collections.emptyList() : values));
+    }
+
+    private static String required(String value, String field) {
+        if (value == null || value.trim().isEmpty()) {
+            throw new IllegalArgumentException(field + " must not be empty");
+        }
+        return value;
+    }
+
+    private static String or(String value, String fallback) {
+        return value == null || value.isEmpty() ? fallback : value;
+    }
+}

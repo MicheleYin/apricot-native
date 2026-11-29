@@ -1,0 +1,401 @@
+package io.github.pocketnative;
+
+import android.app.AlertDialog;
+import android.content.Context;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ArrayAdapter;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Spinner;
+import android.widget.TextView;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/** Searchable global or per-game settings page driven entirely by host-supplied data. */
+final class SettingsPage {
+    interface Callbacks {
+        void onAction(String actionId);
+        void onSettingChanged(String sectionId, String settingId, String value);
+        void onSectionSelected(String sectionId);
+        void onSearchChanged(String query);
+        void onResetAll();
+        void onResetAdvanced();
+    }
+
+    static final class Model {
+        final String title;
+        final String subtitle;
+        final String note;
+        final String searchQuery;
+        final String selectedSectionId;
+        final List<PageModels.Section> sections;
+        final boolean showResetAll;
+        final boolean showResetAdvanced;
+        final boolean resetAdvancedEnabled;
+
+        Model(String title, String subtitle, String note, String searchQuery,
+                String selectedSectionId, List<PageModels.Section> sections,
+                boolean showResetAll, boolean showResetAdvanced, boolean resetAdvancedEnabled) {
+            this.title = title == null ? "Settings" : title;
+            this.subtitle = subtitle == null ? "" : subtitle;
+            this.note = note == null ? "" : note;
+            this.searchQuery = searchQuery == null ? "" : searchQuery;
+            this.selectedSectionId = selectedSectionId;
+            this.sections = sections == null ? new ArrayList<>() : new ArrayList<>(sections);
+            this.showResetAll = showResetAll;
+            this.showResetAdvanced = showResetAdvanced;
+            this.resetAdvancedEnabled = resetAdvancedEnabled;
+        }
+
+        static Model device(PageModels.DeviceValues values, String selectedSectionId,
+                String searchQuery, String version) {
+            return new Model("Settings", "Applies to every game",
+                    "Changes take effect the next time a game starts. More settings are in the menu in game, the Menu button or Back, where Edit touch controls moves and sizes them.\n\nPocket Native "
+                            + version,
+                    searchQuery, selectedSectionId, PageModels.deviceSettings(values),
+                    false, false, false);
+        }
+    }
+
+    private final Context context;
+    private final Model model;
+    private final Callbacks callbacks;
+    private final LinearLayout page;
+    private final ScrollView scroll;
+    private final LinearLayout content;
+    private final TextView noResults;
+    private final Map<String, LinearLayout> sectionViews = new LinkedHashMap<>();
+    private final Map<String, View> itemViews = new LinkedHashMap<>();
+    private final List<String> visibleSectionIds = new ArrayList<>();
+    private final List<TextView> sectionButtons = new ArrayList<>();
+    private Spinner selector;
+    private boolean bindingQuery;
+    private boolean bindingSections;
+    private String selectedSection;
+
+    private SettingsPage(Context context, Model model, Callbacks callbacks) {
+        this.context = context;
+        this.model = model;
+        this.callbacks = callbacks;
+        page = PocketUi.page(context);
+        page.setLayoutParams(new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        page.addView(PocketUi.title(context, model.title));
+        if (!model.subtitle.isEmpty()) {
+            TextView subtitle = PocketUi.small(context, model.subtitle);
+            page.addView(subtitle);
+        }
+
+        EditText search = new EditText(context);
+        search.setSingleLine(true);
+        search.setTextColor(PocketUi.textColor(context));
+        search.setHintTextColor(PocketUi.mutedColor(context));
+        search.setHint("Search settings");
+        search.setContentDescription("Search settings");
+        search.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        search.setPadding(PocketUi.dp(context, 14), 0, PocketUi.dp(context, 14), 0);
+        search.setBackground(PocketUi.round(context, PocketUi.background(context), 16,
+                PocketUi.outlineColor(context), 1));
+        LinearLayout.LayoutParams searchParams = PocketUi.fill();
+        searchParams.topMargin = PocketUi.dp(context, PocketUi.SPACE_2);
+        page.addView(search, searchParams);
+        TextView prompt = PocketUi.small(context, "D-pad: move · A / Enter: choose · B / Back: return");
+        page.addView(prompt);
+
+        content = new LinearLayout(context);
+        content.setOrientation(LinearLayout.VERTICAL);
+        for (PageModels.Section section : model.sections) {
+            LinearLayout group = PocketUi.card(context);
+            group.addView(PocketUi.heading(context, section.title));
+            for (PageModels.Item item : section.items) {
+                View row = createItem(section, item);
+                itemViews.put(section.id + ":" + item.id, row);
+                LinearLayout.LayoutParams itemParams = PocketUi.fill();
+                itemParams.topMargin = PocketUi.dp(context, PocketUi.SPACE_2);
+                group.addView(row, itemParams);
+            }
+            sectionViews.put(section.id, group);
+            LinearLayout.LayoutParams groupParams = PocketUi.fill();
+            groupParams.bottomMargin = PocketUi.dp(context, PocketUi.SPACE_3);
+            content.addView(group, groupParams);
+        }
+        if (model.showResetAll) {
+            content.addView(PocketUi.button(context, "Reset all game settings",
+                    PocketUi.Kind.DANGER, view -> callbacks.onResetAll()), rowParams());
+        }
+        if (model.showResetAdvanced) {
+            View reset = PocketUi.button(context, "Reset advanced settings only",
+                    PocketUi.Kind.DANGER, view -> callbacks.onResetAdvanced());
+            reset.setEnabled(model.resetAdvancedEnabled);
+            content.addView(reset, rowParams());
+        }
+        if (!model.note.isEmpty()) {
+            TextView note = PocketUi.small(context, model.note);
+            note.setPadding(PocketUi.dp(context, 4), PocketUi.dp(context, PocketUi.SPACE_4),
+                    PocketUi.dp(context, 4), PocketUi.dp(context, PocketUi.SPACE_2));
+            content.addView(note);
+        }
+        noResults = PocketUi.body(context, "No matching settings.");
+        noResults.setVisibility(View.GONE);
+        content.addView(noResults);
+
+        scroll = new ScrollView(context);
+        scroll.setFillViewport(true);
+        scroll.addView(content);
+        boolean wide = context.getResources().getConfiguration().screenWidthDp >= 600;
+        if (wide) {
+            LinearLayout body = PocketUi.row(context);
+            LinearLayout rail = new LinearLayout(context);
+            rail.setOrientation(LinearLayout.VERTICAL);
+            for (PageModels.Section section : model.sections) {
+                TextView button = navButton(section);
+                sectionButtons.add(button);
+                rail.addView(button, rowParams());
+            }
+            LinearLayout.LayoutParams railParams = new LinearLayout.LayoutParams(
+                    PocketUi.dp(context, 176), ViewGroup.LayoutParams.MATCH_PARENT);
+            railParams.rightMargin = PocketUi.dp(context, PocketUi.SPACE_3);
+            body.addView(rail, railParams);
+            body.addView(scroll, new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+            page.addView(body, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        } else {
+            selector = new Spinner(context);
+            ArrayAdapter<String> adapter = new ArrayAdapter<>(context,
+                    android.R.layout.simple_spinner_item, sectionTitles(model.sections));
+            adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+            selector.setAdapter(adapter);
+            selector.setFocusable(true);
+            selector.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+                @Override public void onItemSelected(android.widget.AdapterView<?> parent,
+                        View view, int position, long id) {
+                    if (!bindingSections && position >= 0 && position < visibleSectionIds.size()) {
+                        selectSection(visibleSectionIds.get(position), false);
+                    }
+                }
+                @Override public void onNothingSelected(android.widget.AdapterView<?> parent) {}
+            });
+            page.addView(selector, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, PocketUi.dp(context, 48)));
+            page.addView(scroll, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        }
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
+                if (!bindingQuery) {
+                    filter(value.toString());
+                    callbacks.onSearchChanged(value.toString());
+                }
+            }
+            @Override public void afterTextChanged(Editable value) {}
+        });
+        if (!model.searchQuery.isEmpty()) {
+            bindingQuery = true;
+            search.setText(model.searchQuery);
+            search.setSelection(search.length());
+            bindingQuery = false;
+        }
+        selectedSection = model.selectedSectionId;
+        filter(model.searchQuery);
+    }
+
+    static View create(Context context, Model model, Callbacks callbacks) {
+        return new SettingsPage(context, model, callbacks).page;
+    }
+
+    private View createItem(PageModels.Section section, PageModels.Item item) {
+        if (item instanceof PageModels.Setting) {
+            PageModels.Setting setting = (PageModels.Setting) item;
+            LinearLayout row = PocketUi.listCard(context);
+            row.setFocusable(true);
+            row.setClickable(true);
+            row.addView(PocketUi.label(context, setting.title));
+            row.addView(PocketUi.body(context, currentChoice(setting)));
+            if (!setting.description.isEmpty()) {
+                row.addView(PocketUi.caption(context, setting.description));
+            }
+            row.setContentDescription(setting.title + ": " + currentChoice(setting));
+            row.setEnabled(setting.enabled);
+            row.setOnClickListener(view -> choose(section, setting));
+            return row;
+        }
+        if (item instanceof PageModels.Action) {
+            PageModels.Action action = (PageModels.Action) item;
+            LinearLayout row = PocketUi.listCard(context);
+            if (!action.description.isEmpty()) {
+                row.addView(PocketUi.caption(context, action.description));
+            }
+            row.addView(PocketUi.button(context, action.title, PocketUi.Kind.TONAL,
+                    view -> callbacks.onAction(action.id)));
+            row.getChildAt(row.getChildCount() - 1).setEnabled(action.enabled);
+            return row;
+        }
+        PageModels.Info info = (PageModels.Info) item;
+        LinearLayout row = PocketUi.listCard(context);
+        row.addView(PocketUi.label(context, info.title));
+        if (!info.description.isEmpty()) {
+            row.addView(PocketUi.small(context, info.description));
+        }
+        return row;
+    }
+
+    private void choose(PageModels.Section section, PageModels.Setting setting) {
+        String[] labels = new String[setting.choices.size()];
+        int selected = -1;
+        for (int i = 0; i < setting.choices.size(); i++) {
+            PageModels.Choice choice = setting.choices.get(i);
+            labels[i] = choice.label;
+            if (choice.value.equals(setting.value)) selected = i;
+        }
+        new AlertDialog.Builder(context)
+                .setTitle(setting.title)
+                .setSingleChoiceItems(labels, selected, (dialog, which) -> {
+                    if (which >= 0 && which < setting.choices.size()) {
+                        callbacks.onSettingChanged(section.id, setting.id,
+                                setting.choices.get(which).value);
+                    }
+                    dialog.dismiss();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private TextView navButton(PageModels.Section section) {
+        TextView button = PocketUi.button(context, section.title, PocketUi.Kind.TONAL,
+                view -> selectSection(section.id, true));
+        button.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
+        button.setPadding(PocketUi.dp(context, 12), 0, PocketUi.dp(context, 8), 0);
+        button.setOnFocusChangeListener((view, focused) -> {
+            if (focused) selectSection(section.id, false);
+        });
+        return button;
+    }
+
+    private void selectSection(String sectionId, boolean requestFocus) {
+        selectSection(sectionId, requestFocus, true);
+    }
+
+    private void selectSection(String sectionId, boolean requestFocus, boolean notifyHost) {
+        if (sectionId == null || !visibleSectionIds.contains(sectionId)) return;
+        selectedSection = sectionId;
+        for (String id : sectionViews.keySet()) {
+            sectionViews.get(id).setVisibility(id.equals(sectionId) ? View.VISIBLE : View.GONE);
+        }
+        for (int i = 0; i < sectionButtons.size(); i++) {
+            PageModels.Section section = model.sections.get(i);
+            boolean selected = section.id.equals(sectionId);
+            sectionButtons.get(i).setSelected(selected);
+            sectionButtons.get(i).setTextColor(selected
+                    ? PocketUi.accentColor(context) : PocketUi.textColor(context));
+        }
+        int selectedIndex = visibleSectionIds.indexOf(sectionId);
+        if (selector != null && selectedIndex >= 0) {
+            bindingSections = true;
+            selector.setSelection(selectedIndex);
+            bindingSections = false;
+        }
+        scroll.post(() -> {
+            LinearLayout group = sectionViews.get(sectionId);
+            if (group != null) scroll.smoothScrollTo(0, group.getTop());
+            if (requestFocus && group != null) {
+                View target = group.getChildCount() > 1 ? group.getChildAt(1) : group;
+                target.requestFocus();
+            }
+        });
+        if (notifyHost && callbacks != null) callbacks.onSectionSelected(sectionId);
+    }
+
+    private void filter(String query) {
+        String needle = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+        visibleSectionIds.clear();
+        boolean hasResults = false;
+        for (PageModels.Section section : model.sections) {
+            LinearLayout group = sectionViews.get(section.id);
+            boolean sectionHasMatch = false;
+            for (PageModels.Item item : section.items) {
+                boolean matches = matches(item, needle);
+                View view = itemViews.get(section.id + ":" + item.id);
+                view.setVisibility(matches ? View.VISIBLE : View.GONE);
+                sectionHasMatch |= matches;
+            }
+            group.setVisibility(sectionHasMatch ? View.VISIBLE : View.GONE);
+            if (sectionHasMatch) visibleSectionIds.add(section.id);
+            hasResults |= sectionHasMatch;
+        }
+        noResults.setVisibility(hasResults ? View.GONE : View.VISIBLE);
+        for (int i = 0; i < sectionButtons.size(); i++) {
+            sectionButtons.get(i).setVisibility(visibleSectionIds.contains(model.sections.get(i).id)
+                    ? View.VISIBLE : View.GONE);
+        }
+        if (selector != null) {
+            ArrayAdapter<String> adapter = new ArrayAdapter<>(context,
+                    android.R.layout.simple_spinner_item, sectionTitlesForIds(visibleSectionIds));
+            adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+            bindingSections = true;
+            selector.setAdapter(adapter);
+            selector.setVisibility(visibleSectionIds.isEmpty() ? View.GONE : View.VISIBLE);
+            bindingSections = false;
+        }
+        if (!visibleSectionIds.contains(selectedSection)) {
+            selectedSection = visibleSectionIds.isEmpty() ? null : visibleSectionIds.get(0);
+        }
+        if (selectedSection != null) selectSection(selectedSection, false, false);
+    }
+
+    private boolean matches(PageModels.Item item, String query) {
+        if (query.isEmpty()) return true;
+        String searchable = (item.id + " " + item.title + " " + item.description + " "
+                + item.searchTerms).toLowerCase(Locale.ROOT);
+        for (String term : query.split("\\s+")) {
+            if (!searchable.contains(term)) return false;
+        }
+        return true;
+    }
+
+    private String currentChoice(PageModels.Setting setting) {
+        String label = setting.value.isEmpty() ? "Not set" : setting.value;
+        for (PageModels.Choice choice : setting.choices) {
+            if (choice.value.equals(setting.value)) {
+                label = choice.label;
+                break;
+            }
+        }
+        return (setting.followsDefault ? "Default · " : "") + label;
+    }
+
+    private List<String> sectionTitles(List<PageModels.Section> sections) {
+        List<String> titles = new ArrayList<>();
+        for (PageModels.Section section : sections) titles.add(section.title);
+        return titles;
+    }
+
+    private List<String> sectionTitlesForIds(List<String> ids) {
+        List<String> titles = new ArrayList<>();
+        for (String id : ids) {
+            for (PageModels.Section section : model.sections) {
+                if (section.id.equals(id)) {
+                    titles.add(section.title);
+                    break;
+                }
+            }
+        }
+        return titles;
+    }
+
+    private LinearLayout.LayoutParams rowParams() {
+        LinearLayout.LayoutParams params = PocketUi.fill();
+        params.bottomMargin = PocketUi.dp(context, PocketUi.SPACE_2);
+        return params;
+    }
+}

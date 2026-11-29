@@ -149,6 +149,12 @@ screens, choose a section from the picker. With two screens, the companion
 shows the focused setting's description and value, or a game's current value,
 default status and available choices.
 
+The library discovers game folders automatically at launch and when the app
+returns to the foreground; there is no **Add game** button. Tap a ready tile
+to play; a tile needing a build opens its options. Hold a tile or press **Y**
+to open options for any game, including **Pin shortcut** for the Android home
+screen. **Settings > Library** has **Rescan game folders** and **Build games**.
+
 ## Controls
 
 | Handheld | 3DS |
