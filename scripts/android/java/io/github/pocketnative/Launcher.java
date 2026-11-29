@@ -26,6 +26,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.ParcelFileDescriptor;
 import android.os.ResultReceiver;
 import android.os.Environment;
 import android.provider.DocumentsContract;
@@ -819,7 +820,7 @@ public final class Launcher extends Activity {
         content.addView(move);
         Button help = button("Help & report", null);
         content.addView(help);
-        AlertDialog dialog = new AlertDialog.Builder(this)
+        AlertDialog detailsDialog = new AlertDialog.Builder(this)
                 .setTitle(name(folder))
                 .setView(content)
                 .setPositiveButton("Play", (dialog, which) -> play(folder))
@@ -827,26 +828,26 @@ public final class Launcher extends Activity {
                 .setNegativeButton("Close", null)
                 .create();
         rebuild.setOnClickListener(v -> {
-            dialog.dismiss();
+            detailsDialog.dismiss();
             rebuildGame(folder);
         });
         gameSettings.setOnClickListener(v -> {
-            dialog.dismiss();
+            detailsDialog.dismiss();
             showGameSettings(folder);
         });
         save.setOnClickListener(v -> {
-            dialog.dismiss();
+            detailsDialog.dismiss();
             manageSave(folder);
         });
         move.setOnClickListener(v -> {
-            dialog.dismiss();
+            detailsDialog.dismiss();
             chooseMoveTarget(folder);
         });
         help.setOnClickListener(v -> {
-            dialog.dismiss();
+            detailsDialog.dismiss();
             showGameHelp(folder);
         });
-        dialog.show();
+        detailsDialog.show();
     }
 
     /** Edits the frontend's native GameSettings file, never a parallel preference store. */
