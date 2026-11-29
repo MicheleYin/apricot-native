@@ -8,14 +8,16 @@ use crate::input::{A, B, DOWN, LEFT, MAPPED, RIGHT, UP};
 use crate::profile::Profile;
 use crate::settings::{Advanced, Aspect, Buttons, Cursor, Dpad, GameSettings, Key, Layout, Power, RightStick, Rotation, Settings, Speed, Stick, Stretch};
 
-const PANEL: [u8; 3] = [250, 242, 222];
-const EDGE: [u8; 3] = [139, 89, 49];
-const HEADER: [u8; 3] = [224, 180, 91];
-const HIGHLIGHT: [u8; 3] = [244, 211, 133];
-const TEXT: [u8; 3] = [70, 48, 34];
-const DIM: [u8; 3] = [125, 91, 63];
-const ACCENT: [u8; 3] = [151, 87, 40];
-const WARNING: [u8; 3] = [142, 49, 35];
+const PANEL: [u8; 3] = [255, 249, 229];
+const EDGE: [u8; 3] = [40, 54, 72];
+const HEADER: [u8; 3] = [42, 67, 91];
+const HIGHLIGHT: [u8; 3] = [247, 215, 132];
+const TEXT: [u8; 3] = [39, 51, 65];
+const DIM: [u8; 3] = [89, 106, 118];
+const ACCENT: [u8; 3] = [54, 116, 153];
+const WARNING: [u8; 3] = [174, 62, 52];
+const SKY: [u8; 3] = [224, 239, 239];
+const SUN: [u8; 3] = [247, 195, 77];
 /// the face sizes in the font, the list's and the small one.
 const BIG: usize = 0;
 const SMALL: usize = 1;
@@ -650,30 +652,35 @@ impl Menu {
     }
 
     pub fn draw(&self, canvas: &mut Canvas, settings: &Settings, game: &GameSettings, profile: &Profile, title: &str) {
-        canvas.fill([0.0, 0.0, 640.0, 480.0], rgba([0, 0, 0], 150));
+        canvas.fill([0.0, 0.0, 640.0, 480.0], rgba([15, 27, 38], 160));
+        for x in (74..=566).step_by(18) {
+            canvas.disc([x as f32, 9.0], 1.2, rgba(SUN, 150));
+            canvas.disc([x as f32, 471.0], 1.2, rgba(SUN, 150));
+        }
         let (x0, y0, x1, y1) = (120.0, 16.0, 520.0, 464.0);
-        canvas.fill([x0 + 4.0, y0 + 5.0, x1 + 4.0, y1 + 5.0], rgba([64, 42, 29], 120));
+        canvas.fill([x0 + 5.0, y0 + 6.0, x1 + 5.0, y1 + 6.0], rgba([13, 24, 34], 145));
         canvas.fill([x0, y0, x1, y1], rgba(PANEL, 255));
-        canvas.fill([x0 + 2.0, y0 + 2.0, x1 - 2.0, y0 + 30.0], rgba(HEADER, 255));
-        canvas.outline([x0, y0, x1, y1], 2.0, rgba(EDGE, 255));
-        canvas.outline([x0 + 4.0, y0 + 4.0, x1 - 4.0, y1 - 4.0], 1.0, rgba([229, 205, 161], 255));
-        canvas.disc([x0 + 10.0, y0 + 15.0], 2.0, rgba(ACCENT, 255));
-        canvas.disc([x1 - 10.0, y0 + 15.0], 2.0, rgba(ACCENT, 255));
+        canvas.outline([x0, y0, x1, y1], 2.5, rgba(EDGE, 255));
+        canvas.outline([x0 + 4.0, y0 + 4.0, x1 - 4.0, y1 - 4.0], 1.0, rgba([214, 203, 174], 255));
+        canvas.fill([x0 + 3.0, y0 + 3.0, x1 - 3.0, y0 + 37.0], rgba(HEADER, 255));
+        canvas.fill([x0 + 3.0, y0 + 33.0, x1 - 3.0, y0 + 37.0], rgba(SUN, 255));
         let (heading, state) = match self.page {
             Page::Main => ("Pocket Native", "Paused"),
             Page::Advanced => ("Advanced", "This game"),
             Page::Buttons => ("Buttons", "This game"),
         };
-        canvas.text(BIG, heading, x0 + 14.0, y0 + 7.0, rgba(TEXT, 255), false);
-        let mut left = x0 + 14.0 + canvas.measure(BIG, heading) + 16.0;
+        canvas.fill([x0 + 11.0, y0 + 8.0, x0 + 44.0, y0 + 27.0], rgba(SUN, 255));
+        canvas.outline([x0 + 11.0, y0 + 8.0, x0 + 44.0, y0 + 27.0], 1.0, rgba(PANEL, 255));
+        canvas.text(SMALL, "3DS", x0 + 27.5 + canvas.measure(SMALL, "3DS") / 2.0, y0 + 11.0, rgba(TEXT, 255), true);
+        canvas.text(BIG, heading, x0 + 51.0, y0 + 5.0, rgba(PANEL, 255), false);
+        let left = x0 + 51.0 + canvas.measure(BIG, heading) + 10.0;
         if self.page == Page::Main {
             let version = concat!("v", env!("CARGO_PKG_VERSION"));
-            canvas.text(SMALL, version, left - 8.0, y0 + 9.0, rgba(DIM, 255), false);
-            left += canvas.measure(SMALL, version);
+            canvas.text(SMALL, version, x0 + 52.0, y0 + 23.0, rgba([208, 222, 222], 255), false);
         }
         let state = format!(" · {state}");
         let title = shortened(canvas, SMALL, title, x1 - 14.0 - left - canvas.measure(SMALL, &state));
-        canvas.text(SMALL, &format!("{title}{state}"), x1 - 14.0, y0 + 9.0, rgba(DIM, 255), true);
+        canvas.text(SMALL, &format!("{title}{state}"), x1 - 14.0, y0 + 12.0, rgba([222, 231, 229], 255), true);
 
         // the headings and fields from the top of the list, scrolled to keep
         // the selected field in view; touch uses these same row coordinates.
@@ -690,13 +697,18 @@ impl Menu {
             let Some(y) = row_screen_y(&row, top, height, scroll) else { continue };
             let Some((index, field)) = row.field else {
                 let color = if row.text.starts_with("Nothing") { DIM } else { ACCENT };
-                canvas.text(SMALL, row.text, x0 + if color == DIM { 22.0 } else { 14.0 }, y, rgba(color, 255), false);
+                if color != DIM {
+                    canvas.disc([x0 + 15.0, y + 7.0], 2.5, rgba(SUN, 255));
+                    canvas.fill([x0 + 29.0 + canvas.measure(SMALL, row.text), y + 14.0, x1 - 16.0, y + 15.0], rgba([216, 205, 177], 255));
+                }
+                canvas.text(SMALL, row.text, x0 + if color == DIM { 22.0 } else { 24.0 }, y, rgba(color, 255), false);
                 continue;
             };
             let selected = index == self.cursor;
             if selected {
-                canvas.fill([x0 + 8.0, y - 2.0, x1 - 8.0, y + 17.0], rgba(HIGHLIGHT, 255));
-                canvas.outline([x0 + 8.0, y - 2.0, x1 - 8.0, y + 17.0], 1.0, rgba([194, 139, 59], 255));
+                canvas.fill([x0 + 9.0, y - 1.0, x1 - 9.0, y + 18.0], rgba(HIGHLIGHT, 255));
+                canvas.outline([x0 + 9.0, y - 1.0, x1 - 9.0, y + 18.0], 1.2, rgba(EDGE, 255));
+                canvas.disc([x0 + 17.0, y + 8.0], 3.0, rgba(ACCENT, 255));
             }
             let (name, value) = label(field, settings, game, profile);
             if self.confirm == Some(index) {
@@ -705,24 +717,41 @@ impl Menu {
                     Field::Restart => "Restart? Unsaved progress is lost",
                     _ => "Reset? Unsaved progress is lost",
                 };
-                canvas.text(BIG, ask, x0 + 22.0, y, rgba(WARNING, 255), false);
+                canvas.text(BIG, ask, x0 + 27.0, y, rgba(WARNING, 255), false);
                 canvas.text(SMALL, "A again", x1 - 18.0, y + 2.0, rgba(WARNING, 255), true);
             } else {
-                canvas.text(BIG, &name, x0 + 22.0, y, rgba(TEXT, 255), false);
-                let value = if selected && field == Field::Layout { format!("<  {value}  >") } else { value };
-                canvas.text(BIG, &value, x1 - 18.0, y, rgba(if selected { TEXT } else { ACCENT }, 255), true);
+                let name = shortened(canvas, BIG, &name, 190.0);
+                canvas.text(BIG, &name, x0 + 27.0, y, rgba(TEXT, 255), false);
+                if !value.is_empty() {
+                    let value = shortened(canvas, BIG, &value, 124.0);
+                    let value = if selected && field == Field::Layout { format!("< {value} >") } else { value };
+                    if selected {
+                        let pill_width = (canvas.measure(BIG, &value) + 14.0).min(150.0);
+                        canvas.fill([x1 - 17.0 - pill_width, y, x1 - 17.0, y + 17.0], rgba(HEADER, 255));
+                        canvas.outline([x1 - 17.0 - pill_width, y, x1 - 17.0, y + 17.0], 1.0, rgba(EDGE, 255));
+                        canvas.text(BIG, &value, x1 - 24.0, y, rgba(PANEL, 255), true);
+                    } else {
+                        canvas.text(BIG, &value, x1 - 18.0, y, rgba(ACCENT, 255), true);
+                    }
+                }
             }
         }
-        canvas.fill([x0 + 10.0, help_top, x1 - 10.0, help_top + 1.0], rgba([211, 184, 143], 255));
+        canvas.fill([x0 + 10.0, help_top, x1 - 10.0, y1 - 31.0], rgba(SKY, 255));
+        canvas.outline([x0 + 10.0, help_top, x1 - 10.0, y1 - 31.0], 1.0, rgba(EDGE, 255));
         let fields: Vec<Field> = sections(self.page, profile).into_iter().flat_map(|(_, fields)| fields).collect();
         if let Some(&field) = fields.get(self.cursor) {
             let lines = wrap(canvas, SMALL, help(field, profile), x1 - x0 - 28.0);
             for (line, text) in lines.iter().take(2).enumerate() {
-                canvas.text(SMALL, text, x0 + 14.0, help_top + 6.0 + line as f32 * 16.0, rgba(DIM, 255), false);
+                canvas.text(SMALL, text, x0 + 14.0, help_top + 4.0 + line as f32 * 16.0, rgba(TEXT, 255), false);
             }
         }
         canvas.fill([x0 + 10.0, y1 - 27.0, x1 - 10.0, y1 - 26.0], rgba([211, 184, 143], 255));
-        canvas.text(SMALL, "A  select    B  back", x0 + 14.0, y1 - 21.0, rgba(DIM, 255), false);
+        canvas.fill([x0 + 13.0, y1 - 23.0, x0 + 26.0, y1 - 8.0], rgba(HEADER, 255));
+        canvas.text(SMALL, "A", x0 + 19.5 + canvas.measure(SMALL, "A") / 2.0, y1 - 22.0, rgba(PANEL, 255), true);
+        canvas.text(SMALL, "Select", x0 + 31.0, y1 - 21.0, rgba(DIM, 255), false);
+        canvas.fill([x0 + 77.0, y1 - 23.0, x0 + 90.0, y1 - 8.0], rgba(HEADER, 255));
+        canvas.text(SMALL, "B", x0 + 83.5 + canvas.measure(SMALL, "B") / 2.0, y1 - 22.0, rgba(PANEL, 255), true);
+        canvas.text(SMALL, "Back", x0 + 95.0, y1 - 21.0, rgba(DIM, 255), false);
         canvas.text(SMALL, "Left/right  change", x1 - 14.0, y1 - 21.0, rgba(DIM, 255), true);
     }
 }
@@ -904,6 +933,27 @@ mod tests {
         let short = shortened(&canvas, SMALL, name, 200.0);
         assert!(short.ends_with("...") && canvas.measure(SMALL, &short) <= 200.0, "{short}");
         assert_eq!(shortened(&canvas, SMALL, "Pokémon Omega Ruby", 200.0), "Pokémon Omega Ruby");
+    }
+
+    #[test]
+    fn row_labels_and_values_fit_their_columns() {
+        let font = Font::load();
+        let canvas = Canvas::new(&font, (640, 480));
+        let (settings, game, profile) = (Settings::default(), GameSettings::default(), Profile::default());
+        for page in [Page::Main, Page::Advanced, Page::Buttons] {
+            for field in sections(page, &profile).into_iter().flat_map(|(_, fields)| fields) {
+                let (name, value) = label(field, &settings, &game, &profile);
+                let name = shortened(&canvas, BIG, &name, 190.0);
+                assert!(canvas.measure(BIG, &name) <= 190.0, "{field:?}: {name}");
+                if !value.is_empty() {
+                    let value = shortened(&canvas, BIG, &value, 124.0);
+                    assert!(canvas.measure(BIG, &value) <= 124.0, "{field:?}: {value}");
+                    if field == Field::Layout {
+                        assert!(canvas.measure(BIG, &format!("< {value} >")) <= 150.0);
+                    }
+                }
+            }
+        }
     }
 
     /// and so does the help of every profile's options.

@@ -25,7 +25,11 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/** Owns the launcher's companion page on a second device display while the launcher is resumed. */
+/**
+ * Presents a read-only overview of the launcher's current page on a second device display while
+ * the launcher is resumed. This is not a game-specific companion and does not own the 3DS
+ * second-screen rendering or touch path.
+ */
 final class LauncherSecondDisplay {
     interface Actions {
         void primary();
@@ -258,6 +262,23 @@ final class LauncherSecondDisplay {
         scroll.addView(column, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+        LinearLayout masthead = PocketUi.row(context);
+        LinearLayout.LayoutParams mastheadParams = PocketUi.fill();
+        mastheadParams.bottomMargin = PocketUi.dp(context, 16);
+        column.addView(masthead, mastheadParams);
+        LinearLayout brand = new LinearLayout(context);
+        brand.setOrientation(LinearLayout.VERTICAL);
+        masthead.addView(brand, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView appName = PocketUi.label(context, "POCKET NATIVE");
+        appName.setTextSize(13);
+        brand.addView(appName, PocketUi.fill());
+        TextView descriptor = PocketUi.caption(context, "Launcher overview");
+        brand.addView(descriptor, PocketUi.fill());
+        TextView displayTag = PocketUi.chip(context, "SECOND DISPLAY");
+        masthead.addView(displayTag, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
         LinearLayout card = PocketUi.card(context);
         column.addView(card, PocketUi.fill());
         if (page.icon != null) {
@@ -286,6 +307,11 @@ final class LauncherSecondDisplay {
         }
         addDetails(context, column, page.details);
         addActions(context, column, page);
+        TextView footer = PocketUi.caption(context, "Follows the launcher on this device");
+        LinearLayout.LayoutParams footerParams = PocketUi.fill();
+        footerParams.topMargin = PocketUi.dp(context, 16);
+        footer.setGravity(android.view.Gravity.CENTER);
+        column.addView(footer, footerParams);
         PocketUi.enter(root);
         return root;
     }

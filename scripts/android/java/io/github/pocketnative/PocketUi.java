@@ -20,6 +20,14 @@ import android.widget.TextView;
 final class PocketUi {
     enum Kind { PRIMARY, TONAL, SOFT, DANGER, QUIET }
 
+    static final int SPACE_1 = 4;
+    static final int SPACE_2 = 8;
+    static final int SPACE_3 = 12;
+    static final int SPACE_4 = 16;
+    static final int SPACE_5 = 20;
+    static final int SPACE_6 = 24;
+    static final int SPACE_8 = 32;
+
     private static final int CREAM = 0xFFFFF8EE;
     private static final int SURFACE = 0xFFFFFCF7;
     private static final int SURFACE_TONAL = 0xFFF4E7D1;
@@ -44,10 +52,18 @@ final class PocketUi {
         return Math.round(value * context.getResources().getDisplayMetrics().density);
     }
 
+    static LinearLayout page(Context context) {
+        LinearLayout view = column(context);
+        view.setPadding(dp(context, SPACE_4), dp(context, SPACE_3),
+                dp(context, SPACE_4), dp(context, SPACE_3));
+        return view;
+    }
+
     static LinearLayout card(Context context) {
         LinearLayout view = column(context);
         view.setBackground(round(context, surface(context), 20, outline(context), 1));
-        view.setPadding(dp(context, 18), dp(context, 16), dp(context, 18), dp(context, 16));
+        view.setPadding(dp(context, SPACE_5), dp(context, SPACE_4),
+                dp(context, SPACE_5), dp(context, SPACE_4));
         view.setElevation(dp(context, 2));
         return view;
     }
@@ -55,7 +71,8 @@ final class PocketUi {
     static LinearLayout listCard(Context context) {
         LinearLayout view = column(context);
         view.setBackground(round(context, surface(context), 16, outline(context), 1));
-        view.setPadding(dp(context, 16), dp(context, 14), dp(context, 16), dp(context, 14));
+        view.setPadding(dp(context, SPACE_4), dp(context, SPACE_3),
+                dp(context, SPACE_4), dp(context, SPACE_3));
         return view;
     }
 
@@ -76,7 +93,10 @@ final class PocketUi {
     }
 
     static TextView title(Context context, CharSequence text) {
-        return text(context, text, 24, textColor(context), true);
+        TextView view = text(context, text, 24, textColor(context), true);
+        view.setTypeface(android.graphics.Typeface.create(
+                "sans-serif-rounded", android.graphics.Typeface.BOLD));
+        return view;
     }
 
     static TextView heading(Context context, CharSequence text) {
@@ -91,12 +111,39 @@ final class PocketUi {
         return text(context, text, 14, mutedColor(context), false);
     }
 
+    static TextView label(Context context, CharSequence text) {
+        return text(context, text, 14, textColor(context), true);
+    }
+
+    static TextView caption(Context context, CharSequence text) {
+        return text(context, text, 12, mutedColor(context), false);
+    }
+
     static TextView chip(Context context, CharSequence text) {
         TextView view = text(context, text, 14, textColor(context), true);
         view.setGravity(Gravity.CENTER);
         view.setMinHeight(dp(context, 32));
-        view.setPadding(dp(context, 12), dp(context, 5), dp(context, 12), dp(context, 5));
+        view.setPadding(dp(context, SPACE_3), dp(context, 5),
+                dp(context, SPACE_3), dp(context, 5));
         view.setBackground(round(context, tonalSurface(context), 24, outline(context), 1));
+        return view;
+    }
+
+    static TextView chip(Context context, CharSequence text, boolean selected,
+            View.OnClickListener listener) {
+        TextView view = chip(context, text);
+        view.setMinHeight(dp(context, 48));
+        StateListDrawable states = new StateListDrawable();
+        states.addState(new int[] { android.R.attr.state_focused },
+                round(context, tonalSurface(context), 24, focusColor(context), 2));
+        states.addState(new int[] { android.R.attr.state_selected },
+                round(context, tonalSurface(context), 24, focusColor(context), 1));
+        states.addState(new int[0], round(context, surface(context), 24, outline(context), 1));
+        view.setBackground(ripple(context, states));
+        view.setSelected(selected);
+        view.setFocusable(true);
+        view.setClickable(true);
+        view.setOnClickListener(listener);
         return view;
     }
 
@@ -106,11 +153,18 @@ final class PocketUi {
         int textColor = buttonText(context, kind);
         Drawable normal = round(context, fill, 16, outline(context), 1);
         StateListDrawable states = new StateListDrawable();
+        states.addState(new int[] { -android.R.attr.state_enabled },
+                round(context, surface(context), 16, outline(context), 1));
         states.addState(new int[] { android.R.attr.state_focused },
                 round(context, fill, 16, focusColor(context), 2));
         states.addState(new int[0], normal);
         view.setText(text);
-        view.setTextColor(textColor);
+        view.setTextColor(new ColorStateList(
+                new int[][] {
+                        new int[] { -android.R.attr.state_enabled },
+                        new int[0]
+                },
+                new int[] { mutedColor(context), textColor }));
         view.setTextSize(16);
         view.setAllCaps(false);
         view.setGravity(Gravity.CENTER);
@@ -124,6 +178,26 @@ final class PocketUi {
         view.setOnClickListener(listener);
         pressed(view);
         return view;
+    }
+
+    static int surfaceColor(Context context) {
+        return surface(context);
+    }
+
+    static int tonalSurfaceColor(Context context) {
+        return tonalSurface(context);
+    }
+
+    static int outlineColor(Context context) {
+        return outline(context);
+    }
+
+    static int accentColor(Context context) {
+        return isDark(context) ? DARK_GOLD : GOLD;
+    }
+
+    static int dangerColor(Context context) {
+        return isDark(context) ? DARK_DANGER : DANGER;
     }
 
     static int background(Context context) {
@@ -155,6 +229,10 @@ final class PocketUi {
     }
 
     static void enter(View view) {
+        enter(view, 0);
+    }
+
+    static void enter(View view, long delayMillis) {
         view.animate().cancel();
         if (!animationsEnabled()) {
             view.setAlpha(1f);
@@ -163,7 +241,8 @@ final class PocketUi {
         }
         view.setAlpha(0f);
         view.setTranslationY(dp(view.getContext(), 8));
-        view.animate().alpha(1f).translationY(0f).setDuration(190)
+        view.animate().alpha(1f).translationY(0f).setStartDelay(Math.max(0, delayMillis))
+                .setDuration(190)
                 .setInterpolator(new AccelerateDecelerateInterpolator()).start();
     }
 
@@ -250,7 +329,7 @@ final class PocketUi {
         return isDark(context) ? 0xFF594936 : 0xFFE7D6BD;
     }
 
-    private static int focusColor(Context context) {
+    static int focusColor(Context context) {
         return isDark(context) ? DARK_FOCUS : FOCUS;
     }
 
