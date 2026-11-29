@@ -5,7 +5,6 @@ import android.app.ActivityManager;
 import android.app.ActivityOptions;
 import android.app.AlertDialog;
 import android.app.PendingIntent;
-import android.app.Presentation;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -39,8 +38,6 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.Window;
-import android.view.WindowManager;
 import android.widget.ArrayAdapter;
 import android.widget.BaseAdapter;
 import android.widget.Button;
@@ -89,8 +86,6 @@ import org.json.JSONObject;
  * own storage, read only, where Android lets an app load code from.
  */
 public final class Launcher extends Activity {
-    private static final int GREY = 0xFF3A3A3A;
-    private static final int BLUE = 0xFF2F6FE0;
     private static final int ADD_FOLDER = 1;
     private static final int ADD_PACK = 2;
     private static final int BUILD_FOLDER = 3;
@@ -142,30 +137,10 @@ public final class Launcher extends Activity {
     private String gameSettingsFocusId = "";
     private File gameSettingsFocusFolder;
     private boolean launcherResumed;
-    private boolean displayListenerRegistered;
-    private Presentation launcherPresentation;
-    private Display launcherPresentationDisplay;
-    private File launcherPresentationGame;
-    private ImageView launcherCover;
-    private TextView launcherTitle;
-    private TextView launcherTitleId;
-    private TextView launcherSummary;
-    private final DisplayManager.DisplayListener launcherDisplayListener = new DisplayManager.DisplayListener() {
-        @Override
-        public void onDisplayAdded(int displayId) {
-            updateLauncherSecondDisplay();
-        }
-
-        @Override
-        public void onDisplayRemoved(int displayId) {
-            updateLauncherSecondDisplay();
-        }
-
-        @Override
-        public void onDisplayChanged(int displayId) {
-            updateLauncherSecondDisplay();
-        }
-    };
+    private LauncherSecondDisplay launcherSecondDisplay;
+    private String launcherSecondDisplaySignature;
+    private String launcherSecondDisplayIconPath;
+    private Bitmap launcherSecondDisplayIcon;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -173,12 +148,12 @@ public final class Launcher extends Activity {
         unpackProfiles();
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.BLACK);
+        root.setBackgroundColor(PocketUi.background(this));
         root.setFitsSystemWindows(true);
 
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setPadding(dp(8), dp(8), dp(8), dp(8));
+        bar.setPadding(dp(12), dp(10), dp(12), dp(10));
         bar.addView(button("Update", v -> update()), weight());
         bar.addView(button("Add game", v -> addGame()), weight());
         buildButton = button("Build games", v -> buildGames());
@@ -190,6 +165,7 @@ public final class Launcher extends Activity {
         FrameLayout body = new FrameLayout(this);
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(dp(12), dp(8), dp(12), dp(8));
         gamesPage = page;
         body.addView(page);
         devicePage = new FrameLayout(this);
@@ -201,19 +177,24 @@ public final class Launcher extends Activity {
         root.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
         search = new EditText(this);
+        page.addView(PocketUi.title(this, "Library"));
+        TextView libraryHint = PocketUi.small(this, "Select a game to see its build status and details.");
+        page.addView(libraryHint);
         search.setSingleLine(true);
-        search.setTextColor(Color.WHITE);
-        search.setHintTextColor(0xFF999999);
+        search.setTextColor(PocketUi.textColor(this));
+        search.setHintTextColor(PocketUi.mutedColor(this));
         search.setHint("Search games by name or title ID");
         search.setContentDescription("Search games by name or title ID");
         search.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        search.setPadding(dp(12), 0, dp(12), 0);
+        search.setPadding(dp(16), 0, dp(16), 0);
+        search.setBackground(PocketUi.round(this, PocketUi.background(this), 16, 0xFFE7D6BD, 1));
         page.addView(search, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
 
         LinearLayout discovery = new LinearLayout(this);
         discovery.setOrientation(LinearLayout.HORIZONTAL);
         discovery.setGravity(Gravity.CENTER_VERTICAL);
-        discovery.setPadding(dp(8), 0, dp(8), 0);
+        discovery.setPadding(dp(0), dp(6), dp(0), dp(6));
+        discovery.setBackground(PocketUi.round(this, PocketUi.background(this), 14, 0xFFE7D6BD, 1));
         sortSpinner = spinner(new String[] {"Name (A–Z)", "Name (Z–A)", "Title ID"});
         filterSpinner = spinner(new String[] {"All games", "Built with this version", "Built with another version", "Build version unknown"});
         sortSpinner.setContentDescription("Sort games");
@@ -222,22 +203,25 @@ public final class Launcher extends Activity {
         discovery.addView(filterSpinner, new LinearLayout.LayoutParams(0, dp(48), 1.35f));
         page.addView(discovery);
 
-        libraryCount = text("", 13, 0xFFBBBBBB);
-        libraryCount.setPadding(dp(12), dp(2), dp(12), dp(2));
+        libraryCount = PocketUi.small(this, "");
+        libraryCount.setPadding(dp(4), dp(4), dp(4), dp(8));
         page.addView(libraryCount);
 
         empty = new TextView(this);
         empty.setText("No games yet. Add game builds one on this phone from your own ROM, or adds a folder or pack file that Pocket Native's kit built on a PC.");
-        empty.setTextColor(0xFFBBBBBB);
+        empty.setTextColor(PocketUi.mutedColor(this));
         empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        empty.setPadding(dp(16), dp(24), dp(16), dp(16));
+        empty.setPadding(dp(20), dp(24), dp(20), dp(24));
+        empty.setBackground(PocketUi.round(this, PocketUi.background(this), 18, 0xFFE7D6BD, 1));
         page.addView(empty);
 
         ListView view = new ListView(this);
         gameListView = view;
-        view.setDivider(new ColorDrawable(0xFF202020));
-        view.setDividerHeight(1);
+        view.setDivider(new ColorDrawable(Color.TRANSPARENT));
+        view.setDividerHeight(dp(8));
         view.setSelector(highlight(Color.TRANSPARENT));
+        view.setPadding(0, dp(3), 0, dp(8));
+        view.setClipToPadding(false);
         list = new GameList();
         view.setAdapter(list);
         view.setOnItemClickListener((parent, row, position, id) -> {
@@ -332,12 +316,12 @@ public final class Launcher extends Activity {
         return params;
     }
 
-    /** blue when pressed or picked with a pad, the colour given otherwise. */
+    /** A warm focus fill keeps controller and keyboard focus visible. */
     private static StateListDrawable highlight(int normal) {
         StateListDrawable states = new StateListDrawable();
-        states.addState(new int[] {android.R.attr.state_pressed}, new ColorDrawable(BLUE));
-        states.addState(new int[] {android.R.attr.state_focused}, new ColorDrawable(BLUE));
-        states.addState(new int[] {android.R.attr.state_selected}, new ColorDrawable(BLUE));
+        states.addState(new int[] {android.R.attr.state_pressed}, new ColorDrawable(0xFFF2BE45));
+        states.addState(new int[] {android.R.attr.state_focused}, new ColorDrawable(0xFFFFD978));
+        states.addState(new int[] {android.R.attr.state_selected}, new ColorDrawable(0xFFFFD978));
         states.addState(new int[] {}, new ColorDrawable(normal));
         return states;
     }
@@ -347,17 +331,37 @@ public final class Launcher extends Activity {
     }
 
     private Button button(Context context, String label, View.OnClickListener action) {
-        Button button = new Button(context);
-        button.setText(label);
-        button.setAllCaps(false);
-        button.setTextColor(Color.WHITE);
+        boolean primary = label.equals("Play") || label.equals("Add game")
+                || label.equals("Start") || label.startsWith("Update")
+                || label.startsWith("Build") || label.equals("Choose folder")
+                || label.equals("Choose storage");
+        boolean danger = label.startsWith("Delete") || label.startsWith("Reset")
+                || label.startsWith("Remove");
+        Button button = PocketUi.button(context, label,
+                primary ? PocketUi.Kind.PRIMARY
+                        : danger ? PocketUi.Kind.DANGER : PocketUi.Kind.TONAL,
+                action);
         // on one line, the text smaller where the button is narrow
         button.setMaxLines(1);
-        button.setPadding(dp(context, 4), 0, dp(context, 4), 0);
+        button.setPadding(dp(context, 10), dp(context, 4), dp(context, 10), dp(context, 4));
         button.setAutoSizeTextTypeUniformWithConfiguration(9, 16, 1, TypedValue.COMPLEX_UNIT_SP);
-        button.setBackground(highlight(GREY));
+        button.setMinHeight(dp(context, 48));
         button.setOnClickListener(action);
         return button;
+    }
+
+    private void styleSelected(Button button, boolean selected) {
+        button.setSelected(selected);
+        int selectedFill = PocketUi.background(this);
+        StateListDrawable states = new StateListDrawable();
+        states.addState(new int[] {android.R.attr.state_focused},
+                PocketUi.round(this, selectedFill, 16, 0xFF8A5412, 2));
+        states.addState(new int[] {android.R.attr.state_selected},
+                PocketUi.round(this, selectedFill, 16, 0xFFC78B2B, 2));
+        states.addState(new int[] {},
+                PocketUi.round(this, PocketUi.background(this), 16, 0xFFE7D6BD, 1));
+        button.setBackground(PocketUi.ripple(this, states));
+        button.setTextColor(PocketUi.textColor(this));
     }
 
     private Spinner spinner(String[] options) {
@@ -548,157 +552,139 @@ public final class Launcher extends Activity {
         }
     }
 
-    /** The launcher owns the second display only while it is the active app. */
+    /** Publish the visible launcher page; the helper owns presentation discovery and windows. */
     private void updateLauncherSecondDisplay() {
-        if (!launcherResumed || selectedGame == null) {
-            dismissLauncherSecondDisplay();
+        if (!launcherResumed) {
             return;
         }
-        DisplayManager displays = getSystemService(DisplayManager.class);
-        if (displays == null) {
-            dismissLauncherSecondDisplay();
-            return;
+        ensureLauncherSecondDisplay();
+        LauncherSecondDisplay.State state = secondDisplayState();
+        String signature = state.page + "\n" + state.title + "\n" + state.subtitle + "\n"
+                + state.details + "\n" + state.primaryLabel + "\n" + state.secondaryLabel
+                + "\n" + (selectedGame == null ? "" : selectedGame.getAbsolutePath());
+        if (!signature.equals(launcherSecondDisplaySignature)) {
+            launcherSecondDisplaySignature = signature;
+            launcherSecondDisplay.update(state);
         }
-        int primaryDisplay = getWindowManager().getDefaultDisplay().getDisplayId();
-        Display target = null;
-        for (Display display : displays.getDisplays()) {
-            if (display.getDisplayId() != primaryDisplay) {
-                target = display;
-                break;
+    }
+
+    private void ensureLauncherSecondDisplay() {
+        if (launcherSecondDisplay == null) {
+            launcherSecondDisplay = new LauncherSecondDisplay(this, new LauncherSecondDisplay.Actions() {
+                @Override
+                public void primary() {
+                    if (buildPage.getVisibility() == View.VISIBLE) {
+                        if (startButton != null && startButton.isEnabled()) {
+                            startButton.performClick();
+                        } else if (updating && selectAll != null && selectAll.getVisibility() == View.VISIBLE) {
+                            selectAll.performClick();
+                        } else if (folderButton != null) {
+                            folderButton.performClick();
+                        }
+                    } else if (devicePage.getVisibility() == View.VISIBLE) {
+                        showDevice(false);
+                    } else if (selectedGame != null) {
+                        play(selectedGame);
+                    } else {
+                        addGame();
+                    }
+                }
+
+                @Override
+                public void secondary() {
+                    if (buildPage.getVisibility() == View.VISIBLE) {
+                        showBuild(false);
+                    } else if (devicePage.getVisibility() == View.VISIBLE) {
+                        addGame();
+                    } else if (selectedGame != null) {
+                        showGameDetails(selectedGame);
+                    }
+                }
+            });
+        }
+    }
+
+    private LauncherSecondDisplay.State secondDisplayState() {
+        String page;
+        String title;
+        String subtitle;
+        Bitmap icon = null;
+        List<String> details = new ArrayList<>();
+        String primaryLabel;
+        String secondaryLabel = null;
+        if (buildPage.getVisibility() == View.VISIBLE) {
+            page = "Build";
+            title = "Build games";
+            subtitle = "Prepare games on this phone";
+            String folder = folderLabel == null ? "" : folderLabel.getText().toString();
+            details.add(folder);
+            details.add(keysFile().isFile() ? "Console keys: added" : "Console keys: not added");
+            if (updating) {
+                details.add("Updating existing builds");
+            } else if (!romChecks.isEmpty()) {
+                long selected = romChecks.stream().filter(CheckBox::isChecked).count();
+                details.add(selected + " of " + romChecks.size() + " games selected");
             }
-        }
-        if (target == null) {
-            dismissLauncherSecondDisplay();
-            return;
-        }
-        if (launcherPresentation == null
-                || launcherPresentationDisplay == null
-                || launcherPresentationDisplay.getDisplayId() != target.getDisplayId()) {
-            dismissLauncherSecondDisplay();
-            showLauncherSecondDisplay(target);
-        }
-        if (launcherPresentation == null) {
-            return;
-        }
-        boolean gameChanged = !selectedGame.equals(launcherPresentationGame);
-        launcherPresentationGame = selectedGame;
-        launcherTitle.setText(name(selectedGame));
-        launcherTitleId.setText("Title ID  " + selectedGame.getName());
-        String built = builtWith(selectedGame);
-        String current = version();
-        String buildStatus = built.isEmpty() ? "Build version not recorded"
-                : current.equals(built) ? "Up to date · Pocket Native " + built
-                : "Built with Pocket Native " + built;
-        File gameFile = new File(selectedGame, "game.3ds");
-        File volume = selectedGame.getParentFile().getParentFile();
-        String storage = volumeLabel(volume) + " · " + formatStorage(volume.getUsableSpace()) + " free";
-        String gameSize = String.format(Locale.ROOT, "%.1f GB", gameFile.length() / 1_000_000_000.0);
-        launcherSummary.setText("Build  " + buildStatus
-                + "\nGame file  " + gameSize
-                + "\nStorage  " + storage);
-        if (gameChanged) {
-            launcherCover.setImageDrawable(new ColorDrawable(GREY));
-            Bitmap cover = BitmapFactory.decodeFile(new File(selectedGame, "icon.png").getPath());
-            if (cover != null) {
-                launcherCover.setImageBitmap(cover);
-                launcherCover.setContentDescription(name(selectedGame) + " cover");
+            if (building && currentLabel != null) {
+                details.add(currentLabel.getText().toString());
+            } else if (busyBuilding()) {
+                details.add("A build is running in the background");
+            }
+            primaryLabel = startButton != null && startButton.isEnabled()
+                    ? startButton.getText().toString()
+                    : updating && selectAll != null && selectAll.getVisibility() == View.VISIBLE
+                            ? "Select all" : "Choose folder";
+            secondaryLabel = "Back to games";
+        } else if (devicePage.getVisibility() == View.VISIBLE) {
+            page = "Device";
+            title = "Device settings";
+            int section = Math.max(0, Math.min(deviceSection, DEVICE_SECTIONS.length - 1));
+            subtitle = DEVICE_SECTIONS[section] + " · applies to every game";
+            details.add("Orientation: " + prefs().getString("orientation", "auto"));
+            details.add("Aspect ratio: " + setting("aspect", "\"Original\"").replace("\"", ""));
+            details.add("Resolution: " + setting("resolution", "1.0") + "×");
+            details.add("Touch controls: " + ("false".equals(setting("touch_controls", "true")) ? "off" : "on"));
+            details.add("Storage: " + storageSummary());
+            details.add("Pocket Native " + version());
+            primaryLabel = "Back to library";
+            secondaryLabel = "Add game";
+        } else {
+            page = "Library";
+            if (selectedGame == null) {
+                title = "Your library";
+                subtitle = games.isEmpty() ? "Add a game to get started" : "No game matches the current search";
+                details.add(games.isEmpty()
+                        ? "Add a game built on this phone or imported from the PC kit."
+                        : "Change the search or filters to see your games.");
+                details.add(games.size() + (games.size() == 1 ? " game in library" : " games in library"));
+                primaryLabel = "Add game";
             } else {
-                launcherCover.setContentDescription("No cover available");
+                title = name(selectedGame);
+                subtitle = "Title ID  " + selectedGame.getName();
+                String iconPath = selectedGame.getAbsolutePath();
+                if (!iconPath.equals(launcherSecondDisplayIconPath)) {
+                    launcherSecondDisplayIconPath = iconPath;
+                    launcherSecondDisplayIcon = BitmapFactory.decodeFile(
+                            new File(selectedGame, "icon.png").getPath());
+                }
+                icon = launcherSecondDisplayIcon;
+                String built = builtWith(selectedGame);
+                String buildStatus = built.isEmpty() ? "Build version not recorded"
+                        : version().equals(built) ? "Up to date · Pocket Native " + built
+                        : "Built with Pocket Native " + built;
+                File gameFile = new File(selectedGame, "game.3ds");
+                File volume = selectedGame.getParentFile().getParentFile();
+                details.add("Build  " + buildStatus);
+                details.add("Game file  " + String.format(Locale.ROOT, "%.1f GB",
+                        gameFile.length() / 1_000_000_000.0));
+                details.add("Storage  " + volumeLabel(volume) + " · "
+                        + formatStorage(volume.getUsableSpace()) + " free");
+                primaryLabel = "Play";
+                secondaryLabel = "Details";
             }
         }
-    }
-
-    private void showLauncherSecondDisplay(Display target) {
-        Presentation presentation = new Presentation(this, target);
-        Context context = presentation.getContext();
-        ScrollView scroll = new ScrollView(context);
-        LinearLayout content = new LinearLayout(context);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(context, 24), dp(context, 20), dp(context, 24), dp(context, 20));
-        content.setBackgroundColor(0xFF101010);
-        TextView heading = text(context, "POCKET NATIVE  ·  LIBRARY", 14, 0xFFBBBBBB);
-        heading.setPadding(0, 0, 0, dp(context, 12));
-        content.addView(heading);
-
-        LinearLayout game = new LinearLayout(context);
-        game.setOrientation(LinearLayout.HORIZONTAL);
-        game.setGravity(Gravity.CENTER_VERTICAL);
-        launcherCover = new ImageView(context);
-        launcherCover.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        game.addView(launcherCover, new LinearLayout.LayoutParams(dp(context, 132), dp(context, 132)));
-        LinearLayout identity = new LinearLayout(context);
-        identity.setOrientation(LinearLayout.VERTICAL);
-        identity.setPadding(dp(context, 20), 0, 0, 0);
-        launcherTitle = text(context, "", 26, Color.WHITE);
-        launcherTitle.setMaxLines(2);
-        launcherTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        launcherTitleId = text(context, "", 16, 0xFFBBBBBB);
-        identity.addView(launcherTitle);
-        identity.addView(launcherTitleId);
-        game.addView(identity, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        content.addView(game);
-
-        launcherSummary = text(context, "", 17, Color.WHITE);
-        launcherSummary.setPadding(0, dp(context, 18), 0, dp(context, 18));
-        content.addView(launcherSummary);
-
-        LinearLayout actions = new LinearLayout(context);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-        Button play = button(context, "Play", view -> {
-            File folder = launcherPresentationGame;
-            if (folder != null) {
-                selectGame(folder);
-                play(folder);
-            }
-        });
-        play.setContentDescription("Play selected game");
-        Button details = button(context, "Details", view -> {
-            File folder = launcherPresentationGame;
-            if (folder != null) {
-                selectGame(folder);
-                showGameDetails(folder);
-            }
-        });
-        details.setContentDescription("Show details for selected game");
-        actions.addView(play, new LinearLayout.LayoutParams(0, dp(context, 52), 1));
-        actions.addView(details, new LinearLayout.LayoutParams(0, dp(context, 52), 1));
-        content.addView(actions);
-        scroll.addView(content);
-        presentation.setContentView(scroll);
-        presentation.setCancelable(false);
-        Window window = presentation.getWindow();
-        if (window != null) {
-            window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                    | WindowManager.LayoutParams.FLAG_FULLSCREEN
-                    | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-            window.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN
-                    | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                    | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
-        }
-        try {
-            presentation.show();
-            launcherPresentation = presentation;
-            launcherPresentationDisplay = target;
-        } catch (WindowManager.InvalidDisplayException error) {
-            presentation.dismiss();
-            launcherCover = null;
-            launcherTitle = null;
-            launcherTitleId = null;
-            launcherSummary = null;
-        }
-    }
-
-    private void dismissLauncherSecondDisplay() {
-        if (launcherPresentation != null) {
-            launcherPresentation.dismiss();
-            launcherPresentation = null;
-        }
-        launcherPresentationDisplay = null;
-        launcherPresentationGame = null;
-        launcherCover = null;
-        launcherTitle = null;
-        launcherTitleId = null;
-        launcherSummary = null;
+        return new LauncherSecondDisplay.State(
+                page, title, subtitle, icon, details, primaryLabel, secondaryLabel);
     }
 
     /** the game's name: its profile's, or the one its banner gives. */
@@ -754,25 +740,44 @@ public final class Launcher extends Activity {
         @Override
         public View getView(int position, View reused, ViewGroup parent) {
             File folder = displayedGames.get(position);
-            LinearLayout row = new LinearLayout(Launcher.this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(12), dp(8), dp(12), dp(8));
-            row.setMinimumHeight(dp(64));
+            LinearLayout row = PocketUi.listCard(Launcher.this);
+            row.setFocusable(true);
+            android.graphics.drawable.Drawable defaultBackground = row.getBackground();
+            StateListDrawable backgrounds = new StateListDrawable();
+            backgrounds.addState(new int[] {android.R.attr.state_focused},
+                    PocketUi.round(Launcher.this, PocketUi.background(Launcher.this), 16, 0xFFC78B2B, 2));
+            backgrounds.addState(new int[] {android.R.attr.state_selected},
+                    PocketUi.round(Launcher.this, PocketUi.background(Launcher.this), 16, 0xFFC78B2B, 1));
+            backgrounds.addState(new int[] {}, defaultBackground);
+            row.setBackground(PocketUi.ripple(Launcher.this, backgrounds));
+            row.setMinimumHeight(dp(76));
+            LinearLayout content = PocketUi.row(Launcher.this);
             ImageView icon = new ImageView(Launcher.this);
             Bitmap bitmap = BitmapFactory.decodeFile(new File(folder, "icon.png").getPath());
             if (bitmap != null) {
                 icon.setImageBitmap(bitmap);
             }
-            row.addView(icon, new LinearLayout.LayoutParams(dp(48), dp(48)));
-            TextView text = new TextView(Launcher.this);
-            text.setText(name(folder));
-            text.setTextColor(Color.WHITE);
-            text.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
-            text.setPadding(dp(16), 0, 0, 0);
-            text.setSingleLine(true);
-            text.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            row.addView(text, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            icon.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(52), dp(52));
+            iconParams.rightMargin = dp(14);
+            content.addView(icon, iconParams);
+            LinearLayout identity = new LinearLayout(Launcher.this);
+            identity.setOrientation(LinearLayout.VERTICAL);
+            TextView title = PocketUi.heading(Launcher.this, name(folder));
+            title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+            title.setSingleLine(true);
+            title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            identity.addView(title);
+            String built = builtWith(folder);
+            String buildSummary = built.isEmpty() ? "Build version unknown"
+                    : version().equals(built) ? "Built with this version"
+                    : "Update available · built with " + built;
+            TextView subtitle = PocketUi.small(Launcher.this, buildSummary);
+            subtitle.setSingleLine(true);
+            subtitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            identity.addView(subtitle);
+            content.addView(identity, new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1));
             Button details = button("Details", v -> {
                 selectGame(folder);
                 showGameDetails(folder);
@@ -787,7 +792,15 @@ public final class Launcher extends Activity {
                 pin(folder);
                 return true;
             });
-            row.addView(details, new LinearLayout.LayoutParams(dp(88), dp(48)));
+            LinearLayout.LayoutParams detailsParams = new LinearLayout.LayoutParams(dp(88), dp(48));
+            detailsParams.leftMargin = dp(8);
+            content.addView(details, detailsParams);
+            row.addView(content, PocketUi.fill());
+            row.setOnFocusChangeListener((view, focused) -> {
+                if (focused) {
+                    selectGame(folder);
+                }
+            });
             return row;
         }
     }
@@ -808,7 +821,7 @@ public final class Launcher extends Activity {
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(24), dp(12), dp(24), 0);
-        content.addView(text(details, 16, Color.WHITE));
+        content.addView(text(details, 16, PocketUi.textColor(this)));
         Button rebuild = button("Rebuild / retry", null);
         content.addView(rebuild);
         Button gameSettings = button("Game settings", null);
@@ -896,10 +909,12 @@ public final class Launcher extends Activity {
                 setting.setOrientation(LinearLayout.VERTICAL);
                 setting.setGravity(Gravity.CENTER_VERTICAL);
                 setting.setPadding(dp(14), dp(10), dp(14), dp(10));
-                setting.setBackground(highlight(0xFF202020));
-                TextView title = text(label, 16, Color.WHITE);
+                setting.setBackground(PocketUi.ripple(this, PocketUi.round(this,
+                        PocketUi.background(this), 12, 0xFFE7D6BD, 1)));
+                TextView title = text(label, 16, PocketUi.textColor(this));
                 title.setTypeface(null, android.graphics.Typeface.BOLD);
-                TextView current = text(shownValue, 13, followsDefault ? 0xFFBBBBBB : 0xFF78AAFF);
+                TextView current = text(shownValue, 13, followsDefault
+                        ? PocketUi.mutedColor(this) : 0xFF9A641A);
                 setting.addView(title);
                 setting.addView(current);
                 setting.setContentDescription(label + ": " + shownValue);
@@ -1064,7 +1079,7 @@ public final class Launcher extends Activity {
         button.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
         button.setPadding(dp(12), 0, dp(8), 0);
         button.setMinHeight(dp(48));
-        button.setSelected(selected);
+        styleSelected(button, selected);
         return button;
     }
 
@@ -1081,7 +1096,7 @@ public final class Launcher extends Activity {
 
     private void selectNavigation(List<Button> navigation, int selected) {
         for (int i = 0; i < navigation.size(); i++) {
-            navigation.get(i).setSelected(i == selected);
+            styleSelected(navigation.get(i), i == selected);
         }
     }
 
@@ -1684,7 +1699,6 @@ public final class Launcher extends Activity {
      * game before is cleared, else the one held in the background comes back.
      */
     private void start(File folder, boolean fresh) {
-        dismissLauncherSecondDisplay();
         Intent intent = new Intent(this, Game.class);
         intent.putExtra("game", folder.getAbsolutePath());
         intent.putExtra("orientation", prefs().getString("orientation", "auto"));
@@ -1791,12 +1805,12 @@ public final class Launcher extends Activity {
 
     private void showBuild(boolean shown) {
         devicePage.setVisibility(View.GONE);
-        deviceButton.setSelected(false);
         buildPage.setVisibility(shown ? View.VISIBLE : View.GONE);
         gamesPage.setVisibility(shown ? View.GONE : View.VISIBLE);
         buildButton.setSelected(shown);
         if (!shown) {
             refresh();
+            updateLauncherSecondDisplay();
             return;
         }
         if (romList == null) {
@@ -1809,6 +1823,8 @@ public final class Launcher extends Activity {
             currentLabel.setText("Games are building in the background, their progress is in the notification");
             progressBox.setVisibility(View.VISIBLE);
         }
+        PocketUi.enter(buildPage);
+        updateLauncherSecondDisplay();
     }
 
     private TextView text(String words, int sp, int color) {
@@ -1831,34 +1847,34 @@ public final class Launcher extends Activity {
     }
 
     private void makeBuildPage() {
-        LinearLayout page = new LinearLayout(this);
-        page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(dp(16), dp(8), dp(16), dp(24));
+        LinearLayout page = PocketUi.card(this);
         LinearLayout title = new LinearLayout(this);
         title.setOrientation(LinearLayout.HORIZONTAL);
         title.setGravity(Gravity.CENTER_VERTICAL);
-        title.addView(text("Build games", 22, Color.WHITE), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        title.addView(PocketUi.title(this, "Build games"), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         updateButton = button("Update games", v -> {
             updating = !updating;
             showList();
         });
         title.addView(updateButton);
         page.addView(title);
-        listHelp = text("", 15, 0xFFBBBBBB);
+        listHelp = PocketUi.body(this, "");
+        listHelp.setTextColor(PocketUi.mutedColor(this));
         page.addView(listHelp);
         folderButton = button("Choose a folder", v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), BUILD_FOLDER));
         page.addView(folderButton);
-        folderLabel = text("No folder chosen yet", 15, 0xFFBBBBBB);
+        folderLabel = PocketUi.small(this, "No folder chosen yet");
         page.addView(folderLabel);
         CheckBox precache = new CheckBox(this);
         precache.setText("Precache shaders");
-        precache.setTextColor(Color.WHITE);
+        precache.setTextColor(PocketUi.textColor(this));
         precache.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         precache.setChecked(prefs().getBoolean("build_precache", true));
         precache.setOnCheckedChangeListener((box, checked) -> prefs().edit().putBoolean("build_precache", checked).apply());
         page.addView(precache);
-        page.addView(text("Works out the shaders a game's 3D models need, for it to build them the first time it starts instead of while you play. That first start takes longer.", 13, 0xFF999999));
-        keysLabel = text("", 15, 0xFFBBBBBB);
+        page.addView(PocketUi.small(this, "Works out the shaders a game's 3D models need, for it to build them the first time it starts instead of while you play. That first start takes longer."));
+        keysLabel = PocketUi.body(this, "");
+        keysLabel.setTextColor(PocketUi.mutedColor(this));
         page.addView(keysLabel);
         page.addView(button("Add console keys (aes_keys.txt)", v -> startActivityForResult(openable(), PICK_KEYS)));
         selectAll = button("Select all", v -> {
@@ -1876,12 +1892,12 @@ public final class Launcher extends Activity {
         progressBox = new LinearLayout(this);
         progressBox.setOrientation(LinearLayout.VERTICAL);
         progressBox.setVisibility(View.GONE);
-        currentLabel = text("", 16, Color.WHITE);
+        currentLabel = PocketUi.body(this, "");
         currentBar = bar();
-        totalLabel = text("", 16, Color.WHITE);
+        totalLabel = PocketUi.body(this, "");
         totalBar = bar();
-        noteLabel = text("", 13, 0xFF999999);
-        failuresLabel = text("", 14, 0xFFE07070);
+        noteLabel = PocketUi.small(this, "");
+        failuresLabel = text("", 14, 0xFFB63D32);
         for (View view : new View[] {currentLabel, currentBar, totalLabel, totalBar, noteLabel, failuresLabel}) {
             progressBox.addView(view);
         }
@@ -1904,6 +1920,7 @@ public final class Launcher extends Activity {
     private void scanFolder(Uri tree) {
         buildFolder = tree;
         folderLabel.setText("Looking for games...");
+        updateLauncherSecondDisplay();
         new Thread(() -> {
             List<Document> found = new ArrayList<>();
             findRoms(tree, DocumentsContract.getTreeDocumentId(tree), 0, found);
@@ -1926,7 +1943,7 @@ public final class Launcher extends Activity {
         folderButton.setVisibility(updating ? View.GONE : View.VISIBLE);
         folderLabel.setVisibility(updating ? View.GONE : View.VISIBLE);
         updateButton.setText(updating ? "New games" : "Update games");
-        updateButton.setSelected(updating);
+        styleSelected(updateButton, updating);
         List<String> labels = new ArrayList<>();
         List<Boolean> ticked = new ArrayList<>();
         if (updating) {
@@ -1952,12 +1969,16 @@ public final class Launcher extends Activity {
         for (int i = 0; i < labels.size(); i++) {
             CheckBox check = new CheckBox(this);
             check.setText(labels.get(i));
-            check.setTextColor(Color.WHITE);
+            check.setTextColor(PocketUi.textColor(this));
             check.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
             check.setChecked(ticked.get(i));
             check.setOnCheckedChangeListener((box, checked) -> updateStart());
             romChecks.add(check);
-            romList.addView(check);
+            LinearLayout card = PocketUi.listCard(this);
+            card.addView(check);
+            LinearLayout.LayoutParams cardParams = PocketUi.fill();
+            cardParams.bottomMargin = dp(8);
+            romList.addView(card, cardParams);
         }
         if (updating && pendingRebuild != null) {
             boolean selected = false;
@@ -1975,6 +1996,7 @@ public final class Launcher extends Activity {
         }
         selectAll.setVisibility(labels.size() > 1 ? View.VISIBLE : View.GONE);
         updateStart();
+        updateLauncherSecondDisplay();
     }
 
     /** the version of Pocket Native that built a game here, empty when it wasn't noted. */
@@ -2003,6 +2025,7 @@ public final class Launcher extends Activity {
         long ticked = romChecks.stream().filter(CheckBox::isChecked).count();
         startButton.setEnabled(ticked > 0 && !building);
         startButton.setText(ticked > 1 ? "Start, " + ticked + " games" : "Start");
+        updateLauncherSecondDisplay();
     }
 
     /** the ticked games built one after another by Builder, in its own process, its progress coming back here. */
@@ -2108,6 +2131,7 @@ public final class Launcher extends Activity {
                 noteLabel.setText(failuresLabel.length() > 0 ? "The build's log is build.log beside the games." : "");
                 updateStart();
             }
+            updateLauncherSecondDisplay();
         }
     };
 
@@ -2131,11 +2155,6 @@ public final class Launcher extends Activity {
     protected void onResume() {
         super.onResume();
         launcherResumed = true;
-        DisplayManager displays = getSystemService(DisplayManager.class);
-        if (displays != null && !displayListenerRegistered) {
-            displays.registerDisplayListener(launcherDisplayListener, new Handler(Looper.getMainLooper()));
-            displayListenerRegistered = true;
-        }
         // a builder that died never said it finished
         if (building && !busyBuilding()) {
             building = false;
@@ -2146,19 +2165,30 @@ public final class Launcher extends Activity {
         if (!building) {
             takeBuilt();
         }
+        ensureLauncherSecondDisplay();
+        launcherSecondDisplay.resume();
         updateLauncherSecondDisplay();
     }
 
     @Override
     protected void onPause() {
         launcherResumed = false;
-        dismissLauncherSecondDisplay();
-        DisplayManager displays = getSystemService(DisplayManager.class);
-        if (displays != null && displayListenerRegistered) {
-            displays.unregisterDisplayListener(launcherDisplayListener);
-            displayListenerRegistered = false;
+        if (launcherSecondDisplay != null) {
+            launcherSecondDisplay.pause();
         }
         super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (launcherSecondDisplay != null) {
+            launcherSecondDisplay.destroy();
+            launcherSecondDisplay = null;
+        }
+        launcherSecondDisplaySignature = null;
+        launcherSecondDisplayIconPath = null;
+        launcherSecondDisplayIcon = null;
+        super.onDestroy();
     }
 
     /** the games built here since, taken in without a dialog, the list refreshed. */
@@ -2742,31 +2772,33 @@ public final class Launcher extends Activity {
     /** the Device page in the game list's place, or the list back. */
     private void showDevice(boolean shown) {
         buildPage.setVisibility(View.GONE);
-        buildButton.setSelected(false);
         devicePage.setVisibility(shown ? View.VISIBLE : View.GONE);
         gamesPage.setVisibility(shown ? View.GONE : View.VISIBLE);
+        buildButton.setSelected(false);
         deviceButton.setSelected(shown);
         if (!shown) {
+            updateLauncherSecondDisplay();
             return;
         }
         LinearLayout page = settingsColumn();
         page.setPadding(dp(16), dp(8), dp(16), dp(12));
-        TextView heading = text("Device settings", 23, Color.WHITE);
-        heading.setTypeface(null, android.graphics.Typeface.BOLD);
+        TextView heading = PocketUi.title(this, "Device settings");
         heading.setPadding(0, 0, 0, dp(2));
         page.addView(heading);
-        TextView subtitle = text("Applies to every game", 14, 0xFFBBBBBB);
+        TextView subtitle = PocketUi.body(this, "Applies to every game");
+        subtitle.setTextColor(PocketUi.mutedColor(this));
         subtitle.setPadding(0, 0, 0, dp(6));
         page.addView(subtitle);
         EditText settingsSearch = new EditText(this);
         settingsSearch.setSingleLine(true);
-        settingsSearch.setTextColor(Color.WHITE);
-        settingsSearch.setHintTextColor(0xFF999999);
+        settingsSearch.setTextColor(PocketUi.textColor(this));
+        settingsSearch.setHintTextColor(PocketUi.mutedColor(this));
         settingsSearch.setHint("Search Device settings");
         settingsSearch.setContentDescription("Search Device settings");
         settingsSearch.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        settingsSearch.setPadding(dp(12), 0, dp(12), 0);
+        settingsSearch.setPadding(dp(14), 0, dp(14), 0);
+        settingsSearch.setBackground(PocketUi.round(this, PocketUi.background(this), 16, 0xFFE7D6BD, 1));
         settingsSearch.setOnFocusChangeListener((view, focused) -> {
             if (focused) {
                 deviceNavFocused = false;
@@ -2775,7 +2807,7 @@ public final class Launcher extends Activity {
         page.addView(settingsSearch, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(56)));
         settingsSearch.setText(deviceSearchText);
-        TextView prompt = text("D-pad: move · A / Enter: choose · B / Back: return", 13, 0xFF999999);
+        TextView prompt = PocketUi.small(this, "D-pad: move · A / Enter: choose · B / Back: return");
         prompt.setPadding(0, dp(2), 0, dp(4));
         page.addView(prompt);
 
@@ -2785,7 +2817,8 @@ public final class Launcher extends Activity {
             groups.put(section, group);
         }
         LinearLayout storageGroup = groups.get("Storage");
-        TextView storageSummary = text(storageSummary(), 15, 0xFFBBBBBB);
+        TextView storageSummary = PocketUi.body(this, storageSummary());
+        storageSummary.setTextColor(PocketUi.mutedColor(this));
         addSearchable(storageGroup, storageSummary, "storage automatic internal removable volume free space");
         Button chooseStorage = button("Choose storage", v -> chooseStorage(storageSummary));
         chooseStorage.setMinimumHeight(dp(48));
@@ -2853,17 +2886,20 @@ public final class Launcher extends Activity {
 
         TextView note = new TextView(this);
         note.setText("Changes take effect the next time a game starts. More settings are in the menu in game, the Menu button or Back, where Edit touch controls moves and sizes them.\n\nPocket Native " + version());
-        note.setTextColor(0xFF777777);
+        note.setTextColor(PocketUi.mutedColor(this));
         note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         note.setPadding(dp(4), dp(20), dp(4), 0);
         note.setTag("device-settings-note");
-        TextView noResults = text("No matching settings.", 15, 0xFFBBBBBB);
+        TextView noResults = PocketUi.body(this, "No matching settings.");
+        noResults.setTextColor(PocketUi.mutedColor(this));
         noResults.setPadding(dp(16), dp(20), dp(16), dp(12));
         noResults.setTag("device-settings-empty");
         noResults.setVisibility(View.GONE);
         LinearLayout content = settingsColumn();
         for (String section : DEVICE_SECTIONS) {
-            content.addView(groups.get(section));
+            LinearLayout.LayoutParams groupParams = PocketUi.fill();
+            groupParams.bottomMargin = dp(12);
+            content.addView(groups.get(section), groupParams);
         }
         content.addView(note);
         content.addView(noResults);
@@ -2885,12 +2921,14 @@ public final class Launcher extends Activity {
                     deviceSection = index;
                     updateDeviceNavigation(navigation, null, visibleSections, groups, deviceSection);
                     scrollSettingsTo(groups.get(DEVICE_SECTIONS[index]), scroll, true);
+                    updateLauncherSecondDisplay();
                 });
                 item.setOnFocusChangeListener((view, focused) -> {
                     if (focused) {
                         deviceNavFocused = true;
                         deviceSection = index;
                         updateDeviceNavigation(navigation, null, visibleSections, groups, deviceSection);
+                        updateLauncherSecondDisplay();
                     }
                 });
                 navigation.add(item);
@@ -2914,6 +2952,7 @@ public final class Launcher extends Activity {
                         String section = visibleSections.get(position);
                         deviceSection = sectionIndex(section);
                         scrollSettingsTo(groups.get(section), scroll, true);
+                        updateLauncherSecondDisplay();
                     }
                 }
 
@@ -2929,6 +2968,8 @@ public final class Launcher extends Activity {
         trackDeviceFocus(content, navigation, sectionSelector, visibleSections);
         devicePage.removeAllViews();
         devicePage.addView(page);
+        page.setBackgroundColor(PocketUi.background(this));
+        PocketUi.enter(page);
         settingsSearch.addTextChangedListener(new TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
@@ -2939,6 +2980,7 @@ public final class Launcher extends Activity {
                 boolean searchHadFocus = settingsSearch.hasFocus();
                 filterDeviceSettings(content, deviceSearchText);
                 updateDeviceNavigation(navigation, sectionSelector, visibleSections, groups, deviceSection);
+                updateLauncherSecondDisplay();
                 if (searchHadFocus) {
                     settingsSearch.post(settingsSearch::requestFocus);
                 }
@@ -2972,6 +3014,7 @@ public final class Launcher extends Activity {
                 restore.requestFocus();
             }
         });
+        updateLauncherSecondDisplay();
     }
 
     private int sectionIndex(String section) {
@@ -2995,7 +3038,7 @@ public final class Launcher extends Activity {
             }
             if (i < navigation.size()) {
                 navigation.get(i).setVisibility(visible ? View.VISIBLE : View.GONE);
-                navigation.get(i).setSelected(i == selected);
+                styleSelected(navigation.get(i), i == selected);
             }
         }
         if (visibleSections.isEmpty()) {
@@ -3037,7 +3080,7 @@ public final class Launcher extends Activity {
                 String section = key.substring(0, key.indexOf(':'));
                 deviceSection = sectionIndex(section);
                 for (int i = 0; i < navigation.size(); i++) {
-                    navigation.get(i).setSelected(i == deviceSection);
+                    styleSelected(navigation.get(i), i == deviceSection);
                 }
                 if (selector != null) {
                     int visibleIndex = visibleSections.indexOf(section);
@@ -3141,6 +3184,7 @@ public final class Launcher extends Activity {
                     prefs().edit().putString("storage_volume", values.get(which)).apply();
                     summary.setText(storageSummary());
                     choice.dismiss();
+                    updateLauncherSecondDisplay();
                 })
                 .setNegativeButton("Cancel", null)
                 .create();
@@ -3154,11 +3198,8 @@ public final class Launcher extends Activity {
     }
 
     private LinearLayout settingsGroup(String title) {
-        LinearLayout group = new LinearLayout(this);
-        group.setOrientation(LinearLayout.VERTICAL);
-        TextView heading = text(title, 19, Color.WHITE);
-        heading.setTypeface(null, android.graphics.Typeface.BOLD);
-        heading.setPadding(dp(16), dp(20), dp(16), 0);
+        LinearLayout group = PocketUi.card(this);
+        TextView heading = PocketUi.heading(this, title);
         group.addView(heading);
         group.setTag("device-settings-group");
         return group;
@@ -3409,13 +3450,13 @@ public final class Launcher extends Activity {
         section.setPadding(dp(16), dp(16), dp(16), 0);
         TextView name = new TextView(this);
         name.setText(title);
-        name.setTextColor(Color.WHITE);
+        name.setTextColor(PocketUi.textColor(this));
         name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
         name.setTypeface(null, android.graphics.Typeface.BOLD);
         section.addView(name);
         TextView about = new TextView(this);
         about.setText(help);
-        about.setTextColor(0xFF999999);
+        about.setTextColor(PocketUi.mutedColor(this));
         about.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         about.setLineSpacing(dp(2), 1f);
         section.addView(about);
@@ -3434,11 +3475,12 @@ public final class Launcher extends Activity {
             final int which = i;
             Button button = button(labels[i], v -> {
                 for (Button other : buttons) {
-                    other.setSelected(other == v);
+                    styleSelected(other, other == v);
                 }
                 pick.picked(which);
+                updateLauncherSecondDisplay();
             });
-            button.setSelected(i == chosen);
+            styleSelected(button, i == chosen);
             button.setEnabled(enabled);
             button.setAlpha(enabled ? 1f : 0.4f);
             buttons.add(button);
@@ -3496,6 +3538,7 @@ public final class Launcher extends Activity {
         } catch (IOException error) {
             Toast.makeText(this, "Could not save the setting: " + error.getMessage(), Toast.LENGTH_LONG).show();
         }
+        updateLauncherSecondDisplay();
     }
 
     @Override
