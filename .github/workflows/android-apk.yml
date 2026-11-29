@@ -13,9 +13,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-apk:
+  build-llvm:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    outputs:
+      version: ${{ steps.llvm-version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
 
@@ -26,14 +28,14 @@ jobs:
           version="$(sed -n 's/.*String LLVM = "\([^"]*\)";/\1/p' scripts/android/java/io/github/pocketnative/Builder.java)"
           test -n "$version"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "LLVM_ZIP=$RUNNER_TEMP/pocket-native-llvm/llvm-$version-android.zip" >> "$GITHUB_ENV"
 
       - name: Cache the Android LLVM compiler
         id: llvm-cache
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/pocket-native-llvm/llvm-${{ steps.llvm-version.outputs.version }}-android.zip
-          key: pocket-native-llvm-${{ runner.os }}-${{ steps.llvm-version.outputs.version }}-${{ hashFiles('kit/build-llvm.sh', 'kit/llvm/*.patch', 'scripts/android/Containerfile') }}
+          # Stable across app commits. Bump cache-v1 only when rebuilding the compiler is intentional.
+          key: pocket-native-llvm-${{ runner.os }}-${{ steps.llvm-version.outputs.version }}-cache-v1
 
       - name: Install LLVM build tools
         if: steps.llvm-cache.outputs.cache-hit != 'true'
@@ -48,7 +50,31 @@ jobs:
           ANDROID_NDK="$ANDROID_NDK_LATEST_HOME" JOBS=2 bash kit/build-llvm.sh "$RUNNER_TEMP/pocket-native-llvm" android
 
       - name: Check the Android LLVM compiler
-        run: test -f "$LLVM_ZIP"
+        run: test -f "$RUNNER_TEMP/pocket-native-llvm/llvm-${{ steps.llvm-version.outputs.version }}-android.zip"
+
+      - name: Share the Android LLVM compiler with the APK job
+        uses: actions/upload-artifact@v4
+        with:
+          name: pocket-native-llvm-${{ steps.llvm-version.outputs.version }}
+          path: ${{ runner.temp }}/pocket-native-llvm/llvm-${{ steps.llvm-version.outputs.version }}-android.zip
+          if-no-files-found: error
+          retention-days: 1
+
+  build-apk:
+    needs: build-llvm
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download the cached Android LLVM compiler
+        uses: actions/download-artifact@v4
+        with:
+          name: pocket-native-llvm-${{ needs.build-llvm.outputs.version }}
+          path: ${{ runner.temp }}/pocket-native-llvm
+
+      - name: Set the Android LLVM compiler path
+        run: echo "LLVM_ZIP=$RUNNER_TEMP/pocket-native-llvm/llvm-${{ needs.build-llvm.outputs.version }}-android.zip" >> "$GITHUB_ENV"
 
       - name: Build the test APK
         run: bash scripts/android/build.sh --test --out "$RUNNER_TEMP/pocket-native-apk"
