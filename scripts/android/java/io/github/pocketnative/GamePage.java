@@ -199,17 +199,18 @@ final class GamePage {
             ImageView image = new ImageView(context);
             image.setImageBitmap(bitmap);
             image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            image.setBackground(PocketUi.round(context, PocketUi.surfaceColor(context), 16, 0, 0));
+            image.setBackground(PocketUi.round(context, PocketUi.surfaceColor(context),
+                    PocketUi.RADIUS_CONTROL, 0, 0));
             image.setClipToOutline(true);
             frame.addView(image, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         } else {
             TextView initial = PocketUi.title(context,
                     model.title.isEmpty() ? "?" : model.title.substring(0, 1).toUpperCase());
-            initial.setTextSize(wide ? 54 : 44);
+            initial.setTextSize(wide ? 48 : 40);
             initial.setGravity(Gravity.CENTER);
             initial.setBackground(PocketUi.round(context, PocketUi.tonalSurfaceColor(context),
-                    16, PocketUi.outlineColor(context), 1));
+                    PocketUi.RADIUS_CONTROL, PocketUi.outlineColor(context), 1));
             frame.addView(initial, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
@@ -240,13 +241,13 @@ final class GamePage {
         LinearLayout card = PocketUi.listCard(context);
         card.setFocusable(true);
         card.setClickable(true);
-        card.setMinimumHeight(PocketUi.dp(context, 82));
+        card.setMinimumHeight(PocketUi.dp(context, 76));
         card.setBackground(PocketUi.ripple(context, areaBackground(context, false)));
         card.setEnabled(areaEnabled(model, area));
         card.setAlpha(card.isEnabled() ? 1f : 0.55f);
         card.addView(PocketUi.label(context, area.title));
         TextView description = PocketUi.small(context, area.description);
-        description.setPadding(0, PocketUi.dp(context, 3), 0, 0);
+        description.setPadding(0, PocketUi.dp(context, PocketUi.SPACE_1), 0, 0);
         card.addView(description);
         card.setContentDescription(area.title + ". " + area.description
                 + (card.isEnabled() ? "" : " Unavailable while the game is running."));
@@ -273,10 +274,11 @@ final class GamePage {
     private static StateListDrawable areaBackground(Context context, boolean focused) {
         StateListDrawable background = new StateListDrawable();
         background.addState(new int[] {android.R.attr.state_focused},
-                PocketUi.round(context, PocketUi.tonalSurfaceColor(context), 16,
+                PocketUi.round(context, PocketUi.tonalSurfaceColor(context), PocketUi.RADIUS_LIST,
                         PocketUi.focusColor(context), 2));
         background.addState(new int[0], PocketUi.round(context, PocketUi.surfaceColor(context),
-                16, focused ? PocketUi.focusColor(context) : PocketUi.outlineColor(context),
+                PocketUi.RADIUS_LIST,
+                focused ? PocketUi.focusColor(context) : PocketUi.outlineColor(context),
                 focused ? 2 : 1));
         return background;
     }
@@ -304,16 +306,14 @@ final class GamePage {
     }
 
     private static LinearLayout.LayoutParams cardParams(Context context) {
-        LinearLayout.LayoutParams params = PocketUi.fill();
-        params.topMargin = PocketUi.dp(context, PocketUi.SPACE_4);
-        params.bottomMargin = PocketUi.dp(context, PocketUi.SPACE_2);
+        LinearLayout.LayoutParams params = PocketUi.gapBottom(context, PocketUi.SPACE_2);
+        params.topMargin = PocketUi.dp(context, PocketUi.SPACE_2);
         return params;
     }
 
     private static LinearLayout.LayoutParams sectionHeadingParams(Context context) {
-        LinearLayout.LayoutParams params = PocketUi.fill();
-        params.topMargin = PocketUi.dp(context, PocketUi.SPACE_5);
-        params.bottomMargin = PocketUi.dp(context, PocketUi.SPACE_2);
+        LinearLayout.LayoutParams params = PocketUi.gapBottom(context, PocketUi.SPACE_2);
+        params.topMargin = PocketUi.dp(context, PocketUi.SPACE_4);
         return params;
     }
 
@@ -327,9 +327,7 @@ final class GamePage {
     }
 
     private static LinearLayout.LayoutParams buttonParams(Context context) {
-        LinearLayout.LayoutParams params = PocketUi.fill();
-        params.topMargin = PocketUi.dp(context, PocketUi.SPACE_2);
-        return params;
+        return PocketUi.gapTop(context, PocketUi.SPACE_3);
     }
 
     private static String required(String value) {
