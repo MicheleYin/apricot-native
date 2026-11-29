@@ -87,8 +87,9 @@ final class LibraryPage {
                     if (callbacks != null) callbacks.onAddGame();
                 }));
         root.addView(heading);
-        root.addView(PocketUi.small(context,
-                "Tap to play or prepare · hold or open options for a game's details."));
+        TextView hint = PocketUi.small(context,
+                "Tap to play or prepare · hold or open options for a game's details.");
+        root.addView(hint, PocketUi.gapTop(context, PocketUi.SPACE_1));
         search = new EditText(context);
         search.setSingleLine(true);
         search.setTextColor(PocketUi.textColor(context));
@@ -97,11 +98,10 @@ final class LibraryPage {
         search.setContentDescription("Search games by name or title ID");
         search.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        search.setPadding(PocketUi.dp(context, 16), 0, PocketUi.dp(context, 16), 0);
-        search.setBackground(PocketUi.round(context, PocketUi.background(context), 16,
-                PocketUi.outlineColor(context), 1));
-        LinearLayout.LayoutParams searchParams = PocketUi.fill();
-        searchParams.topMargin = PocketUi.dp(context, PocketUi.SPACE_3);
+        PocketUi.padField(search);
+        search.setBackground(PocketUi.round(context, PocketUi.background(context),
+                PocketUi.RADIUS_CONTROL, PocketUi.outlineColor(context), 1));
+        search.setMinHeight(PocketUi.dp(context, PocketUi.CONTROL_MIN));
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
@@ -111,14 +111,16 @@ final class LibraryPage {
             }
             @Override public void afterTextChanged(Editable value) {}
         });
-        root.addView(search, searchParams);
+        root.addView(search, PocketUi.gapTop(context, PocketUi.SPACE_3));
 
         filters = PocketUi.row(context);
         filters.setGravity(Gravity.CENTER_VERTICAL);
-        root.addView(filters);
+        filters.setTag("library-filters");
+        LinearLayout.LayoutParams filterParams = PocketUi.gapTop(context, PocketUi.SPACE_3);
+        root.addView(filters, filterParams);
         count = PocketUi.small(context, "");
-        count.setPadding(PocketUi.dp(context, 4), PocketUi.dp(context, 4),
-                PocketUi.dp(context, 4), PocketUi.dp(context, 8));
+        count.setPadding(0, PocketUi.dp(context, PocketUi.SPACE_2), 0,
+                PocketUi.dp(context, PocketUi.SPACE_2));
         root.addView(count);
 
         ScrollView scroll = new ScrollView(context);
@@ -152,10 +154,12 @@ final class LibraryPage {
         list.removeAllViews();
         if (next.games.isEmpty()) {
             TextView placeholder = PocketUi.body(context, next.emptyMessage);
-            placeholder.setPadding(PocketUi.dp(context, 20), PocketUi.dp(context, 24),
-                    PocketUi.dp(context, 20), PocketUi.dp(context, 24));
+            placeholder.setPadding(PocketUi.dp(context, PocketUi.SPACE_5),
+                    PocketUi.dp(context, PocketUi.SPACE_6),
+                    PocketUi.dp(context, PocketUi.SPACE_5),
+                    PocketUi.dp(context, PocketUi.SPACE_6));
             placeholder.setBackground(PocketUi.round(context, PocketUi.surfaceColor(context),
-                    18, PocketUi.outlineColor(context), 1));
+                    PocketUi.RADIUS_CARD, PocketUi.outlineColor(context), 1));
             list.addView(placeholder, PocketUi.fill());
             return;
         }
@@ -167,7 +171,8 @@ final class LibraryPage {
     private void addFilter(String label, int filter) {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-        params.setMargins(PocketUi.dp(context, 2), 0, PocketUi.dp(context, 2), 0);
+        params.setMargins(PocketUi.dp(context, PocketUi.SPACE_1), 0,
+                PocketUi.dp(context, PocketUi.SPACE_1), 0);
         filters.addView(PocketUi.chip(context, label, model != null && model.filter == filter,
                 view -> {
                     if (callbacks != null) {
@@ -192,7 +197,8 @@ final class LibraryPage {
                 icon = new ImageView(context);
                 icon.setImageBitmap(bitmap);
                 icon.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                icon.setBackground(PocketUi.round(context, PocketUi.background(context), 12, 0, 0));
+                icon.setBackground(PocketUi.round(context, PocketUi.background(context),
+                        PocketUi.RADIUS_LIST, 0, 0));
                 icon.setClipToOutline(true);
                 cover.addView(icon, new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -203,7 +209,7 @@ final class LibraryPage {
                     game.title.isEmpty() ? "?" : game.title.substring(0, 1).toUpperCase());
             initial.setGravity(Gravity.CENTER);
             initial.setBackground(PocketUi.round(context, PocketUi.tonalSurfaceColor(context),
-                    12, PocketUi.outlineColor(context), 1));
+                    PocketUi.RADIUS_LIST, PocketUi.outlineColor(context), 1));
             cover.addView(initial, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
@@ -271,9 +277,7 @@ final class LibraryPage {
     }
 
     private LinearLayout.LayoutParams cardParams() {
-        LinearLayout.LayoutParams params = PocketUi.fill();
-        params.bottomMargin = PocketUi.dp(context, PocketUi.SPACE_3);
-        return params;
+        return PocketUi.gapBottom(context, PocketUi.SPACE_3);
     }
 
     private static String required(String value) {

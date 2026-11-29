@@ -91,7 +91,7 @@ final class SettingsPage {
         page.addView(PocketUi.title(context, model.title));
         if (!model.subtitle.isEmpty()) {
             TextView subtitle = PocketUi.small(context, model.subtitle);
-            page.addView(subtitle);
+            page.addView(subtitle, PocketUi.gapTop(context, PocketUi.SPACE_1));
         }
 
         EditText search = new EditText(context);
@@ -102,14 +102,13 @@ final class SettingsPage {
         search.setContentDescription("Search settings");
         search.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        search.setPadding(PocketUi.dp(context, 14), 0, PocketUi.dp(context, 14), 0);
-        search.setBackground(PocketUi.round(context, PocketUi.background(context), 16,
-                PocketUi.outlineColor(context), 1));
-        LinearLayout.LayoutParams searchParams = PocketUi.fill();
-        searchParams.topMargin = PocketUi.dp(context, PocketUi.SPACE_2);
-        page.addView(search, searchParams);
+        PocketUi.padField(search);
+        search.setBackground(PocketUi.round(context, PocketUi.background(context),
+                PocketUi.RADIUS_CONTROL, PocketUi.outlineColor(context), 1));
+        search.setMinHeight(PocketUi.dp(context, PocketUi.CONTROL_MIN));
+        page.addView(search, PocketUi.gapTop(context, PocketUi.SPACE_3));
         TextView prompt = PocketUi.small(context, "D-pad: move · A / Enter: choose · B / Back: return");
-        page.addView(prompt);
+        page.addView(prompt, PocketUi.gapTop(context, PocketUi.SPACE_2));
 
         content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
@@ -119,14 +118,10 @@ final class SettingsPage {
             for (PageModels.Item item : section.items) {
                 View row = createItem(section, item);
                 itemViews.put(section.id + ":" + item.id, row);
-                LinearLayout.LayoutParams itemParams = PocketUi.fill();
-                itemParams.topMargin = PocketUi.dp(context, PocketUi.SPACE_2);
-                group.addView(row, itemParams);
+                group.addView(row, PocketUi.gapTop(context, PocketUi.SPACE_2));
             }
             sectionViews.put(section.id, group);
-            LinearLayout.LayoutParams groupParams = PocketUi.fill();
-            groupParams.bottomMargin = PocketUi.dp(context, PocketUi.SPACE_3);
-            content.addView(group, groupParams);
+            content.addView(group, PocketUi.gapBottom(context, PocketUi.SPACE_3));
         }
         if (model.showResetAll) {
             content.addView(PocketUi.button(context, "Reset all game settings",
@@ -140,8 +135,8 @@ final class SettingsPage {
         }
         if (!model.note.isEmpty()) {
             TextView note = PocketUi.small(context, model.note);
-            note.setPadding(PocketUi.dp(context, 4), PocketUi.dp(context, PocketUi.SPACE_4),
-                    PocketUi.dp(context, 4), PocketUi.dp(context, PocketUi.SPACE_2));
+            note.setPadding(0, PocketUi.dp(context, PocketUi.SPACE_4),
+                    0, PocketUi.dp(context, PocketUi.SPACE_2));
             content.addView(note);
         }
         noResults = PocketUi.body(context, "No matching settings.");
@@ -167,8 +162,10 @@ final class SettingsPage {
             body.addView(rail, railParams);
             body.addView(scroll, new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
-            page.addView(body, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+            LinearLayout.LayoutParams bodyParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
+            bodyParams.topMargin = PocketUi.dp(context, PocketUi.SPACE_3);
+            page.addView(body, bodyParams);
         } else {
             selector = new Spinner(context);
             ArrayAdapter<String> adapter = new ArrayAdapter<>(context,
@@ -185,8 +182,10 @@ final class SettingsPage {
                 }
                 @Override public void onNothingSelected(android.widget.AdapterView<?> parent) {}
             });
-            page.addView(selector, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, PocketUi.dp(context, 48)));
+            LinearLayout.LayoutParams selectorParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, PocketUi.dp(context, PocketUi.CONTROL_MIN));
+            selectorParams.topMargin = PocketUi.dp(context, PocketUi.SPACE_3);
+            page.addView(selector, selectorParams);
             page.addView(scroll, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         }
@@ -275,7 +274,8 @@ final class SettingsPage {
         TextView button = PocketUi.button(context, section.title, PocketUi.Kind.TONAL,
                 view -> selectSection(section.id, true));
         button.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
-        button.setPadding(PocketUi.dp(context, 12), 0, PocketUi.dp(context, 8), 0);
+        button.setPadding(PocketUi.dp(context, PocketUi.SPACE_3), 0,
+                PocketUi.dp(context, PocketUi.SPACE_2), 0);
         button.setOnFocusChangeListener((view, focused) -> {
             if (focused) selectSection(section.id, false);
         });
@@ -394,8 +394,6 @@ final class SettingsPage {
     }
 
     private LinearLayout.LayoutParams rowParams() {
-        LinearLayout.LayoutParams params = PocketUi.fill();
-        params.bottomMargin = PocketUi.dp(context, PocketUi.SPACE_2);
-        return params;
+        return PocketUi.gapBottom(context, PocketUi.SPACE_2);
     }
 }

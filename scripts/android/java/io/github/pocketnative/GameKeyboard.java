@@ -147,10 +147,10 @@ final class GameKeyboard {
         }
         field.setText(initial);
         field.setSelection(field.getText().length());
-        float density = activity.getResources().getDisplayMetrics().density;
         FrameLayout box = new FrameLayout(activity);
-        int horizontal = Math.round(20 * density);
-        box.setPadding(horizontal, Math.round(8 * density), horizontal, 0);
+        box.setPadding(PocketUi.dp(activity, PocketUi.SPACE_5),
+                PocketUi.dp(activity, PocketUi.SPACE_2),
+                PocketUi.dp(activity, PocketUi.SPACE_5), 0);
         box.addView(field);
 
         AlertDialog.Builder builder = new AlertDialog.Builder(activity)
