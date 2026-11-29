@@ -5,6 +5,7 @@ import android.app.ActivityManager;
 import android.app.ActivityOptions;
 import android.app.AlertDialog;
 import android.app.PendingIntent;
+import android.app.Presentation;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -34,8 +35,11 @@ import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Display;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
 import android.widget.ArrayAdapter;
 import android.widget.BaseAdapter;
 import android.widget.Button;
@@ -62,7 +66,9 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -75,8 +81,8 @@ import org.json.JSONObject;
  * for a newer release from GitHub. A game plays in Game, in a process of its
  * own.
  *
- * Each game is a folder named after its title id in games/, in the app's
- * folder on a removable card when there is one, else on shared storage:
+ * Each game is a folder named after its title id in games/, in one of the
+ * app-specific storage volumes selected in Device > Storage:
  * game.3ds, sysdata/ and data/ (saves, its log), with name.txt and icon.png
  * from the game's own banner. Its recompiled code goes in code/ in the app's
  * own storage, read only, where Android lets an app load code from.
@@ -90,6 +96,19 @@ public final class Launcher extends Activity {
     private static final int PICK_KEYS = 4;
     private static final int SAVE_EXPORT = 5;
     private static final int SAVE_IMPORT = 6;
+    private static final String[] DEVICE_SECTIONS = {
+        "Storage", "Screen & display", "Controls", "Diagnostics"
+    };
+
+    private static final class DeviceSettingTag {
+        final String key;
+        final String searchTerms;
+
+        DeviceSettingTag(String key, String searchTerms) {
+            this.key = key;
+            this.searchTerms = searchTerms;
+        }
+    }
     /** a shortcut's intent: the game in the "game" extra, played at once. */
     private static final String PLAY_GAME = "io.github.pocketnative.PLAY";
     private static final String RELEASES = "https://api.github.com/repos/whovian64/pocket-native/releases/latest";
@@ -97,16 +116,55 @@ public final class Launcher extends Activity {
     private final List<File> games = new ArrayList<>();
     private final List<File> displayedGames = new ArrayList<>();
     private volatile boolean saveFlowActive;
+    private volatile boolean storageMoveActive;
     private File saveFlowGame;
     private GameList list;
+    private ListView gameListView;
+    private File selectedGame;
     private TextView empty;
     private TextView libraryCount;
     private EditText search;
     private Spinner sortSpinner, filterSpinner;
     /** the game list, and the Device page in its place while Device is lit. */
     private View gamesPage;
-    private ScrollView devicePage;
+    private FrameLayout devicePage;
     private Button deviceButton;
+    private AlertDialog gameSettingsDialog;
+    private AlertDialog gameSettingsChoiceDialog;
+    private AlertDialog gameSettingsConfirmDialog;
+    private int deviceSection;
+    private int gameSettingsSection;
+    private boolean deviceNavFocused;
+    private boolean gameSettingsNavFocused;
+    private String deviceFocusKey = "";
+    private String deviceSearchText = "";
+    private String gameSettingsFocusId = "";
+    private File gameSettingsFocusFolder;
+    private boolean launcherResumed;
+    private boolean displayListenerRegistered;
+    private Presentation launcherPresentation;
+    private Display launcherPresentationDisplay;
+    private File launcherPresentationGame;
+    private ImageView launcherCover;
+    private TextView launcherTitle;
+    private TextView launcherTitleId;
+    private TextView launcherSummary;
+    private final DisplayManager.DisplayListener launcherDisplayListener = new DisplayManager.DisplayListener() {
+        @Override
+        public void onDisplayAdded(int displayId) {
+            updateLauncherSecondDisplay();
+        }
+
+        @Override
+        public void onDisplayRemoved(int displayId) {
+            updateLauncherSecondDisplay();
+        }
+
+        @Override
+        public void onDisplayChanged(int displayId) {
+            updateLauncherSecondDisplay();
+        }
+    };
 
     @Override
     protected void onCreate(Bundle state) {
@@ -133,7 +191,7 @@ public final class Launcher extends Activity {
         page.setOrientation(LinearLayout.VERTICAL);
         gamesPage = page;
         body.addView(page);
-        devicePage = new ScrollView(this);
+        devicePage = new FrameLayout(this);
         devicePage.setVisibility(View.GONE);
         body.addView(devicePage);
         buildPage = new ScrollView(this);
@@ -175,12 +233,28 @@ public final class Launcher extends Activity {
         page.addView(empty);
 
         ListView view = new ListView(this);
+        gameListView = view;
         view.setDivider(new ColorDrawable(0xFF202020));
         view.setDividerHeight(1);
         view.setSelector(highlight(Color.TRANSPARENT));
         list = new GameList();
         view.setAdapter(list);
-        view.setOnItemClickListener((parent, row, position, id) -> play(displayedGames.get(position)));
+        view.setOnItemClickListener((parent, row, position, id) -> {
+            File folder = displayedGames.get(position);
+            selectGame(folder);
+            play(folder);
+        });
+        view.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(android.widget.AdapterView<?> parent, View row, int position, long id) {
+                if (position >= 0 && position < displayedGames.size()) {
+                    selectGame(displayedGames.get(position));
+                }
+            }
+
+            @Override
+            public void onNothingSelected(android.widget.AdapterView<?> parent) {}
+        });
         view.setOnItemLongClickListener((parent, row, position, id) -> {
             pin(displayedGames.get(position));
             return true;
@@ -242,7 +316,12 @@ public final class Launcher extends Activity {
     }
 
     private int dp(int value) {
-        return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics());
+        return dp(this, value);
+    }
+
+    private int dp(Context context, int value) {
+        return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value,
+                context.getResources().getDisplayMetrics());
     }
 
     /** an equal share of a row, a button's height. */
@@ -263,13 +342,17 @@ public final class Launcher extends Activity {
     }
 
     private Button button(String label, View.OnClickListener action) {
-        Button button = new Button(this);
+        return button(this, label, action);
+    }
+
+    private Button button(Context context, String label, View.OnClickListener action) {
+        Button button = new Button(context);
         button.setText(label);
         button.setAllCaps(false);
         button.setTextColor(Color.WHITE);
         // on one line, the text smaller where the button is narrow
         button.setMaxLines(1);
-        button.setPadding(dp(4), 0, dp(4), 0);
+        button.setPadding(dp(context, 4), 0, dp(context, 4), 0);
         button.setAutoSizeTextTypeUniformWithConfiguration(9, 16, 1, TypedValue.COMPLEX_UNIT_SP);
         button.setBackground(highlight(GREY));
         button.setOnClickListener(action);
@@ -299,11 +382,7 @@ public final class Launcher extends Activity {
 
     // ---- the games
 
-    /**
-     * the app's folders on each storage volume, the one with the most room
-     * first, which new games go on: a card's small boot partition is
-     * mounted as a card too.
-     */
+    /** Mounted app-specific volumes, ordered by free space for Automatic mode. */
     private List<File> volumes() {
         List<File> found = new ArrayList<>();
         for (File dir : getExternalFilesDirs(null)) {
@@ -315,6 +394,38 @@ public final class Launcher extends Activity {
         return found;
     }
 
+    private File selectedVolume() throws IOException {
+        return StorageLane.chooseVolume(volumes(), prefs().getString("storage_volume", ""));
+    }
+
+    private File selectedGames() throws IOException {
+        File volume = selectedVolume();
+        if (volume == null) {
+            throw new IOException("the selected storage is unavailable; choose a mounted volume in Device > Storage");
+        }
+        return new File(volume, "games");
+    }
+
+    private static String locationKey(String id) {
+        return "game_location_" + id;
+    }
+
+    private void rememberLocation(File folder) throws IOException {
+        prefs().edit().putString(locationKey(folder.getName()), folder.getCanonicalPath()).apply();
+    }
+
+    private boolean isCanonicalLocation(File folder) {
+        String remembered = prefs().getString(locationKey(folder.getName()), "");
+        if (remembered.isEmpty()) {
+            return true;
+        }
+        try {
+            return folder.getCanonicalPath().equals(new File(remembered).getCanonicalPath());
+        } catch (IOException error) {
+            return false;
+        }
+    }
+
     private File codeFor(String id) {
         return new File(new File(getFilesDir(), "code"), id + ".so");
     }
@@ -324,6 +435,12 @@ public final class Launcher extends Activity {
             keysLabel.setText(keysFile().isFile() ? "Console keys: added" : "Console keys: none, needed for .cia files and encrypted games");
         }
         games.clear();
+        java.util.Map<String, File> discovered = new java.util.LinkedHashMap<>();
+        java.util.Map<String, File> preferred = new java.util.LinkedHashMap<>();
+        java.util.Map<String, String> remembered = prefs().getAll().entrySet().stream()
+                .filter(entry -> entry.getKey().startsWith("game_location_") && entry.getValue() instanceof String)
+                .collect(java.util.stream.Collectors.toMap(entry -> entry.getKey().substring("game_location_".length()),
+                        entry -> (String) entry.getValue()));
         for (File volume : volumes()) {
             File[] folders = new File(volume, "games").listFiles();
             if (folders == null) {
@@ -332,10 +449,30 @@ public final class Launcher extends Activity {
             for (File folder : folders) {
                 // not one still coming in, or left half copied
                 if (!folder.getName().startsWith(".") && new File(folder, "game.3ds").isFile()) {
-                    games.add(folder);
+                    String id = folder.getName();
+                    discovered.putIfAbsent(id, folder);
+                    String canonical = remembered.get(id);
+                    try {
+                        if (canonical != null && folder.getCanonicalPath().equals(new File(canonical).getCanonicalPath())) {
+                            preferred.put(id, folder);
+                        }
+                    } catch (IOException ignored) {
+                    }
                 }
             }
         }
+        discovered.putAll(preferred);
+        SharedPreferences.Editor locations = prefs().edit();
+        for (java.util.Map.Entry<String, File> entry : discovered.entrySet()) {
+            games.add(entry.getValue());
+            try {
+                if (!remembered.containsKey(entry.getKey())) {
+                    locations.putString(locationKey(entry.getKey()), entry.getValue().getCanonicalPath());
+                }
+            } catch (IOException ignored) {
+            }
+        }
+        locations.apply();
         Collections.sort(games, (a, b) -> name(a).compareToIgnoreCase(name(b)));
         updateGameList();
         // the games as the app's shortcuts too, for launchers that list them
@@ -394,6 +531,173 @@ public final class Launcher extends Activity {
                 ? games.size() + (games.size() == 1 ? " game" : " games")
                 : displayedGames.size() + " of " + games.size() + " games");
         list.notifyDataSetChanged();
+        if (selectedGame == null || !displayedGames.contains(selectedGame)) {
+            selectedGame = displayedGames.isEmpty() ? null : displayedGames.get(0);
+            if (selectedGame != null && gameListView != null) {
+                gameListView.setSelection(0);
+            }
+        }
+        updateLauncherSecondDisplay();
+    }
+
+    private void selectGame(File folder) {
+        if (folder != null && !folder.equals(selectedGame)) {
+            selectedGame = folder;
+            updateLauncherSecondDisplay();
+        }
+    }
+
+    /** The launcher owns the second display only while it is the active app. */
+    private void updateLauncherSecondDisplay() {
+        if (!launcherResumed || selectedGame == null) {
+            dismissLauncherSecondDisplay();
+            return;
+        }
+        DisplayManager displays = getSystemService(DisplayManager.class);
+        if (displays == null) {
+            dismissLauncherSecondDisplay();
+            return;
+        }
+        int primaryDisplay = getWindowManager().getDefaultDisplay().getDisplayId();
+        Display target = null;
+        for (Display display : displays.getDisplays()) {
+            if (display.getDisplayId() != primaryDisplay) {
+                target = display;
+                break;
+            }
+        }
+        if (target == null) {
+            dismissLauncherSecondDisplay();
+            return;
+        }
+        if (launcherPresentation == null
+                || launcherPresentationDisplay == null
+                || launcherPresentationDisplay.getDisplayId() != target.getDisplayId()) {
+            dismissLauncherSecondDisplay();
+            showLauncherSecondDisplay(target);
+        }
+        if (launcherPresentation == null) {
+            return;
+        }
+        boolean gameChanged = !selectedGame.equals(launcherPresentationGame);
+        launcherPresentationGame = selectedGame;
+        launcherTitle.setText(name(selectedGame));
+        launcherTitleId.setText("Title ID  " + selectedGame.getName());
+        String built = builtWith(selectedGame);
+        String current = version();
+        String buildStatus = built.isEmpty() ? "Build version not recorded"
+                : current.equals(built) ? "Up to date · Pocket Native " + built
+                : "Built with Pocket Native " + built;
+        File gameFile = new File(selectedGame, "game.3ds");
+        File volume = selectedGame.getParentFile().getParentFile();
+        String storage = volumeLabel(volume) + " · " + formatStorage(volume.getUsableSpace()) + " free";
+        String gameSize = String.format(Locale.ROOT, "%.1f GB", gameFile.length() / 1_000_000_000.0);
+        launcherSummary.setText("Build  " + buildStatus
+                + "\nGame file  " + gameSize
+                + "\nStorage  " + storage);
+        if (gameChanged) {
+            launcherCover.setImageDrawable(new ColorDrawable(GREY));
+            Bitmap cover = BitmapFactory.decodeFile(new File(selectedGame, "icon.png").getPath());
+            if (cover != null) {
+                launcherCover.setImageBitmap(cover);
+                launcherCover.setContentDescription(name(selectedGame) + " cover");
+            } else {
+                launcherCover.setContentDescription("No cover available");
+            }
+        }
+    }
+
+    private void showLauncherSecondDisplay(Display target) {
+        Presentation presentation = new Presentation(this, target);
+        Context context = presentation.getContext();
+        ScrollView scroll = new ScrollView(context);
+        LinearLayout content = new LinearLayout(context);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(context, 24), dp(context, 20), dp(context, 24), dp(context, 20));
+        content.setBackgroundColor(0xFF101010);
+        TextView heading = text(context, "POCKET NATIVE  ·  LIBRARY", 14, 0xFFBBBBBB);
+        heading.setPadding(0, 0, 0, dp(context, 12));
+        content.addView(heading);
+
+        LinearLayout game = new LinearLayout(context);
+        game.setOrientation(LinearLayout.HORIZONTAL);
+        game.setGravity(Gravity.CENTER_VERTICAL);
+        launcherCover = new ImageView(context);
+        launcherCover.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        game.addView(launcherCover, new LinearLayout.LayoutParams(dp(context, 132), dp(context, 132)));
+        LinearLayout identity = new LinearLayout(context);
+        identity.setOrientation(LinearLayout.VERTICAL);
+        identity.setPadding(dp(context, 20), 0, 0, 0);
+        launcherTitle = text(context, "", 26, Color.WHITE);
+        launcherTitle.setMaxLines(2);
+        launcherTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        launcherTitleId = text(context, "", 16, 0xFFBBBBBB);
+        identity.addView(launcherTitle);
+        identity.addView(launcherTitleId);
+        game.addView(identity, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        content.addView(game);
+
+        launcherSummary = text(context, "", 17, Color.WHITE);
+        launcherSummary.setPadding(0, dp(context, 18), 0, dp(context, 18));
+        content.addView(launcherSummary);
+
+        LinearLayout actions = new LinearLayout(context);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        Button play = button(context, "Play", view -> {
+            File folder = launcherPresentationGame;
+            if (folder != null) {
+                selectGame(folder);
+                play(folder);
+            }
+        });
+        play.setContentDescription("Play selected game");
+        Button details = button(context, "Details", view -> {
+            File folder = launcherPresentationGame;
+            if (folder != null) {
+                selectGame(folder);
+                showGameDetails(folder);
+            }
+        });
+        details.setContentDescription("Show details for selected game");
+        actions.addView(play, new LinearLayout.LayoutParams(0, dp(context, 52), 1));
+        actions.addView(details, new LinearLayout.LayoutParams(0, dp(context, 52), 1));
+        content.addView(actions);
+        scroll.addView(content);
+        presentation.setContentView(scroll);
+        presentation.setCancelable(false);
+        Window window = presentation.getWindow();
+        if (window != null) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                    | WindowManager.LayoutParams.FLAG_FULLSCREEN
+                    | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            window.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        }
+        try {
+            presentation.show();
+            launcherPresentation = presentation;
+            launcherPresentationDisplay = target;
+        } catch (WindowManager.InvalidDisplayException error) {
+            presentation.dismiss();
+            launcherCover = null;
+            launcherTitle = null;
+            launcherTitleId = null;
+            launcherSummary = null;
+        }
+    }
+
+    private void dismissLauncherSecondDisplay() {
+        if (launcherPresentation != null) {
+            launcherPresentation.dismiss();
+            launcherPresentation = null;
+        }
+        launcherPresentationDisplay = null;
+        launcherPresentationGame = null;
+        launcherCover = null;
+        launcherTitle = null;
+        launcherTitleId = null;
+        launcherSummary = null;
     }
 
     /** the game's name: its profile's, or the one its banner gives. */
@@ -468,8 +772,16 @@ public final class Launcher extends Activity {
             text.setSingleLine(true);
             text.setEllipsize(android.text.TextUtils.TruncateAt.END);
             row.addView(text, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-            Button details = button("Details", v -> showGameDetails(folder));
+            Button details = button("Details", v -> {
+                selectGame(folder);
+                showGameDetails(folder);
+            });
             details.setContentDescription("Details for " + name(folder));
+            details.setOnFocusChangeListener((view, focused) -> {
+                if (focused) {
+                    selectGame(folder);
+                }
+            });
             details.setOnLongClickListener(v -> {
                 pin(folder);
                 return true;
@@ -489,6 +801,8 @@ public final class Launcher extends Activity {
         String size = String.format(Locale.ROOT, "%.1f MB", new File(folder, "game.3ds").length() / (1024.0 * 1024.0));
         String details = "Title ID: " + folder.getName()
                 + "\nGame file: " + size
+                + "\nStorage: " + volumeLabel(folder.getParentFile().getParentFile())
+                + (isCanonicalLocation(folder) ? "" : " (this is an older copy; its current volume is unavailable)")
                 + "\nBuild status: " + buildStatus;
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
@@ -496,8 +810,13 @@ public final class Launcher extends Activity {
         content.addView(text(details, 16, Color.WHITE));
         Button rebuild = button("Rebuild / retry", null);
         content.addView(rebuild);
+        Button gameSettings = button("Game settings", null);
+        gameSettings.setEnabled(!titleIsRunning(folder));
+        content.addView(gameSettings);
         Button save = button("Manage save", null);
         content.addView(save);
+        Button move = button("Move game to another volume", null);
+        content.addView(move);
         Button help = button("Help & report", null);
         content.addView(help);
         AlertDialog dialog = new AlertDialog.Builder(this)
@@ -511,15 +830,501 @@ public final class Launcher extends Activity {
             dialog.dismiss();
             rebuildGame(folder);
         });
+        gameSettings.setOnClickListener(v -> {
+            dialog.dismiss();
+            showGameSettings(folder);
+        });
         save.setOnClickListener(v -> {
             dialog.dismiss();
             manageSave(folder);
+        });
+        move.setOnClickListener(v -> {
+            dialog.dismiss();
+            chooseMoveTarget(folder);
         });
         help.setOnClickListener(v -> {
             dialog.dismiss();
             showGameHelp(folder);
         });
         dialog.show();
+    }
+
+    /** Edits the frontend's native GameSettings file, never a parallel preference store. */
+    private void showGameSettings(File folder) {
+        if (titleIsRunning(folder)) {
+            Toast.makeText(this, "Close this game before changing its settings", Toast.LENGTH_LONG).show();
+            return;
+        }
+        String encoded = GameSettingsBridge.snapshot(folder.getAbsolutePath(), getFilesDir().getAbsolutePath());
+        if (encoded == null) {
+            Toast.makeText(this, "Could not read this game's settings", Toast.LENGTH_LONG).show();
+            return;
+        }
+        try {
+            if (gameSettingsFocusFolder == null
+                    || !gameSettingsFocusFolder.getAbsolutePath().equals(folder.getAbsolutePath())) {
+                gameSettingsFocusFolder = folder;
+                gameSettingsFocusId = "";
+                gameSettingsNavFocused = false;
+            }
+            JSONObject snapshot = new JSONObject(encoded);
+            JSONArray rows = snapshot.getJSONArray("rows");
+            LinearLayout content = settingsColumn();
+            Map<String, LinearLayout> sections = new LinkedHashMap<>();
+            Map<String, View> settingViews = new LinkedHashMap<>();
+            List<String> sectionNames = new ArrayList<>();
+            String focusSection = null;
+            for (int i = 0; i < rows.length(); i++) {
+                JSONObject row = rows.getJSONObject(i);
+                String section = row.getString("section");
+                if (!sections.containsKey(section)) {
+                    LinearLayout group = settingsGroup(section);
+                    sections.put(section, group);
+                    sectionNames.add(section);
+                    content.addView(group);
+                }
+                String id = row.getString("id");
+                if (id.equals(gameSettingsFocusId)) {
+                    focusSection = section;
+                }
+                String label = row.getString("label");
+                String value = row.getString("value");
+                boolean followsDefault = row.getBoolean("followsDefault");
+                String shownValue = (followsDefault ? "Default · " : "") + value;
+                LinearLayout setting = new LinearLayout(this);
+                setting.setOrientation(LinearLayout.VERTICAL);
+                setting.setGravity(Gravity.CENTER_VERTICAL);
+                setting.setPadding(dp(14), dp(10), dp(14), dp(10));
+                setting.setBackground(highlight(0xFF202020));
+                TextView title = text(label, 16, Color.WHITE);
+                title.setTypeface(null, android.graphics.Typeface.BOLD);
+                TextView current = text(shownValue, 13, followsDefault ? 0xFFBBBBBB : 0xFF78AAFF);
+                setting.addView(title);
+                setting.addView(current);
+                setting.setContentDescription(label + ": " + shownValue);
+                setting.setFocusable(true);
+                setting.setMinimumHeight(dp(64));
+                setting.setOnFocusChangeListener((view, focused) -> {
+                    if (focused) {
+                        gameSettingsNavFocused = false;
+                        gameSettingsFocusId = id;
+                    }
+                });
+                setting.setOnClickListener(v -> {
+                    gameSettingsFocusId = id;
+                    chooseGameSetting(folder, id, label, row);
+                });
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                params.setMargins(0, dp(3), 0, dp(3));
+                sections.get(section).addView(setting, params);
+                settingViews.put(id, setting);
+            }
+            if (focusSection == null && !sectionNames.isEmpty()) {
+                focusSection = sectionNames.get(0);
+            }
+            if (focusSection != null && !gameSettingsNavFocused) {
+                gameSettingsSection = Math.max(0, sectionNames.indexOf(focusSection));
+            }
+            Button reset = button("Reset all game settings", null);
+            reset.setOnClickListener(v -> confirmResetGameSettings(folder));
+            reset.setOnFocusChangeListener((view, focused) -> {
+                if (focused) {
+                    gameSettingsFocusId = "reset-all";
+                }
+            });
+            content.addView(reset, settingsButtonParams());
+            Button resetAdvanced = button("Reset advanced settings only", null);
+            resetAdvanced.setEnabled(snapshot.optBoolean("advancedOverride", false));
+            resetAdvanced.setOnClickListener(v -> confirmResetAdvancedSettings(folder));
+            resetAdvanced.setOnFocusChangeListener((view, focused) -> {
+                if (focused) {
+                    gameSettingsFocusId = "reset-advanced";
+                }
+            });
+            content.addView(resetAdvanced, settingsButtonParams());
+
+            TextView note = text("Default follows the global setting, this game's profile, or built-in defaults. Device settings stay global.\nD-pad: move · A / Enter: open · B / Back: return",
+                    14, 0xFFBBBBBB);
+            note.setPadding(0, 0, 0, dp(12));
+            note.setLineSpacing(dp(2), 1f);
+            ScrollView scroll = new ScrollView(this);
+            scroll.setFillViewport(true);
+            scroll.addView(content);
+            LinearLayout page = settingsColumn();
+            page.setPadding(dp(16), dp(12), dp(16), dp(12));
+            page.addView(note);
+            boolean wide = getResources().getConfiguration().screenWidthDp >= 720;
+            List<Button> navigation = new ArrayList<>();
+            if (wide) {
+                LinearLayout body = new LinearLayout(this);
+                body.setOrientation(LinearLayout.HORIZONTAL);
+                LinearLayout rail = new LinearLayout(this);
+                rail.setOrientation(LinearLayout.VERTICAL);
+                rail.setPadding(0, 0, dp(12), 0);
+                for (int i = 0; i < sectionNames.size(); i++) {
+                    final int index = i;
+                    Button item = settingsNavButton(sectionNames.get(i), i == gameSettingsSection, v -> {
+                        selectGameSettingsSection(index, sectionNames, sections, scroll, navigation);
+                    });
+                    item.setOnFocusChangeListener((view, focused) -> {
+                        if (focused) {
+                            gameSettingsNavFocused = true;
+                            gameSettingsSection = index;
+                            selectNavigation(navigation, index);
+                        }
+                    });
+                    navigation.add(item);
+                    rail.addView(item, settingsButtonParams());
+                }
+                body.addView(rail, new LinearLayout.LayoutParams(dp(176), ViewGroup.LayoutParams.MATCH_PARENT));
+                body.addView(scroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+                page.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+            } else {
+                Spinner selector = spinner(sectionNames.toArray(new String[0]));
+                selector.setOnFocusChangeListener((view, focused) -> {
+                    if (focused) {
+                        gameSettingsNavFocused = true;
+                    }
+                });
+                if (!sectionNames.isEmpty()) {
+                    selector.setSelection(Math.max(0, Math.min(gameSettingsSection, sectionNames.size() - 1)));
+                }
+                page.addView(selector, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
+                selector.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+                    @Override
+                    public void onItemSelected(android.widget.AdapterView<?> parent, View view, int position, long id) {
+                        gameSettingsSection = position;
+                        scrollSettingsTo(sections.get(sectionNames.get(position)), scroll, true);
+                    }
+
+                    @Override
+                    public void onNothingSelected(android.widget.AdapterView<?> parent) {}
+                });
+                page.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+            }
+            if (gameSettingsDialog != null && gameSettingsDialog.isShowing()) {
+                gameSettingsDialog.dismiss();
+            }
+            gameSettingsDialog = new AlertDialog.Builder(this)
+                    .setTitle(name(folder) + " settings")
+                    .setView(page)
+                    .setPositiveButton("Done", null)
+                    .create();
+            gameSettingsDialog.setOnKeyListener((dialog, keyCode, event) ->
+                    handleSettingsControllerKey(gameSettingsDialog, keyCode, event));
+            gameSettingsDialog.show();
+            if (gameSettingsNavFocused) {
+                View navFocus = wide && !navigation.isEmpty()
+                        ? navigation.get(Math.max(0, Math.min(gameSettingsSection, navigation.size() - 1)))
+                        : page.getChildAt(1);
+                if (navFocus != null) {
+                    gameSettingsDialog.getWindow().getDecorView().post(navFocus::requestFocus);
+                }
+            } else if (gameSettingsFocusId.startsWith("reset-")) {
+                View resetFocus = gameSettingsFocusId.equals("reset-advanced") && resetAdvanced.isEnabled()
+                        ? resetAdvanced : reset;
+                gameSettingsDialog.getWindow().getDecorView().post(resetFocus::requestFocus);
+            } else {
+                View restore = settingViews.get(gameSettingsFocusId);
+                if (restore == null && !settingViews.isEmpty()) {
+                    restore = settingViews.values().iterator().next();
+                    gameSettingsFocusId = rows.getJSONObject(0).getString("id");
+                }
+                if (restore != null) {
+                    View focusView = restore;
+                    gameSettingsDialog.getWindow().getDecorView().post(focusView::requestFocus);
+                }
+            }
+            if (gameSettingsDialog.getWindow() != null) {
+                int width = Math.min(dp(820), getResources().getDisplayMetrics().widthPixels - dp(32));
+                int height = (int) (getResources().getDisplayMetrics().heightPixels * 0.84f);
+                gameSettingsDialog.getWindow().setLayout(width, height);
+            }
+        } catch (Exception error) {
+            Toast.makeText(this, "Could not read this game's settings", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private LinearLayout settingsColumn() {
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        return column;
+    }
+
+    private LinearLayout.LayoutParams settingsButtonParams() {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.setMargins(0, dp(3), 0, dp(3));
+        return params;
+    }
+
+    private Button settingsNavButton(String label, boolean selected, View.OnClickListener action) {
+        Button button = button(label, action);
+        button.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
+        button.setPadding(dp(12), 0, dp(8), 0);
+        button.setMinHeight(dp(48));
+        button.setSelected(selected);
+        return button;
+    }
+
+    private void selectGameSettingsSection(int index, List<String> names,
+            Map<String, LinearLayout> sections, ScrollView scroll,
+            List<Button> navigation) {
+        if (index < 0 || index >= names.size()) {
+            return;
+        }
+        gameSettingsSection = index;
+        selectNavigation(navigation, index);
+        scrollSettingsTo(sections.get(names.get(index)), scroll, true);
+    }
+
+    private void selectNavigation(List<Button> navigation, int selected) {
+        for (int i = 0; i < navigation.size(); i++) {
+            navigation.get(i).setSelected(i == selected);
+        }
+    }
+
+    private void scrollSettingsTo(View section, ScrollView scroll, boolean focus) {
+        if (section == null) {
+            return;
+        }
+        scroll.post(() -> {
+            scroll.smoothScrollTo(0, section.getTop());
+            if (focus) {
+                View target = firstFocusable(section);
+                if (target != null) {
+                    target.requestFocus();
+                }
+            }
+        });
+    }
+
+    private View firstFocusable(View view) {
+        if (view.getVisibility() != View.VISIBLE || !view.isEnabled()) {
+            return null;
+        }
+
+        if (view.isFocusable()) {
+            return view;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View found = firstFocusable(group.getChildAt(i));
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    private void chooseGameSetting(File folder, String id, String label, JSONObject row) {
+        if (titleIsRunning(folder)) {
+            Toast.makeText(this, "Close this game before changing its settings", Toast.LENGTH_LONG).show();
+            return;
+        }
+        try {
+            JSONArray choices = row.getJSONArray("choices");
+            String[] labels = new String[choices.length()];
+            String[] values = new String[choices.length()];
+            for (int i = 0; i < choices.length(); i++) {
+                JSONObject choice = choices.getJSONObject(i);
+                labels[i] = choice.getString("label");
+                values[i] = choice.getString("value");
+            }
+            gameSettingsChoiceDialog = new AlertDialog.Builder(this)
+                    .setTitle(label)
+                    .setItems(labels, (dialog, which) -> {
+                        if (titleIsRunning(folder)) {
+                            Toast.makeText(this, "Close this game before changing its settings", Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        if (!GameSettingsBridge.set(folder.getAbsolutePath(), getFilesDir().getAbsolutePath(), id, values[which])) {
+                            Toast.makeText(this, "Could not save this game's setting", Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        showGameSettings(folder);
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .create();
+            gameSettingsChoiceDialog.setOnKeyListener((dialog, keyCode, event) ->
+                    handleSettingsControllerKey(gameSettingsChoiceDialog, keyCode, event));
+            gameSettingsChoiceDialog.show();
+        } catch (Exception error) {
+            Toast.makeText(this, "Could not open this setting", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void confirmResetGameSettings(File folder) {
+        if (titleIsRunning(folder)) {
+            Toast.makeText(this, "Close this game before resetting its settings", Toast.LENGTH_LONG).show();
+            return;
+        }
+        gameSettingsConfirmDialog = new AlertDialog.Builder(this)
+                .setTitle("Reset all game settings?")
+                .setMessage("This removes this game's overrides and restores global and profile defaults. The game, saves, shader data, global settings and storage location are kept.")
+                .setPositiveButton("Reset all", (dialog, which) -> {
+                    if (titleIsRunning(folder)) {
+                        Toast.makeText(this, "Close this game before resetting its settings", Toast.LENGTH_LONG).show();
+                    } else if (!GameSettingsBridge.reset(folder.getAbsolutePath())) {
+                        Toast.makeText(this, "Could not reset this game's settings", Toast.LENGTH_LONG).show();
+                    } else {
+                        Toast.makeText(this, "Game settings reset", Toast.LENGTH_SHORT).show();
+                        showGameSettings(folder);
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .create();
+        gameSettingsConfirmDialog.setOnKeyListener((dialog, keyCode, event) ->
+                handleSettingsControllerKey(gameSettingsConfirmDialog, keyCode, event));
+        gameSettingsConfirmDialog.show();
+    }
+
+    private void confirmResetAdvancedSettings(File folder) {
+        if (titleIsRunning(folder)) {
+            Toast.makeText(this, "Close this game before resetting its settings", Toast.LENGTH_LONG).show();
+            return;
+        }
+        gameSettingsConfirmDialog = new AlertDialog.Builder(this)
+                .setTitle("Reset advanced settings only?")
+                .setMessage("This restores this game's advanced switches to its profile or built-in defaults. Other game settings are unchanged.")
+                .setPositiveButton("Reset advanced", (dialog, which) -> {
+                    if (titleIsRunning(folder)) {
+                        Toast.makeText(this, "Close this game before resetting its settings", Toast.LENGTH_LONG).show();
+                    } else if (!GameSettingsBridge.set(folder.getAbsolutePath(), getFilesDir().getAbsolutePath(), "advanced-reset", "default")) {
+                        Toast.makeText(this, "Could not reset advanced settings", Toast.LENGTH_LONG).show();
+                    } else {
+                        showGameSettings(folder);
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .create();
+        gameSettingsConfirmDialog.setOnKeyListener((dialog, keyCode, event) ->
+                handleSettingsControllerKey(gameSettingsConfirmDialog, keyCode, event));
+        gameSettingsConfirmDialog.show();
+    }
+
+    private boolean titleIsRunning(File folder) {
+        if (gameProcess() == 0) {
+            return false;
+        }
+        try {
+            String running = new String(readAll(new File(getFilesDir(), "playing")), StandardCharsets.UTF_8).trim();
+            return folder.getCanonicalPath().equals(new File(running).getCanonicalPath());
+        } catch (IOException ignored) {
+            return true;
+        }
+    }
+
+    private boolean handleSettingsControllerKey(AlertDialog dialog, int keyCode, KeyEvent event) {
+        if (event.getAction() != KeyEvent.ACTION_DOWN || event.getRepeatCount() != 0) {
+            return false;
+        }
+        if (keyCode == KeyEvent.KEYCODE_BUTTON_B) {
+            dialog.cancel();
+            return true;
+        }
+        if (keyCode != KeyEvent.KEYCODE_BUTTON_A) {
+            return false;
+        }
+        View focused = dialog.getWindow() == null ? null : dialog.getWindow().getDecorView().findFocus();
+        if (focused != null && focused.isEnabled() && focused.isClickable()) {
+            return focused.performClick();
+        }
+        ListView choices = dialog.getListView();
+        if (choices != null) {
+            int position = choices.getSelectedItemPosition();
+            if (position >= 0 && position < choices.getCount()) {
+                return choices.performItemClick(choices.getSelectedView(), position,
+                        choices.getAdapter().getItemId(position));
+            }
+        }
+        return false;
+    }
+
+    private void chooseMoveTarget(File folder) {
+        if (!isCanonicalLocation(folder)) {
+            Toast.makeText(this, "This is an older copy. Mount its current game volume before moving it.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (storageMoveActive) {
+            Toast.makeText(this, "A storage move is already running", Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (gameProcess() != 0) {
+            Toast.makeText(this, "Close the running game before moving it", Toast.LENGTH_LONG).show();
+            return;
+        }
+        List<File> targets = new ArrayList<>();
+        List<String> options = new ArrayList<>();
+        for (File volume : volumes()) {
+            try {
+                if (!StorageLane.samePath(volume, folder.getParentFile().getParentFile())) {
+                    targets.add(volume);
+                    options.add(volumeLabel(volume) + " — " + formatStorage(volume.getUsableSpace()) + " free");
+                }
+            } catch (IOException ignored) {
+            }
+        }
+        if (targets.isEmpty()) {
+            Toast.makeText(this, "No other mounted app-specific volume is available", Toast.LENGTH_LONG).show();
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle("Copy " + name(folder) + " to")
+                .setItems(options.toArray(new String[0]), (dialog, which) -> moveGame(folder, targets.get(which)))
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void moveGame(File source, File targetVolume) {
+        if (!isCanonicalLocation(source)) {
+            Toast.makeText(this, "This is an older copy. Mount its current game volume before moving it.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (storageMoveActive || saveFlowActive || building || busyBuilding() || gameProcess() != 0) {
+            Toast.makeText(this, "Close the running game and finish other storage work first", Toast.LENGTH_LONG).show();
+            return;
+        }
+        File target = new File(new File(targetVolume, "games"), source.getName());
+        TextView message = text("Copying the whole game folder and verifying every file. The original will be kept.",
+                15, Color.WHITE);
+        message.setPadding(dp(24), dp(16), dp(24), dp(16));
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Moving " + name(source))
+                .setView(message).setCancelable(false).show();
+        storageMoveActive = true;
+        new Thread(() -> {
+            String error = null;
+            try {
+                if (!Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState(targetVolume))
+                        || !Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState(source))) {
+                    throw new IOException("the source or target volume is no longer mounted");
+                }
+                StorageLane.copyVerified(source, target);
+                rememberLocation(target);
+            } catch (IOException failure) {
+                error = failure.getMessage();
+            }
+            String result = error;
+            runOnUiThread(() -> {
+                storageMoveActive = false;
+                dialog.dismiss();
+                refresh();
+                if (result == null) {
+                    new AlertDialog.Builder(this).setTitle("Game copied and verified")
+                            .setMessage("The library now uses the copy on " + volumeLabel(targetVolume)
+                                    + ". The original folder remains unchanged at " + source.getPath()
+                                    + "; remove it yourself only after confirming the game and its saves work.")
+                            .setPositiveButton("OK", null).show();
+                } else {
+                    new AlertDialog.Builder(this).setTitle("Game was not moved")
+                            .setMessage(result + "\n\nThe original game folder was not changed.")
+                            .setPositiveButton("OK", null).show();
+                }
+            });
+        }).start();
     }
 
     /** Show support details for this title, never a compatibility estimate. */
@@ -578,6 +1383,11 @@ public final class Launcher extends Activity {
 
     /** Open the existing Update games workflow with just this game selected. */
     private void rebuildGame(File folder) {
+        if (!isCanonicalLocation(folder)) {
+            Toast.makeText(this, "This is an older copy. Mount the game's current volume before rebuilding it.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
         if (saveFlowActive) {
             Toast.makeText(this, "Finish managing the save first", Toast.LENGTH_LONG).show();
             return;
@@ -592,6 +1402,11 @@ public final class Launcher extends Activity {
     }
 
     private void manageSave(File folder) {
+        if (!isCanonicalLocation(folder)) {
+            Toast.makeText(this, "This is an older copy. Mount the game's current volume before managing its save.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
         if (!saveAllowed()) {
             return;
         }
@@ -637,6 +1452,10 @@ public final class Launcher extends Activity {
     }
 
     private boolean saveAllowed() {
+        if (storageMoveActive) {
+            Toast.makeText(this, "Wait for the game storage copy to finish", Toast.LENGTH_LONG).show();
+            return false;
+        }
         if (saveFlowActive) {
             Toast.makeText(this, "Finish the current save operation first", Toast.LENGTH_LONG).show();
             return false;
@@ -809,6 +1628,15 @@ public final class Launcher extends Activity {
      * once that one is ended, after asking.
      */
     private void play(File folder) {
+        if (storageMoveActive) {
+            Toast.makeText(this, "Wait for the game storage copy to finish", Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (!isCanonicalLocation(folder)) {
+            Toast.makeText(this, "This is an older copy. Mount the game's current volume before playing it.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
         if (saveFlowActive) {
             Toast.makeText(this, "Finish managing the save before playing", Toast.LENGTH_LONG).show();
             return;
@@ -855,6 +1683,7 @@ public final class Launcher extends Activity {
      * game before is cleared, else the one held in the background comes back.
      */
     private void start(File folder, boolean fresh) {
+        dismissLauncherSecondDisplay();
         Intent intent = new Intent(this, Game.class);
         intent.putExtra("game", folder.getAbsolutePath());
         intent.putExtra("orientation", prefs().getString("orientation", "auto"));
@@ -885,6 +1714,10 @@ public final class Launcher extends Activity {
     // ---- adding a game
 
     private void addGame() {
+        if (storageMoveActive) {
+            Toast.makeText(this, "Wait for the game storage copy to finish", Toast.LENGTH_LONG).show();
+            return;
+        }
         new AlertDialog.Builder(this)
                 .setTitle("Add game")
                 .setItems(new String[] {"A folder the kit built", "A pack file"}, (dialog, which) -> {
@@ -978,11 +1811,15 @@ public final class Launcher extends Activity {
     }
 
     private TextView text(String words, int sp, int color) {
-        TextView view = new TextView(this);
+        return text(this, words, sp, color);
+    }
+
+    private TextView text(Context context, String words, int sp, int color) {
+        TextView view = new TextView(context);
         view.setText(words);
         view.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         view.setTextColor(color);
-        view.setPadding(0, dp(6), 0, dp(6));
+        view.setPadding(0, dp(context, 6), 0, dp(context, 6));
         return view;
     }
 
@@ -1169,6 +2006,10 @@ public final class Launcher extends Activity {
 
     /** the ticked games built one after another by Builder, in its own process, its progress coming back here. */
     private void startBuilds() {
+        if (storageMoveActive) {
+            Toast.makeText(this, "Wait for the game storage copy to finish", Toast.LENGTH_LONG).show();
+            return;
+        }
         ArrayList<String> uris = new ArrayList<>(), names = new ArrayList<>();
         int cia = 0;
         for (int i = 0; i < romChecks.size(); i++) {
@@ -1189,9 +2030,17 @@ public final class Launcher extends Activity {
                     .setPositiveButton("OK", null).show();
             return;
         }
-        List<File> volumes = volumes();
-        if (volumes.isEmpty()) {
-            Toast.makeText(this, "No storage to put the games on", Toast.LENGTH_LONG).show();
+        File gameRoot;
+        try {
+            if (updating && !uris.isEmpty()) {
+                File firstGame = new File(Uri.parse(uris.get(0)).getPath());
+                gameRoot = firstGame.getParentFile().getParentFile();
+            } else {
+                gameRoot = selectedGames();
+            }
+        } catch (IOException error) {
+            new AlertDialog.Builder(this).setTitle("Game storage unavailable")
+                    .setMessage(error.getMessage()).setPositiveButton("OK", null).show();
             return;
         }
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -1203,7 +2052,7 @@ public final class Launcher extends Activity {
                 .putExtra("keys", keysFile().isFile() ? keysFile().getPath() : null)
                 .putExtra("jobs", buildJobs)
                 .putExtra("precache", prefs().getBoolean("build_precache", true))
-                .putExtra("games", new File(volumes.get(0), "games").getPath())
+                .putExtra("games", gameRoot.getPath())
                 .putExtra("receiver", progress)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         startForegroundService(build);
@@ -1280,6 +2129,12 @@ public final class Launcher extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        launcherResumed = true;
+        DisplayManager displays = getSystemService(DisplayManager.class);
+        if (displays != null && !displayListenerRegistered) {
+            displays.registerDisplayListener(launcherDisplayListener, new Handler(Looper.getMainLooper()));
+            displayListenerRegistered = true;
+        }
         // a builder that died never said it finished
         if (building && !busyBuilding()) {
             building = false;
@@ -1290,11 +2145,25 @@ public final class Launcher extends Activity {
         if (!building) {
             takeBuilt();
         }
+        updateLauncherSecondDisplay();
+    }
+
+    @Override
+    protected void onPause() {
+        launcherResumed = false;
+        dismissLauncherSecondDisplay();
+        DisplayManager displays = getSystemService(DisplayManager.class);
+        if (displays != null && displayListenerRegistered) {
+            displays.unregisterDisplayListener(launcherDisplayListener);
+            displayListenerRegistered = false;
+        }
+        super.onPause();
     }
 
     /** the games built here since, taken in without a dialog, the list refreshed. */
     private void takeBuiltQuietly() {
         new Thread(() -> {
+            List<String> failed = new ArrayList<>();
             synchronized (INCOMING) {
                 for (File volume : volumes()) {
                     File[] found = new File(volume, "games").listFiles((dir, name) -> name.startsWith(".built-"));
@@ -1307,11 +2176,17 @@ public final class Launcher extends Activity {
                             }
                         } catch (IOException error) {
                             deleteAll(incoming);
+                            failed.add(folder.getName() + ": " + error.getMessage());
                         }
                     }
                 }
             }
-            runOnUiThread(this::refresh);
+            runOnUiThread(() -> {
+                refresh();
+                if (!failed.isEmpty()) {
+                    Toast.makeText(this, "Could not add built game: " + failed.get(0), Toast.LENGTH_LONG).show();
+                }
+            });
         }).start();
     }
 
@@ -1493,6 +2368,13 @@ public final class Launcher extends Activity {
                     mii.add(document);
                 }
             }
+            long required = 0;
+            for (Document document : game) {
+                if (document.size > 0) {
+                    required = required > Long.MAX_VALUE - document.size ? Long.MAX_VALUE : required + document.size;
+                }
+            }
+            ensureSelectedSpace(required);
             File incoming = incoming();
             copy(open(tree, rom.id), new File(incoming, "game.3ds"), "game.3ds", rom.size, progress);
             copy(open(tree, code.id), new File(incoming, "title.so"), "title.so", code.size, progress);
@@ -1558,6 +2440,11 @@ public final class Launcher extends Activity {
      * title.so, sysdata/shared_font.bin and vertex/, in any folder inside it.
      */
     private int importPack(Uri uri, Progress progress) throws IOException {
+        try (ParcelFileDescriptor descriptor = getContentResolver().openFileDescriptor(uri, "r")) {
+            if (descriptor != null && descriptor.getStatSize() > 0) {
+                ensureSelectedSpace(descriptor.getStatSize());
+            }
+        }
         InputStream raw = getContentResolver().openInputStream(uri);
         if (raw == null) {
             throw new IOException("could not open it");
@@ -1567,6 +2454,9 @@ public final class Launcher extends Activity {
         try (ZipInputStream zip = new ZipInputStream(raw)) {
             ZipEntry entry;
             while ((entry = zip.getNextEntry()) != null) {
+                if (entry.getSize() > 0) {
+                    ensureSelectedSpace(entry.getSize());
+                }
                 String name = new File(entry.getName()).getName();
                 if ("game.3ds".equals(name)) {
                     copy(zip, new File(incoming, name), name, entry.getSize(), progress);
@@ -1617,16 +2507,23 @@ public final class Launcher extends Activity {
     /** the one .incoming folder, a game coming in at a time. */
     private static final Object INCOMING = new Object();
 
-    /** an empty folder to copy a game into, on the volume games go on. */
-    private File incoming() throws IOException {
-        List<File> volumes = volumes();
-        if (volumes.isEmpty()) {
-            throw new IOException("no storage to put it on");
+    private void ensureSelectedSpace(long required) throws IOException {
+        File volume = selectedVolume();
+        if (volume == null) {
+            throw new IOException("the selected storage is unavailable; choose a mounted volume in Device > Storage");
         }
-        File folder = new File(new File(volumes.get(0), "games"), ".incoming");
+        if (required > 0 && volume.getUsableSpace() < required) {
+            throw new IOException("not enough free space on " + volumeLabel(volume)
+                    + "; choose another volume in Device > Storage or free space");
+        }
+    }
+
+    /** an empty folder to copy a game into, on the selected app-specific volume. */
+    private File incoming() throws IOException {
+        File folder = new File(selectedGames(), ".incoming");
         deleteAll(folder);
         if (!folder.mkdirs()) {
-            throw new IOException("could not make " + folder);
+            throw new IOException("could not create the import folder on the selected storage; check that it is mounted and has free space");
         }
         return folder;
     }
@@ -1634,6 +2531,8 @@ public final class Launcher extends Activity {
     /** an incoming game in its place: its folder named by its title id, its code read only in the app's own storage. */
     private void settle(File incoming) throws IOException {
         String id = titleId(new File(incoming, "game.3ds"));
+        File folder = new File(incoming.getParentFile(), id);
+        ensureCanonicalDestination(id, folder);
         File code = codeFor(id);
         code.getParentFile().mkdirs();
         // the old code stays until the new is all there
@@ -1650,7 +2549,6 @@ public final class Launcher extends Activity {
         }
         copied.delete();
         banner(new File(incoming, "game.3ds"), incoming);
-        File folder = new File(incoming.getParentFile(), id);
         if (folder.isDirectory()) {
             // a game added again keeps its saves and settings
             for (String name : new String[] {"game.3ds", "sysdata", "name.txt", "icon.png", "built.txt"}) {
@@ -1664,6 +2562,24 @@ public final class Launcher extends Activity {
             deleteAll(incoming);
         } else if (!incoming.renameTo(folder)) {
             throw new IOException("could not move it into place");
+        }
+        rememberLocation(folder);
+    }
+
+    private void ensureCanonicalDestination(String id, File destination) throws IOException {
+        String remembered = prefs().getString(locationKey(id), "");
+        String target = destination.getCanonicalPath();
+        if (!remembered.isEmpty()) {
+            if (!target.equals(new File(remembered).getCanonicalPath())) {
+                throw new IOException("this title already has a canonical game folder on another volume; use its existing library entry or move it from Details");
+            }
+            return;
+        }
+        for (File volume : volumes()) {
+            File existing = new File(new File(volume, "games"), id);
+            if (existing.isDirectory() && !target.equals(existing.getCanonicalPath())) {
+                throw new IOException("this title already exists on another app-specific volume; use its existing library entry or move it from Details");
+            }
         }
     }
 
@@ -1832,9 +2748,15 @@ public final class Launcher extends Activity {
         if (!shown) {
             return;
         }
-        LinearLayout page = new LinearLayout(this);
-        page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(0, 0, 0, dp(16));
+        LinearLayout page = settingsColumn();
+        page.setPadding(dp(16), dp(8), dp(16), dp(12));
+        TextView heading = text("Device settings", 23, Color.WHITE);
+        heading.setTypeface(null, android.graphics.Typeface.BOLD);
+        heading.setPadding(0, 0, 0, dp(2));
+        page.addView(heading);
+        TextView subtitle = text("Applies to every game", 14, 0xFFBBBBBB);
+        subtitle.setPadding(0, 0, 0, dp(6));
+        page.addView(subtitle);
         EditText settingsSearch = new EditText(this);
         settingsSearch.setSingleLine(true);
         settingsSearch.setTextColor(Color.WHITE);
@@ -1844,11 +2766,31 @@ public final class Launcher extends Activity {
         settingsSearch.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         settingsSearch.setPadding(dp(12), 0, dp(12), 0);
+        settingsSearch.setOnFocusChangeListener((view, focused) -> {
+            if (focused) {
+                deviceNavFocused = false;
+            }
+        });
         page.addView(settingsSearch, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(56)));
+        settingsSearch.setText(deviceSearchText);
+        TextView prompt = text("D-pad: move · A / Enter: choose · B / Back: return", 13, 0xFF999999);
+        prompt.setPadding(0, dp(2), 0, dp(4));
+        page.addView(prompt);
 
-        LinearLayout displayGroup = settingsGroup("Screen & display");
-        page.addView(displayGroup);
+        Map<String, LinearLayout> groups = new LinkedHashMap<>();
+        for (String section : DEVICE_SECTIONS) {
+            LinearLayout group = settingsGroup(section);
+            groups.put(section, group);
+        }
+        LinearLayout storageGroup = groups.get("Storage");
+        TextView storageSummary = text(storageSummary(), 15, 0xFFBBBBBB);
+        addSearchable(storageGroup, storageSummary, "storage automatic internal removable volume free space");
+        Button chooseStorage = button("Choose storage", v -> chooseStorage(storageSummary));
+        chooseStorage.setMinimumHeight(dp(48));
+        addSearchable(storageGroup, chooseStorage, "choose storage automatic internal removable volume");
+
+        LinearLayout displayGroup = groups.get("Screen & display");
         String[] orientations = {"auto", "landscape", "portrait"};
         addSearchable(displayGroup, choice("Orientation", "How games are held. Auto turns with the device.",
                 new String[] {"Auto", "Landscape", "Portrait"},
@@ -1890,16 +2832,20 @@ public final class Launcher extends Activity {
                         }
                     }
                 }), "screens second display bottom both");
+        addSearchable(displayGroup, choice("Paused menu screen",
+                second ? "Show the in-game menu over the bottom screen while paused. Both game screens stay in place; B, Back or Menu resumes the game."
+                        : "Needs an active second display. Without one, the menu stays on the main screen.",
+                new String[] {"Main screen", "Bottom screen"}, "true".equals(setting("menu_bottom_screen", "false")) ? 1 : 0, second,
+                which -> putSetting("menu_bottom_screen", which == 1 ? "true" : "false")),
+                "paused menu overlay second display bottom screen");
 
-        LinearLayout controlsGroup = settingsGroup("Controls");
-        page.addView(controlsGroup);
+        LinearLayout controlsGroup = groups.get("Controls");
         addSearchable(controlsGroup, choice("Touch controls", "Buttons and a circle pad on the screen. They hide while a gamepad is used.",
                 new String[] {"On", "Off"}, "false".equals(setting("touch_controls", "true")) ? 1 : 0, true,
                 which -> putSetting("touch_controls", which == 0 ? "true" : "false")),
                 "touch controls buttons circle pad gamepad");
 
-        LinearLayout diagnosticsGroup = settingsGroup("Diagnostics");
-        page.addView(diagnosticsGroup);
+        LinearLayout diagnosticsGroup = groups.get("Diagnostics");
         Button copyLogs = button("Copy game logs to Downloads", v -> copyLogs());
         copyLogs.setMinimumHeight(dp(48));
         addSearchable(diagnosticsGroup, copyLogs, "copy game logs to downloads diagnostics report");
@@ -1908,30 +2854,309 @@ public final class Launcher extends Activity {
         note.setText("Changes take effect the next time a game starts. More settings are in the menu in game, the Menu button or Back, where Edit touch controls moves and sizes them.\n\nPocket Native " + version());
         note.setTextColor(0xFF777777);
         note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        note.setPadding(dp(16), dp(20), dp(16), 0);
+        note.setPadding(dp(4), dp(20), dp(4), 0);
         note.setTag("device-settings-note");
-        page.addView(note);
+        TextView noResults = text("No matching settings.", 15, 0xFFBBBBBB);
+        noResults.setPadding(dp(16), dp(20), dp(16), dp(12));
+        noResults.setTag("device-settings-empty");
+        noResults.setVisibility(View.GONE);
+        LinearLayout content = settingsColumn();
+        for (String section : DEVICE_SECTIONS) {
+            content.addView(groups.get(section));
+        }
+        content.addView(note);
+        content.addView(noResults);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.addView(content);
+        boolean wide = getResources().getConfiguration().screenWidthDp >= 720;
+        List<Button> navigation = new ArrayList<>();
+        List<String> visibleSections = new ArrayList<>();
+        Spinner selector = null;
+        if (wide) {
+            LinearLayout body = new LinearLayout(this);
+            body.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout rail = settingsColumn();
+            rail.setPadding(0, dp(4), dp(12), 0);
+            for (int i = 0; i < DEVICE_SECTIONS.length; i++) {
+                final int index = i;
+                Button item = settingsNavButton(DEVICE_SECTIONS[i], i == deviceSection, v -> {
+                    deviceSection = index;
+                    updateDeviceNavigation(navigation, null, visibleSections, groups, deviceSection);
+                    scrollSettingsTo(groups.get(DEVICE_SECTIONS[index]), scroll, true);
+                });
+                item.setOnFocusChangeListener((view, focused) -> {
+                    if (focused) {
+                        deviceNavFocused = true;
+                        deviceSection = index;
+                        updateDeviceNavigation(navigation, null, visibleSections, groups, deviceSection);
+                    }
+                });
+                navigation.add(item);
+                rail.addView(item, settingsButtonParams());
+            }
+            body.addView(rail, new LinearLayout.LayoutParams(dp(176), ViewGroup.LayoutParams.MATCH_PARENT));
+            body.addView(scroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+            page.addView(body, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        } else {
+            selector = spinner(DEVICE_SECTIONS);
+            selector.setOnFocusChangeListener((view, focused) -> {
+                if (focused) {
+                    deviceNavFocused = true;
+                }
+            });
+            selector.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+                @Override
+                public void onItemSelected(android.widget.AdapterView<?> parent, View view, int position, long id) {
+                    if (position >= 0 && position < visibleSections.size()) {
+                        String section = visibleSections.get(position);
+                        deviceSection = sectionIndex(section);
+                        scrollSettingsTo(groups.get(section), scroll, true);
+                    }
+                }
+
+                @Override
+                public void onNothingSelected(android.widget.AdapterView<?> parent) {}
+            });
+            page.addView(selector, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
+            page.addView(scroll, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        }
+        final Spinner sectionSelector = selector;
+        trackDeviceFocus(content, navigation, sectionSelector, visibleSections);
+        devicePage.removeAllViews();
+        devicePage.addView(page);
         settingsSearch.addTextChangedListener(new TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
 
             @Override
             public void onTextChanged(CharSequence value, int start, int before, int count) {
-                filterDeviceSettings(page, value.toString());
+                deviceSearchText = value.toString();
+                boolean searchHadFocus = settingsSearch.hasFocus();
+                filterDeviceSettings(content, deviceSearchText);
+                updateDeviceNavigation(navigation, sectionSelector, visibleSections, groups, deviceSection);
+                if (searchHadFocus) {
+                    settingsSearch.post(settingsSearch::requestFocus);
+                }
             }
 
             @Override
             public void afterTextChanged(Editable value) {}
         });
-        filterDeviceSettings(page, "");
-        devicePage.removeAllViews();
-        devicePage.addView(page);
+        filterDeviceSettings(content, deviceSearchText);
+        updateDeviceNavigation(navigation, sectionSelector, visibleSections, groups, deviceSection);
+        page.post(() -> {
+            View restore = null;
+            if (deviceNavFocused) {
+                if (sectionSelector != null) {
+                    restore = sectionSelector;
+                } else if (deviceSection >= 0 && deviceSection < navigation.size()) {
+                    restore = navigation.get(deviceSection);
+                }
+                if (restore != null && restore.getVisibility() != View.VISIBLE) {
+                    restore = null;
+                }
+            }
+            if (restore == null) {
+                restore = findDeviceFocus(content, deviceFocusKey);
+            }
+            if (restore == null) {
+                restore = firstFocusable(groups.get(DEVICE_SECTIONS[Math.max(0,
+                        Math.min(deviceSection, DEVICE_SECTIONS.length - 1))]));
+            }
+            if (restore != null) {
+                restore.requestFocus();
+            }
+        });
+    }
+
+    private int sectionIndex(String section) {
+        for (int i = 0; i < DEVICE_SECTIONS.length; i++) {
+            if (DEVICE_SECTIONS[i].equals(section)) {
+                return i;
+            }
+        }
+        return 0;
+    }
+
+    private void updateDeviceNavigation(List<Button> navigation, Spinner selector,
+            List<String> visibleSections, Map<String, LinearLayout> groups, int selected) {
+        List<String> previousSections = new ArrayList<>(visibleSections);
+        visibleSections.clear();
+        for (int i = 0; i < DEVICE_SECTIONS.length; i++) {
+            String name = DEVICE_SECTIONS[i];
+            boolean visible = groups.get(name).getVisibility() == View.VISIBLE;
+            if (visible) {
+                visibleSections.add(name);
+            }
+            if (i < navigation.size()) {
+                navigation.get(i).setVisibility(visible ? View.VISIBLE : View.GONE);
+                navigation.get(i).setSelected(i == selected);
+            }
+        }
+        if (visibleSections.isEmpty()) {
+            if (selector != null) {
+                selector.setVisibility(View.GONE);
+            }
+            return;
+        }
+        if (selector != null) {
+            selector.setVisibility(View.VISIBLE);
+        }
+        if (selected < 0 || selected >= DEVICE_SECTIONS.length
+                || groups.get(DEVICE_SECTIONS[selected]).getVisibility() != View.VISIBLE) {
+            selected = sectionIndex(visibleSections.get(0));
+            deviceSection = selected;
+        }
+        if (selector != null) {
+            int visibleIndex = visibleSections.indexOf(DEVICE_SECTIONS[selected]);
+            if (!previousSections.equals(visibleSections)) {
+                ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
+                        android.R.layout.simple_spinner_item, visibleSections);
+                adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+                selector.setAdapter(adapter);
+            }
+            selector.setSelection(Math.max(0, visibleIndex));
+        }
+    }
+
+    private void trackDeviceFocus(View view, List<Button> navigation, Spinner selector,
+            List<String> visibleSections) {
+        String key = deviceFocusKey(view);
+        if (view.isFocusable() && key != null) {
+            view.setOnFocusChangeListener((focusedView, focused) -> {
+                if (!focused) {
+                    return;
+                }
+                deviceNavFocused = false;
+                deviceFocusKey = key;
+                String section = key.substring(0, key.indexOf(':'));
+                deviceSection = sectionIndex(section);
+                for (int i = 0; i < navigation.size(); i++) {
+                    navigation.get(i).setSelected(i == deviceSection);
+                }
+                if (selector != null) {
+                    int visibleIndex = visibleSections.indexOf(section);
+                    if (visibleIndex >= 0) {
+                        selector.setSelection(visibleIndex);
+                    }
+                }
+            });
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                trackDeviceFocus(group.getChildAt(i), navigation, selector, visibleSections);
+            }
+        }
+    }
+
+    private View findDeviceFocus(View view, String key) {
+        if (key != null && !key.isEmpty() && key.equals(deviceFocusKey(view))
+                && view.getVisibility() == View.VISIBLE && view.isEnabled() && view.isFocusable()) {
+            return view;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View found = findDeviceFocus(group.getChildAt(i), key);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    private String deviceFocusKey(View view) {
+        Object tag = view.getTag();
+        if (tag instanceof DeviceSettingTag) {
+            return ((DeviceSettingTag) tag).key;
+        }
+        return tag instanceof String ? (String) tag : null;
+    }
+
+    private String storageSummary() {
+        String selection = prefs().getString("storage_volume", "");
+        try {
+            File chosen = selectedVolume();
+            if (chosen == null) {
+                return (selection.isEmpty() ? "Automatic" : "Selected volume") + " storage is unavailable. "
+                        + "Choose another mounted app-specific volume before importing or building games.";
+            }
+            return (selection.isEmpty() ? "Automatic" : "Selected") + ": " + volumeLabel(chosen)
+                    + " · " + formatStorage(chosen.getUsableSpace()) + " free"
+                    + (selection.isEmpty() ? " (the mounted app-specific volume with the most free space)" : "");
+        } catch (IOException error) {
+            return "Could not read the selected storage: " + error.getMessage();
+        }
+    }
+
+    private String volumeLabel(File volume) {
+        File[] appDirs = getExternalFilesDirs(null);
+        for (int i = 0; i < appDirs.length; i++) {
+            File dir = appDirs[i];
+            if (dir == null) {
+                continue;
+            }
+            try {
+                if (StorageLane.samePath(dir, volume)) {
+                    if (!Environment.isExternalStorageRemovable(dir)) {
+                        return "Device app storage";
+                    }
+                    return "Removable app storage " + (i + 1);
+                }
+            } catch (IOException ignored) {
+            }
+        }
+        return "App-specific storage";
+    }
+
+    private static String formatStorage(long bytes) {
+        return String.format(Locale.ROOT, "%.1f GB", bytes / 1_000_000_000.0);
+    }
+
+    private void chooseStorage(TextView summary) {
+        List<File> available = volumes();
+        List<String> options = new ArrayList<>();
+        List<String> values = new ArrayList<>();
+        options.add("Automatic — mounted app-specific volume with most free space");
+        values.add("");
+        for (File volume : available) {
+            options.add(volumeLabel(volume) + " — " + formatStorage(volume.getUsableSpace()) + " free");
+            try {
+                values.add(volume.getCanonicalPath());
+            } catch (IOException error) {
+                values.add(volume.getAbsolutePath());
+            }
+        }
+        String current = prefs().getString("storage_volume", "");
+        int selected = values.indexOf(current);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Game storage")
+                .setSingleChoiceItems(options.toArray(new String[0]), selected, (choice, which) -> {
+                    prefs().edit().putString("storage_volume", values.get(which)).apply();
+                    summary.setText(storageSummary());
+                    choice.dismiss();
+                })
+                .setNegativeButton("Cancel", null)
+                .create();
+        dialog.setOnKeyListener((activeDialog, keyCode, event) ->
+                handleSettingsControllerKey(dialog, keyCode, event));
+        dialog.show();
+        if (!current.isEmpty() && selected < 0) {
+            Toast.makeText(this, "The selected volume is not mounted. Choose Automatic or another mounted volume.",
+                    Toast.LENGTH_LONG).show();
+        }
     }
 
     private LinearLayout settingsGroup(String title) {
         LinearLayout group = new LinearLayout(this);
         group.setOrientation(LinearLayout.VERTICAL);
         TextView heading = text(title, 19, Color.WHITE);
+        heading.setTypeface(null, android.graphics.Typeface.BOLD);
         heading.setPadding(dp(16), dp(20), dp(16), 0);
         group.addView(heading);
         group.setTag("device-settings-group");
@@ -1942,8 +3167,36 @@ public final class Launcher extends Activity {
         String category = ((TextView) group.getChildAt(0)).getText().toString();
         StringBuilder terms = new StringBuilder(category).append(' ').append(searchTerms);
         appendSearchText(setting, terms);
-        setting.setTag(terms.toString().toLowerCase(Locale.ROOT));
+        String key = category + ":" + firstSettingsText(setting);
+        tagDeviceRow(setting, key);
+        setting.setTag(new DeviceSettingTag(key, terms.toString().toLowerCase(Locale.ROOT)));
         group.addView(setting);
+    }
+
+    private String firstSettingsText(View view) {
+        if (view instanceof TextView) {
+            return ((TextView) view).getText().toString();
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                String found = firstSettingsText(group.getChildAt(i));
+                if (!found.isEmpty()) {
+                    return found;
+                }
+            }
+        }
+        return "";
+    }
+
+    private void tagDeviceRow(View view, String key) {
+        view.setTag(key);
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                tagDeviceRow(group.getChildAt(i), key);
+            }
+        }
     }
 
     private void appendSearchText(View view, StringBuilder terms) {
@@ -1958,12 +3211,16 @@ public final class Launcher extends Activity {
         }
     }
 
-    private void filterDeviceSettings(LinearLayout page, String query) {
+    private void filterDeviceSettings(LinearLayout content, String query) {
         String needle = query.trim().toLowerCase(Locale.ROOT);
-        for (int i = 1; i < page.getChildCount(); i++) {
-            View child = page.getChildAt(i);
+        boolean hasVisibleGroup = false;
+        for (int i = 0; i < content.getChildCount(); i++) {
+            View child = content.getChildAt(i);
             if ("device-settings-note".equals(child.getTag())) {
                 child.setVisibility(needle.isEmpty() ? View.VISIBLE : View.GONE);
+                continue;
+            }
+            if ("device-settings-empty".equals(child.getTag())) {
                 continue;
             }
             if (!(child instanceof LinearLayout) || !"device-settings-group".equals(child.getTag())) {
@@ -1975,10 +3232,11 @@ public final class Launcher extends Activity {
                 View item = group.getChildAt(row);
                 Object tag = item.getTag();
                 boolean matches = needle.isEmpty();
-                if (!matches && tag instanceof String) {
+                if (!matches && tag instanceof DeviceSettingTag) {
                     matches = true;
+                    String terms = ((DeviceSettingTag) tag).searchTerms;
                     for (String term : needle.split("\\s+")) {
-                        if (!((String) tag).contains(term)) {
+                        if (!terms.contains(term)) {
                             matches = false;
                             break;
                         }
@@ -1988,6 +3246,13 @@ public final class Launcher extends Activity {
                 hasMatch |= matches;
             }
             group.setVisibility(hasMatch ? View.VISIBLE : View.GONE);
+            hasVisibleGroup |= hasMatch;
+        }
+        for (int i = 0; i < content.getChildCount(); i++) {
+            View child = content.getChildAt(i);
+            if ("device-settings-empty".equals(child.getTag())) {
+                child.setVisibility(!needle.isEmpty() && !hasVisibleGroup ? View.VISIBLE : View.GONE);
+            }
         }
     }
 
@@ -2145,11 +3410,13 @@ public final class Launcher extends Activity {
         name.setText(title);
         name.setTextColor(Color.WHITE);
         name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        name.setTypeface(null, android.graphics.Typeface.BOLD);
         section.addView(name);
         TextView about = new TextView(this);
         about.setText(help);
         about.setTextColor(0xFF999999);
         about.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        about.setLineSpacing(dp(2), 1f);
         section.addView(about);
         List<Button> buttons = new ArrayList<>();
         // as many to a row as fit at 110dp each, the rows even
@@ -2248,6 +3515,33 @@ public final class Launcher extends Activity {
         } else {
             super.onBackPressed();
         }
+    }
+
+    @Override
+    public boolean onKeyDown(int keyCode, KeyEvent event) {
+        boolean settingsVisible = devicePage.getVisibility() == View.VISIBLE
+                || (gameSettingsDialog != null && gameSettingsDialog.isShowing());
+        if (settingsVisible && event.getRepeatCount() == 0 && keyCode == KeyEvent.KEYCODE_BUTTON_A) {
+            View focused = getCurrentFocus();
+            if (focused != null && focused.isEnabled() && focused.isClickable()) {
+                return focused.performClick();
+            }
+        }
+        if (settingsVisible && event.getRepeatCount() == 0 && keyCode == KeyEvent.KEYCODE_BUTTON_B) {
+            if (gameSettingsChoiceDialog != null && gameSettingsChoiceDialog.isShowing()) {
+                gameSettingsChoiceDialog.cancel();
+            } else if (gameSettingsConfirmDialog != null && gameSettingsConfirmDialog.isShowing()) {
+                gameSettingsConfirmDialog.cancel();
+            } else if (gameSettingsDialog != null && gameSettingsDialog.isShowing()) {
+                gameSettingsDialog.cancel();
+            } else if (devicePage.getVisibility() == View.VISIBLE) {
+                showDevice(false);
+            } else {
+                return super.onKeyDown(keyCode, event);
+            }
+            return true;
+        }
+        return super.onKeyDown(keyCode, event);
     }
 
     // ---- updating

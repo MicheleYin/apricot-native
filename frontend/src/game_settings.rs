@@ -1,0 +1,704 @@
+//! The Android launcher and the in-game menu share this game's settings file.
+
+use std::path::{Path, PathBuf};
+
+use serde_json::{json, Value};
+
+use crate::profile::{self, Profile};
+use crate::settings::{self, Advanced, GameSettings, Key, Layout, Settings};
+
+#[derive(Clone)]
+struct Choice {
+    label: String,
+    value: String,
+}
+
+fn choice(label: impl Into<String>, value: impl Into<String>) -> Choice {
+    Choice {
+        label: label.into(),
+        value: value.into(),
+    }
+}
+
+fn row(
+    section: &str,
+    id: &str,
+    label: &str,
+    value: impl Into<String>,
+    follows_default: bool,
+    choices: Vec<Choice>,
+) -> Value {
+    json!({
+        "section": section,
+        "id": id,
+        "label": label,
+        "value": value.into(),
+        "followsDefault": follows_default,
+        "choices": choices.into_iter().map(|choice| json!({"label": choice.label, "value": choice.value})).collect::<Vec<_>>(),
+    })
+}
+
+fn game_settings_path(folder: &Path) -> PathBuf {
+    folder.join("data").join("settings.toml")
+}
+
+fn title_profile(folder: &Path, titles: &Path) -> Profile {
+    folder
+        .file_name()
+        .and_then(|name| name.to_str())
+        .and_then(|name| u64::from_str_radix(name, 16).ok())
+        .and_then(|title_id| profile::find(titles, title_id))
+        .unwrap_or_default()
+}
+
+fn layouts() -> [(Layout, bool, &'static str, &'static str); 7] {
+    [
+        (Layout::BigTop, false, "big-top", "Big top"),
+        (Layout::BigTop, true, "swapped", "Swapped"),
+        (Layout::TopOnly, false, "top-only", "Top only"),
+        (Layout::TopOnly, true, "bottom-only", "Bottom only"),
+        (Layout::SideBySide, false, "side-by-side", "Side by side"),
+        (
+            Layout::BigBeside,
+            false,
+            "big-beside",
+            "Big top, small beside",
+        ),
+        (Layout::Original, false, "original", "Original size"),
+    ]
+}
+
+fn advanced_value(advanced: &Advanced, name: &str) -> Option<String> {
+    Some(match name {
+        "skip_bottom" => advanced.skip_bottom.to_string(),
+        "skip_right_eye" => advanced.skip_right_eye.to_string(),
+        "frame_skip" => advanced.frame_skip.to_string(),
+        "shown_only" => advanced.shown_only.to_string(),
+        "fast" => advanced.fast.to_string(),
+        "quick_checks" => advanced.quick_checks.to_string(),
+        "half_precision" => advanced.half_precision.to_string(),
+        "plain_math" => advanced.plain_math.to_string(),
+        "tile_copies" => advanced.tile_copies.to_string(),
+        "gpu_clears" => advanced.gpu_clears.to_string(),
+        "gpu_arrays" => advanced.gpu_arrays.to_string(),
+        "trust_meshes" => advanced.trust_meshes.to_string(),
+        "trust_textures" => advanced.trust_textures.to_string(),
+        "small_cache" => advanced.small_cache.to_string(),
+        "cull" => advanced.cull.to_string(),
+        "gpu_drawing" => advanced.gpu_drawing.to_string(),
+        "gpu_vertices" => advanced.gpu_vertices.to_string(),
+        "gpu_transfers" => advanced.gpu_transfers.to_string(),
+        "gpu_texture_copies" => advanced.gpu_texture_copies.to_string(),
+        "in_place" => advanced.in_place.to_string(),
+        "past_drawing" => advanced.past_drawing.to_string(),
+        "etc1" => advanced.etc1.to_string(),
+        "etc1a4" => advanced.etc1a4.to_string(),
+        "generic_shaders" => advanced.generic_shaders.to_string(),
+        "generic_lighting" => advanced.generic_lighting.to_string(),
+        "draw_ranges" => advanced.draw_ranges.to_string(),
+        "gpu_thread" => advanced.gpu_thread.to_string(),
+        "realtime_gpu" => advanced.realtime_gpu.to_string(),
+        "recompiled" => advanced.recompiled.to_string(),
+        "exact_events" => advanced.exact_events.to_string(),
+        "prewarm" => advanced.prewarm.to_string(),
+        "read_ahead" => advanced.read_ahead.to_string(),
+        "background_shaders" => advanced.background_shaders.to_string(),
+        "stand_ins" => advanced.stand_ins.to_string(),
+        "separable_shaders" => advanced.separable_shaders.to_string(),
+        "new3ds" => advanced.new3ds.to_string(),
+        "third_core" => advanced.third_core.to_string(),
+        "second_core" => advanced.second_core.to_string(),
+        _ => return None,
+    })
+}
+
+fn set_advanced(advanced: &mut Advanced, name: &str, value: &str) -> bool {
+    if name == "frame_skip" {
+        let Ok(parsed) = value.parse::<u32>() else {
+            return false;
+        };
+        if parsed > 3 {
+            return false;
+        }
+        advanced.frame_skip = parsed;
+        return true;
+    }
+    let Ok(parsed) = value.parse::<bool>() else {
+        return false;
+    };
+    let target = match name {
+        "skip_bottom" => &mut advanced.skip_bottom,
+        "skip_right_eye" => &mut advanced.skip_right_eye,
+        "shown_only" => &mut advanced.shown_only,
+        "fast" => &mut advanced.fast,
+        "quick_checks" => &mut advanced.quick_checks,
+        "half_precision" => &mut advanced.half_precision,
+        "plain_math" => &mut advanced.plain_math,
+        "tile_copies" => &mut advanced.tile_copies,
+        "gpu_clears" => &mut advanced.gpu_clears,
+        "gpu_arrays" => &mut advanced.gpu_arrays,
+        "trust_meshes" => &mut advanced.trust_meshes,
+        "trust_textures" => &mut advanced.trust_textures,
+        "small_cache" => &mut advanced.small_cache,
+        "cull" => &mut advanced.cull,
+        "gpu_drawing" => &mut advanced.gpu_drawing,
+        "gpu_vertices" => &mut advanced.gpu_vertices,
+        "gpu_transfers" => &mut advanced.gpu_transfers,
+        "gpu_texture_copies" => &mut advanced.gpu_texture_copies,
+        "in_place" => &mut advanced.in_place,
+        "past_drawing" => &mut advanced.past_drawing,
+        "etc1" => &mut advanced.etc1,
+        "etc1a4" => &mut advanced.etc1a4,
+        "generic_shaders" => &mut advanced.generic_shaders,
+        "generic_lighting" => &mut advanced.generic_lighting,
+        "draw_ranges" => &mut advanced.draw_ranges,
+        "gpu_thread" => &mut advanced.gpu_thread,
+        "realtime_gpu" => &mut advanced.realtime_gpu,
+        "recompiled" => &mut advanced.recompiled,
+        "exact_events" => &mut advanced.exact_events,
+        "prewarm" => &mut advanced.prewarm,
+        "read_ahead" => &mut advanced.read_ahead,
+        "background_shaders" => &mut advanced.background_shaders,
+        "stand_ins" => &mut advanced.stand_ins,
+        "separable_shaders" => &mut advanced.separable_shaders,
+        "new3ds" => &mut advanced.new3ds,
+        "third_core" => &mut advanced.third_core,
+        "second_core" => &mut advanced.second_core,
+        _ => return false,
+    };
+    *target = parsed;
+    true
+}
+
+const ADVANCED: [(&str, &str, bool); 38] = [
+    ("skip_bottom", "Bottom screen skipping", true),
+    ("skip_right_eye", "Skip the right eye", true),
+    ("frame_skip", "Frame skip", false),
+    ("shown_only", "Draw only shown frames", true),
+    ("fast", "Speed hacks", true),
+    ("quick_checks", "Quick surface checks", true),
+    ("half_precision", "Half-precision color", true),
+    ("plain_math", "Fast vertex math", true),
+    ("tile_copies", "Depth tiles on the GPU", true),
+    ("gpu_clears", "Clears on the GPU", true),
+    ("gpu_arrays", "Vertex arrays on the GPU", true),
+    ("trust_meshes", "Trust cached meshes", true),
+    ("trust_textures", "Trust cached textures", true),
+    ("small_cache", "Small texture cache", true),
+    ("cull", "Hide scenery out of view", true),
+    ("gpu_drawing", "GPU renderer", true),
+    ("gpu_vertices", "GPU vertex shading", true),
+    ("gpu_transfers", "GPU display transfers", true),
+    ("gpu_texture_copies", "GPU drawn texture copies", true),
+    ("in_place", "Drawn textures in place", true),
+    ("past_drawing", "Textures past a drawing", true),
+    ("etc1", "Compressed textures", true),
+    ("etc1a4", "Compressed alpha textures", true),
+    ("generic_shaders", "Generic shaders", true),
+    ("generic_lighting", "Generic lighting", true),
+    ("draw_ranges", "Vertex ranges", true),
+    ("gpu_thread", "GPU thread", true),
+    ("realtime_gpu", "Real-time GPU", true),
+    ("recompiled", "Recompiled CPU", true),
+    ("exact_events", "Exact event timing", true),
+    ("prewarm", "Shader prewarm", true),
+    ("read_ahead", "ROM read-ahead", true),
+    ("background_shaders", "Background shader compiling", true),
+    ("stand_ins", "Shader stand-ins", true),
+    ("separable_shaders", "Separable shaders", true),
+    ("new3ds", "New 3DS mode", true),
+    ("third_core", "New 3DS third core", true),
+    ("second_core", "3DS second core", true),
+];
+
+/// A typed JSON view of the same TOML `GameSettings` the game menu loads.
+pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
+    let game_path = game_settings_path(folder);
+    let game: GameSettings = settings::load(&game_path);
+    let profile = title_profile(folder, &internal.join("titles"));
+    let global: Settings = settings::load(&internal.join("config").join("settings.toml"));
+    let mut rows = Vec::new();
+
+    let (layout, swapped) = (
+        game.layout.unwrap_or(global.layout),
+        game.swapped.unwrap_or(global.swapped),
+    );
+    let layout_choice = layouts()
+        .iter()
+        .find(|(candidate, candidate_swapped, ..)| {
+            (*candidate, *candidate_swapped) == (layout, swapped)
+        })
+        .copied()
+        .or_else(|| {
+            layouts()
+                .iter()
+                .find(|(candidate, ..)| *candidate == layout)
+                .copied()
+        })
+        .unwrap_or(layouts()[0]);
+    rows.push(row(
+        "Display",
+        "layout",
+        "Screen layout",
+        layout_choice.3,
+        game.layout.is_none() && game.swapped.is_none(),
+        std::iter::once(choice("Default", "default"))
+            .chain(
+                layouts()
+                    .iter()
+                    .map(|(_, _, value, label)| choice(*label, *value)),
+            )
+            .collect(),
+    ));
+
+    let cap = game.frame_cap.unwrap_or(global.frame_cap);
+    let mut caps = vec![20, 30, 60];
+    if !caps.contains(&cap) {
+        caps.push(cap);
+        caps.sort_unstable();
+    }
+    rows.push(row(
+        "Performance",
+        "frame_cap",
+        "Frame cap",
+        cap.to_string(),
+        game.frame_cap.is_none(),
+        std::iter::once(choice("Default", "default"))
+            .chain(
+                caps.into_iter()
+                    .map(|cap| choice(format!("{cap} FPS"), cap.to_string())),
+            )
+            .collect(),
+    ));
+
+    let language_names = [
+        "Japanese",
+        "English",
+        "French",
+        "German",
+        "Italian",
+        "Spanish",
+        "Chinese (simplified)",
+        "Korean",
+        "Dutch",
+        "Portuguese",
+        "Russian",
+        "Chinese (traditional)",
+    ];
+    let language = game
+        .language
+        .unwrap_or(zakuro_core::services::cfg::LANGUAGE_ENGLISH) as usize;
+    rows.push(row(
+        "Profile",
+        "language",
+        "Game language",
+        language_names.get(language).copied().unwrap_or("Unknown"),
+        game.language.is_none(),
+        std::iter::once(choice("Default (English)", "default"))
+            .chain(
+                language_names
+                    .iter()
+                    .enumerate()
+                    .map(|(index, name)| choice(*name, index.to_string())),
+            )
+            .collect(),
+    ));
+    let region_names = [
+        "Japan",
+        "USA",
+        "Europe",
+        "Australia",
+        "China",
+        "Korea",
+        "Taiwan",
+    ];
+    let region = game
+        .region
+        .unwrap_or(zakuro_core::services::cfg::REGION_USA) as usize;
+    rows.push(row(
+        "Profile",
+        "region",
+        "Game region",
+        if game.region.is_none() {
+            "Default"
+        } else {
+            region_names.get(region).copied().unwrap_or("Unknown")
+        },
+        game.region.is_none(),
+        std::iter::once(choice("Default", "default"))
+            .chain(
+                region_names
+                    .iter()
+                    .enumerate()
+                    .map(|(index, name)| choice(*name, index.to_string())),
+            )
+            .collect(),
+    ));
+
+    for option in &profile.options {
+        let follows_default = !game.options.contains_key(&option.name);
+        let enabled = game
+            .options
+            .get(&option.name)
+            .copied()
+            .unwrap_or(option.default);
+        rows.push(row(
+            "Profile options",
+            &format!("option:{}", option.name),
+            &option.name,
+            &option.values[enabled as usize],
+            follows_default,
+            vec![
+                choice("Default", "default"),
+                choice(&option.values[0], "false"),
+                choice(&option.values[1], "true"),
+            ],
+        ));
+    }
+
+    for (name, _, _) in crate::input::MAPPED {
+        let follows_default = !game.buttons.contains_key(name);
+        let selected = game
+            .buttons
+            .get(name)
+            .map(|key| format!("{key:?}"))
+            .unwrap_or_else(|| "Default".into());
+        let button_choices = std::iter::once(choice("Default", "default"))
+            .chain(
+                ["A", "B", "X", "Y", "L", "R", "Select", "Start", "Off"]
+                    .into_iter()
+                    .map(|value| choice(value, value)),
+            )
+            .collect();
+        rows.push(row(
+            "Controls",
+            &format!("button:{name}"),
+            &format!("3DS {name}"),
+            selected,
+            follows_default,
+            button_choices,
+        ));
+    }
+
+    let advanced = Advanced::of(&game, &profile);
+    for (key, label, is_bool) in ADVANCED {
+        let value = advanced_value(&advanced, key).expect("known advanced setting");
+        let choices = if is_bool {
+            vec![choice("Off", "false"), choice("On", "true")]
+        } else {
+            vec![
+                choice("Off", "0"),
+                choice("Up to 1", "1"),
+                choice("Up to 2", "2"),
+                choice("Up to 3", "3"),
+            ]
+        };
+        rows.push(row(
+            "Advanced",
+            &format!("advanced:{key}"),
+            label,
+            value,
+            game.advanced.is_none(),
+            choices,
+        ));
+    }
+
+    serde_json::to_string(&json!({
+        "title": folder.file_name().unwrap_or_default().to_string_lossy(),
+        "advancedOverride": game.advanced.is_some(),
+        "rows": rows
+    }))
+    .map_err(|error| error.to_string())
+}
+
+/// Changes one typed setting in the file consumed by the running frontend.
+pub fn set(folder: &Path, internal: &Path, id: &str, value: &str) -> Result<(), String> {
+    let game_path = game_settings_path(folder);
+    let mut game: GameSettings = settings::load(&game_path);
+    let profile = title_profile(folder, &internal.join("titles"));
+    match id {
+        "layout" => {
+            if value == "default" {
+                game.layout = None;
+                game.swapped = None;
+            } else if let Some((layout, swapped, ..)) = layouts()
+                .into_iter()
+                .find(|(_, _, candidate, _)| *candidate == value)
+            {
+                game.layout = Some(layout);
+                game.swapped = Some(swapped);
+            } else {
+                return Err("unknown screen layout".into());
+            }
+        }
+        "frame_cap" => {
+            game.frame_cap = if value == "default" {
+                None
+            } else {
+                let cap = value.parse::<u32>().map_err(|_| "invalid frame cap")?;
+                if cap == 0 {
+                    return Err("invalid frame cap".into());
+                }
+                Some(cap)
+            };
+        }
+        "language" => {
+            game.language = if value == "default" {
+                None
+            } else {
+                let language = value.parse::<u8>().map_err(|_| "invalid language")?;
+                if language >= 12 {
+                    return Err("invalid language".into());
+                }
+                Some(language)
+            };
+        }
+        "region" => {
+            game.region = if value == "default" {
+                None
+            } else {
+                let region = value.parse::<u8>().map_err(|_| "invalid region")?;
+                if region >= 7 {
+                    return Err("invalid region".into());
+                }
+                Some(region)
+            };
+        }
+        "advanced-reset" if value == "default" => game.advanced = None,
+        _ if id.starts_with("option:") => {
+            let name = &id["option:".len()..];
+            if !profile.options.iter().any(|option| option.name == name) {
+                return Err("unknown profile option".into());
+            }
+            if value == "default" {
+                game.options.remove(name);
+            } else {
+                game.options.insert(
+                    name.to_owned(),
+                    value
+                        .parse::<bool>()
+                        .map_err(|_| "invalid profile option")?,
+                );
+            }
+        }
+        _ if id.starts_with("button:") => {
+            let name = &id["button:".len()..];
+            if !crate::input::MAPPED
+                .iter()
+                .any(|(mapped, ..)| *mapped == name)
+            {
+                return Err("unknown 3DS button".into());
+            }
+            if value == "default" {
+                game.buttons.remove(name);
+            } else {
+                let key = match value {
+                    "A" => Key::A,
+                    "B" => Key::B,
+                    "X" => Key::X,
+                    "Y" => Key::Y,
+                    "L" => Key::L,
+                    "R" => Key::R,
+                    "Select" => Key::Select,
+                    "Start" => Key::Start,
+                    "Off" => Key::Off,
+                    _ => return Err("unknown handheld button".into()),
+                };
+                game.buttons.insert(name.to_owned(), key);
+            }
+        }
+        _ if id.starts_with("advanced:") => {
+            if value == "default" {
+                game.advanced = None;
+            } else {
+                let key = &id["advanced:".len()..];
+                let mut advanced = Advanced::of(&game, &profile);
+                if !set_advanced(&mut advanced, key, value) {
+                    return Err("unknown advanced setting or invalid value".into());
+                }
+                game.advanced = Some(advanced);
+            }
+        }
+        _ => return Err("unknown per-game setting".into()),
+    }
+    let encoded = toml::to_string(&game).map_err(|error| error.to_string())?;
+    game_path
+        .parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .map_err(|error| error.to_string())?;
+    settings::write_safely(&game_path, encoded.as_bytes()).map_err(|error| error.to_string())
+}
+
+/// Removes only per-game settings; saves, shader data, the ROM and global config stay put.
+pub fn reset(folder: &Path) -> Result<(), String> {
+    let path = game_settings_path(folder);
+    for path in [path.with_extension("new"), path] {
+        match std::fs::remove_file(path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.to_string()),
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    struct Fixture(PathBuf);
+
+    impl Fixture {
+        fn new() -> Self {
+            let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join(format!(".game-settings-test-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&path);
+            fs::create_dir_all(path.join("games/0004000001234567/data")).unwrap();
+            fs::create_dir_all(path.join("titles/0004000001234567")).unwrap();
+            fs::create_dir_all(path.join("config")).unwrap();
+            fs::write(
+                path.join("titles/0004000001234567/profile.toml"),
+                r#"
+                name = "Fixture"
+                [advanced]
+                frame_skip = 1
+
+                [[option]]
+                name = "test_option"
+                default = true
+                values = ["Off", "On"]
+            "#,
+            )
+            .unwrap();
+            fs::write(path.join("config/settings.toml"), "frame_cap = 60\n").unwrap();
+            Fixture(path)
+        }
+
+        fn folder(&self) -> PathBuf {
+            self.0.join("games/0004000001234567")
+        }
+
+        fn drop_fixture(&self) {
+            fs::remove_dir_all(&self.0).unwrap();
+        }
+    }
+
+    #[test]
+    fn snapshot_resolves_profile_and_global_defaults_then_persists_overrides() {
+        let fixture = Fixture::new();
+        let folder = fixture.folder();
+        let internal = &fixture.0;
+        let before: Value = serde_json::from_str(&snapshot(&folder, internal).unwrap()).unwrap();
+        let rows = before["rows"].as_array().unwrap();
+        assert_eq!(
+            rows.iter().find(|row| row["id"] == "frame_cap").unwrap()["value"],
+            "60"
+        );
+        assert_eq!(
+            rows.iter().find(|row| row["id"] == "frame_cap").unwrap()["followsDefault"],
+            true
+        );
+        assert_eq!(
+            rows.iter()
+                .find(|row| row["id"] == "option:test_option")
+                .unwrap()["value"],
+            "On"
+        );
+        assert_eq!(
+            rows.iter()
+                .find(|row| row["id"] == "option:test_option")
+                .unwrap()["followsDefault"],
+            true
+        );
+        let frame_skip = rows
+            .iter()
+            .find(|row| row["id"] == "advanced:frame_skip")
+            .unwrap();
+        assert_eq!(frame_skip["value"], "1");
+        assert_eq!(frame_skip["followsDefault"], true);
+
+        set(&folder, internal, "frame_cap", "30").unwrap();
+        set(&folder, internal, "option:test_option", "false").unwrap();
+        set(&folder, internal, "advanced:frame_skip", "3").unwrap();
+        let after: Value = serde_json::from_str(&snapshot(&folder, internal).unwrap()).unwrap();
+        let rows = after["rows"].as_array().unwrap();
+        assert_eq!(
+            rows.iter().find(|row| row["id"] == "frame_cap").unwrap()["value"],
+            "30"
+        );
+        assert_eq!(
+            rows.iter().find(|row| row["id"] == "frame_cap").unwrap()["followsDefault"],
+            false
+        );
+        assert_eq!(
+            rows.iter()
+                .find(|row| row["id"] == "option:test_option")
+                .unwrap()["value"],
+            "Off"
+        );
+        assert_eq!(
+            rows.iter()
+                .find(|row| row["id"] == "option:test_option")
+                .unwrap()["followsDefault"],
+            false
+        );
+        let frame_skip = rows
+            .iter()
+            .find(|row| row["id"] == "advanced:frame_skip")
+            .unwrap();
+        assert_eq!(frame_skip["value"], "3");
+        assert_eq!(frame_skip["followsDefault"], false);
+        set(&folder, internal, "advanced-reset", "default").unwrap();
+        let reset_advanced: Value =
+            serde_json::from_str(&snapshot(&folder, internal).unwrap()).unwrap();
+        let frame_skip = reset_advanced["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == "advanced:frame_skip")
+            .unwrap();
+        assert_eq!(frame_skip["value"], "1");
+        assert_eq!(frame_skip["followsDefault"], true);
+        fixture.drop_fixture();
+    }
+
+    #[test]
+    fn full_reset_removes_only_the_game_settings_file() {
+        let fixture = Fixture::new();
+        let folder = fixture.folder();
+        let internal = &fixture.0;
+        let game_settings = game_settings_path(&folder);
+        fs::write(&game_settings, "frame_cap = 20\n").unwrap();
+        fs::write(game_settings.with_extension("new"), "frame_cap = 30\n").unwrap();
+        fs::write(folder.join("game.3ds"), "rom").unwrap();
+        fs::write(folder.join("data/user-save.sav"), "save").unwrap();
+        fs::write(folder.join("data/shaders-cache.bin"), "shader").unwrap();
+        let global = internal.join("config/settings.toml");
+
+        reset(&folder).unwrap();
+
+        assert!(!game_settings.exists());
+        assert!(!game_settings.with_extension("new").exists());
+        assert_eq!(fs::read_to_string(folder.join("game.3ds")).unwrap(), "rom");
+        assert_eq!(
+            fs::read_to_string(folder.join("data/user-save.sav")).unwrap(),
+            "save"
+        );
+        assert_eq!(
+            fs::read_to_string(folder.join("data/shaders-cache.bin")).unwrap(),
+            "shader"
+        );
+        assert_eq!(fs::read_to_string(&global).unwrap(), "frame_cap = 60\n");
+        let reset: Value = serde_json::from_str(&snapshot(&folder, internal).unwrap()).unwrap();
+        let cap = reset["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == "frame_cap")
+            .unwrap();
+        assert_eq!(cap["value"], "60");
+        assert_eq!(cap["followsDefault"], true);
+        fixture.drop_fixture();
+    }
+}

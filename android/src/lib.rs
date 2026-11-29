@@ -26,11 +26,41 @@ use std::time::Duration;
 
 use android_activity::input::{Axis, InputEvent, KeyAction, Keycode, MotionAction};
 use android_activity::{AndroidApp, InputStatus, MainEvent, PollEvent};
-use jni::objects::{JClass, JObject, JValue};
-use jni::sys::{jboolean, jfloat, jint, JNI_TRUE};
+use jni::objects::{JClass, JObject, JString, JValue};
+use jni::sys::{jboolean, jfloat, jint, jstring, JNI_TRUE};
 use jni::{JNIEnv, JavaVM, NativeMethod};
 
 use pocket_native::input::{self, Pad, A, B, DOWN, FN, L1, L2, L3, LEFT, R1, R2, R3, RIGHT, SELECT, START, UP, X, Y};
+
+/// The launcher edits the exact typed settings files the game frontend reads.
+#[no_mangle]
+pub extern "system" fn Java_io_github_pocketnative_GameSettingsBridge_snapshotNative(mut env: JNIEnv, _class: JClass, folder: JString, internal: JString) -> jstring {
+    let result = (|| {
+        let folder: String = env.get_string(&folder).ok()?.into();
+        let internal: String = env.get_string(&internal).ok()?.into();
+        pocket_native::game_settings::snapshot(Path::new(&folder), Path::new(&internal)).ok()
+    })();
+    result.and_then(|text| env.new_string(text).ok()).map_or(std::ptr::null_mut(), |text| text.into_raw())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_github_pocketnative_GameSettingsBridge_setNative(mut env: JNIEnv, _class: JClass, folder: JString, internal: JString, id: JString, value: JString) -> jboolean {
+    let result = (|| {
+        let folder: String = env.get_string(&folder).ok()?.into();
+        let internal: String = env.get_string(&internal).ok()?.into();
+        let id: String = env.get_string(&id).ok()?.into();
+        let value: String = env.get_string(&value).ok()?.into();
+        Some(pocket_native::game_settings::set(Path::new(&folder), Path::new(&internal), &id, &value).is_ok())
+    })();
+    if result.unwrap_or(false) { JNI_TRUE } else { 0 }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_github_pocketnative_GameSettingsBridge_resetNative(mut env: JNIEnv, _class: JClass, folder: JString) -> jboolean {
+    let result = env.get_string(&folder).ok().map(|value| String::from(value))
+        .is_some_and(|folder| pocket_native::game_settings::reset(Path::new(&folder)).is_ok());
+    if result { JNI_TRUE } else { 0 }
+}
 
 /// how far the frontend's sticks go, as input::stick takes them.
 const STICK: f32 = 1800.0;

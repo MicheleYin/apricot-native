@@ -1,6 +1,8 @@
 name: Build Android test APK
 
 on:
+  push:
+  pull_request:
   workflow_dispatch:
 
 permissions:

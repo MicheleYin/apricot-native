@@ -27,7 +27,8 @@ mod probe;
 mod profile;
 mod profiler;
 mod readahead;
-mod settings;
+pub mod settings;
+pub mod game_settings;
 mod sound;
 mod touch;
 
@@ -94,6 +95,26 @@ fn apply_power(power: Power) {
     }
 }
 
+/// global display defaults stay global; these three fields are per-game
+/// overrides only when explicitly changed in the game menu.
+fn save_settings(settings_path: &std::path::Path, settings: &Settings, global_controls: (Layout, bool, u32)) {
+    let mut global = settings.clone();
+    (global.layout, global.swapped, global.frame_cap) = global_controls;
+    settings::save(settings_path, &global);
+}
+
+fn save_game_controls(game: &mut GameSettings, settings: &Settings, initial: (Layout, bool, u32)) {
+    if game.layout.is_some() || settings.layout != initial.0 {
+        game.layout = Some(settings.layout);
+    }
+    if game.swapped.is_some() || settings.swapped != initial.1 {
+        game.swapped = Some(settings.swapped);
+    }
+    if game.frame_cap.is_some() || settings.frame_cap != initial.2 {
+        game.frame_cap = Some(settings.frame_cap);
+    }
+}
+
 /// runs the frontend with the program's arguments, the ROM first, or
 /// --probe, the ROM and frames. Ends the process when the game is done.
 pub fn run(mut args: Vec<String>) {
@@ -131,17 +152,18 @@ pub fn run(mut args: Vec<String>) {
     let game_path = data.join("settings.toml");
     let mut game: GameSettings = settings::load(&game_path);
     // a game made only for Europe or Australia starts on a console of its own region
-    if !game_path.exists() {
-        if loader::region_lockout(&path).is_some_and(|regions| regions & 2 == 0 && regions & 0xC != 0) {
-            game.region = zakuro_core::services::cfg::REGION_EUROPE;
-            log::info!("a game for Europe, it starts on a European console");
-        }
-    }
+    let default_region = if game.region.is_none() && loader::region_lockout(&path).is_some_and(|regions| regions & 2 == 0 && regions & 0xC != 0) {
+        log::info!("a game for Europe, it starts on a European console");
+        zakuro_core::services::cfg::REGION_EUROPE
+    } else {
+        zakuro_core::services::cfg::REGION_USA
+    };
     let profile = profile::find(&profile::titles_dir(), title_id_of(&path)).unwrap_or_default();
     let advanced = Advanced::of(&game, &profile);
     advanced.export();
     let settings_path = settings::config_dir().join("settings.toml");
     let mut settings: Settings = settings::load(&settings_path);
+    let global_controls = (settings.layout, settings.swapped, settings.frame_cap);
     // the old default, which games put in every name field
     if settings.name == "Zakuro" {
         settings.name = "Player".into();
@@ -149,6 +171,7 @@ pub fn run(mut args: Vec<String>) {
     // the layout this game was left in, over the one used last
     (settings.layout, settings.swapped) = (game.layout.unwrap_or(settings.layout), game.swapped.unwrap_or(settings.swapped));
     settings.frame_cap = game.frame_cap.unwrap_or(settings.frame_cap);
+    let initial_game_controls = (settings.layout, settings.swapped, settings.frame_cap);
     // the menu's rotation over ZAKURO_PANEL_ROTATE, before the panel starts
     let rotate = match settings.rotation {
         Rotation::Auto => None,
@@ -164,8 +187,8 @@ pub fn run(mut args: Vec<String>) {
         hardware_renderer: true,
         software_draws: !advanced.gpu_drawing,
         data_dir: Some(data.clone()),
-        language: game.language,
-        region: game.region,
+        language: game.language.unwrap_or(zakuro_core::services::cfg::LANGUAGE_ENGLISH),
+        region: game.region.unwrap_or(default_region),
         user_name: settings.name.clone(),
         new3ds: advanced.new3ds,
         // ZAKURO_RESOLUTION=2.5 over the menu's, for trying one
@@ -398,7 +421,7 @@ pub fn run(mut args: Vec<String>) {
                         if button == 1 {
                             system.config.user_name = text.clone();
                             settings.name = text;
-                            settings::save(&settings_path, &settings);
+                            save_settings(&settings_path, &settings, global_controls);
                         }
                         (naming, menu_drawn) = (false, false);
                     } else {
@@ -446,8 +469,8 @@ pub fn run(mut args: Vec<String>) {
                     menu_drawn = false;
                 }
                 Action::Resume => {
-                    settings::save(&settings_path, &settings);
-                    (game.layout, game.swapped, game.frame_cap) = (Some(settings.layout), Some(settings.swapped), Some(settings.frame_cap));
+                    save_settings(&settings_path, &settings, global_controls);
+                    save_game_controls(&mut game, &settings, initial_game_controls);
                     settings::save(&game_path, &game);
                     (overlay, status, next) = (None, None, Instant::now());
                 }
@@ -456,7 +479,7 @@ pub fn run(mut args: Vec<String>) {
                     break;
                 }
                 Action::EditControls => {
-                    settings::save(&settings_path, &settings);
+                    save_settings(&settings_path, &settings, global_controls);
                     (overlay, status) = (None, None);
                     controls.start_editing();
                     continue;
@@ -481,7 +504,9 @@ pub fn run(mut args: Vec<String>) {
                     if !menu_drawn {
                         let mut canvas = Canvas::new(&font, PANEL);
                         menu.draw(&mut canvas, &settings, &game, &profile, &title);
-                        overlay = Some(Arc::new(canvas.finish()));
+                        let mut drawn = canvas.finish();
+                        drawn.bottom = menu_overlay_on_bottom(&settings, zakuro_gpu::second_window());
+                        overlay = Some(Arc::new(drawn));
                     }
                     system.present_panel(layout::shown(&settings), None, overlays(&overlay, &controls_overlay), settings.smooth, false);
                     (menu_drawn, menu_controls) = (true, drawn_controls);
@@ -752,8 +777,8 @@ pub fn run(mut args: Vec<String>) {
         system.stop_gpu();
         std::process::exit(code);
     }
-    settings::save(&settings_path, &settings);
-    (game.layout, game.swapped, game.frame_cap) = (Some(settings.layout), Some(settings.swapped), Some(settings.frame_cap));
+    save_settings(&settings_path, &settings, global_controls);
+    save_game_controls(&mut game, &settings, initial_game_controls);
     settings::save(&game_path, &game);
     system.stop_gpu();
     if let Some(before) = BEFORE_EXIT.get() {
@@ -820,6 +845,28 @@ fn prepare_shaders(system: &mut System, font: &Font, settings: &Settings, pad: &
 
 fn overlays(overlay: &Option<Arc<Overlay>>, controls: &Option<Arc<Overlay>>) -> Vec<Arc<Overlay>> {
     overlay.iter().chain(controls).cloned().collect()
+}
+
+/// Use the bottom-screen overlay route only when the setting is enabled and
+/// a second display is actually active; otherwise keep the usual main overlay.
+fn menu_overlay_on_bottom(settings: &Settings, second_window: bool) -> bool {
+    settings.menu_bottom_screen && second_window
+}
+
+#[cfg(test)]
+mod tests {
+    use super::menu_overlay_on_bottom;
+    use crate::settings::Settings;
+
+    #[test]
+    fn menu_overlay_uses_bottom_route_only_when_requested_and_available() {
+        let mut settings = Settings::default();
+        assert!(!menu_overlay_on_bottom(&settings, true));
+
+        settings.menu_bottom_screen = true;
+        assert!(!menu_overlay_on_bottom(&settings, false));
+        assert!(menu_overlay_on_bottom(&settings, true));
+    }
 }
 
 /// what a program around the frontend does with the exit code as a game
