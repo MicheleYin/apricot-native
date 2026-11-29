@@ -546,14 +546,18 @@ pub fn reset(folder: &Path) -> Result<(), String> {
 mod tests {
     use super::*;
     use std::fs;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     struct Fixture(PathBuf);
 
     impl Fixture {
         fn new() -> Self {
-            let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                .join(format!(".game-settings-test-{}", std::process::id()));
-            let _ = fs::remove_dir_all(&path);
+            static NEXT_FIXTURE: AtomicUsize = AtomicUsize::new(0);
+            let path = std::env::temp_dir().join(format!(
+                "pocket-native-game-settings-test-{}-{}",
+                std::process::id(),
+                NEXT_FIXTURE.fetch_add(1, Ordering::Relaxed)
+            ));
             fs::create_dir_all(path.join("games/0004000001234567/data")).unwrap();
             fs::create_dir_all(path.join("titles/0004000001234567")).unwrap();
             fs::create_dir_all(path.join("config")).unwrap();
