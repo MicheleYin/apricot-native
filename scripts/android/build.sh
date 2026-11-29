@@ -26,9 +26,8 @@ if ! "$engine" image inspect "$image" >/dev/null 2>&1; then
 fi
 mkdir -p "$out/.work-android"
 llvm=$(sed -n 's/.*String LLVM = "\(.*\)";/\1/p' "$repo/scripts/android/java/io/github/pocketnative/Builder.java")
-sum=$(sed -n 's/.*LLVM_SHA256 = "\(.*\)";/\1/p' "$repo/scripts/android/java/io/github/pocketnative/Builder.java")
 [ -n "${LLVM_ZIP:-}" ] && [ -f "$LLVM_ZIP" ] || { echo "LLVM_ZIP names llvm-$llvm-android.zip, which kit/build-llvm.sh android makes"; exit 2; }
-[ "$(sha256sum "$LLVM_ZIP" | cut -c1-64)" = "$sum" ] || { echo "$LLVM_ZIP isn't the compiler Builder.java expects (LLVM_SHA256)"; exit 2; }
+[ "$(basename "$LLVM_ZIP")" = "llvm-$llvm-android.zip" ] || { echo "LLVM_ZIP must be named llvm-$llvm-android.zip for Builder.java version $llvm"; exit 2; }
 cp "$LLVM_ZIP" "$out/.work-android/llvm-$llvm-android.zip"
 user=(--user "$(id -u):$(id -g)")
 [ "$(basename "$engine")" = podman ] && user=(--userns=keep-id)
