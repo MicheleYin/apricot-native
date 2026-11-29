@@ -10,6 +10,7 @@ import android.content.pm.ServiceInfo;
 import android.net.Uri;
 import android.os.IBinder;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.ParcelFileDescriptor;
 import android.os.ResultReceiver;
 import android.os.StatFs;
@@ -169,13 +170,20 @@ public final class Builder extends Service {
     }
 
     private String run(Uri rom, String name, File tools, String keys, int jobs, File games) {
+        if ("file".equals(rom.getScheme())) {
+            File source = new File(rom.getPath());
+            games = source.getParentFile().getParentFile();
+        }
+        if (!Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState(games))) {
+            return "the game's storage is unavailable; mount its volume and retry before rebuilding";
+        }
         File work = new File(getNoBackupFilesDir(), "build");
         File out = new File(games, ".building");
         try {
             Launcher.deleteAll(work);
             Launcher.deleteAll(out);
             if (!work.mkdirs() || !out.mkdirs()) {
-                return "could not make the folders to build in";
+                return "could not create the build folders; check the selected game volume in Device > Storage and free space in app storage";
             }
             File game;
             if ("file".equals(rom.getScheme())) {
@@ -196,6 +204,9 @@ public final class Builder extends Service {
                 if (new StatFs(work.getPath()).getAvailableBytes() < (3L << 30) + game.length()) {
                     return "not enough free storage, building it again needs " + ((3L << 30) + game.length()) / (1 << 30) + " GB";
                 }
+                if (new StatFs(out.getPath()).getAvailableBytes() < game.length()) {
+                    return "not enough free space beside this game to rebuild it; free space on its volume and retry";
+                }
             } else {
                 try (ParcelFileDescriptor fd = getContentResolver().openFileDescriptor(rom, "r")) {
                     if (fd == null) {
@@ -207,7 +218,8 @@ public final class Builder extends Service {
                     long size = fd.getStatSize();
                     long needed = 2 * size + (3L << 30);
                     if (new StatFs(work.getPath()).getAvailableBytes() < needed || new StatFs(out.getPath()).getAvailableBytes() < size) {
-                        return "not enough free storage, building it needs " + (needed + size) / (1 << 30) + " GB";
+                        return "not enough free storage; the build needs about " + (needed + size) / (1 << 30)
+                                + " GB across the selected game volume and app storage. Choose another volume in Device > Storage or free space.";
                     }
                     // a copy of its own to build from, by a name that keeps
                     // its kind: the picked file opens only through the

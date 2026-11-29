@@ -151,7 +151,11 @@ are its update and rebuild.
 
 The first build downloads a compiler once. Each game shows up in the
 list as soon as it's built, and the build's log is `build.log` beside the
-games.
+games. New imports and builds use **Device > Storage**: Automatic keeps
+using the mounted app-specific volume with the most free space, or you can
+choose one of the app's internal/removable volumes. The choice is remembered;
+if that volume is unavailable or short on space, choose another there rather
+than letting the app put the game somewhere else.
 
 ## 3. Put the games on your device
 
@@ -240,19 +244,56 @@ title-specific logs. It does not estimate compatibility. Long-press a game
 to pin a home-screen shortcut on launchers that support shortcuts. Touch
 controls cover everything, and a gamepad works too: the touch controls hide
 while you use one and come back when you touch the screen.
+**Game settings** edits the same per-game values as the in-game menu, with
+Default following the global, game-profile or built-in value. **Reset all game
+settings** asks for confirmation and removes only that game's overrides;
+settings cannot be edited or reset while that title is running. Use the
+D-pad and A/Enter to navigate and choose; Android Back returns to the game
+list, and returning from a setting choice restores the focused row.
 
-- The on-screen **Menu** button, or **Back**, opens the menu.
+**Device > Storage** shows the active app-specific volume and its free space.
+Automatic chooses the mounted app-specific volume with the most free space;
+or select a mounted device/removable app volume. Existing game folders remain
+in the library if the selection changes. Rebuilding an existing title keeps
+it on its current volume. **Move game to another volume** in Details copies
+and verifies the whole game folder before switching the library to the new
+copy; it deliberately leaves the original folder in place. The library lists
+only the canonical copy after a successful move. Adding a title
+already on another volume will not make a second library copy; use its
+existing entry or move it from Details.
+
+- The on-screen **Menu** button, Android **Back**, and controller
+  **Back/Mode** or **Menu** all open the same in-game menu. Press one again,
+  or **B**, to close it and resume.
 - **Controls > Edit touch controls** in the menu lets you drag the
   buttons and sticks where you want them and make them bigger or
   smaller, separately for holding the device upright and sideways. New
   3DS games get a C-stick and ZL/ZR.
 - **Device**, at the top right of the app, groups and searches the global
   orientation, touch controls, aspect ratio, resolution, smooth scaling
-  and screen-output controls. These apply to every game; per-game settings
-  stay in the in-game menu. On a handheld with two screens (AYN Thor, RG
-  DS), Device also selects whether the bottom screen goes on the second
+  and screen-output controls. Under **Screen & display > Paused menu screen**,
+  choose **Bottom screen** to show the paused in-game menu on the bottom
+  screen while a second display is active. Both game screens stay in place;
+  closing the menu resumes gameplay and restores the live bottom screen.
+  Without an active second display the option is unavailable and the menu
+  stays on the main screen. These settings apply to every game; per-game options
+  are in Details > Game settings and the in-game menu. On a handheld with
+  two screens (AYN Thor, RG DS), Device also selects whether the bottom
+  screen goes on the second
   one. **Copy game logs to Downloads** still exports the latest game's
-  logs; use **Details > Help & report** for a selected game's logs.
+  logs; use **Details > Help & report** for a selected game's logs. Device
+  settings use a section selector on phones and a section rail on wide
+  screens. The D-pad and A/Enter navigate and choose; Android Back returns
+  to the game list, and the last focused setting is restored when Device is
+  reopened.
+
+  While the launcher is open, a second display automatically shows the
+  selected game's cover, name, title ID, build and storage summary, with
+  **Play** and **Details** actions. The library and its controller focus stay
+  on the primary display. The launcher card closes before a game starts so
+  the game can use the second display for its own screens, and returns when
+  the launcher resumes. With no second display, the launcher behaves as
+  usual.
 
 ### The menu
 

@@ -2503,6 +2503,7 @@ dependencies = [
  "log",
  "ndk",
  "serde",
+ "serde_json",
  "toml",
  "zakuro-common",
  "zakuro-core",

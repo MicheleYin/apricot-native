@@ -304,8 +304,12 @@ fn label(field: Field, settings: &Settings, game: &GameSettings, profile: &Profi
             let skip = Advanced::of(game, profile).frame_skip;
             ("Frame skip", if skip == 0 { "Off".into() } else { format!("Up to {skip}") })
         }
-        Field::Language => ("Language", LANGUAGES.get(game.language as usize).copied().unwrap_or("?").into()),
-        Field::Region => ("Region", REGIONS.get(game.region as usize).copied().unwrap_or("?").into()),
+        Field::Language => (
+            "Language",
+            game.language.map(|language| LANGUAGES.get(language as usize).copied().unwrap_or("?").to_owned())
+                .unwrap_or_else(|| format!("Default ({})", LANGUAGES[zakuro_core::services::cfg::LANGUAGE_ENGLISH as usize])),
+        ),
+        Field::Region => ("Region", game.region.map(|region| REGIONS.get(region as usize).copied().unwrap_or("?").to_owned()).unwrap_or_else(|| "Default".into())),
         Field::Name => ("Your name", settings.name.clone()),
         Field::Restart => ("Restart game", String::new()),
         Field::Compatible => ("Most compatible", String::new()),
@@ -369,8 +373,8 @@ fn change(field: Field, by: isize, settings: &mut Settings, game: &mut GameSetti
             advanced.frame_skip = step(&[0, 1, 2, 3], advanced.frame_skip, by);
             game.advanced = Some(advanced);
         }
-        Field::Language => game.language = (game.language as isize + by).rem_euclid(LANGUAGES.len() as isize) as u8,
-        Field::Region => game.region = (game.region as isize + by).rem_euclid(REGIONS.len() as isize) as u8,
+        Field::Language => game.language = Some((game.language.unwrap_or(zakuro_core::services::cfg::LANGUAGE_ENGLISH) as isize + by).rem_euclid(LANGUAGES.len() as isize) as u8),
+        Field::Region => game.region = Some((game.region.unwrap_or(zakuro_core::services::cfg::REGION_USA) as isize + by).rem_euclid(REGIONS.len() as isize) as u8),
         Field::Compatible => game.advanced = Some(Advanced::compatible(Advanced::of(game, profile))),
         Field::Defaults => game.advanced = None,
         Field::Map(index) => {

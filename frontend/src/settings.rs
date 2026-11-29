@@ -6,7 +6,6 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use zakuro_core::services::cfg::{LANGUAGE_ENGLISH, REGION_USA};
 
 #[path = "../../recompiler/src/phone.rs"]
 #[allow(dead_code)]
@@ -180,6 +179,9 @@ pub struct Settings {
     pub show_building: bool,
     /// the word in the top right corner while the game saves.
     pub show_saving: bool,
+    /// on a device with a second display, the paused menu over the bottom
+    /// screen rather than the main one.
+    pub menu_bottom_screen: bool,
     /// the picture turned onto a sideways panel, as ZAKURO_PANEL_ROTATE
     /// does, which Auto leaves to.
     pub rotation: Rotation,
@@ -219,6 +221,7 @@ impl Default for Settings {
             show_clock: true,
             show_building: true,
             show_saving: true,
+            menu_bottom_screen: false,
             rotation: Rotation::Auto,
             frame_cap: if strong() { 60 } else { 30 },
             power: Power::Performance,
@@ -243,8 +246,8 @@ impl Default for Settings {
 pub struct GameSettings {
     /// the console's language and region the game is told, as cfg numbers
     /// them.
-    pub language: u8,
-    pub region: u8,
+    pub language: Option<u8>,
+    pub region: Option<u8>,
     pub options: BTreeMap<String, bool>,
     pub advanced: Option<Advanced>,
     /// the screens' layout and swap the game was last left in.
@@ -272,7 +275,7 @@ pub enum Key {
 
 impl Default for GameSettings {
     fn default() -> Self {
-        GameSettings { language: LANGUAGE_ENGLISH, region: REGION_USA, options: BTreeMap::new(), advanced: None, layout: None, swapped: None, frame_cap: None, buttons: BTreeMap::new() }
+        GameSettings { language: None, region: None, options: BTreeMap::new(), advanced: None, layout: None, swapped: None, frame_cap: None, buttons: BTreeMap::new() }
     }
 }
 
@@ -525,4 +528,18 @@ pub fn write_safely(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     file.write_all(bytes)?;
     file.sync_all()?;
     std::fs::rename(&temporary, path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Settings;
+
+    #[test]
+    fn paused_menu_screen_defaults_to_main_and_loads_saved_choice() {
+        let defaults: Settings = toml::from_str("").unwrap();
+        assert!(!defaults.menu_bottom_screen);
+
+        let bottom: Settings = toml::from_str("menu_bottom_screen = true").unwrap();
+        assert!(bottom.menu_bottom_screen);
+    }
 }

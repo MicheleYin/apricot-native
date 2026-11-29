@@ -253,11 +253,12 @@ cargo build --release -p pocket-native
 cargo test --workspace --features zakuro-gpu/gles
 ```
 
-To build an Android test APK on GitHub, run
-[Build Android test APK](.github/workflows/android-apk.yml) from the Actions
-tab and download the `pocket-native-test-apk` artifact. It installs beside
-the release app. The first run builds and caches the phone's LLVM compiler;
-later runs reuse it.
+GitHub Actions builds an Android test APK on pushes and pull requests. Open
+the **Build Android test APK** run and download its `pocket-native-test-apk`
+artifact; you can also trigger the
+[workflow](.github/workflows/android-apk.yml) manually from the Actions tab.
+The test APK installs beside the release app. The first run builds and caches
+the phone's LLVM compiler; later runs reuse it.
 
 With no panel, `ZAKURO_PANEL_SHOT=file.ppm` draws offscreen and saves
 what the panel would show (a `%` in the name saves every frame).
