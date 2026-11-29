@@ -257,8 +257,9 @@ GitHub Actions builds an Android test APK on pushes and pull requests. Open
 the **Build Android test APK** run and download its `pocket-native-test-apk`
 artifact; you can also trigger the
 [workflow](.github/workflows/android-apk.yml) manually from the Actions tab.
-The test APK installs beside the release app. The first run builds and caches
-the phone's LLVM compiler; later runs reuse it.
+The test APK installs beside the release app. The LLVM compiler is cached
+across app commits; its expensive build is repeated only when the compiler
+version changes or the workflow's `cache-v1` key is deliberately bumped.
 
 With no panel, `ZAKURO_PANEL_SHOT=file.ppm` draws offscreen and saves
 what the panel would show (a `%` in the name saves every frame).
