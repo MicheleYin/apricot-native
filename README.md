@@ -140,6 +140,15 @@ If something comes out wrong, these go in `run.sh` next to the other
 The game's log is `log.txt` in its `data` folder: please add it to a
 report.
 
+## Android launcher
+
+The app opens to the library. Filter games by **Ready to play** (the game
+file and compiled code are present) or **Build needed**. **Settings** uses a
+left section list and a right detail pane on wider screens; on narrower
+screens, choose a section from the picker. With two screens, the companion
+shows the focused setting's description and value, or a game's current value,
+default status and available choices.
+
 ## Controls
 
 | Handheld | 3DS |
@@ -181,7 +190,8 @@ Every setting has a line of help at the bottom of the menu.
 - **Display:** layout (big top, side by side, one screen, original size
   and more), aspect ratio, render resolution, smooth scaling, frame
   interpolation, fps counter, clock and battery, shader and saving popups,
-  rotation
+  rotation, a performance HUD with frame-time history and 1% low, and the
+  paused menu on the bottom screen when a second screen is available
 - **Performance:** frame cap (20, 30 or 60, kept per game) and power
   (saver, balanced, performance)
 - **This game:** options from the game's profile, where it has some
@@ -191,6 +201,10 @@ Every setting has a line of help at the bottom of the menu.
   D-pad's job, the right stick as touch cursor or C-stick, tilt
   directions, the touch controls on Android, and **Button mapping**
 - **Game:** resume, advanced settings, reset, quit
+
+On a dual-screen handheld, the performance HUD appears on the bottom
+display when enabled. The paused menu can open there too; tap a row or its
+value to select or change it, or use the gamepad as usual.
 
 The layout and which screen is on top are kept per game, a game played
 for the first time starting with the last one used. Strong devices (PCs,

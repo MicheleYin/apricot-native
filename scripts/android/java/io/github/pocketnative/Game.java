@@ -40,6 +40,18 @@ public final class Game extends NativeActivity {
         }
         super.onCreate(state);
         hideBars();
+        GameKeyboard.screen(this);
+    }
+
+    public Bundle requestTextInput(String hint, String initial, int maxLength, String[] buttons,
+                                   boolean password, boolean numeric, String warning) {
+        return GameKeyboard.ask(this, hint, initial, maxLength, buttons, password, numeric, warning);
+    }
+
+    @Override
+    protected void onDestroy() {
+        GameKeyboard.gone(this);
+        super.onDestroy();
     }
 
     @Override

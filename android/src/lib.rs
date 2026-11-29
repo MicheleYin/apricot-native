@@ -77,9 +77,11 @@ fn android_main(app: AndroidApp) {
         _ => std::process::exit(2),
     };
     let data = folder.join("data");
+    let save = activity_extra(&app, "save").ok().flatten().map(PathBuf::from);
+    let shader_data = activity_extra(&app, "shader_data").ok().flatten().map(PathBuf::from);
     let _ = std::fs::create_dir_all(&data);
     let _ = std::fs::create_dir_all(own.join("config"));
-    set_up(&own, &folder, &data);
+    set_up(&own, &folder, &data, save.as_deref(), shader_data.as_deref());
     std::panic::set_hook(Box::new(|info| {
         log::error!("{info}");
         let _ = std::fs::write("data/panic.txt", info.to_string());
@@ -118,6 +120,7 @@ fn android_main(app: AndroidApp) {
     }
     ACTIVITY.store(app.activity_as_ptr(), Ordering::Relaxed);
     VM.store(app.vm_as_ptr(), Ordering::Relaxed);
+    pocket_native::set_text_input_handler(android_text_input);
     let _ = pocket_native::BEFORE_EXIT.set(finish);
     {
         let pad = pad.clone();
@@ -169,11 +172,17 @@ fn android_main(app: AndroidApp) {
 }
 
 /// the frontend's places and switches, as run.sh gives them on ArkOS.
-fn set_up(own: &Path, folder: &Path, data: &Path) {
+fn set_up(own: &Path, folder: &Path, data: &Path, save: Option<&Path>, shader_data: Option<&Path>) {
     let _ = std::env::set_current_dir(folder);
     std::env::set_var("POCKET_NATIVE_LOG", data.join("log.txt"));
     std::env::set_var("ZAKURO_FAST", "1");
     std::env::set_var("ZAKURO_DATA", data);
+    if let Some(save) = save {
+        if let Err(error) = std::fs::create_dir_all(save) {
+            log::error!("could not prepare selected save folder {}: {error}", save.display());
+        }
+        std::env::set_var("ZAKURO_SAVEDATA", save);
+    }
     if let Some(id) = folder.file_name() {
         std::env::set_var("ZAKURO_RECOMPILED", own.join("code").join(id).with_extension("so"));
     }
@@ -189,7 +198,7 @@ fn set_up(own: &Path, folder: &Path, data: &Path) {
         }
     }
     std::env::set_var("ZAKURO_HINTS", hints);
-    std::env::set_var("ZAKURO_SHADER_MANIFEST", data.join("shaders.txt"));
+    std::env::set_var("ZAKURO_SHADER_MANIFEST", shader_data.unwrap_or(data).join("shaders.txt"));
     std::env::set_var("ZAKURO_VERTEX_LIST", folder.join("vertex").join("vertex.txt"));
     std::env::set_var("POCKET_NATIVE_TITLES", own.join("titles"));
     std::env::set_var("POCKET_NATIVE_CONFIG", own.join("config"));
@@ -204,7 +213,12 @@ fn set_up(own: &Path, folder: &Path, data: &Path) {
     // compiled for the next run. an app has no HOME, without this every run
     // compiled every shader again, the driver's compiler busy for minutes
     // and new effects late to show up
-    std::env::set_var("XDG_CACHE_HOME", own.join("cache"));
+    if let Some(path) = shader_data {
+        if let Err(error) = std::fs::create_dir_all(path) {
+            log::error!("could not prepare selected build-data folder {}: {error}", path.display());
+        }
+    }
+    std::env::set_var("XDG_CACHE_HOME", shader_data.map_or_else(|| own.join("cache"), |path| path.join("cache")));
     // data/env.txt, NAME=value a line, sets the switches a shell would, for
     // trying one without a new build: ZAKURO_HOST_PROFILE=1800,600 and the like
     let env = data.join("env.txt");
@@ -383,12 +397,16 @@ fn finish(code: i32) {
 
 /// the intent's "game" extra, the folder of the game to play.
 fn game_extra(app: &AndroidApp) -> Result<Option<String>, String> {
+    activity_extra(app, "game")
+}
+
+fn activity_extra(app: &AndroidApp, key: &str) -> Result<Option<String>, String> {
     // SAFETY: the activity's VM and activity, which live as long as the app
     let (vm, activity) = unsafe { (JavaVM::from_raw(app.vm_as_ptr().cast()).map_err(|e| e.to_string())?, JObject::from_raw(app.activity_as_ptr().cast())) };
     let mut env = vm.attach_current_thread_permanently().map_err(|e| e.to_string())?;
     let extra = (|| -> jni::errors::Result<Option<String>> {
         let intent = env.call_method(&activity, "getIntent", "()Landroid/content/Intent;", &[])?.l()?;
-        let key = env.new_string("game")?;
+        let key = env.new_string(key)?;
         let value = env.call_method(&intent, "getStringExtra", "(Ljava/lang/String;)Ljava/lang/String;", &[JValue::Object(&key)])?.l()?;
         if value.is_null() {
             return Ok(None);
@@ -400,6 +418,90 @@ fn game_extra(app: &AndroidApp) -> Result<Option<String>, String> {
         let _ = env.exception_clear();
     }
     extra.map_err(|e| e.to_string())
+}
+
+fn android_text_input(
+    hint: &str,
+    initial: &str,
+    max_length: usize,
+    buttons: &[String],
+    password: bool,
+    numeric: bool,
+    warning: Option<&str>,
+) -> Result<Option<(String, usize)>, String> {
+    let vm_ptr = VM.load(Ordering::Relaxed);
+    let activity_ptr = ACTIVITY.load(Ordering::Relaxed);
+    if vm_ptr.is_null() || activity_ptr.is_null() {
+        return Err("the game screen is not available".into());
+    }
+    // SAFETY: android_main stored the VM and activity, which live for the activity's lifetime.
+    let vm = unsafe { JavaVM::from_raw(vm_ptr.cast()).map_err(|error| error.to_string())? };
+    let activity = unsafe { JObject::from_raw(activity_ptr.cast()) };
+    let mut env = vm.attach_current_thread_permanently().map_err(|error| error.to_string())?;
+    let result = (|| -> jni::errors::Result<Option<(String, usize)>> {
+        let hint = env.new_string(hint)?;
+        let initial = env.new_string(initial)?;
+        let warning = env.new_string(warning.unwrap_or(""))?;
+        let button_array = env.new_object_array(buttons.len() as i32, "java/lang/String", JObject::null())?;
+        for (index, button) in buttons.iter().enumerate() {
+            let value = env.new_string(button)?;
+            env.set_object_array_element(&button_array, index as i32, &value)?;
+        }
+        let button_array = JObject::from(button_array);
+        let bundle = env.call_method(
+            &activity,
+            "requestTextInput",
+            "(Ljava/lang/String;Ljava/lang/String;I[Ljava/lang/String;ZZLjava/lang/String;)Landroid/os/Bundle;",
+            &[
+                JValue::Object(&hint),
+                JValue::Object(&initial),
+                JValue::Int(max_length.min(i32::MAX as usize) as i32),
+                JValue::Object(&button_array),
+                JValue::Bool(password as u8),
+                JValue::Bool(numeric as u8),
+                JValue::Object(&warning),
+            ],
+        )?
+        .l()?;
+        if bundle.is_null() {
+            return Ok(None);
+        }
+        let cancelled_key = env.new_string("cancelled")?;
+        let cancelled = env.call_method(
+            &bundle,
+            "getBoolean",
+            "(Ljava/lang/String;)Z",
+            &[JValue::Object(&cancelled_key)],
+        )?.z()?;
+        if cancelled {
+            return Ok(None);
+        }
+        let text_key = env.new_string("text")?;
+        let text_object = env.call_method(
+            &bundle,
+            "getString",
+            "(Ljava/lang/String;)Ljava/lang/String;",
+            &[JValue::Object(&text_key)],
+        )?.l()?;
+        let button_key = env.new_string("button")?;
+        let button = env.call_method(
+            &bundle,
+            "getInt",
+            "(Ljava/lang/String;)I",
+            &[JValue::Object(&button_key)],
+        )?.i()?;
+        if text_object.is_null() || button < 0 {
+            return Ok(None);
+        }
+        let text: String = env.get_string(&JString::from(text_object))?.into();
+        Ok(Some((text, button as usize)))
+    })();
+    if env.exception_check().unwrap_or(false) {
+        let _ = env.exception_describe();
+        let _ = env.exception_clear();
+        return Err("the Android text-entry dialog failed".into());
+    }
+    result.map_err(|error| error.to_string())
 }
 
 /// registers SecondScreen's native methods and has it show the second

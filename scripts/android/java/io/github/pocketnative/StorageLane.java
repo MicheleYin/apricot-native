@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-/** JDK-only rules for choosing app-specific volumes and safely copying a game folder. */
+/** JDK-only rules for choosing app-specific volumes and safely copying folders. */
 final class StorageLane {
     private static final byte[] BUFFER = new byte[1 << 16];
 
@@ -76,6 +76,9 @@ final class StorageLane {
                 || parent != null && java.nio.file.Files.isSymbolicLink(parent.toPath())) {
             throw new IOException("the selected game folder path contains a symbolic link");
         }
+        if (overlaps(source, target)) {
+            throw new IOException("the selected game folder overlaps the current game folder");
+        }
         if (parent == null || (!parent.isDirectory() && !parent.mkdirs())) {
             throw new IOException("could not prepare the selected storage");
         }
@@ -113,6 +116,84 @@ final class StorageLane {
                 deleteTree(stage);
             }
         }
+    }
+
+    static void copyIntoEmpty(File source, File target) throws IOException {
+        if (!source.isDirectory() || java.nio.file.Files.isSymbolicLink(source.toPath())) {
+            throw new IOException("the current folder is not available");
+        }
+        if (samePath(source, target)) {
+            return;
+        }
+        if (!target.isDirectory() || java.nio.file.Files.isSymbolicLink(target.toPath())) {
+            throw new IOException("the selected folder is not available");
+        }
+        File parent = target.getAbsoluteFile().getParentFile();
+        if (parent == null || java.nio.file.Files.isSymbolicLink(parent.toPath())) {
+            throw new IOException("the selected folder path is not safe");
+        }
+        if (overlaps(source, target)) {
+            throw new IOException("the selected folder overlaps the current folder");
+        }
+        File[] existing = target.listFiles();
+        if (existing == null || existing.length != 0) {
+            throw new IOException("the selected folder is not empty; it was left unchanged");
+        }
+        long needed = directorySize(source);
+        if (parent.getUsableSpace() < needed) {
+            throw new IOException("not enough free space in the selected folder");
+        }
+        File stage = uniqueSibling(parent, ".pocket-native-copy-" + target.getName());
+        if (!stage.mkdir()) {
+            throw new IOException("could not prepare a safe folder copy");
+        }
+        File empty = uniqueSibling(parent, ".pocket-native-empty-" + target.getName());
+        boolean installed = false;
+        boolean keepEmpty = false;
+        try {
+            Map<String, String> before = manifest(source);
+            copyDirectory(source, stage);
+            if (!before.equals(manifest(source)) || !before.equals(manifest(stage))) {
+                throw new IOException("the source changed while it was being copied; the selected folder is untouched");
+            }
+            File[] stillEmpty = target.listFiles();
+            if (stillEmpty == null || stillEmpty.length != 0) {
+                throw new IOException("the selected folder changed while the save was being copied; it was left unchanged");
+            }
+            if (!target.renameTo(empty)) {
+                throw new IOException("could not prepare the selected folder for copying");
+            }
+            if (!stage.renameTo(target)) {
+                if (!empty.renameTo(target)) {
+                    keepEmpty = true;
+                    throw new IOException("the copy could not finish and the selected empty folder could not be restored");
+                }
+                throw new IOException("could not finish the folder copy");
+            }
+            installed = true;
+        } finally {
+            if (!installed && stage.exists()) {
+                deleteTree(stage);
+            }
+            if (!keepEmpty && empty.exists()) {
+                deleteTree(empty);
+            }
+        }
+    }
+
+    private static File uniqueSibling(File parent, String prefix) throws IOException {
+        for (int suffix = 0; suffix < 100; suffix++) {
+            File candidate = new File(parent, prefix + "-" + System.currentTimeMillis() + (suffix == 0 ? "" : "-" + suffix));
+            if (!candidate.exists()) {
+                return candidate;
+            }
+        }
+        throw new IOException("could not choose a safe temporary folder");
+    }
+
+    private static boolean overlaps(File first, File second) throws IOException {
+        String a = first.getCanonicalPath(), b = second.getCanonicalPath();
+        return a.equals(b) || a.startsWith(b + File.separator) || b.startsWith(a + File.separator);
     }
 
     private static long addSize(long size, long addition) throws IOException {

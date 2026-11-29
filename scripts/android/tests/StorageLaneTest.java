@@ -54,6 +54,22 @@ public final class StorageLaneTest {
             check(new File(target, "data/empty").isDirectory(), "empty folders are copied too");
             check(read(new File(source, "data/log.txt")).equals("log bytes"), "original remains unchanged");
             expectFailure(() -> StorageLane.copyVerified(source, target), "existing target is never overwritten");
+            expectFailure(() -> StorageLane.copyVerified(source, new File(source, "nested-copy")),
+                    "refuse copies into the source folder");
+
+            File saveTarget = new File(targetVolume, "selected-save");
+            check(saveTarget.mkdir(), "create empty save target");
+            File oldSave = new File(source, "data/user/savedata/slot.sav");
+            StorageLane.copyIntoEmpty(new File(source, "data/user/savedata"), saveTarget);
+            check(read(new File(saveTarget, "slot.sav")).equals("save bytes"),
+                    "copy a save into a selected empty folder");
+            check(read(oldSave).equals("save bytes"), "copying a save keeps the source unchanged");
+            expectFailure(() -> StorageLane.copyIntoEmpty(source, saveTarget),
+                    "never overwrite a non-empty selected folder");
+            File nestedTarget = new File(source, "nested-empty");
+            check(nestedTarget.mkdir(), "create nested copy target");
+            expectFailure(() -> StorageLane.copyIntoEmpty(source, nestedTarget),
+                    "refuse copies into a nested source folder");
 
             File linked = new File(source, "unsafe-link");
             try {
