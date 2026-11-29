@@ -276,6 +276,14 @@ public final class Launcher extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         playShortcut(intent);
+        // the installer asks the person first, through the intent it sends back
+        if ("installed".equals(intent.getAction())
+                && intent.getIntExtra(PackageInstaller.EXTRA_STATUS, 0) == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            Intent confirm = (Intent) intent.getParcelableExtra(Intent.EXTRA_INTENT);
+            if (confirm != null) {
+                startActivity(confirm);
+            }
+        }
     }
 
     /** a game from a shortcut on the home screen, its folder in the extra. */
@@ -5229,19 +5237,5 @@ public final class Launcher extends Activity {
             }
             return null;
         });
-    }
-
-    @Override
-    protected void onNewIntent(Intent intent) {
-        super.onNewIntent(intent);
-        playShortcut(intent);
-        // the installer asks the person first, through the intent it sends back
-        if ("installed".equals(intent.getAction())
-                && intent.getIntExtra(PackageInstaller.EXTRA_STATUS, 0) == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-            Intent confirm = (Intent) intent.getParcelableExtra(Intent.EXTRA_INTENT);
-            if (confirm != null) {
-                startActivity(confirm);
-            }
-        }
     }
 }
