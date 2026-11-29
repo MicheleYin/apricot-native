@@ -127,7 +127,7 @@ final class BuildPage {
             CheckBox precache = new CheckBox(context);
             precache.setText("Precache shaders");
             precache.setTextColor(PocketUi.textColor(context));
-            precache.setTextSize(16);
+            precache.setTextSize(PocketUi.TEXT_BODY);
             precache.setChecked(model.precache);
             precache.setEnabled(!model.building);
             precache.setOnCheckedChangeListener((button, checked) ->
@@ -164,7 +164,7 @@ final class BuildPage {
             CheckBox check = new CheckBox(context);
             check.setText(game.label);
             check.setTextColor(PocketUi.textColor(context));
-            check.setTextSize(15);
+            check.setTextSize(PocketUi.TEXT_SMALL);
             check.setChecked(game.selected);
             check.setEnabled(!model.building);
             check.setOnCheckedChangeListener((button, checked) ->
@@ -220,9 +220,7 @@ final class BuildPage {
     }
 
     private static LinearLayout.LayoutParams rowParams(Context context) {
-        LinearLayout.LayoutParams params = PocketUi.fill();
-        params.topMargin = PocketUi.dp(context, PocketUi.SPACE_2);
-        return params;
+        return PocketUi.gapTop(context, PocketUi.SPACE_2);
     }
 
     private static int clamp(int value) {

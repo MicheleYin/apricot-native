@@ -252,7 +252,7 @@ final class LauncherSecondDisplay {
         ScrollView scroll = new ScrollView(context);
         scroll.setFillViewport(true);
         scroll.setClipToPadding(false);
-        int gutter = PocketUi.dp(context, 28);
+        int gutter = PocketUi.dp(context, PocketUi.SPACE_6);
         scroll.setPadding(gutter, gutter, gutter, gutter);
         root.addView(scroll, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -263,15 +263,13 @@ final class LauncherSecondDisplay {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         LinearLayout masthead = PocketUi.row(context);
-        LinearLayout.LayoutParams mastheadParams = PocketUi.fill();
-        mastheadParams.bottomMargin = PocketUi.dp(context, 16);
-        column.addView(masthead, mastheadParams);
+        column.addView(masthead, PocketUi.gapBottom(context, PocketUi.SPACE_4));
         LinearLayout brand = new LinearLayout(context);
         brand.setOrientation(LinearLayout.VERTICAL);
         masthead.addView(brand, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         TextView appName = PocketUi.label(context, "POCKET NATIVE");
-        appName.setTextSize(13);
+        appName.setTextSize(PocketUi.TEXT_SMALL);
         brand.addView(appName, PocketUi.fill());
         TextView descriptor = PocketUi.caption(context, "Launcher overview");
         brand.addView(descriptor, PocketUi.fill());
@@ -287,29 +285,24 @@ final class LauncherSecondDisplay {
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
             LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(
                     PocketUi.dp(context, 80), PocketUi.dp(context, 80));
-            iconParams.bottomMargin = PocketUi.dp(context, 18);
+            iconParams.bottomMargin = PocketUi.dp(context, PocketUi.SPACE_4);
             card.addView(icon, iconParams);
         }
         if (notEmpty(page.page)) {
             TextView label = PocketUi.chip(context, page.page);
-            LinearLayout.LayoutParams params = PocketUi.fill();
-            params.bottomMargin = PocketUi.dp(context, 8);
-            card.addView(label, params);
+            card.addView(label, PocketUi.gapBottom(context, PocketUi.SPACE_2));
         }
         TextView title = PocketUi.title(context, textOrEmpty(page.title));
         card.addView(title, PocketUi.fill());
         if (notEmpty(page.subtitle)) {
             TextView subtitle = PocketUi.body(context, page.subtitle);
             subtitle.setTextColor(PocketUi.mutedColor(context));
-            LinearLayout.LayoutParams params = PocketUi.fill();
-            params.topMargin = PocketUi.dp(context, 8);
-            card.addView(subtitle, params);
+            card.addView(subtitle, PocketUi.gapTop(context, PocketUi.SPACE_2));
         }
         addDetails(context, column, page.details);
         addActions(context, column, page);
         TextView footer = PocketUi.caption(context, "Follows the launcher on this device");
-        LinearLayout.LayoutParams footerParams = PocketUi.fill();
-        footerParams.topMargin = PocketUi.dp(context, 16);
+        LinearLayout.LayoutParams footerParams = PocketUi.gapTop(context, PocketUi.SPACE_4);
         footer.setGravity(android.view.Gravity.CENTER);
         column.addView(footer, footerParams);
         PocketUi.enter(root);
@@ -321,16 +314,14 @@ final class LauncherSecondDisplay {
             return;
         }
         LinearLayout card = PocketUi.listCard(context);
-        LinearLayout.LayoutParams params = PocketUi.fill();
-        params.topMargin = PocketUi.dp(context, 16);
-        column.addView(card, params);
+        column.addView(card, PocketUi.gapTop(context, PocketUi.SPACE_4));
         for (String line : details) {
             if (notEmpty(line)) {
                 TextView text = PocketUi.small(context, line);
                 text.setTextColor(PocketUi.mutedColor(context));
-                LinearLayout.LayoutParams lineParams = PocketUi.fill();
-                lineParams.topMargin = card.getChildCount() == 0 ? 0 : PocketUi.dp(context, 8);
-                card.addView(text, lineParams);
+                card.addView(text, card.getChildCount() == 0
+                        ? PocketUi.fill()
+                        : PocketUi.gapTop(context, PocketUi.SPACE_2));
             }
         }
     }
@@ -340,9 +331,7 @@ final class LauncherSecondDisplay {
             return;
         }
         LinearLayout actionsRow = PocketUi.row(context);
-        LinearLayout.LayoutParams rowParams = PocketUi.fill();
-        rowParams.topMargin = PocketUi.dp(context, 16);
-        column.addView(actionsRow, rowParams);
+        column.addView(actionsRow, PocketUi.gapTop(context, PocketUi.SPACE_4));
         if (page.primaryLabel != null) {
             Button primary = PocketUi.button(context, page.primaryLabel, PocketUi.Kind.PRIMARY,
                     view -> invokePrimary());
@@ -353,7 +342,7 @@ final class LauncherSecondDisplay {
                     view -> invokeSecondary());
             LinearLayout.LayoutParams params = page.primaryLabel == null ? PocketUi.fill() : PocketUi.weight();
             if (page.primaryLabel != null) {
-                params.leftMargin = PocketUi.dp(context, 10);
+                params.leftMargin = PocketUi.dp(context, PocketUi.SPACE_2);
             }
             actionsRow.addView(secondary, params);
         }
