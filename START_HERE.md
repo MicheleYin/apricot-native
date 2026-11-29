@@ -225,22 +225,34 @@ The full list of controls is in the [README](README.md#controls).
 
 ### On Android
 
-Tap a game to play it. Touch controls cover everything, and a gamepad
-works too: the touch controls hide while you use one and come back when
-you touch the screen.
+Tap a game to play it. Search by its name or title ID, sort by name or
+title ID, and filter by the build version recorded in the app. **Details**
+shows the title ID, game-file size and whether the game is up to date;
+from there you can play, pin a home-screen shortcut, or **Rebuild / retry**
+that game through the existing **Update games** workflow. **Manage save**
+exports or restores a ZIP, or deletes that game's savedata; restore and
+delete make an in-app safety backup first. Export a copy somewhere outside
+the app to keep it if you uninstall Pocket Native. These actions touch only
+`data/user/savedata/<title ID>`, not logs or other game data, and are
+unavailable while a game is running. **Help & report** shows metadata and
+the log files for that title; copy or share its report to include those
+title-specific logs. It does not estimate compatibility. Long-press a game
+to pin a home-screen shortcut on launchers that support shortcuts. Touch
+controls cover everything, and a gamepad works too: the touch controls hide
+while you use one and come back when you touch the screen.
 
 - The on-screen **Menu** button, or **Back**, opens the menu.
 - **Controls > Edit touch controls** in the menu lets you drag the
   buttons and sticks where you want them and make them bigger or
   smaller, separately for holding the device upright and sideways. New
   3DS games get a C-stick and ZL/ZR.
-- **Device**, at the top right of the app, sets the orientation, touch
-  controls, aspect ratio, resolution and smooth scaling for every game,
-  and on a handheld with two screens (AYN Thor, RG DS) whether the
-  bottom screen goes on the second one. **Copy game logs to Downloads**
-  is there too, for reports.
-- Long-press a game to put it on your home screen, with launchers that
-  take shortcuts.
+- **Device**, at the top right of the app, groups and searches the global
+  orientation, touch controls, aspect ratio, resolution, smooth scaling
+  and screen-output controls. These apply to every game; per-game settings
+  stay in the in-game menu. On a handheld with two screens (AYN Thor, RG
+  DS), Device also selects whether the bottom screen goes on the second
+  one. **Copy game logs to Downloads** still exports the latest game's
+  logs; use **Details > Help & report** for a selected game's logs.
 
 ### The menu
 

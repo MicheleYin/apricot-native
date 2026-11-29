@@ -1,0 +1,60 @@
+name: Build Android test APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Read the app's LLVM version
+        id: llvm-version
+        shell: bash
+        run: |
+          version="$(sed -n 's/.*String LLVM = "\([^"]*\)";/\1/p' scripts/android/java/io/github/pocketnative/Builder.java)"
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "LLVM_ZIP=$RUNNER_TEMP/pocket-native-llvm/llvm-$version-android.zip" >> "$GITHUB_ENV"
+
+      - name: Cache the Android LLVM compiler
+        id: llvm-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/pocket-native-llvm/llvm-${{ steps.llvm-version.outputs.version }}-android.zip
+          key: pocket-native-llvm-${{ runner.os }}-${{ hashFiles('kit/build-llvm.sh', 'kit/llvm/*.patch', 'scripts/android/Containerfile', 'scripts/android/java/io/github/pocketnative/Builder.java') }}
+
+      - name: Install LLVM build tools
+        if: steps.llvm-cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y build-essential cmake ninja-build zip
+
+      - name: Build the Android LLVM compiler
+        if: steps.llvm-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/pocket-native-llvm"
+          ANDROID_NDK="$ANDROID_NDK_LATEST_HOME" JOBS=2 bash kit/build-llvm.sh "$RUNNER_TEMP/pocket-native-llvm" android
+
+      - name: Check the Android LLVM compiler
+        run: test -f "$LLVM_ZIP"
+
+      - name: Build the test APK
+        run: bash scripts/android/build.sh --test --out "$RUNNER_TEMP/pocket-native-apk"
+
+      - name: Upload the test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: pocket-native-test-apk
+          path: ${{ runner.temp }}/pocket-native-apk/pocket-native-test.apk
+          if-no-files-found: error
+          retention-days: 14
