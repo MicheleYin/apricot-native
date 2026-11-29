@@ -78,6 +78,8 @@ public final class Builder extends Service {
         }
         busy = true;
         ArrayList<String> names = intent.getStringArrayListExtra("names");
+        ArrayList<String> shaderDirs = intent.getStringArrayListExtra("shader_dirs");
+        String buildRoot = intent.getStringExtra("build_root");
         receiver = intent.getParcelableExtra("receiver");
         count = roms.size();
         NotificationManager manager = getSystemService(NotificationManager.class);
@@ -117,7 +119,8 @@ public final class Builder extends Service {
                 name = names.get(index);
                 shown.setContentTitle("Building " + name + (count > 1 ? " (" + (index + 1) + " of " + count + ")" : ""));
                 note("== " + name);
-                String error = run(Uri.parse(roms.get(index)), name, tools, keys, jobs, games);
+                String shaderDir = shaderDirs == null || index >= shaderDirs.size() ? "" : shaderDirs.get(index);
+                String error = run(Uri.parse(roms.get(index)), name, tools, keys, jobs, games, shaderDir, buildRoot);
                 if (error == null) {
                     built++;
                 } else {
@@ -171,7 +174,8 @@ public final class Builder extends Service {
         }
     }
 
-    private String run(Uri rom, String name, File tools, String keys, int jobs, File games) {
+    private String run(Uri rom, String name, File tools, String keys, int jobs, File games,
+                       String selectedShaderDir, String buildRoot) {
         if ("file".equals(rom.getScheme())) {
             File source = new File(rom.getPath());
             games = source.getParentFile().getParentFile();
@@ -195,12 +199,23 @@ public final class Builder extends Service {
                 game = new File(rom.getPath());
                 File folder = game.getParentFile();
                 File into = new File(out, "Pocket Native/pocket-native/games/" + folder.getName());
-                for (String learned : new String[] {"title.hints", "data/shaders.txt"}) {
+                for (String learned : new String[] {"title.hints"}) {
                     File from = new File(folder, learned);
                     if (from.isFile()) {
                         try (InputStream in = new java.io.FileInputStream(from)) {
                             Launcher.copyFile(in, new File(into, learned));
                         }
+                    }
+                }
+                File shaderManifest = selectedShaderDir == null || selectedShaderDir.isEmpty()
+                        ? new File(folder, "data/shaders.txt")
+                        : new File(selectedShaderDir, "shaders.txt");
+                if (!shaderManifest.isFile()) {
+                    shaderManifest = new File(folder, "data/shaders.txt");
+                }
+                if (shaderManifest.isFile()) {
+                    try (InputStream in = new java.io.FileInputStream(shaderManifest)) {
+                        Launcher.copyFile(in, new File(into, "data/shaders.txt"));
                     }
                 }
                 if (new StatFs(work.getPath()).getAvailableBytes() < (3L << 30) + game.length()) {
@@ -249,6 +264,23 @@ public final class Builder extends Service {
             File[] built = new File(out, "Pocket Native/pocket-native/games").listFiles();
             if (built == null || built.length != 1) {
                 return "the build left no game";
+            }
+            String shaderPath = selectedShaderDir == null ? "" : selectedShaderDir;
+            if (shaderPath.isEmpty() && buildRoot != null && !buildRoot.isEmpty()) {
+                shaderPath = new File(buildRoot, built[0].getName()).getPath();
+            }
+            if (!shaderPath.isEmpty()) {
+                File generated = new File(built[0], "data/shaders.txt");
+                File target = new File(shaderPath, "shaders.txt");
+                if (generated.isFile() && !target.exists()) {
+                    File shaderFolder = new File(shaderPath);
+                    if (!shaderFolder.isDirectory() && !shaderFolder.mkdirs()) {
+                        return "could not create the selected pack and shader folder";
+                    }
+                    try (InputStream in = new java.io.FileInputStream(generated)) {
+                        Launcher.copyFile(in, target);
+                    }
+                }
             }
             // which Pocket Native built it, for Update games to tell, there
             // before the launcher can take it

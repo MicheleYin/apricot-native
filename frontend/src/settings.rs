@@ -173,6 +173,8 @@ pub struct Settings {
     /// between each two of the top screen's, 30 or 60, 0 for none.
     pub interpolate_to: u32,
     pub show_fps: bool,
+    /// the live performance HUD on a second display, when one is available.
+    pub show_performance: bool,
     /// the battery and the time under the screens.
     pub show_clock: bool,
     /// the box while new shaders build.
@@ -218,6 +220,7 @@ impl Default for Settings {
             resolution: if strong() { 2.0 } else { 1.0 },
             interpolate_to: 0,
             show_fps: false,
+            show_performance: false,
             show_clock: true,
             show_building: true,
             show_saving: true,
@@ -538,8 +541,10 @@ mod tests {
     fn paused_menu_screen_defaults_to_main_and_loads_saved_choice() {
         let defaults: Settings = toml::from_str("").unwrap();
         assert!(!defaults.menu_bottom_screen);
+        assert!(!defaults.show_performance);
 
-        let bottom: Settings = toml::from_str("menu_bottom_screen = true").unwrap();
+        let bottom: Settings = toml::from_str("menu_bottom_screen = true\nshow_performance = true").unwrap();
         assert!(bottom.menu_bottom_screen);
+        assert!(bottom.show_performance);
     }
 }

@@ -42,6 +42,13 @@ public final class SaveArchiveTest {
                     entry.contains("extdata") || entry.endsWith("other.sav")),
                     "archive excludes logs, other data, and other title saves");
 
+            File selectedSave = new File(work, "selected-save");
+            write(new File(selectedSave, "slot/selected.sav"), "selected save");
+            ByteArrayOutputStream selectedExport = new ByteArrayOutputStream();
+            SaveArchive.export(source, selectedSave, selectedExport);
+            check(entries(selectedExport.toByteArray()).contains("slot/selected.sav"),
+                    "export uses the selected save folder");
+
             File target = game(work, ID, "target");
             File targetSave = SaveArchive.saveDirectory(target);
             write(new File(targetSave, "slot/main.sav"), "old save");
@@ -53,6 +60,16 @@ public final class SaveArchiveTest {
             check(appFiles.mkdirs(), "create app files");
             SaveArchive.restore(new ByteArrayInputStream(exported.toByteArray()), target, appFiles);
             check(read(new File(targetSave, "slot/main.sav")).equals("new save"), "restore imports save");
+
+            File selectedTarget = new File(work, "selected-target");
+            check(selectedTarget.mkdir(), "create selected save target");
+            SaveArchive.restore(target, selectedTarget, new ByteArrayInputStream(selectedExport.toByteArray()), appFiles);
+            check(read(new File(selectedTarget, "slot/selected.sav")).equals("selected save"),
+                    "restore uses the selected save folder");
+            check(SaveArchive.latestBackup(appFiles, target, selectedTarget) != null,
+                    "selected save's safety backups remain available separately");
+            check(read(new File(targetSave, "slot/main.sav")).equals("new save"),
+                    "selected restore leaves the game's default save unchanged");
             File prior = SaveArchive.latestBackup(appFiles, target);
             check(prior != null, "restore kept prior save backup");
             SaveArchive.restoreBackup(prior, target, appFiles);

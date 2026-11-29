@@ -9,6 +9,8 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.zip.ZipEntry;
@@ -50,12 +52,39 @@ final class SaveArchive {
         return save.getCanonicalFile();
     }
 
+    static File saveDirectory(File gameFolder, File selected) throws IOException {
+        return selected == null ? saveDirectory(gameFolder) : checkedSelectedSave(selected);
+    }
+
+    private static File checkedSelectedSave(File selected) throws IOException {
+        if (Files.isSymbolicLink(selected.toPath())) {
+            throw new IOException("the selected save folder is a symbolic link");
+        }
+        File canonical = selected.getCanonicalFile();
+        File parent = canonical.getParentFile();
+        if (parent == null || Files.isSymbolicLink(parent.toPath())) {
+            throw new IOException("the selected save folder path is not safe");
+        }
+        return canonical;
+    }
+
     static File backupDirectory(File appFiles, File gameFolder) throws IOException {
         return new File(new File(appFiles, "save-backups"), titleId(gameFolder)).getCanonicalFile();
     }
 
+    static File backupDirectory(File appFiles, File gameFolder, File selectedSave) throws IOException {
+        File gameBackups = backupDirectory(appFiles, gameFolder);
+        File selected = saveDirectory(gameFolder, selectedSave);
+        if (selected.equals(saveDirectory(gameFolder))) return gameBackups;
+        return new File(gameBackups, "folder-" + pathDigest(selected)).getCanonicalFile();
+    }
+
     static File latestBackup(File appFiles, File gameFolder) throws IOException {
-        File[] backups = backupDirectory(appFiles, gameFolder).listFiles(
+        return latestBackup(appFiles, gameFolder, null);
+    }
+
+    static File latestBackup(File appFiles, File gameFolder, File selectedSave) throws IOException {
+        File[] backups = backupDirectory(appFiles, gameFolder, selectedSave).listFiles(
                 (dir, name) -> name.startsWith("save-") && name.endsWith(".zip"));
         if (backups == null || backups.length == 0) {
             return null;
@@ -70,20 +99,28 @@ final class SaveArchive {
     }
 
     static File export(File gameFolder, OutputStream output) throws IOException {
-        File save = saveDirectory(gameFolder);
+        return export(gameFolder, null, output);
+    }
+
+    static File export(File gameFolder, File selectedSave, OutputStream output) throws IOException {
+        File save = saveDirectory(gameFolder, selectedSave);
         writeArchive(save, titleId(gameFolder), output);
         return save;
     }
 
     static File backup(File gameFolder, File appFiles) throws IOException {
-        File save = saveDirectory(gameFolder);
+        return backup(gameFolder, null, appFiles);
+    }
+
+    static File backup(File gameFolder, File selectedSave, File appFiles) throws IOException {
+        File save = saveDirectory(gameFolder, selectedSave);
         if (!save.exists()) {
             return null;
         }
         if (!save.isDirectory()) {
             throw new IOException("the savedata path is not a folder");
         }
-        File directory = backupDirectory(appFiles, gameFolder);
+        File directory = backupDirectory(appFiles, gameFolder, selectedSave);
         if (!directory.exists() && !directory.mkdirs()) {
             throw new IOException("could not create Pocket Native's safety-backup folder");
         }
@@ -113,22 +150,47 @@ final class SaveArchive {
         return target;
     }
 
+    private static String pathDigest(File path) throws IOException {
+        final MessageDigest digest;
+        try {
+            digest = MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException error) {
+            throw new IOException("could not identify this save folder", error);
+        }
+        byte[] bytes = digest.digest(path.getCanonicalPath().getBytes(StandardCharsets.UTF_8));
+        StringBuilder hex = new StringBuilder(bytes.length * 2);
+        for (byte value : bytes) hex.append(String.format(java.util.Locale.ROOT, "%02x", value & 0xFF));
+        return hex.toString();
+    }
+
     static File restore(InputStream archive, File gameFolder, File appFiles) throws IOException {
-        return restoreInternal(archive, gameFolder, appFiles);
+        return restore(gameFolder, null, archive, appFiles);
+    }
+
+    static File restore(File gameFolder, File selectedSave, InputStream archive, File appFiles) throws IOException {
+        return restoreInternal(archive, gameFolder, selectedSave, appFiles);
     }
 
     static File restoreBackup(File backup, File gameFolder, File appFiles) throws IOException {
+        return restoreBackup(backup, gameFolder, null, appFiles);
+    }
+
+    static File restoreBackup(File backup, File gameFolder, File selectedSave, File appFiles) throws IOException {
         try (InputStream input = new FileInputStream(backup)) {
-            return restoreInternal(input, gameFolder, appFiles);
+            return restoreInternal(input, gameFolder, selectedSave, appFiles);
         }
     }
 
     static File delete(File gameFolder, File appFiles) throws IOException {
-        File save = saveDirectory(gameFolder);
+        return delete(gameFolder, null, appFiles);
+    }
+
+    static File delete(File gameFolder, File selectedSave, File appFiles) throws IOException {
+        File save = saveDirectory(gameFolder, selectedSave);
         if (!save.exists()) {
             return null;
         }
-        File backup = backup(gameFolder, appFiles);
+        File backup = backup(gameFolder, selectedSave, appFiles);
         if (backup == null) {
             throw new IOException("the current save could not be backed up");
         }
@@ -151,8 +213,8 @@ final class SaveArchive {
         return backup;
     }
 
-    private static File restoreInternal(InputStream archive, File gameFolder, File appFiles) throws IOException {
-        File save = saveDirectory(gameFolder);
+    private static File restoreInternal(InputStream archive, File gameFolder, File selectedSave, File appFiles) throws IOException {
+        File save = saveDirectory(gameFolder, selectedSave);
         File savedata = save.getParentFile();
         if (!savedata.exists() && !savedata.mkdirs()) {
             throw new IOException("could not create the savedata folder");
@@ -167,7 +229,7 @@ final class SaveArchive {
         boolean installed = false;
         try {
             extractArchive(archive, stage, titleId(gameFolder));
-            File backup = backup(gameFolder, appFiles);
+            File backup = backup(gameFolder, selectedSave, appFiles);
             File previous = null;
             if (save.exists()) {
                 previous = uniqueSibling(savedata, ".pocket-native-old-" + titleId(gameFolder));

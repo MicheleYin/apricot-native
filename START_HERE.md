@@ -237,13 +237,21 @@ that game through the existing **Update games** workflow. **Manage save**
 exports or restores a ZIP, or deletes that game's savedata; restore and
 delete make an in-app safety backup first. Export a copy somewhere outside
 the app to keep it if you uninstall Pocket Native. These actions touch only
-`data/user/savedata/<title ID>`, not logs or other game data, and are
-unavailable while a game is running. **Help & report** shows metadata and
+the selected save folder (by default `data/user/savedata/<title ID>`), not
+logs or other game data, and are unavailable while a game is running.
+**Game folders** lets you select this title's existing game folder, save
+folder, and build/shader data folder. Picking a game folder changes which
+folder the library uses; it does not move it. When a selected save folder is
+empty, you can copy the current save into it without changing the original.
+**Help & report** shows metadata and
 the log files for that title; copy or share its report to include those
 title-specific logs. It does not estimate compatibility. Long-press a game
 to pin a home-screen shortcut on launchers that support shortcuts. Touch
 controls cover everything, and a gamepad works too: the touch controls hide
 while you use one and come back when you touch the screen.
+Search fields and games' text-entry requests use Android's on-screen keyboard
+without opening the full-screen extract editor; in-game text entry appears in
+a dialog over the game.
 **Game settings** edits the same per-game values as the in-game menu, with
 Default following the global, game-profile or built-in value. **Reset all game
 settings** asks for confirmation and removes only that game's overrides;
@@ -253,14 +261,22 @@ list, and returning from a setting choice restores the focused row.
 
 **Device > Storage** shows the active app-specific volume and its free space.
 Automatic chooses the mounted app-specific volume with the most free space;
-or select a mounted device/removable app volume. Existing game folders remain
-in the library if the selection changes. Rebuilding an existing title keeps
-it on its current volume. **Move game to another volume** in Details copies
-and verifies the whole game folder before switching the library to the new
-copy; it deliberately leaves the original folder in place. The library lists
-only the canonical copy after a successful move. Adding a title
-already on another volume will not make a second library copy; use its
-existing entry or move it from Details.
+or select a mounted device/removable app volume. **Choose folders** sets
+global roots for game/pack files, saves, and build/shader data; save and build
+data use a title-ID subfolder, and per-game choices take precedence. Existing
+game folders are not moved when a root changes. New games and builds use the
+selected game root; existing game folders can be selected individually from
+their Details. Changing the save root copies existing saves into empty
+per-title folders when possible, keeping the originals. Shader lists are
+copied when possible; existing shader caches stay where they were and can be
+rebuilt. Custom folders need **All files access** and must be on the device's
+internal or removable shared storage. Rebuilding an existing title keeps it
+on its current folder. **Move game to another volume** in Details copies and
+verifies the whole game folder before switching the library to the new copy;
+it deliberately leaves the original folder in place. The library lists only
+the canonical copy after a successful move. Adding a title already on another
+volume will not make a second library copy; use its existing entry or move it
+from Details.
 
 - The on-screen **Menu** button, Android **Back**, and controller
   **Back/Mode** or **Menu** all open the same in-game menu. Press one again,

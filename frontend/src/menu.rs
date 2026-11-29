@@ -8,14 +8,14 @@ use crate::input::{A, B, DOWN, LEFT, MAPPED, RIGHT, UP};
 use crate::profile::Profile;
 use crate::settings::{Advanced, Aspect, Buttons, Cursor, Dpad, GameSettings, Key, Layout, Power, RightStick, Rotation, Settings, Speed, Stick, Stretch};
 
-const PANEL: [u8; 3] = [13, 20, 32];
-const EDGE: [u8; 3] = [40, 110, 210];
-const HEADER: [u8; 3] = [18, 40, 76];
-const HIGHLIGHT: [u8; 3] = [24, 64, 124];
-const TEXT: [u8; 3] = [230, 238, 248];
-const DIM: [u8; 3] = [130, 152, 182];
-const ACCENT: [u8; 3] = [90, 170, 255];
-const WARNING: [u8; 3] = [255, 196, 90];
+const PANEL: [u8; 3] = [250, 242, 222];
+const EDGE: [u8; 3] = [139, 89, 49];
+const HEADER: [u8; 3] = [224, 180, 91];
+const HIGHLIGHT: [u8; 3] = [244, 211, 133];
+const TEXT: [u8; 3] = [70, 48, 34];
+const DIM: [u8; 3] = [125, 91, 63];
+const ACCENT: [u8; 3] = [151, 87, 40];
+const WARNING: [u8; 3] = [142, 49, 35];
 /// the face sizes in the font, the list's and the small one.
 const BIG: usize = 0;
 const SMALL: usize = 1;
@@ -30,6 +30,8 @@ enum Field {
     Stretch,
     Interpolate,
     ShowFps,
+    MenuBottomScreen,
+    ShowPerformance,
     ShowClock,
     ShowBuilding,
     ShowSaving,
@@ -174,7 +176,7 @@ pub struct Menu {
 fn useful(field: Field) -> bool {
     match field {
         Field::TouchControls | Field::EditControls => crate::input::shared().is_some(),
-        Field::Stretch => zakuro_gpu::second_window() || zakuro_gpu::stacked(),
+        Field::Stretch | Field::MenuBottomScreen | Field::ShowPerformance => zakuro_gpu::second_window() || zakuro_gpu::stacked(),
         Field::Rotation => crate::input::shared().is_none(),
         Field::Power => std::env::var_os("POCKET_NATIVE_POWER").is_some(),
         _ => true,
@@ -186,7 +188,7 @@ fn sections(page: Page, profile: &Profile) -> Vec<(&'static str, Vec<Field>)> {
     let only = |fields: Vec<Field>| fields.into_iter().filter(|&field| useful(field)).collect();
     match page {
         Page::Main => vec![
-            ("Display", only(vec![Field::Layout, Field::Aspect, Field::Resolution, Field::Smooth, Field::Stretch, Field::Interpolate, Field::ShowFps, Field::ShowClock, Field::ShowBuilding, Field::ShowSaving, Field::Rotation])),
+            ("Display", only(vec![Field::Layout, Field::Aspect, Field::Resolution, Field::Smooth, Field::Stretch, Field::Interpolate, Field::ShowFps, Field::MenuBottomScreen, Field::ShowPerformance, Field::ShowClock, Field::ShowBuilding, Field::ShowSaving, Field::Rotation])),
             ("Performance", only(vec![Field::FrameCap, Field::Power])),
             ("This game", (0..profile.options.len()).map(Field::Option).collect()),
             ("Controls", only(vec![Field::TouchSpeed, Field::Cursor, Field::Buttons, Field::LeftStick, Field::Dpad, Field::RightStick, Field::ReverseTiltX, Field::ReverseTiltY, Field::TouchControls, Field::EditControls, Field::Mapping])),
@@ -247,6 +249,8 @@ fn label(field: Field, settings: &Settings, game: &GameSettings, profile: &Profi
         ),
         Field::Interpolate => ("Frame interpolation", if settings.interpolate_to == 0 { "Off".into() } else { format!("Up to {} fps", settings.interpolate_to) }),
         Field::ShowFps => ("Show fps", if settings.show_fps { "On" } else { "Off" }.into()),
+        Field::MenuBottomScreen => ("Menu on bottom screen", if settings.menu_bottom_screen { "On" } else { "Off" }.into()),
+        Field::ShowPerformance => ("Performance HUD", if settings.show_performance { "On" } else { "Off" }.into()),
         Field::ShowClock => ("Clock and battery", if settings.show_clock { "On" } else { "Off" }.into()),
         Field::ShowBuilding => ("Shader popup", if settings.show_building { "On" } else { "Off" }.into()),
         Field::ShowSaving => ("Saving popup", if settings.show_saving { "On" } else { "Off" }.into()),
@@ -342,6 +346,8 @@ fn change(field: Field, by: isize, settings: &mut Settings, game: &mut GameSetti
         }
         Field::Interpolate => settings.interpolate_to = step(&[0, 30, 60], settings.interpolate_to, by),
         Field::ShowFps => settings.show_fps = !settings.show_fps,
+        Field::MenuBottomScreen => settings.menu_bottom_screen = !settings.menu_bottom_screen,
+        Field::ShowPerformance => settings.show_performance = !settings.show_performance,
         Field::ShowClock => settings.show_clock = !settings.show_clock,
         Field::ShowBuilding => settings.show_building = !settings.show_building,
         Field::ShowSaving => settings.show_saving = !settings.show_saving,
@@ -399,7 +405,9 @@ fn help(field: Field, profile: &Profile) -> &str {
         Field::Smooth => "Smooths the picture as it is scaled up. Off is sharper, with uneven pixels.",
         Field::Stretch => "With a screen on each display, the screens stretched over theirs: no bars, but out of shape.",
         Field::Interpolate => "Fills in pictures halfway between a game's, up to 30 or 60 a second.",
-        Field::ShowFps => "Displays fps and temps.",
+        Field::ShowFps => "Displays fps and temperature in the corner of the main screen.",
+        Field::MenuBottomScreen => "Puts the paused menu on the bottom screen, when a second screen is available.",
+        Field::ShowPerformance => "Shows live FPS, a frame time graph and 1% low on the second screen when available.",
         Field::ShowClock => "The battery and a 12-hour clock, in the bottom left corner.",
         Field::ShowBuilding => "The box in the top left corner while new shaders build. Off hides it, they still build.",
         Field::ShowSaving => "The word in the top right corner while the game saves, to leave the power on. Off hides it.",
@@ -478,6 +486,46 @@ fn wrap(canvas: &Canvas, face: usize, text: &str, width: f32) -> Vec<String> {
     lines
 }
 
+struct ListRow {
+    y: f32,
+    field: Option<(usize, Field)>,
+    text: &'static str,
+}
+
+/// One list layout drives both drawing and touch hit-testing, including the
+/// selected-row scroll offset and the fixed help/footer space.
+fn row_layout(page: Page, profile: &Profile, cursor: usize) -> (Vec<ListRow>, f32, f32, f32, f32) {
+    let mut rows = Vec::new();
+    let (mut y, mut index, mut selected) = (0.0, 0, 0.0);
+    for (section, fields) in sections(page, profile) {
+        y += 3.0;
+        if !section.is_empty() {
+            rows.push(ListRow { y, field: None, text: section });
+            y += ROW;
+        }
+        if fields.is_empty() {
+            rows.push(ListRow { y, field: None, text: "Nothing to set for this game" });
+            y += ROW;
+        }
+        for field in fields {
+            if index == cursor {
+                selected = y;
+            }
+            rows.push(ListRow { y, field: Some((index, field)), text: "" });
+            (y, index) = (y + ROW, index + 1);
+        }
+    }
+    let help_top = 464.0 - 66.0;
+    let (top, height) = (16.0 + 41.0, help_top - 4.0 - (16.0 + 41.0));
+    let scroll = (selected + ROW - height).max(0.0);
+    (rows, top, height, scroll, help_top)
+}
+
+fn row_screen_y(row: &ListRow, top: f32, height: f32, scroll: f32) -> Option<f32> {
+    let y = row.y - scroll;
+    (y >= 0.0 && y + ROW <= height).then_some(top + y)
+}
+
 impl Menu {
     pub fn show(&mut self) {
         (self.open, self.page, self.confirm) = (true, Page::Main, None);
@@ -490,6 +538,76 @@ impl Menu {
         (self.page, self.confirm) = (Page::Main, None);
         self.cursor = fields.iter().position(|&field| field == from).unwrap_or(0);
         Action::Redraw
+    }
+
+    fn activate(&mut self, field: Field, settings: &mut Settings, game: &mut GameSettings, profile: &Profile) -> Action {
+        match field {
+            Field::Resume => {
+                self.open = false;
+                Action::Resume
+            }
+            Field::Advanced => {
+                (self.page, self.cursor) = (Page::Advanced, 0);
+                Action::Redraw
+            }
+            Field::Mapping => {
+                (self.page, self.cursor) = (Page::Buttons, 0);
+                Action::Redraw
+            }
+            Field::Back => self.back(profile),
+            Field::EditControls => {
+                self.open = false;
+                Action::EditControls
+            }
+            Field::Reset | Field::Quit | Field::Restart if self.confirm != Some(self.cursor) => {
+                self.confirm = Some(self.cursor);
+                Action::Redraw
+            }
+            Field::Reset | Field::Restart => Action::Reset,
+            Field::Name => Action::EditName,
+            Field::Quit => Action::Quit,
+            field => {
+                change(field, 1, settings, game, profile);
+                Action::Changed
+            }
+        }
+    }
+
+    /// A touch in the menu's 640x480 panel coordinates. Labels focus a row;
+    /// its value side advances settings, while action rows use the same
+    /// activation and confirmation path as the A button.
+    pub fn touch(&mut self, x: f32, y: f32, settings: &mut Settings, game: &mut GameSettings, profile: &Profile) -> Action {
+        if !self.open {
+            return Action::None;
+        }
+        let fields: Vec<Field> = sections(self.page, profile).into_iter().flat_map(|(_, fields)| fields).collect();
+        if fields.is_empty() {
+            return Action::None;
+        }
+        self.cursor = self.cursor.min(fields.len() - 1);
+        let (rows, top, height, scroll, _) = row_layout(self.page, profile, self.cursor);
+        if !(128.0..=512.0).contains(&x) || y < top || y >= top + height {
+            return Action::None;
+        }
+        let Some((index, field)) = rows.iter().find_map(|row| {
+            let row_y = row_screen_y(row, top, height, scroll)?;
+            ((y >= row_y) && (y < row_y + ROW)).then_some(row.field).flatten()
+        }) else {
+            return Action::None;
+        };
+        if self.cursor != index {
+            self.cursor = index;
+            self.confirm = None;
+        }
+        if field.action() {
+            return self.activate(field, settings, game, profile);
+        }
+        if x >= 320.0 {
+            change(field, 1, settings, game, profile);
+            Action::Changed
+        } else {
+            Action::Redraw
+        }
     }
 
     /// the keys held this frame, d-pad presses repeating while held.
@@ -528,44 +646,19 @@ impl Menu {
         if !a {
             return Action::None;
         }
-        match field {
-            Field::Resume => {
-                self.open = false;
-                Action::Resume
-            }
-            Field::Advanced => {
-                (self.page, self.cursor) = (Page::Advanced, 0);
-                Action::Redraw
-            }
-            Field::Mapping => {
-                (self.page, self.cursor) = (Page::Buttons, 0);
-                Action::Redraw
-            }
-            Field::Back => self.back(profile),
-            Field::EditControls => {
-                self.open = false;
-                Action::EditControls
-            }
-            Field::Reset | Field::Quit | Field::Restart if self.confirm != Some(self.cursor) => {
-                self.confirm = Some(self.cursor);
-                Action::Redraw
-            }
-            Field::Reset | Field::Restart => Action::Reset,
-            Field::Name => Action::EditName,
-            Field::Quit => Action::Quit,
-            field => {
-                change(field, 1, settings, game, profile);
-                Action::Changed
-            }
-        }
+        self.activate(field, settings, game, profile)
     }
 
     pub fn draw(&self, canvas: &mut Canvas, settings: &Settings, game: &GameSettings, profile: &Profile, title: &str) {
         canvas.fill([0.0, 0.0, 640.0, 480.0], rgba([0, 0, 0], 150));
         let (x0, y0, x1, y1) = (120.0, 16.0, 520.0, 464.0);
+        canvas.fill([x0 + 4.0, y0 + 5.0, x1 + 4.0, y1 + 5.0], rgba([64, 42, 29], 120));
         canvas.fill([x0, y0, x1, y1], rgba(PANEL, 255));
         canvas.fill([x0 + 2.0, y0 + 2.0, x1 - 2.0, y0 + 30.0], rgba(HEADER, 255));
         canvas.outline([x0, y0, x1, y1], 2.0, rgba(EDGE, 255));
+        canvas.outline([x0 + 4.0, y0 + 4.0, x1 - 4.0, y1 - 4.0], 1.0, rgba([229, 205, 161], 255));
+        canvas.disc([x0 + 10.0, y0 + 15.0], 2.0, rgba(ACCENT, 255));
+        canvas.disc([x1 - 10.0, y0 + 15.0], 2.0, rgba(ACCENT, 255));
         let (heading, state) = match self.page {
             Page::Main => ("Pocket Native", "Paused"),
             Page::Advanced => ("Advanced", "This game"),
@@ -583,52 +676,27 @@ impl Menu {
         canvas.text(SMALL, &format!("{title}{state}"), x1 - 14.0, y0 + 9.0, rgba(DIM, 255), true);
 
         // the headings and fields from the top of the list, scrolled to keep
-        // the selected field in view
-        let mut rows = Vec::new();
-        let (mut y, mut index, mut selected) = (0.0, 0, 0.0);
-        for (section, fields) in sections(self.page, profile) {
-            y += 3.0;
-            if !section.is_empty() {
-                rows.push((y, None, section));
-                y += ROW;
-            }
-            if fields.is_empty() {
-                rows.push((y, None, "Nothing to set for this game"));
-                y += ROW;
-            }
-            for field in fields {
-                if index == self.cursor {
-                    selected = y;
-                }
-                rows.push((y, Some((index, field)), ""));
-                (y, index) = (y + ROW, index + 1);
-            }
-        }
-        // two lines of help above the footer
-        let help_top = y1 - 66.0;
-        let (top, height) = (y0 + 41.0, help_top - 4.0 - (y0 + 41.0));
-        let scroll = (selected + ROW - height).max(0.0);
-        let more = match (scroll > 0.0, y - scroll > height) {
+        // the selected field in view; touch uses these same row coordinates.
+        let (rows, top, height, scroll, help_top) = row_layout(self.page, profile, self.cursor);
+        let content_height = rows.last().map_or(0.0, |row| row.y + ROW);
+        let more = match (scroll > 0.0, content_height - scroll > height) {
             (true, true) => "↑ ↓",
             (true, false) => "↑",
             (false, true) => "↓",
             (false, false) => "",
         };
         canvas.text(SMALL, more, (x0 + x1) / 2.0 + 6.0, y1 - 21.0, rgba(ACCENT, 255), false);
-        for (y, field, text) in rows {
-            let y = y - scroll;
-            if y < 0.0 || y + ROW > height {
-                continue;
-            }
-            let y = top + y;
-            let Some((index, field)) = field else {
-                let color = if text.starts_with("Nothing") { DIM } else { ACCENT };
-                canvas.text(SMALL, text, x0 + if color == DIM { 22.0 } else { 14.0 }, y, rgba(color, 255), false);
+        for row in rows {
+            let Some(y) = row_screen_y(&row, top, height, scroll) else { continue };
+            let Some((index, field)) = row.field else {
+                let color = if row.text.starts_with("Nothing") { DIM } else { ACCENT };
+                canvas.text(SMALL, row.text, x0 + if color == DIM { 22.0 } else { 14.0 }, y, rgba(color, 255), false);
                 continue;
             };
             let selected = index == self.cursor;
             if selected {
                 canvas.fill([x0 + 8.0, y - 2.0, x1 - 8.0, y + 17.0], rgba(HIGHLIGHT, 255));
+                canvas.outline([x0 + 8.0, y - 2.0, x1 - 8.0, y + 17.0], 1.0, rgba([194, 139, 59], 255));
             }
             let (name, value) = label(field, settings, game, profile);
             if self.confirm == Some(index) {
@@ -645,7 +713,7 @@ impl Menu {
                 canvas.text(BIG, &value, x1 - 18.0, y, rgba(if selected { TEXT } else { ACCENT }, 255), true);
             }
         }
-        canvas.fill([x0 + 10.0, help_top, x1 - 10.0, help_top + 1.0], rgba([32, 48, 72], 255));
+        canvas.fill([x0 + 10.0, help_top, x1 - 10.0, help_top + 1.0], rgba([211, 184, 143], 255));
         let fields: Vec<Field> = sections(self.page, profile).into_iter().flat_map(|(_, fields)| fields).collect();
         if let Some(&field) = fields.get(self.cursor) {
             let lines = wrap(canvas, SMALL, help(field, profile), x1 - x0 - 28.0);
@@ -653,7 +721,7 @@ impl Menu {
                 canvas.text(SMALL, text, x0 + 14.0, help_top + 6.0 + line as f32 * 16.0, rgba(DIM, 255), false);
             }
         }
-        canvas.fill([x0 + 10.0, y1 - 27.0, x1 - 10.0, y1 - 26.0], rgba([32, 48, 72], 255));
+        canvas.fill([x0 + 10.0, y1 - 27.0, x1 - 10.0, y1 - 26.0], rgba([211, 184, 143], 255));
         canvas.text(SMALL, "A  select    B  back", x0 + 14.0, y1 - 21.0, rgba(DIM, 255), false);
         canvas.text(SMALL, "Left/right  change", x1 - 14.0, y1 - 21.0, rgba(DIM, 255), true);
     }
@@ -871,5 +939,45 @@ mod tests {
         menu.back(&profile);
         let fields: Vec<Field> = sections(Page::Main, &profile).into_iter().flat_map(|(_, fields)| fields).collect();
         assert_eq!(fields[menu.cursor], Field::Mapping);
+    }
+
+    #[test]
+    fn the_new_display_switches_change() {
+        let (mut settings, mut game, profile) = (Settings::default(), GameSettings::default(), Profile::default());
+        change(Field::MenuBottomScreen, 1, &mut settings, &mut game, &profile);
+        change(Field::ShowPerformance, 1, &mut settings, &mut game, &profile);
+        assert!(settings.menu_bottom_screen);
+        assert!(settings.show_performance);
+        change(Field::MenuBottomScreen, 1, &mut settings, &mut game, &profile);
+        change(Field::ShowPerformance, 1, &mut settings, &mut game, &profile);
+        assert!(!settings.menu_bottom_screen);
+        assert!(!settings.show_performance);
+    }
+
+    #[test]
+    fn touch_focuses_changes_and_confirms_actions() {
+        let (mut settings, mut game, profile) = (Settings::default(), GameSettings::default(), Profile::default());
+        let mut menu = Menu { open: true, ..Menu::default() };
+
+        let (rows, top, _, scroll, _) = row_layout(Page::Main, &profile, menu.cursor);
+        let aspect = rows.iter().find(|row| row.field == Some((1, Field::Aspect))).unwrap();
+        assert!(matches!(menu.touch(200.0, top + aspect.y - scroll + 8.0, &mut settings, &mut game, &profile), Action::Redraw));
+        assert_eq!(menu.cursor, 1);
+        assert_eq!(settings.aspect, Aspect::Original);
+
+        let (rows, top, _, scroll, _) = row_layout(Page::Main, &profile, menu.cursor);
+        let aspect = rows.iter().find(|row| row.field == Some((1, Field::Aspect))).unwrap();
+        assert!(matches!(menu.touch(450.0, top + aspect.y - scroll + 8.0, &mut settings, &mut game, &profile), Action::Changed));
+        assert_eq!(settings.aspect, Aspect::Integer);
+
+        let fields: Vec<Field> = sections(Page::Main, &profile).into_iter().flat_map(|(_, fields)| fields).collect();
+        let reset = fields.iter().position(|&field| field == Field::Reset).unwrap();
+        menu.cursor = reset;
+        let (rows, top, _, scroll, _) = row_layout(Page::Main, &profile, reset);
+        let reset_row = rows.iter().find(|row| row.field == Some((reset, Field::Reset))).unwrap();
+        let y = top + reset_row.y - scroll + 8.0;
+        assert!(matches!(menu.touch(200.0, y, &mut settings, &mut game, &profile), Action::Redraw));
+        assert_eq!(menu.confirm, Some(reset));
+        assert!(matches!(menu.touch(200.0, y, &mut settings, &mut game, &profile), Action::Reset));
     }
 }

@@ -23,6 +23,7 @@ pub mod input;
 mod keyboard;
 mod layout;
 mod menu;
+mod performance;
 mod probe;
 mod profile;
 mod profiler;
@@ -34,7 +35,7 @@ mod touch;
 
 use std::collections::HashSet;
 use std::path::PathBuf;
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::{mpsc, Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use zakuro_core::services::hid::{parse_input_script, scripted_input, InputState, PadState};
@@ -44,12 +45,68 @@ use zakuro_gpu::Overlay;
 use crate::font::{Canvas, Font};
 use crate::input::{Pad, B, FN, L1, L2, L3, R1, R2, R3, SELECT, START};
 use crate::menu::{Action, Menu, Status};
+use crate::performance::FrameHistory;
 use crate::profile::Profile;
 use crate::settings::{Advanced, Cursor, Dpad, GameSettings, Layout, Power, RightStick, Rotation, Settings, Stick};
 
 /// the exit code that asks the launcher to start the game again.
 const RESET: i32 = 3;
 const PANEL: (u32, u32) = (640, 480);
+
+pub type TextInputHandler = fn(
+    &str,
+    &str,
+    usize,
+    &[String],
+    bool,
+    bool,
+    Option<&str>,
+) -> Result<Option<(String, usize)>, String>;
+
+static TEXT_INPUT_HANDLER: OnceLock<TextInputHandler> = OnceLock::new();
+
+pub fn set_text_input_handler(handler: TextInputHandler) {
+    if TEXT_INPUT_HANDLER.set(handler).is_err() {
+        log::warn!("keyboard: an Android text input handler is already installed");
+    }
+}
+
+fn external_text_input(request: &zakuro_core::services::keyboard::Request) -> Option<(String, usize)> {
+    let handler = *TEXT_INPUT_HANDLER.get()?;
+    if request.buttons.is_empty() {
+        log::error!("keyboard: the title requested text without any response buttons");
+        return None;
+    }
+    let mut text = request.text.clone();
+    let mut warning = None;
+    loop {
+        let response = match handler(
+            &request.hint,
+            &text,
+            request.max_length,
+            &request.buttons,
+            request.password,
+            request.numpad.is_some(),
+            warning.as_deref(),
+        ) {
+            Ok(Some(response)) => response,
+            Ok(None) => return Some((text, 0)),
+            Err(error) => {
+                log::error!("keyboard: Android text input failed ({error}); using the drawn keyboard");
+                return None;
+            }
+        };
+        text = response.0;
+        let button = response.1.min(request.buttons.len().saturating_sub(1));
+        if button == request.buttons.len().saturating_sub(1) {
+            if let Some(reason) = request.refusal(&text) {
+                warning = Some(reason);
+                continue;
+            }
+        }
+        return Some((text, button));
+    }
+}
 
 /// takes up the game's options: the draws they leave out, on top of
 /// ZAKURO_DROP_DRAWS, the bottom screen's rate and skipping, and the right
@@ -252,6 +309,10 @@ pub fn run(mut args: Vec<String>) {
     let font = Font::load();
     let mut menu = Menu::default();
     let mut overlay: Option<Arc<Overlay>> = None;
+    let mut performance_overlay: Option<Arc<Overlay>> = None;
+    let mut frame_history = FrameHistory::default();
+    let mut last_present_at = None;
+    let mut last_performance_draw = Instant::now();
     let mut controls = touch::Controls::load();
     // whether the menu went up, and with which of the touch controls' overlays
     let (mut menu_drawn, mut menu_controls) = (false, None);
@@ -276,6 +337,7 @@ pub fn run(mut args: Vec<String>) {
     // when the stick or the d-pad last moved the cursor
     let mut cursor_moved: Option<Instant> = None;
     let mut held = HashSet::new();
+    let mut menu_touch_held = false;
     // when L2 went down, and whether the stick tilted the console since
     let mut tilt_from = (Instant::now(), false);
     let fixed_skip: Option<u32> = std::env::var("ZAKURO_FRAMESKIP").ok().and_then(|value| value.parse().ok());
@@ -338,6 +400,8 @@ pub fn run(mut args: Vec<String>) {
             pad.lifted.clear();
             (keys, pad.axes, fingers, pad.second_touch, pad.pad_used, pad.osh_pb, pad.motion)
         };
+        let menu_touch_edge = second_touch.is_some() && !menu_touch_held;
+        menu_touch_held = second_touch.is_some();
         layout::PAD_USED.store(pad_used, std::sync::atomic::Ordering::Relaxed);
         if input::QUIT.load(std::sync::atomic::Ordering::Relaxed) {
             log::info!("asked to quit");
@@ -454,6 +518,9 @@ pub fn run(mut args: Vec<String>) {
             } else if tapped {
                 menu.open = false;
                 Action::Resume
+            } else if menu_touch_edge && settings.menu_bottom_screen && zakuro_gpu::second_window() {
+                let (x, y) = second_touch.unwrap();
+                menu.touch(x * PANEL.0 as f32, y * PANEL.1 as f32, &mut settings, &mut game, &profile)
             } else {
                 menu.input(&keys, &mut settings, &mut game, &profile)
             };
@@ -493,6 +560,15 @@ pub fn run(mut args: Vec<String>) {
                         valid: zakuro_core::services::keyboard::Valid::NotEmptyNotBlank,
                         ..Default::default()
                     };
+                    if let Some((text, button)) = external_text_input(&request) {
+                        if button == request.buttons.len().saturating_sub(1) {
+                            system.config.user_name = text.clone();
+                            settings.name = text;
+                            save_settings(&settings_path, &settings, global_controls);
+                        }
+                        menu_drawn = false;
+                        continue;
+                    }
                     (typing, typing_drawn, naming) = (Some(keyboard::Keyboard::new(request, &keys, !fingers.is_empty())), false, true);
                     continue;
                 }
@@ -505,7 +581,7 @@ pub fn run(mut args: Vec<String>) {
                         let mut canvas = Canvas::new(&font, PANEL);
                         menu.draw(&mut canvas, &settings, &game, &profile, &title);
                         let mut drawn = canvas.finish();
-                        drawn.bottom = menu_overlay_on_bottom(&settings, zakuro_gpu::second_window());
+                        drawn.bottom = menu_overlay_on_bottom(&settings, zakuro_gpu::second_window() || zakuro_gpu::stacked());
                         overlay = Some(Arc::new(drawn));
                     }
                     system.present_panel(layout::shown(&settings), None, overlays(&overlay, &controls_overlay), settings.smooth, false);
@@ -659,6 +735,9 @@ pub fn run(mut args: Vec<String>) {
             if probe.is_some() {
                 let confirm = request.buttons.len().saturating_sub(1);
                 system.answer_keyboard("Zakuro", confirm);
+            } else if let Some((text, button)) = external_text_input(&request) {
+                system.answer_keyboard(&text, button);
+                (overlay, typing_drawn, status, next) = (None, false, None, Instant::now());
             } else {
                 (typing, typing_drawn) = (Some(keyboard::Keyboard::new(request.clone(), &keys, !fingers.is_empty())), false);
             }
@@ -727,7 +806,31 @@ pub fn run(mut args: Vec<String>) {
                 Cursor::Auto => !two_screens || cursor_moved.is_some_and(|moved| moved.elapsed() < Duration::from_secs(2)),
             };
             let pointer = areas[1].filter(|_| cursor_shown).map(|[x, y, width, height]| (x + (cursor.0 * width as f32 / 320.0) as i32, y + (cursor.1 * height as f32 / 240.0) as i32));
-            system.present_panel(areas, pointer, overlays(&overlay, &controls_overlay), settings.smooth, interpolating);
+            let present_at = Instant::now();
+            if let Some(previous) = last_present_at.replace(present_at) {
+                frame_history.record_ms(present_at.duration_since(previous).as_secs_f32() * 1000.0);
+            }
+            if settings.show_performance {
+                if last_performance_draw.elapsed() >= Duration::from_millis(250) {
+                    let mut canvas = Canvas::new(&font, PANEL);
+                    let target = if settings.interpolate_to > 0 { settings.interpolate_to } else { settings.frame_cap };
+                    frame_history.draw(&mut canvas, PANEL, last_fps, target);
+                    let mut drawn = canvas.finish();
+                    drawn.bottom = zakuro_gpu::second_window() || zakuro_gpu::stacked();
+                    performance_overlay = Some(Arc::new(drawn));
+                    last_performance_draw = present_at;
+                }
+            } else {
+                performance_overlay = None;
+            }
+            let mut shown_overlays = overlays(&overlay, &None);
+            if let Some(performance) = &performance_overlay {
+                shown_overlays.push(performance.clone());
+            }
+            if let Some(controls) = &controls_overlay {
+                shown_overlays.push(controls.clone());
+            }
+            system.present_panel(areas, pointer, shown_overlays, settings.smooth, interpolating);
         }
 
         if let Some(limit) = slow {
@@ -849,8 +952,8 @@ fn overlays(overlay: &Option<Arc<Overlay>>, controls: &Option<Arc<Overlay>>) -> 
 
 /// Use the bottom-screen overlay route only when the setting is enabled and
 /// a second display is actually active; otherwise keep the usual main overlay.
-fn menu_overlay_on_bottom(settings: &Settings, second_window: bool) -> bool {
-    settings.menu_bottom_screen && second_window
+fn menu_overlay_on_bottom(settings: &Settings, second_screen: bool) -> bool {
+    settings.menu_bottom_screen && second_screen
 }
 
 #[cfg(test)]
