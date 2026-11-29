@@ -29,20 +29,25 @@ import android.os.ResultReceiver;
 import android.os.Environment;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Display;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ArrayAdapter;
 import android.widget.BaseAdapter;
 import android.widget.Button;
 import android.widget.CheckBox;
+import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.FrameLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
+import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.io.File;
@@ -58,6 +63,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import org.json.JSONArray;
@@ -82,13 +88,21 @@ public final class Launcher extends Activity {
     private static final int ADD_PACK = 2;
     private static final int BUILD_FOLDER = 3;
     private static final int PICK_KEYS = 4;
+    private static final int SAVE_EXPORT = 5;
+    private static final int SAVE_IMPORT = 6;
     /** a shortcut's intent: the game in the "game" extra, played at once. */
     private static final String PLAY_GAME = "io.github.pocketnative.PLAY";
     private static final String RELEASES = "https://api.github.com/repos/whovian64/pocket-native/releases/latest";
 
     private final List<File> games = new ArrayList<>();
+    private final List<File> displayedGames = new ArrayList<>();
+    private volatile boolean saveFlowActive;
+    private File saveFlowGame;
     private GameList list;
     private TextView empty;
+    private TextView libraryCount;
+    private EditText search;
+    private Spinner sortSpinner, filterSpinner;
     /** the game list, and the Device page in its place while Device is lit. */
     private View gamesPage;
     private ScrollView devicePage;
@@ -127,6 +141,32 @@ public final class Launcher extends Activity {
         body.addView(buildPage);
         root.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
+        search = new EditText(this);
+        search.setSingleLine(true);
+        search.setTextColor(Color.WHITE);
+        search.setHintTextColor(0xFF999999);
+        search.setHint("Search games by name or title ID");
+        search.setContentDescription("Search games by name or title ID");
+        search.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        search.setPadding(dp(12), 0, dp(12), 0);
+        page.addView(search, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
+
+        LinearLayout discovery = new LinearLayout(this);
+        discovery.setOrientation(LinearLayout.HORIZONTAL);
+        discovery.setGravity(Gravity.CENTER_VERTICAL);
+        discovery.setPadding(dp(8), 0, dp(8), 0);
+        sortSpinner = spinner(new String[] {"Name (A–Z)", "Name (Z–A)", "Title ID"});
+        filterSpinner = spinner(new String[] {"All games", "Built with this version", "Built with another version", "Build version unknown"});
+        sortSpinner.setContentDescription("Sort games");
+        filterSpinner.setContentDescription("Filter games by build version");
+        discovery.addView(sortSpinner, new LinearLayout.LayoutParams(0, dp(48), 1));
+        discovery.addView(filterSpinner, new LinearLayout.LayoutParams(0, dp(48), 1.35f));
+        page.addView(discovery);
+
+        libraryCount = text("", 13, 0xFFBBBBBB);
+        libraryCount.setPadding(dp(12), dp(2), dp(12), dp(2));
+        page.addView(libraryCount);
+
         empty = new TextView(this);
         empty.setText("No games yet. Add game builds one on this phone from your own ROM, or adds a folder or pack file that Pocket Native's kit built on a PC.");
         empty.setTextColor(0xFFBBBBBB);
@@ -140,12 +180,26 @@ public final class Launcher extends Activity {
         view.setSelector(highlight(Color.TRANSPARENT));
         list = new GameList();
         view.setAdapter(list);
-        view.setOnItemClickListener((parent, row, position, id) -> play(games.get(position)));
+        view.setOnItemClickListener((parent, row, position, id) -> play(displayedGames.get(position)));
         view.setOnItemLongClickListener((parent, row, position, id) -> {
-            pin(games.get(position));
+            pin(displayedGames.get(position));
             return true;
         });
         page.addView(view, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        search.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
+
+            @Override
+            public void onTextChanged(CharSequence value, int start, int before, int count) {
+                updateGameList();
+            }
+
+            @Override
+            public void afterTextChanged(Editable value) {}
+        });
+        sortSpinner.setOnItemSelectedListener(selectionListener(this::updateGameList));
+        filterSpinner.setOnItemSelectedListener(selectionListener(this::updateGameList));
         setContentView(root);
         refresh();
         playShortcut(getIntent());
@@ -222,6 +276,27 @@ public final class Launcher extends Activity {
         return button;
     }
 
+    private Spinner spinner(String[] options) {
+        Spinner spinner = new Spinner(this);
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, options);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spinner.setAdapter(adapter);
+        spinner.setFocusable(true);
+        return spinner;
+    }
+
+    private android.widget.AdapterView.OnItemSelectedListener selectionListener(Runnable selected) {
+        return new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(android.widget.AdapterView<?> parent, View view, int position, long id) {
+                selected.run();
+            }
+
+            @Override
+            public void onNothingSelected(android.widget.AdapterView<?> parent) {}
+        };
+    }
+
     // ---- the games
 
     /**
@@ -262,8 +337,7 @@ public final class Launcher extends Activity {
             }
         }
         Collections.sort(games, (a, b) -> name(a).compareToIgnoreCase(name(b)));
-        empty.setVisibility(games.isEmpty() ? View.VISIBLE : View.GONE);
-        list.notifyDataSetChanged();
+        updateGameList();
         // the games as the app's shortcuts too, for launchers that list them
         ShortcutManager shortcuts = getSystemService(ShortcutManager.class);
         if (shortcuts != null) {
@@ -277,6 +351,49 @@ public final class Launcher extends Activity {
                 // over the rate limit, the ones before stay
             }
         }
+    }
+
+    /** Sort and filter only on names, title IDs and recorded build versions. */
+    private void updateGameList() {
+        if (list == null || empty == null) {
+            return;
+        }
+        String query = search == null ? "" : search.getText().toString().trim().toLowerCase(Locale.ROOT);
+        int filter = filterSpinner == null ? 0 : filterSpinner.getSelectedItemPosition();
+        String currentVersion = version();
+        displayedGames.clear();
+        for (File folder : games) {
+            String built = builtWith(folder);
+            if (filter == 1 && !currentVersion.equals(built)
+                    || filter == 2 && (built.isEmpty() || currentVersion.equals(built))
+                    || filter == 3 && !built.isEmpty()) {
+                continue;
+            }
+            String title = name(folder);
+            if (!query.isEmpty() && !title.toLowerCase(Locale.ROOT).contains(query)
+                    && !folder.getName().toLowerCase(Locale.ROOT).contains(query)) {
+                continue;
+            }
+            displayedGames.add(folder);
+        }
+        int sort = sortSpinner == null ? 0 : sortSpinner.getSelectedItemPosition();
+        Collections.sort(displayedGames, (a, b) -> {
+            int order = sort == 2
+                    ? a.getName().compareToIgnoreCase(b.getName())
+                    : name(a).compareToIgnoreCase(name(b));
+            if (sort == 1) {
+                order = -order;
+            }
+            return order != 0 ? order : a.getName().compareToIgnoreCase(b.getName());
+        });
+        empty.setText(games.isEmpty()
+                ? "No games yet. Add game builds one on this phone from your own ROM, or adds a folder or pack file that Pocket Native's kit built on a PC."
+                : "No games match this search and filter.");
+        empty.setVisibility(displayedGames.isEmpty() ? View.VISIBLE : View.GONE);
+        libraryCount.setText(displayedGames.size() == games.size()
+                ? games.size() + (games.size() == 1 ? " game" : " games")
+                : displayedGames.size() + " of " + games.size() + " games");
+        list.notifyDataSetChanged();
     }
 
     /** the game's name: its profile's, or the one its banner gives. */
@@ -316,12 +433,12 @@ public final class Launcher extends Activity {
     private final class GameList extends BaseAdapter {
         @Override
         public int getCount() {
-            return games.size();
+            return displayedGames.size();
         }
 
         @Override
         public Object getItem(int position) {
-            return games.get(position);
+            return displayedGames.get(position);
         }
 
         @Override
@@ -331,7 +448,7 @@ public final class Launcher extends Activity {
 
         @Override
         public View getView(int position, View reused, ViewGroup parent) {
-            File folder = games.get(position);
+            File folder = displayedGames.get(position);
             LinearLayout row = new LinearLayout(Launcher.this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
@@ -348,9 +465,343 @@ public final class Launcher extends Activity {
             text.setTextColor(Color.WHITE);
             text.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
             text.setPadding(dp(16), 0, 0, 0);
-            row.addView(text);
+            text.setSingleLine(true);
+            text.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            row.addView(text, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            Button details = button("Details", v -> showGameDetails(folder));
+            details.setContentDescription("Details for " + name(folder));
+            details.setOnLongClickListener(v -> {
+                pin(folder);
+                return true;
+            });
+            row.addView(details, new LinearLayout.LayoutParams(dp(88), dp(48)));
             return row;
         }
+    }
+
+    /** Details use only metadata already present in the installed game folder. */
+    private void showGameDetails(File folder) {
+        String built = builtWith(folder);
+        String current = version();
+        String buildStatus = built.isEmpty() ? "Build version not recorded"
+                : current.equals(built) ? "Up to date (Pocket Native " + built + ")"
+                : "Update available (built with Pocket Native " + built + ")";
+        String size = String.format(Locale.ROOT, "%.1f MB", new File(folder, "game.3ds").length() / (1024.0 * 1024.0));
+        String details = "Title ID: " + folder.getName()
+                + "\nGame file: " + size
+                + "\nBuild status: " + buildStatus;
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(24), dp(12), dp(24), 0);
+        content.addView(text(details, 16, Color.WHITE));
+        Button rebuild = button("Rebuild / retry", null);
+        content.addView(rebuild);
+        Button save = button("Manage save", null);
+        content.addView(save);
+        Button help = button("Help & report", null);
+        content.addView(help);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(name(folder))
+                .setView(content)
+                .setPositiveButton("Play", (dialog, which) -> play(folder))
+                .setNeutralButton("Pin shortcut", (dialog, which) -> pin(folder))
+                .setNegativeButton("Close", null)
+                .create();
+        rebuild.setOnClickListener(v -> {
+            dialog.dismiss();
+            rebuildGame(folder);
+        });
+        save.setOnClickListener(v -> {
+            dialog.dismiss();
+            manageSave(folder);
+        });
+        help.setOnClickListener(v -> {
+            dialog.dismiss();
+            showGameHelp(folder);
+        });
+        dialog.show();
+    }
+
+    /** Show support details for this title, never a compatibility estimate. */
+    private void showGameHelp(File folder) {
+        ScrollView details = new ScrollView(this);
+        TextView summary = text(gameDiagnosticSummary(folder), 15, Color.WHITE);
+        summary.setPadding(dp(24), dp(12), dp(24), dp(12));
+        details.addView(summary);
+        new AlertDialog.Builder(this)
+                .setTitle("Help & report: " + name(folder))
+                .setView(details)
+                .setPositiveButton("Copy report", (dialog, which) -> copyLogs(folder))
+                .setNeutralButton("Share report", (dialog, which) -> shareGameReport(folder))
+                .setNegativeButton("Close", null)
+                .show();
+    }
+
+    private String gameDiagnosticSummary(File folder) {
+        File game = new File(folder, "game.3ds");
+        String built = builtWith(folder);
+        StringBuilder summary = new StringBuilder()
+                .append("Title: ").append(name(folder))
+                .append("\nTitle ID: ").append(folder.getName())
+                .append("\nGame file: ").append(game.isFile()
+                        ? String.format(Locale.ROOT, "%.1f MB", game.length() / (1024.0 * 1024.0))
+                        : "missing")
+                .append(game.isFile() ? " (modified " + new java.util.Date(game.lastModified()) + ")" : "")
+                .append("\nBuilt with Pocket Native: ").append(built.isEmpty() ? "not recorded" : built)
+                .append("\nPocket Native app: ").append(version())
+                .append("\nAndroid: ").append(Build.VERSION.RELEASE)
+                .append("\nDevice: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL)
+                .append("\n\nLogs for this title:");
+        for (String path : new String[] {"data/panic.txt", "data/log.prev.txt", "data/log.txt"}) {
+            File log = new File(folder, path);
+            summary.append("\n").append(path).append(": ")
+                    .append(log.isFile() ? formatBytes(log.length()) : "not present");
+        }
+        summary.append("\n\nCopy or share a report to include this title's metadata and logs. "
+                + "This report does not determine game compatibility.");
+        return summary.toString();
+    }
+
+    private static String formatBytes(long bytes) {
+        if (bytes < 1024) {
+            return bytes + " bytes";
+        }
+        if (bytes >= 1024 * 1024) {
+            return String.format(Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0));
+        }
+        return String.format(Locale.ROOT, "%.1f KB", bytes / 1024.0);
+    }
+
+    private void shareGameReport(File folder) {
+        copyLogs(folder, true);
+    }
+
+    /** Open the existing Update games workflow with just this game selected. */
+    private void rebuildGame(File folder) {
+        if (saveFlowActive) {
+            Toast.makeText(this, "Finish managing the save first", Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (building || busyBuilding()) {
+            Toast.makeText(this, "A game build is already running", Toast.LENGTH_LONG).show();
+            return;
+        }
+        pendingRebuild = folder;
+        updating = true;
+        buildGames();
+    }
+
+    private void manageSave(File folder) {
+        if (!saveAllowed()) {
+            return;
+        }
+        try {
+            File save = checkedSaveDirectory(folder);
+            String id = SaveArchive.titleId(folder);
+            File latest = SaveArchive.latestBackup(getFilesDir(), folder);
+            List<String> actions = new ArrayList<>();
+            if (save.isDirectory()) {
+                actions.add("Export backup");
+            }
+            actions.add("Restore from file");
+            if (latest != null) {
+                actions.add("Restore last safety backup");
+            }
+            if (save.isDirectory()) {
+                actions.add("Delete save");
+            }
+            String status = save.isDirectory() ? "Savedata is present."
+                    : "No savedata folder exists yet.";
+            String recovery = latest == null ? "" : "\nA safety backup is available in Pocket Native.";
+            new AlertDialog.Builder(this)
+                    .setTitle("Manage save")
+                    .setMessage(status + "\nOnly data/user/savedata/" + id + " is managed; logs and other data are left alone."
+                            + recovery + "\nExport a backup to keep a copy outside Pocket Native.")
+                    .setItems(actions.toArray(new String[0]), (dialog, which) -> {
+                        String action = actions.get(which);
+                        if ("Export backup".equals(action)) {
+                            startSaveExport(folder);
+                        } else if ("Restore from file".equals(action)) {
+                            startSaveImport(folder);
+                        } else if ("Restore last safety backup".equals(action)) {
+                            confirmSafetyRestore(folder, latest);
+                        } else if ("Delete save".equals(action)) {
+                            confirmSaveDelete(folder);
+                        }
+                    })
+                    .setNegativeButton("Close", null)
+                    .show();
+        } catch (IOException error) {
+            Toast.makeText(this, "Could not locate this game's save: " + error.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private boolean saveAllowed() {
+        if (saveFlowActive) {
+            Toast.makeText(this, "Finish the current save operation first", Toast.LENGTH_LONG).show();
+            return false;
+        }
+        if (gameProcess() != 0) {
+            Toast.makeText(this, "Close the running game before managing its save", Toast.LENGTH_LONG).show();
+            return false;
+        }
+        return true;
+    }
+
+    /** Confirm that the library folder's ID is the same one in its game header. */
+    private File checkedSaveDirectory(File folder) throws IOException {
+        String id = SaveArchive.titleId(folder);
+        String gameId = titleId(new File(folder, "game.3ds"));
+        if (!id.equals(gameId)) {
+            throw new IOException("the folder ID does not match the game's program ID");
+        }
+        return SaveArchive.saveDirectory(folder);
+    }
+
+    private void startSaveExport(File folder) {
+        if (!saveAllowed()) {
+            return;
+        }
+        try {
+            File save = checkedSaveDirectory(folder);
+            if (!save.isDirectory()) {
+                throw new IOException("there is no savedata to export");
+            }
+            saveFlowGame = folder;
+            saveFlowActive = true;
+            Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("application/zip")
+                    .putExtra(Intent.EXTRA_TITLE, "Pocket-Native-save-" + SaveArchive.titleId(folder) + ".zip");
+            startActivityForResult(create, SAVE_EXPORT);
+        } catch (IOException | android.content.ActivityNotFoundException error) {
+            cancelSaveFlow();
+            Toast.makeText(this, "Could not start save export: " + error.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void startSaveImport(File folder) {
+        if (!saveAllowed()) {
+            return;
+        }
+        try {
+            checkedSaveDirectory(folder);
+            saveFlowGame = folder;
+            saveFlowActive = true;
+            Intent open = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("application/zip")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivityForResult(open, SAVE_IMPORT);
+        } catch (IOException | android.content.ActivityNotFoundException error) {
+            cancelSaveFlow();
+            Toast.makeText(this, "Could not start save import: " + error.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void confirmSaveImport(Uri uri, File folder) {
+        new AlertDialog.Builder(this)
+                .setTitle("Restore save?")
+                .setMessage("Replace only data/user/savedata/" + folder.getName()
+                        + " with this Pocket Native ZIP for the same game? The current save is backed up inside Pocket Native first. "
+                        + "Use Export backup to keep a copy outside the app.")
+                .setPositiveButton("Back up and restore", (dialog, which) -> runSaveWork("Restoring save", progress -> {
+                    if (gameProcess() != 0) {
+                        throw new IOException("close the running game before restoring its save");
+                    }
+                    checkedSaveDirectory(folder);
+                    try (InputStream input = getContentResolver().openInputStream(uri)) {
+                        if (input == null) {
+                            throw new IOException("could not open the selected archive");
+                        }
+                        File backup = SaveArchive.restore(input, folder, getFilesDir());
+                        return backup == null ? "Save restored" : "Save restored. Safety backup kept in Pocket Native.";
+                    }
+                }))
+                .setNegativeButton("Cancel", (dialog, which) -> cancelSaveFlow())
+                .setOnCancelListener(dialog -> cancelSaveFlow())
+                .show();
+    }
+
+    private void confirmSafetyRestore(File folder, File backup) {
+        if (!saveAllowed()) {
+            return;
+        }
+        saveFlowGame = folder;
+        saveFlowActive = true;
+        new AlertDialog.Builder(this)
+                .setTitle("Restore safety backup?")
+                .setMessage("Replace this game's current savedata with the last safety backup? "
+                        + "The current save will first be backed up too.")
+                .setPositiveButton("Back up and restore", (dialog, which) -> runSaveWork("Restoring save", progress -> {
+                    if (gameProcess() != 0) {
+                        throw new IOException("close the running game before restoring its save");
+                    }
+                    checkedSaveDirectory(folder);
+                    SaveArchive.restoreBackup(backup, folder, getFilesDir());
+                    return "Safety backup restored. The previous save is kept as another safety backup.";
+                }))
+                .setNegativeButton("Cancel", (dialog, which) -> cancelSaveFlow())
+                .setOnCancelListener(dialog -> cancelSaveFlow())
+                .show();
+    }
+
+    private void confirmSaveDelete(File folder) {
+        if (!saveAllowed()) {
+            return;
+        }
+        try {
+            File save = checkedSaveDirectory(folder);
+            if (!save.isDirectory()) {
+                Toast.makeText(this, "There is no save to delete", Toast.LENGTH_LONG).show();
+                return;
+            }
+            saveFlowGame = folder;
+            saveFlowActive = true;
+            new AlertDialog.Builder(this)
+                    .setTitle("Delete save?")
+                    .setMessage("Delete only data/user/savedata/" + SaveArchive.titleId(folder) + "? "
+                            + "A safety backup is made first and can be restored from Manage save. "
+                            + "Logs and other data are not changed.")
+                    .setPositiveButton("Back up and delete", (dialog, which) -> runSaveWork("Deleting save", progress -> {
+                        if (gameProcess() != 0) {
+                            throw new IOException("close the running game before deleting its save");
+                        }
+                        checkedSaveDirectory(folder);
+                        SaveArchive.delete(folder, getFilesDir());
+                        return "Save deleted. Its safety backup is available under Manage save.";
+                    }))
+                    .setNegativeButton("Cancel", (dialog, which) -> cancelSaveFlow())
+                    .setOnCancelListener(dialog -> cancelSaveFlow())
+                    .show();
+        } catch (IOException error) {
+            Toast.makeText(this, "Could not locate this game's save: " + error.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void runSaveWork(String title, Work work) {
+        if (gameProcess() != 0) {
+            cancelSaveFlow();
+            Toast.makeText(this, "Close the running game before managing its save", Toast.LENGTH_LONG).show();
+            return;
+        }
+        inBackground(title, progress -> {
+            try {
+                if (gameProcess() != 0) {
+                    throw new IOException("close the running game before managing its save");
+                }
+                return work.run(progress);
+            } catch (RuntimeException error) {
+                throw new IOException("the document provider or save operation failed: " + error.getMessage(), error);
+            } finally {
+                cancelSaveFlow();
+            }
+        });
+    }
+
+    private void cancelSaveFlow() {
+        saveFlowActive = false;
+        saveFlowGame = null;
     }
 
     /**
@@ -358,6 +809,10 @@ public final class Launcher extends Activity {
      * once that one is ended, after asking.
      */
     private void play(File folder) {
+        if (saveFlowActive) {
+            Toast.makeText(this, "Finish managing the save before playing", Toast.LENGTH_LONG).show();
+            return;
+        }
         int pid = gameProcess();
         String running = null;
         try {
@@ -423,7 +878,7 @@ public final class Launcher extends Activity {
                     return;
                 }
             }
-            runOnUiThread(() -> start(folder, true));
+            runOnUiThread(() -> play(folder));
         }).start();
     }
 
@@ -466,6 +921,7 @@ public final class Launcher extends Activity {
     /** the list shows the games built already, to build again, not a folder's. */
     private boolean updating;
     private final List<File> rebuilding = new ArrayList<>();
+    private File pendingRebuild;
     private Button updateButton;
     private ProgressBar currentBar, totalBar;
     private Button folderButton, selectAll, startButton;
@@ -480,11 +936,13 @@ public final class Launcher extends Activity {
         try {
             verdict = Builder.judge().split("\n", 3);
         } catch (LinkageError error) {
+            pendingRebuild = null;
             Toast.makeText(this, "Building isn't in this version of the app", Toast.LENGTH_LONG).show();
             return;
         }
         buildJobs = Integer.parseInt(verdict[1]);
         if ("blocked".equals(verdict[0])) {
+            pendingRebuild = null;
             new AlertDialog.Builder(this).setTitle("This phone can't build games")
                     .setMessage(verdict[2] + ".\n\nBuild them on a PC with Pocket Native's kit, with \"Build games only\" ticked, then use Add game.")
                     .setPositiveButton("OK", null).show();
@@ -509,6 +967,7 @@ public final class Launcher extends Activity {
         }
         if (romList == null) {
             makeBuildPage();
+        } else if (pendingRebuild != null) {
             showList();
         }
         keysLabel.setText(keysFile().isFile() ? "Console keys: added" : "Console keys: none, needed for .cia files and encrypted games");
@@ -641,7 +1100,7 @@ public final class Launcher extends Activity {
             for (File folder : rebuilding) {
                 String with = builtWith(folder);
                 labels.add(name(folder) + "  (" + (with.isEmpty() ? "version not known" : "built with " + with) + ")");
-                ticked.add(!now.equals(with));
+                ticked.add(pendingRebuild == null && !now.equals(with));
             }
             listHelp.setText(rebuilding.isEmpty() ? "No games yet: build some first."
                     : "Your games, built again with this version of Pocket Native, for its fixes and with what each learned while you played: the shaders it built and the places it interpreted. Saves stay.");
@@ -661,6 +1120,20 @@ public final class Launcher extends Activity {
             check.setOnCheckedChangeListener((box, checked) -> updateStart());
             romChecks.add(check);
             romList.addView(check);
+        }
+        if (updating && pendingRebuild != null) {
+            boolean selected = false;
+            for (int i = 0; i < rebuilding.size(); i++) {
+                if (rebuilding.get(i).equals(pendingRebuild)) {
+                    romChecks.get(i).setChecked(true);
+                    selected = true;
+                    break;
+                }
+            }
+            pendingRebuild = null;
+            if (!selected) {
+                Toast.makeText(this, "That game is no longer in the library", Toast.LENGTH_LONG).show();
+            }
         }
         selectAll.setVisibility(labels.size() > 1 ? View.VISIBLE : View.GONE);
         updateStart();
@@ -870,6 +1343,34 @@ public final class Launcher extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == SAVE_EXPORT || request == SAVE_IMPORT) {
+            if (result != RESULT_OK || data == null || data.getData() == null) {
+                cancelSaveFlow();
+                return;
+            }
+            if (gameProcess() != 0 || saveFlowGame == null) {
+                cancelSaveFlow();
+                Toast.makeText(this, "Close the running game before managing its save", Toast.LENGTH_LONG).show();
+                return;
+            }
+            Uri saveUri = data.getData();
+            File folder = saveFlowGame;
+            if (request == SAVE_EXPORT) {
+                runSaveWork("Exporting save", progress -> {
+                    checkedSaveDirectory(folder);
+                    try (OutputStream output = getContentResolver().openOutputStream(saveUri, "wt")) {
+                        if (output == null) {
+                            throw new IOException("the document provider did not open the backup");
+                        }
+                        SaveArchive.export(folder, output);
+                    }
+                    return "Save backup exported";
+                });
+            } else {
+                confirmSaveImport(saveUri, folder);
+            }
+            return;
+        }
         if (result != RESULT_OK || data == null || data.getData() == null) {
             return;
         }
@@ -1334,33 +1835,48 @@ public final class Launcher extends Activity {
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(0, 0, 0, dp(16));
+        EditText settingsSearch = new EditText(this);
+        settingsSearch.setSingleLine(true);
+        settingsSearch.setTextColor(Color.WHITE);
+        settingsSearch.setHintTextColor(0xFF999999);
+        settingsSearch.setHint("Search Device settings");
+        settingsSearch.setContentDescription("Search Device settings");
+        settingsSearch.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        settingsSearch.setPadding(dp(12), 0, dp(12), 0);
+        page.addView(settingsSearch, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(56)));
+
+        LinearLayout displayGroup = settingsGroup("Screen & display");
+        page.addView(displayGroup);
         String[] orientations = {"auto", "landscape", "portrait"};
-        page.addView(choice("Orientation", "How games are held. Auto turns with the device.",
+        addSearchable(displayGroup, choice("Orientation", "How games are held. Auto turns with the device.",
                 new String[] {"Auto", "Landscape", "Portrait"},
                 indexOf(orientations, prefs().getString("orientation", "auto")), true,
-                which -> prefs().edit().putString("orientation", orientations[which]).apply()));
-        page.addView(choice("Touch controls", "Buttons and a circle pad on the screen. They hide while a gamepad is used.",
-                new String[] {"On", "Off"}, "false".equals(setting("touch_controls", "true")) ? 1 : 0, true,
-                which -> putSetting("touch_controls", which == 0 ? "true" : "false")));
+                which -> prefs().edit().putString("orientation", orientations[which]).apply()),
+                "orientation device turns auto landscape portrait");
         String[] aspects = {"Original", "Integer", "FourThree", "SixteenTen", "SixteenNine", "Stretch"};
-        page.addView(choice("Aspect ratio", "The screens' shape: as on the 3DS, scaled by whole pixels, the top one wider or narrower, or both stretched to fill.",
+        addSearchable(displayGroup, choice("Aspect ratio", "The screens' shape: as on the 3DS, scaled by whole pixels, the top one wider or narrower, or both stretched to fill.",
                 new String[] {"Original", "Integer scale", "4:3", "16:10", "16:9", "Stretch"},
                 indexOf(aspects, setting("aspect", "\"Original\"").replace("\"", "")), true,
-                which -> putSetting("aspect", "\"" + aspects[which] + "\"")));
+                which -> putSetting("aspect", "\"" + aspects[which] + "\"")),
+                "aspect ratio screen shape original integer 4:3 16:10 16:9 stretch");
         String[] resolutions = {"Native", "1.25x", "1.5x", "1.75x", "2x", "2.25x", "2.5x", "2.75x", "3x", "3.25x", "3.5x"};
         int resolution = 0;
         try {
             resolution = (int) Math.round((Double.parseDouble(setting("resolution", "1.0")) - 1.0) * 4.0);
         } catch (NumberFormatException ignored) {
         }
-        page.addView(choice("Resolution", "How sharp the 3D is drawn, times the 3DS's own. Higher takes more of the GPU.",
+        addSearchable(displayGroup, choice("Resolution", "How sharp the 3D is drawn, times the 3DS's own. Higher takes more of the GPU.",
                 resolutions, Math.max(0, Math.min(resolution, resolutions.length - 1)), true,
-                which -> putSetting("resolution", String.valueOf(1.0 + which * 0.25))));
-        page.addView(choice("Smooth scaling", "Blends the pixels as the screens are scaled to fit. Off is sharper, with uneven pixels.",
+                which -> putSetting("resolution", String.valueOf(1.0 + which * 0.25))),
+                "resolution sharp 3d gpu native scale");
+        addSearchable(displayGroup, choice("Smooth scaling", "Blends the pixels as the screens are scaled to fit. Off is sharper, with uneven pixels.",
                 new String[] {"On", "Off"}, "false".equals(setting("smooth", "true")) ? 1 : 0, true,
-                which -> putSetting("smooth", which == 0 ? "true" : "false")));
+                which -> putSetting("smooth", which == 0 ? "true" : "false")),
+                "smooth scaling blends pixels sharp");
         boolean second = getSystemService(DisplayManager.class).getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION).length > 0;
-        page.addView(choice("Screens", second ? "With a second display, the bottom screen can go on it by itself." : "For handhelds with a second display. This one has one.",
+        addSearchable(displayGroup, choice("Screens", second ? "With a second display, the bottom screen can go on it by itself." : "For handhelds with a second display. This one has one.",
                 new String[] {"Bottom on the second", "Both on this one"}, oneScreen().exists() ? 1 : 0, second,
                 which -> {
                     File flag = oneScreen();
@@ -1373,82 +1889,244 @@ public final class Launcher extends Activity {
                         } catch (IOException ignored) {
                         }
                     }
-                }));
+                }), "screens second display bottom both");
+
+        LinearLayout controlsGroup = settingsGroup("Controls");
+        page.addView(controlsGroup);
+        addSearchable(controlsGroup, choice("Touch controls", "Buttons and a circle pad on the screen. They hide while a gamepad is used.",
+                new String[] {"On", "Off"}, "false".equals(setting("touch_controls", "true")) ? 1 : 0, true,
+                which -> putSetting("touch_controls", which == 0 ? "true" : "false")),
+                "touch controls buttons circle pad gamepad");
+
+        LinearLayout diagnosticsGroup = settingsGroup("Diagnostics");
+        page.addView(diagnosticsGroup);
+        Button copyLogs = button("Copy game logs to Downloads", v -> copyLogs());
+        copyLogs.setMinimumHeight(dp(48));
+        addSearchable(diagnosticsGroup, copyLogs, "copy game logs to downloads diagnostics report");
+
         TextView note = new TextView(this);
         note.setText("Changes take effect the next time a game starts. More settings are in the menu in game, the Menu button or Back, where Edit touch controls moves and sizes them.\n\nPocket Native " + version());
         note.setTextColor(0xFF777777);
         note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         note.setPadding(dp(16), dp(20), dp(16), 0);
-        page.addView(button("Copy game logs to Downloads", v -> copyLogs()));
+        note.setTag("device-settings-note");
         page.addView(note);
+        settingsSearch.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
+
+            @Override
+            public void onTextChanged(CharSequence value, int start, int before, int count) {
+                filterDeviceSettings(page, value.toString());
+            }
+
+            @Override
+            public void afterTextChanged(Editable value) {}
+        });
+        filterDeviceSettings(page, "");
         devicePage.removeAllViews();
         devicePage.addView(page);
     }
 
-    /**
-     * the last played game's logs, this run's and the one before, with why
-     * Android ended the app's processes lately, into Downloads as
-     * pocket-native-logs.txt, to send from there.
-     */
-    private void copyLogs() {
-        new Thread(() -> {
-            StringBuilder text = new StringBuilder("Pocket Native " + version() + ", " + Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE + "\n");
-            for (android.app.ApplicationExitInfo exit : getSystemService(ActivityManager.class).getHistoricalProcessExitReasons(null, 0, 10)) {
-                text.append(exit.getProcessName()).append(" ended ").append(new java.util.Date(exit.getTimestamp())).append(", reason ").append(exit.getReason())
-                        .append(", status ").append(exit.getStatus()).append(", ").append(exit.getDescription()).append('\n');
+    private LinearLayout settingsGroup(String title) {
+        LinearLayout group = new LinearLayout(this);
+        group.setOrientation(LinearLayout.VERTICAL);
+        TextView heading = text(title, 19, Color.WHITE);
+        heading.setPadding(dp(16), dp(20), dp(16), 0);
+        group.addView(heading);
+        group.setTag("device-settings-group");
+        return group;
+    }
+
+    private void addSearchable(LinearLayout group, View setting, String searchTerms) {
+        String category = ((TextView) group.getChildAt(0)).getText().toString();
+        StringBuilder terms = new StringBuilder(category).append(' ').append(searchTerms);
+        appendSearchText(setting, terms);
+        setting.setTag(terms.toString().toLowerCase(Locale.ROOT));
+        group.addView(setting);
+    }
+
+    private void appendSearchText(View view, StringBuilder terms) {
+        if (view instanceof TextView) {
+            terms.append(' ').append(((TextView) view).getText());
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                appendSearchText(group.getChildAt(i), terms);
             }
-            File last = null;
-            for (File volume : volumes()) {
-                File[] folders = new File(volume, "games").listFiles();
-                for (File folder : folders == null ? new File[0] : folders) {
-                    if (new File(folder, "data/log.txt").lastModified() > (last == null ? 0 : new File(last, "data/log.txt").lastModified())) {
-                        last = folder;
+        }
+    }
+
+    private void filterDeviceSettings(LinearLayout page, String query) {
+        String needle = query.trim().toLowerCase(Locale.ROOT);
+        for (int i = 1; i < page.getChildCount(); i++) {
+            View child = page.getChildAt(i);
+            if ("device-settings-note".equals(child.getTag())) {
+                child.setVisibility(needle.isEmpty() ? View.VISIBLE : View.GONE);
+                continue;
+            }
+            if (!(child instanceof LinearLayout) || !"device-settings-group".equals(child.getTag())) {
+                continue;
+            }
+            LinearLayout group = (LinearLayout) child;
+            boolean hasMatch = needle.isEmpty();
+            for (int row = 1; row < group.getChildCount(); row++) {
+                View item = group.getChildAt(row);
+                Object tag = item.getTag();
+                boolean matches = needle.isEmpty();
+                if (!matches && tag instanceof String) {
+                    matches = true;
+                    for (String term : needle.split("\\s+")) {
+                        if (!((String) tag).contains(term)) {
+                            matches = false;
+                            break;
+                        }
                     }
                 }
+                item.setVisibility(matches ? View.VISIBLE : View.GONE);
+                hasMatch |= matches;
             }
-            for (String name : new String[] {"data/panic.txt", "data/log.prev.txt", "data/log.txt"}) {
-                File file = last == null ? null : new File(last, name);
-                if (file == null || !file.isFile()) {
-                    continue;
-                }
-                text.append("\n== ").append(last.getName()).append('/').append(name).append('\n');
-                // the end of a long one, where a crash is
-                try (RandomAccessFile in = new RandomAccessFile(file, "r")) {
-                    long start = Math.max(0, in.length() - (1 << 20));
-                    byte[] bytes = new byte[(int) (in.length() - start)];
-                    in.seek(start);
-                    in.readFully(bytes);
-                    text.append(new String(bytes, StandardCharsets.UTF_8));
-                } catch (IOException e) {
-                    text.append(e).append('\n');
-                }
-            }
+            group.setVisibility(hasMatch ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    /** Export the existing latest-game bundle, or a report for one title. */
+    private void copyLogs() {
+        copyLogs(null, false);
+    }
+
+    private void copyLogs(File selectedGame) {
+        copyLogs(selectedGame, false);
+    }
+
+    private void copyLogs(File selectedGame, boolean share) {
+        new Thread(() -> {
+            File game = selectedGame == null ? mostRecentGame() : selectedGame;
+            String report = selectedGame == null ? buildLogBundle(game) : buildDiagnosticReport(game);
+            String filename = selectedGame == null ? "pocket-native-logs.txt"
+                    : "pocket-native-" + selectedGame.getName() + "-report.txt";
             String said;
             try {
                 android.content.ContentResolver resolver = getContentResolver();
                 Uri downloads = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI;
                 try {
-                    resolver.delete(downloads, android.provider.MediaStore.MediaColumns.DISPLAY_NAME + "=?", new String[] {"pocket-native-logs.txt"});
+                    resolver.delete(downloads, android.provider.MediaStore.MediaColumns.DISPLAY_NAME
+                            + "=?", new String[] {filename});
                 } catch (SecurityException ignored) {
-                    // one an earlier install left, which stays beside the new one
+                    // A file from an earlier install stays beside the new one.
                 }
                 android.content.ContentValues values = new android.content.ContentValues();
-                values.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, "pocket-native-logs.txt");
+                values.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, filename);
                 values.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "text/plain");
                 Uri copy = resolver.insert(downloads, values);
                 if (copy == null) {
                     throw new IOException("Downloads took no new file");
                 }
                 try (OutputStream out = resolver.openOutputStream(copy)) {
-                    out.write(text.toString().getBytes(StandardCharsets.UTF_8));
+                    if (out == null) {
+                        throw new IOException("Downloads did not open the report");
+                    }
+                    out.write(report.getBytes(StandardCharsets.UTF_8));
                 }
-                said = last == null ? "No game log yet, Android's notes copied to Downloads" : "Logs copied to Downloads as pocket-native-logs.txt";
+                if (share && selectedGame != null) {
+                    Uri reportUri = copy;
+                    runOnUiThread(() -> {
+                        Intent send = new Intent(Intent.ACTION_SEND);
+                        send.setType("text/plain");
+                        send.putExtra(Intent.EXTRA_SUBJECT, "Pocket Native report: " + name(selectedGame));
+                        send.putExtra(Intent.EXTRA_STREAM, reportUri);
+                        send.setClipData(android.content.ClipData.newRawUri("Game report", reportUri));
+                        send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        try {
+                            startActivity(Intent.createChooser(send, "Share game report"));
+                        } catch (android.content.ActivityNotFoundException error) {
+                            Toast.makeText(this, "No app can share this report", Toast.LENGTH_LONG).show();
+                        }
+                    });
+                    return;
+                }
+                said = game == null ? "No game log yet, Android's notes copied to Downloads"
+                        : "Logs copied to Downloads as " + filename;
             } catch (IOException e) {
                 said = "Could not copy the logs, " + e.getMessage();
             }
             String shown = said;
             runOnUiThread(() -> Toast.makeText(this, shown, Toast.LENGTH_LONG).show());
         }).start();
+    }
+
+    private String buildLogBundle(File game) {
+        StringBuilder report = new StringBuilder("Pocket Native " + version() + ", "
+                + Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE + "\n");
+        appendExitInfo(report);
+        appendGameLogs(report, game);
+        return report.toString();
+    }
+
+    private String buildDiagnosticReport(File game) {
+        StringBuilder report = new StringBuilder("Pocket Native game report\n")
+                .append(gameDiagnosticSummary(game)).append("\n\nRecent Android process exits:\n");
+        appendExitInfo(report);
+        appendGameLogs(report, game);
+        return report.toString();
+    }
+
+    private void appendExitInfo(StringBuilder report) {
+        for (android.app.ApplicationExitInfo exit : getSystemService(ActivityManager.class)
+                .getHistoricalProcessExitReasons(null, 0, 10)) {
+            report.append(exit.getProcessName()).append(" ended ")
+                    .append(new java.util.Date(exit.getTimestamp())).append(", reason ")
+                    .append(exit.getReason()).append(", status ").append(exit.getStatus())
+                    .append(", ").append(exit.getDescription()).append('\n');
+        }
+    }
+
+    private void appendGameLogs(StringBuilder report, File game) {
+        if (game == null) {
+            report.append("\nNo game folder or logs found.\n");
+            return;
+        }
+        boolean found = false;
+        for (String path : new String[] {"data/panic.txt", "data/log.prev.txt", "data/log.txt"}) {
+            File file = new File(game, path);
+            if (!file.isFile()) {
+                continue;
+            }
+            found = true;
+            report.append("\n== ").append(game.getName()).append('/').append(path)
+                    .append(" (last up to 1 MiB)\n");
+            try (RandomAccessFile in = new RandomAccessFile(file, "r")) {
+                long start = Math.max(0, in.length() - (1 << 20));
+                byte[] bytes = new byte[(int) (in.length() - start)];
+                in.seek(start);
+                in.readFully(bytes);
+                report.append(new String(bytes, StandardCharsets.UTF_8));
+                if (bytes.length > 0 && bytes[bytes.length - 1] != '\n') {
+                    report.append('\n');
+                }
+            } catch (IOException e) {
+                report.append(e).append('\n');
+            }
+        }
+        if (!found) {
+            report.append("\nNo logs are present for ").append(game.getName()).append(".\n");
+        }
+    }
+
+    private File mostRecentGame() {
+        File last = null;
+        for (File volume : volumes()) {
+            File[] folders = new File(volume, "games").listFiles();
+            for (File folder : folders == null ? new File[0] : folders) {
+                File log = new File(folder, "data/log.txt");
+                if (log.lastModified() > (last == null
+                        ? 0 : new File(last, "data/log.txt").lastModified())) {
+                    last = folder;
+                }
+            }
+        }
+        return last;
     }
 
     private interface Pick {
