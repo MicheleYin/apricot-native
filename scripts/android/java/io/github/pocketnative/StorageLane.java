@@ -8,33 +8,14 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-/** JDK-only rules for choosing app-specific volumes and safely copying folders. */
+/** JDK-only helpers for safely copying user-chosen game folders. */
 final class StorageLane {
     private static final byte[] BUFFER = new byte[1 << 16];
 
     private StorageLane() {}
-
-    static File chooseVolume(List<File> mounted, String selection) throws IOException {
-        if (selection != null && !selection.isEmpty()) {
-            for (File volume : mounted) {
-                if (samePath(volume, new File(selection))) {
-                    return volume;
-                }
-            }
-            return null;
-        }
-        File selected = null;
-        for (File volume : mounted) {
-            if (selected == null || volume.getUsableSpace() > selected.getUsableSpace()) {
-                selected = volume;
-            }
-        }
-        return selected;
-    }
 
     static boolean samePath(File first, File second) throws IOException {
         return first.getCanonicalFile().equals(second.getCanonicalFile());
@@ -84,7 +65,7 @@ final class StorageLane {
         }
         long needed = directorySize(source);
         if (parent.getUsableSpace() < needed) {
-            throw new IOException("not enough free space on the selected storage; choose another volume or free space");
+            throw new IOException("not enough free space on the selected storage; choose another folder or free space");
         }
         String prefix = ".moving-" + source.getName() + "-";
         File stage = null;

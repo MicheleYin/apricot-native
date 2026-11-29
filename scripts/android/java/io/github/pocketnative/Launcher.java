@@ -25,11 +25,9 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.ParcelFileDescriptor;
 import android.os.ResultReceiver;
 import android.os.Environment;
 import android.provider.DocumentsContract;
-import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.text.Editable;
 import android.text.TextWatcher;
@@ -71,7 +69,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Locale;
-import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -81,15 +78,14 @@ import org.json.JSONObject;
  * Settings for the device and Build games for preparing them on the phone.
  * A game plays in Game, in a process of its own.
  *
- * Each game is a folder named after its title ID under the selected game
- * folder (by default games/ on an app-specific storage volume):
- * game.3ds, sysdata/ and data/ (saves, its log), with name.txt and icon.png
- * from the game's own banner. Its recompiled code goes in code/ in the app's
- * own storage, read only, where Android lets an app load code from.
+ * Each game is a folder named after its title ID under a user-chosen game
+ * folder (Settings > Storage): game.3ds, sysdata/ and data/ (saves, its log),
+ * with name.txt and icon.png from the game's own banner. The library is
+ * scanned from that folder; building stays optional. Recompiled code goes in
+ * code/ in the app's own storage, read only, where Android lets an app load
+ * code from.
  */
 public final class Launcher extends Activity {
-    private static final int ADD_FOLDER = 1;
-    private static final int ADD_PACK = 2;
     private static final int BUILD_FOLDER = 3;
     private static final int PICK_KEYS = 4;
     private static final int SAVE_EXPORT = 5;
@@ -252,8 +248,8 @@ public final class Launcher extends Activity {
                         if (folder != null) showGameDetails(folder);
                     }
 
-                    @Override public void onAddGame() {
-                        addGame();
+                    @Override public void onLibraryFolderAction() {
+                        libraryFolderAction();
                     }
                 });
         gamesPage = libraryPage.view();
@@ -351,10 +347,9 @@ public final class Launcher extends Activity {
     }
 
     private Button button(Context context, String label, View.OnClickListener action) {
-        boolean primary = label.equals("Play") || label.equals("Add game")
+        boolean primary = label.equals("Play") || label.equals("Rescan")
                 || label.equals("Start") || label.startsWith("Update")
-                || label.startsWith("Build") || label.equals("Choose folder")
-                || label.equals("Choose storage");
+                || label.startsWith("Build") || label.equals("Choose folder");
         boolean danger = label.startsWith("Delete") || label.startsWith("Reset")
                 || label.startsWith("Remove");
         Button button = PocketUi.button(context, label,
@@ -397,33 +392,41 @@ public final class Launcher extends Activity {
 
     // ---- the games
 
-    /** Mounted app-specific volumes, ordered by free space for Automatic mode. */
-    private List<File> volumes() {
-        List<File> found = new ArrayList<>();
-        for (File dir : getExternalFilesDirs(null)) {
-            if (dir != null && Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState(dir))) {
-                found.add(dir);
-            }
-        }
-        Collections.sort(found, (a, b) -> Long.compare(b.getUsableSpace(), a.getUsableSpace()));
-        return found;
-    }
-
-    private File selectedVolume() throws IOException {
-        return StorageLane.chooseVolume(volumes(), prefs().getString("storage_volume", ""));
-    }
-
+    /** User-chosen game root only; no app-private default volume. */
     private File selectedGames() throws IOException {
-        File volume = selectedVolume();
-        File fallback = volume == null ? null : new File(volume, "games");
-        File root = FolderLocations.rootOr(prefs(), FolderLocations.GAME_ROOT, fallback);
-        if (root == null) {
-            throw new IOException("the selected storage is unavailable; choose a mounted volume in Settings > Storage");
+        clearLegacyVolumePreference();
+        return FolderLocations.requireRoot(prefs(), FolderLocations.GAME_ROOT, "game");
+    }
+
+    private File configuredGameRoot() {
+        clearLegacyVolumePreference();
+        return FolderLocations.configuredRoot(prefs(), FolderLocations.GAME_ROOT);
+    }
+
+    private void clearLegacyVolumePreference() {
+        if (prefs().contains("storage_volume")) {
+            prefs().edit().remove("storage_volume").apply();
         }
-        if (!root.isDirectory() || !root.canRead() || !root.canWrite()) {
-            throw new IOException("the selected game folder is not available or writable");
+    }
+
+    /** Former app-specific games/ trees, used only to migrate existing installs. */
+    private List<File> legacyAppGameRoots() {
+        List<File> roots = new ArrayList<>();
+        File[] dirs = getExternalFilesDirs(null);
+        if (dirs == null) return roots;
+        for (File dir : dirs) {
+            if (dir == null) continue;
+            File games = new File(dir, "games");
+            if (games.isDirectory()) roots.add(games);
         }
-        return root;
+        return roots;
+    }
+
+    private boolean hasLegacyGames() {
+        for (File root : legacyAppGameRoots()) {
+            if (!GameLibraryScan.findGameFolders(root, 1).isEmpty()) return true;
+        }
+        return false;
     }
 
     private File saveDirectory(File folder) throws IOException {
@@ -459,6 +462,7 @@ public final class Launcher extends Activity {
     }
 
     private void refresh() {
+        clearLegacyVolumePreference();
         games.clear();
         java.util.Map<String, File> discovered = new java.util.LinkedHashMap<>();
         java.util.Map<String, File> preferred = new java.util.LinkedHashMap<>();
@@ -466,49 +470,46 @@ public final class Launcher extends Activity {
                 .filter(entry -> entry.getKey().startsWith("game_location_") && entry.getValue() instanceof String)
                 .collect(java.util.stream.Collectors.toMap(entry -> entry.getKey().substring("game_location_".length()),
                         entry -> (String) entry.getValue()));
+        File configuredRoot = configuredGameRoot();
         List<File> gameRoots = new ArrayList<>();
-        for (File volume : volumes()) {
-            gameRoots.add(new File(volume, "games"));
-        }
-        String configuredRoot = prefs().getString(FolderLocations.GAME_ROOT, null);
         if (configuredRoot != null) {
-            gameRoots.add(new File(configuredRoot));
+            gameRoots.add(configuredRoot);
+        } else {
+            // Existing installs may still have games under old app-specific trees until
+            // the user picks a folder; surface them so the library is not emptied overnight.
+            gameRoots.addAll(legacyAppGameRoots());
         }
         for (File root : gameRoots) {
-            File[] folders = root.listFiles();
-            if (folders == null) {
-                continue;
-            }
-            for (File folder : folders) {
-                // not one still coming in, or left half copied
-                if (!folder.getName().startsWith(".") && new File(folder, "game.3ds").isFile()) {
-                    String id = folder.getName();
-                    discovered.putIfAbsent(id, folder);
-                    String canonical = remembered.get(id);
-                    try {
-                        if (canonical != null && folder.getCanonicalPath().equals(new File(canonical).getCanonicalPath())) {
-                            preferred.put(id, folder);
-                        }
-                    } catch (IOException ignored) {
+            for (File folder : GameLibraryScan.findGameFolders(root)) {
+                String id = folder.getName();
+                discovered.putIfAbsent(id, folder);
+                String canonical = remembered.get(id);
+                try {
+                    if (canonical != null && folder.getCanonicalPath().equals(new File(canonical).getCanonicalPath())) {
+                        preferred.put(id, folder);
                     }
+                } catch (IOException ignored) {
                 }
             }
-            for (java.util.Map.Entry<String, String> entry : remembered.entrySet()) {
-                File folder = new File(entry.getValue());
-                if (entry.getKey().equals(folder.getName())
-                        && (new File(folder, "game.3ds").isFile() || !Environment.isExternalStorageManager())) {
-                    discovered.putIfAbsent(entry.getKey(), folder);
-                    preferred.put(entry.getKey(), folder);
-                }
+        }
+        for (java.util.Map.Entry<String, String> entry : remembered.entrySet()) {
+            File folder = new File(entry.getValue());
+            if (entry.getKey().equals(folder.getName())
+                    && (GameLibraryScan.looksLikeGameFolder(folder)
+                    || !Environment.isExternalStorageManager())) {
+                discovered.putIfAbsent(entry.getKey(), folder);
+                preferred.put(entry.getKey(), folder);
             }
         }
         discovered.putAll(preferred);
         SharedPreferences.Editor locations = prefs().edit();
         for (java.util.Map.Entry<String, File> entry : discovered.entrySet()) {
-            games.add(entry.getValue());
+            File folder = entry.getValue();
+            games.add(folder);
+            adoptTitleCode(folder);
             try {
                 if (!remembered.containsKey(entry.getKey())) {
-                    locations.putString(locationKey(entry.getKey()), entry.getValue().getCanonicalPath());
+                    locations.putString(locationKey(entry.getKey()), folder.getCanonicalPath());
                 }
             } catch (IOException ignored) {
             }
@@ -523,6 +524,31 @@ public final class Launcher extends Activity {
             File current = findGame(activeGamePageFolder.getName());
             if (current != null) activeGamePageFolder = current;
             renderGameOverview();
+        }
+    }
+
+    /** If a scanned folder already has title.so from a kit build, install it for play. */
+    private void adoptTitleCode(File folder) {
+        File source = GameLibraryScan.titleCodeIn(folder);
+        if (source == null) return;
+        File code = codeFor(folder.getName());
+        if (code.isFile()) return;
+        try {
+            code.getParentFile().mkdirs();
+            File part = new File(code.getPath() + ".part");
+            part.delete();
+            try (InputStream in = new FileInputStream(source); OutputStream out = new FileOutputStream(part)) {
+                byte[] buffer = new byte[1 << 16];
+                int read;
+                while ((read = in.read(buffer)) > 0) {
+                    out.write(buffer, 0, read);
+                }
+            }
+            part.setReadOnly();
+            if (!part.renameTo(code)) {
+                part.delete();
+            }
+        } catch (IOException ignored) {
         }
     }
 
@@ -606,12 +632,25 @@ public final class Launcher extends Activity {
             count = displayedGames.size() + " of " + games.size() + " games · "
                     + readyCount + " ready · " + (displayedGames.size() - readyCount) + " need a build";
         }
-        String emptyMessage = games.isEmpty()
-                ? "No game folders found. Put each game folder containing game.3ds in games/, or choose a root in Settings > Storage > Choose folders."
-                : filter == 1 ? "No ready-to-play games match this search."
-                : filter == 2 ? "No games needing a build match this search."
-                : "No games match this search.";
-        libraryPage.render(new LibraryPage.Model(libraryQuery, filter, count, emptyMessage, items));
+        File root = configuredGameRoot();
+        String emptyMessage;
+        if (root == null) {
+            emptyMessage = hasLegacyGames()
+                    ? "Games are still under the old app storage. Choose a user-accessible folder to keep using them; Pocket Native will offer to copy them."
+                    : "Choose a folder for your games. Pocket Native scans it for game folders containing game.3ds. Building stays optional.";
+        } else if (games.isEmpty()) {
+            emptyMessage = "No game folders found under " + root.getPath()
+                    + ". Put each title's folder (with game.3ds) there, then Rescan.";
+        } else if (filter == 1) {
+            emptyMessage = "No ready-to-play games match this search.";
+        } else if (filter == 2) {
+            emptyMessage = "No games needing a build match this search.";
+        } else {
+            emptyMessage = "No games match this search.";
+        }
+        String folderAction = root == null ? "Choose folder" : "Rescan";
+        libraryPage.render(new LibraryPage.Model(libraryQuery, filter, count, emptyMessage,
+                folderAction, items));
         styleLibraryFilterChips();
         if (selectedGame == null || !displayedGames.contains(selectedGame)) {
             selectedGame = displayedGames.isEmpty() ? null : displayedGames.get(0);
@@ -685,6 +724,8 @@ public final class Launcher extends Activity {
                         showDevice(false);
                     } else if (selectedGame != null) {
                         playOrBuild(selectedGame);
+                    } else if (configuredGameRoot() == null) {
+                        libraryFolderAction();
                     } else {
                         deviceSection = sectionIndex("Library");
                         showDevice(true);
@@ -802,10 +843,7 @@ public final class Launcher extends Activity {
             File gameFile = new File(folder, "game.3ds");
             details.add("Game file  " + String.format(Locale.ROOT, "%.1f MB",
                     gameFile.length() / (1024.0 * 1024.0)));
-            File volume = appSpecificVolume(folder);
-            details.add(volume == null ? "Folder  " + folder.getParentFile().getPath()
-                    : "Storage  " + volumeLabel(volume) + " · "
-                            + formatStorage(volume.getUsableSpace()) + " free");
+            details.add("Folder  " + folder.getPath());
             primaryLabel = ready ? "Play" : "Build";
             secondaryLabel = "Settings";
         } else if (buildPage.getVisibility() == View.VISIBLE) {
@@ -847,10 +885,10 @@ public final class Launcher extends Activity {
                 details.add("Selected section: " + DEVICE_SECTIONS[section]);
             }
             if ("Library".equals(DEVICE_SECTIONS[section])) {
-                String root = prefs().getString(FolderLocations.GAME_ROOT, null);
+                File root = configuredGameRoot();
                 details.add(games.size() + (games.size() == 1 ? " game discovered" : " games discovered"));
-                details.add(root == null ? "Scanning app-specific games/ folders"
-                        : "Scanning the selected game folder");
+                details.add(root == null ? "Choose a game folder to scan"
+                        : "Scanning " + root.getPath());
                 details.add("Build games and rescan from this Settings section");
             }
             details.add("Orientation: " + prefs().getString("orientation", "auto"));
@@ -866,11 +904,14 @@ public final class Launcher extends Activity {
             if (selectedGame == null) {
                 title = "Your library";
                 subtitle = games.isEmpty() ? "No game folders found" : "No game matches the current search";
+                File root = configuredGameRoot();
                 details.add(games.isEmpty()
-                        ? "Copy game folders containing game.3ds into games/, or choose a root in Settings > Storage > Choose folders."
+                        ? (root == null
+                            ? "Choose a folder in Storage. Pocket Native scans it for game folders with game.3ds."
+                            : "Put game folders containing game.3ds under " + root.getPath() + ", then Rescan.")
                         : "Change the search or filters to see your games.");
                 details.add(games.size() + (games.size() == 1 ? " game in library" : " games in library"));
-                primaryLabel = "Settings";
+                primaryLabel = root == null ? "Choose folder" : "Settings";
             } else {
                 title = name(selectedGame);
                 subtitle = "Title ID  " + selectedGame.getName();
@@ -891,10 +932,7 @@ public final class Launcher extends Activity {
                 details.add("Build  " + buildStatus);
                 details.add("Game file  " + String.format(Locale.ROOT, "%.1f GB",
                         gameFile.length() / 1_000_000_000.0));
-                File volume = appSpecificVolume(selectedGame);
-                details.add(volume == null
-                        ? "Folder  " + selectedGame.getParentFile().getPath()
-                        : "Storage  " + volumeLabel(volume) + " · " + formatStorage(volume.getUsableSpace()) + " free");
+                details.add("Folder  " + selectedGame.getPath());
                 primaryLabel = ready ? "Play" : "Build";
                 secondaryLabel = "Details";
             }
@@ -1067,10 +1105,9 @@ public final class Launcher extends Activity {
                 : "Update available (built with Pocket Native " + built + ")";
         boolean ready = LibraryReadiness.ready(folder, codeFor(folder.getName()));
         String size = String.format(Locale.ROOT, "%.1f MB", new File(folder, "game.3ds").length() / (1024.0 * 1024.0));
-        File volume = appSpecificVolume(folder);
-        String location = volume == null ? folder.getParentFile().getPath() : volumeLabel(volume);
+        String location = folder.getPath();
         if (!isCanonicalLocation(folder)) {
-            location += " (older copy; its current volume is unavailable)";
+            location += " (older copy; its remembered folder is unavailable)";
         }
         GamePage.Model model = new GamePage.Model(folder.getName(), name(folder), size,
                 ready ? "Ready to play" : "Build needed", location, buildStatus, ready,
@@ -1504,23 +1541,24 @@ public final class Launcher extends Activity {
         String saveRoot = prefs().getString(FolderLocations.SAVE_ROOT, null);
         String buildRoot = prefs().getString(FolderLocations.BUILD_ROOT, null);
         String[] rows = {
-            "Game / pack files  ·  " + (gamesRoot == null ? "Unavailable" : gamesRoot.getPath()),
+            "Game folder (scanned)  ·  " + (gamesRoot == null ? "Not chosen" : gamesRoot.getPath()),
             "Save files  ·  " + (saveRoot == null ? "Default: each game's folder" : saveRoot),
-            "Build and shader data  ·  " + (buildRoot == null ? "Default: app cache and each game's data" : buildRoot)
+            "Build and shader data  ·  " + (buildRoot == null ? "Default: each game's data" : buildRoot)
         };
         new AlertDialog.Builder(this).setTitle("Storage folders")
-                .setMessage("Game and imported pack files are stored in title-ID subfolders of the game root. Save and build/shader roots also use one subfolder per title. These are defaults; per-game choices take precedence.")
+                .setMessage("The game folder is scanned for title folders containing game.3ds. Save and build/shader roots use one subfolder per title. Per-game choices take precedence. Building is optional and separate from scanning.")
                 .setItems(rows, (dialog, which) -> requestFolderSelection(
                         which == 0 ? "game_root" : which == 1 ? "save_root" : "build_root", null))
                 .setNeutralButton("Reset global roots", (dialog, which) -> {
                     if (!folderChangesAllowed()) return;
                     new AlertDialog.Builder(this).setTitle("Reset global folder roots?")
-                            .setMessage("New games, saves, and build/shader data will return to their defaults. Existing files in custom folders will stay where they are and will not be moved.")
+                            .setMessage("The library will stop using these folders until you choose them again. Existing files stay where they are and are not moved.")
                             .setPositiveButton("Reset", (confirm, action) -> {
                                 prefs().edit()
                                         .remove(FolderLocations.GAME_ROOT)
                                         .remove(FolderLocations.SAVE_ROOT)
                                         .remove(FolderLocations.BUILD_ROOT)
+                                        .remove("storage_volume")
                                         .apply();
                                 refresh();
                             })
@@ -1529,6 +1567,76 @@ public final class Launcher extends Activity {
                 })
                 .setNegativeButton("Close", null)
                 .show();
+    }
+
+    private void offerLegacyMigration(File targetRoot) {
+        List<File> sources = new ArrayList<>();
+        for (File root : legacyAppGameRoots()) {
+            sources.addAll(GameLibraryScan.findGameFolders(root, 1));
+        }
+        if (sources.isEmpty()) return;
+        new AlertDialog.Builder(this).setTitle("Copy games from old app storage?")
+                .setMessage(sources.size() + (sources.size() == 1 ? " game is" : " games are")
+                        + " still under the old app-private storage. Copy "
+                        + (sources.size() == 1 ? "it" : "them")
+                        + " into " + targetRoot.getPath()
+                        + "? Originals stay unchanged. You can also leave them and only use games already in the chosen folder.")
+                .setPositiveButton("Copy", (dialog, which) -> migrateLegacyGames(targetRoot, sources))
+                .setNegativeButton("Not now", null)
+                .show();
+    }
+
+    private void migrateLegacyGames(File targetRoot, List<File> sources) {
+        if (!folderChangesAllowed()) return;
+        storageMoveActive = true;
+        AlertDialog wait = new AlertDialog.Builder(this).setTitle("Copying games")
+                .setMessage("Copying from the old app storage into your chosen folder. Originals stay unchanged.")
+                .setCancelable(false).show();
+        new Thread(() -> {
+            int copied = 0;
+            String error = null;
+            try {
+                for (File source : sources) {
+                    File target = new File(targetRoot, source.getName());
+                    if (StorageLane.samePath(source, target)) {
+                        copied++;
+                        continue;
+                    }
+                    if (target.exists()) {
+                        File[] files = target.listFiles();
+                        if (files != null && files.length == 0) {
+                            StorageLane.copyIntoEmpty(source, target);
+                            copied++;
+                        } else if (GameLibraryScan.looksLikeGameFolder(target)) {
+                            rememberLocation(target);
+                            copied++;
+                        }
+                        continue;
+                    }
+                    StorageLane.copyVerified(source, target);
+                    rememberLocation(target);
+                    copied++;
+                }
+            } catch (IOException | SecurityException failure) {
+                error = failure.getMessage();
+            }
+            String result = error;
+            int done = copied;
+            runOnUiThread(() -> {
+                storageMoveActive = false;
+                wait.dismiss();
+                refresh();
+                if (result != null) {
+                    Toast.makeText(this, "Migration stopped: " + result
+                                    + ". Completed copies are safe duplicates; originals remain.",
+                            Toast.LENGTH_LONG).show();
+                } else {
+                    Toast.makeText(this, "Copied " + done + " game"
+                                    + (done == 1 ? "" : "s") + " into the chosen folder.",
+                            Toast.LENGTH_LONG).show();
+                }
+            });
+        }, "pn-legacy-migrate").start();
     }
 
     private void requestFolderSelection(String kind, File game) {
@@ -1599,12 +1707,19 @@ public final class Launcher extends Activity {
             Toast.makeText(this, "The folder permission could not be kept: " + error.getMessage(), Toast.LENGTH_LONG).show();
             return;
         }
+        if ("move_parent".equals(kind) && game != null) {
+            moveGame(game, selected);
+            return;
+        }
         if (kind.endsWith("_root")) {
             String key = "game_root".equals(kind) ? FolderLocations.GAME_ROOT
                     : "save_root".equals(kind) ? FolderLocations.SAVE_ROOT : FolderLocations.BUILD_ROOT;
             String note = "game_root".equals(kind)
-                    ? "New games and builds will use this folder. Existing game folders are not moved."
+                    ? "Pocket Native will scan this folder for game folders containing game.3ds. Building stays optional."
                     : "Existing per-game data is copied into empty folders where possible; its original files are kept. Per-game folder choices take precedence.";
+            if ("game_root".equals(kind) && hasLegacyGames()) {
+                note += "\n\nGames are still under the old app storage. After confirming, you can copy them here.";
+            }
             new AlertDialog.Builder(this).setTitle("Use this folder?")
                     .setMessage(selected.getPath() + "\n\n" + note)
                     .setPositiveButton("Use folder", (dialog, which) -> {
@@ -1619,8 +1734,13 @@ public final class Launcher extends Activity {
 
     private void applyGlobalFolder(String kind, String preference, File selected) {
         if ("game_root".equals(kind)) {
-            prefs().edit().putString(preference, selected.getPath()).apply();
+            prefs().edit().putString(preference, selected.getPath()).remove("storage_volume").apply();
             refresh();
+            if (hasLegacyGames()) {
+                offerLegacyMigration(selected);
+            } else {
+                Toast.makeText(this, "Scanning " + selected.getPath(), Toast.LENGTH_SHORT).show();
+            }
             return;
         }
         storageMoveActive = true;
@@ -2247,56 +2367,21 @@ public final class Launcher extends Activity {
 
     private void chooseMoveTarget(File folder) {
         if (!isCanonicalLocation(folder)) {
-            Toast.makeText(this, "This is an older copy. Mount its current game volume before moving it.",
+            Toast.makeText(this, "This is an older copy. Make its remembered folder available before moving it.",
                     Toast.LENGTH_LONG).show();
             return;
         }
-        if (storageMoveActive) {
-            Toast.makeText(this, "A storage move is already running", Toast.LENGTH_LONG).show();
-            return;
-        }
-        if (gameProcess() != 0) {
-            Toast.makeText(this, "Close the running game before moving it", Toast.LENGTH_LONG).show();
-            return;
-        }
-        List<File> targets = new ArrayList<>();
-        List<String> options = new ArrayList<>();
-        File currentVolume = appSpecificVolume(folder);
-        for (File volume : volumes()) {
-            try {
-                if (currentVolume == null || !StorageLane.samePath(volume, currentVolume)) {
-                    targets.add(volume);
-                    options.add(volumeLabel(volume) + " — " + formatStorage(volume.getUsableSpace()) + " free");
-                }
-            } catch (IOException ignored) {
-            }
-        }
-        if (targets.isEmpty()) {
-            Toast.makeText(this, "No other mounted app-specific volume is available", Toast.LENGTH_LONG).show();
-            return;
-        }
-        new AlertDialog.Builder(this).setTitle("Copy " + name(folder) + " to")
-                .setItems(options.toArray(new String[0]), (dialog, which) -> moveGame(folder, targets.get(which)))
+        new AlertDialog.Builder(this).setTitle("Copy " + name(folder))
+                .setMessage("Choose a destination folder. Pocket Native will copy this game into a title-ID subfolder there and keep the original unchanged.")
+                .setPositiveButton("Choose folder", (dialog, which) ->
+                        requestFolderSelection("move_parent", folder))
                 .setNegativeButton("Cancel", null)
                 .show();
     }
 
-    private File appSpecificVolume(File folder) {
-        File parent = folder == null ? null : folder.getAbsoluteFile().getParentFile();
-        File volumePath = parent == null ? null : parent.getParentFile();
-        if (volumePath == null) return null;
-        for (File volume : volumes()) {
-            try {
-                if (StorageLane.samePath(volume, volumePath)) return volume;
-            } catch (IOException ignored) {
-            }
-        }
-        return null;
-    }
-
-    private void moveGame(File source, File targetVolume) {
+    private void moveGame(File source, File parent) {
         if (!isCanonicalLocation(source)) {
-            Toast.makeText(this, "This is an older copy. Mount its current game volume before moving it.",
+            Toast.makeText(this, "This is an older copy. Make its remembered folder available before moving it.",
                     Toast.LENGTH_LONG).show();
             return;
         }
@@ -2304,7 +2389,7 @@ public final class Launcher extends Activity {
             Toast.makeText(this, "Close the running game and finish other storage work first", Toast.LENGTH_LONG).show();
             return;
         }
-        File target = new File(new File(targetVolume, "games"), source.getName());
+        File target = new File(parent, source.getName());
         TextView message = text("Copying the whole game folder and verifying every file. The original will be kept.",
                 (int) PocketUi.TEXT_BODY, Color.WHITE);
         PocketUi.padDialog(message);
@@ -2314,9 +2399,8 @@ public final class Launcher extends Activity {
         new Thread(() -> {
             String error = null;
             try {
-                if (!Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState(targetVolume))
-                        || !Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState(source))) {
-                    throw new IOException("the source or target volume is no longer mounted");
+                if (!parent.isDirectory() || !parent.canWrite()) {
+                    throw new IOException("the selected destination folder is not available");
                 }
                 StorageLane.copyVerified(source, target);
                 rememberLocation(target);
@@ -2330,7 +2414,7 @@ public final class Launcher extends Activity {
                 refresh();
                 if (result == null) {
                     new AlertDialog.Builder(this).setTitle("Game copied and verified")
-                            .setMessage("The library now uses the copy on " + volumeLabel(targetVolume)
+                            .setMessage("The library now uses " + target.getPath()
                                     + ". The original folder remains unchanged at " + source.getPath()
                                     + "; remove it yourself only after confirming the game and its saves work.")
                             .setPositiveButton("OK", null).show();
@@ -2401,7 +2485,7 @@ public final class Launcher extends Activity {
     /** Open the existing Update games workflow with just this game selected. */
     private void rebuildGame(File folder) {
         if (!isCanonicalLocation(folder)) {
-            Toast.makeText(this, "This is an older copy. Mount the game's current volume before rebuilding it.",
+            Toast.makeText(this, "This is an older copy. Make the game's remembered folder available before rebuilding it.",
                     Toast.LENGTH_LONG).show();
             return;
         }
@@ -2430,7 +2514,7 @@ public final class Launcher extends Activity {
 
     private void manageSave(File folder) {
         if (!isCanonicalLocation(folder)) {
-            Toast.makeText(this, "This is an older copy. Mount the game's current volume before managing its save.",
+            Toast.makeText(this, "This is an older copy. Make the game's remembered folder available before managing its save.",
                     Toast.LENGTH_LONG).show();
             return;
         }
@@ -2660,7 +2744,7 @@ public final class Launcher extends Activity {
             return;
         }
         if (!isCanonicalLocation(folder)) {
-            Toast.makeText(this, "This is an older copy. Mount the game's current volume before playing it.",
+            Toast.makeText(this, "This is an older copy. Make the game's remembered folder available before playing it.",
                     Toast.LENGTH_LONG).show();
             return;
         }
@@ -2768,23 +2852,19 @@ public final class Launcher extends Activity {
         }).start();
     }
 
-    // ---- adding a game
+    // ---- library folder
 
-    private void addGame() {
+    private void libraryFolderAction() {
         if (storageMoveActive) {
             Toast.makeText(this, "Wait for the game storage copy to finish", Toast.LENGTH_LONG).show();
             return;
         }
-        new AlertDialog.Builder(this)
-                .setTitle("Add game")
-                .setItems(new String[] {"A folder the kit built", "A pack file"}, (dialog, which) -> {
-                    if (which == 0) {
-                        startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), ADD_FOLDER);
-                    } else {
-                        startActivityForResult(openable(), ADD_PACK);
-                    }
-                })
-                .show();
+        if (configuredGameRoot() == null) {
+            requestFolderSelection("game_root", null);
+            return;
+        }
+        refresh();
+        Toast.makeText(this, games.size() + " game folders found", Toast.LENGTH_SHORT).show();
     }
 
     private static Intent openable() {
@@ -3308,19 +3388,24 @@ public final class Launcher extends Activity {
         new Thread(() -> {
             List<String> failed = new ArrayList<>();
             synchronized (INCOMING) {
-                for (File volume : volumes()) {
-                    File[] found = new File(volume, "games").listFiles((dir, name) -> name.startsWith(".built-"));
-                    for (File folder : found == null ? new File[0] : found) {
-                        File incoming = new File(folder.getParentFile(), ".incoming");
-                        deleteAll(incoming);
-                        try {
-                            if (folder.renameTo(incoming)) {
-                                settle(incoming);
-                            }
-                        } catch (IOException error) {
-                            deleteAll(incoming);
-                            failed.add(folder.getName() + ": " + error.getMessage());
+                File root;
+                try {
+                    root = selectedGames();
+                } catch (IOException error) {
+                    root = null;
+                }
+                File[] found = root == null ? null
+                        : root.listFiles((dir, name) -> name.startsWith(".built-"));
+                for (File folder : found == null ? new File[0] : found) {
+                    File incoming = new File(folder.getParentFile(), ".incoming");
+                    deleteAll(incoming);
+                    try {
+                        if (folder.renameTo(incoming)) {
+                            settle(incoming);
                         }
+                    } catch (IOException error) {
+                        deleteAll(incoming);
+                        failed.add(folder.getName() + ": " + error.getMessage());
                     }
                 }
             }
@@ -3336,11 +3421,13 @@ public final class Launcher extends Activity {
     /** the games built here since, taken in as an added one is. */
     private void takeBuilt() {
         List<File> built = new ArrayList<>();
-        for (File volume : volumes()) {
-            File[] found = new File(volume, "games").listFiles((dir, name) -> name.startsWith(".built-"));
+        try {
+            File root = selectedGames();
+            File[] found = root.listFiles((dir, name) -> name.startsWith(".built-"));
             if (found != null) {
                 Collections.addAll(built, found);
             }
+        } catch (IOException ignored) {
         }
         if (built.isEmpty()) {
             return;
@@ -3402,11 +3489,7 @@ public final class Launcher extends Activity {
             return;
         }
         Uri uri = data.getData();
-        if (request == ADD_FOLDER) {
-            inBackground("Adding", progress -> withCleanUp(() -> added(importFolder(uri, progress))));
-        } else if (request == ADD_PACK) {
-            inBackground("Adding", progress -> withCleanUp(() -> added(importPack(uri, progress))));
-        } else if (request == BUILD_FOLDER) {
+        if (request == BUILD_FOLDER) {
             try {
                 getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
             } catch (SecurityException ignored) {
@@ -3433,10 +3516,6 @@ public final class Launcher extends Activity {
     private interface Work {
         /** what to tell the person when it is done. */
         String run(Progress progress) throws IOException;
-    }
-
-    private static String added(int count) {
-        return count == 0 ? "No game there: a game's folder holds game.3ds and title.so" : count == 1 ? "Added a game" : "Added " + count + " games";
     }
 
     /** runs work off the main thread with a progress bar, then says how it went. */
@@ -3502,154 +3581,19 @@ public final class Launcher extends Activity {
         return found;
     }
 
-    /** every game folder in a picked tree, a few levels down: the kit's whole output works too. */
-    private int importFolder(Uri tree, Progress progress) throws IOException {
-        List<List<Document>> found = new ArrayList<>();
-        findGames(tree, DocumentsContract.getTreeDocumentId(tree), 0, found);
-        for (List<Document> game : found) {
-            Document rom = null, code = null, font = null;
-            List<Document> mii = new ArrayList<>();
-            for (Document document : game) {
-                if ("game.3ds".equals(document.name)) {
-                    rom = document;
-                } else if ("title.so".equals(document.name)) {
-                    code = document;
-                } else if ("shared_font.bin".equals(document.name)) {
-                    font = document;
-                } else if (miiParts(document.name)) {
-                    mii.add(document);
-                }
-            }
-            long required = 0;
-            for (Document document : game) {
-                if (document.size > 0) {
-                    required = required > Long.MAX_VALUE - document.size ? Long.MAX_VALUE : required + document.size;
-                }
-            }
-            ensureSelectedSpace(required);
-            File incoming = incoming();
-            copy(open(tree, rom.id), new File(incoming, "game.3ds"), "game.3ds", rom.size, progress);
-            copy(open(tree, code.id), new File(incoming, "title.so"), "title.so", code.size, progress);
-            if (font != null) {
-                copy(open(tree, font.id), new File(new File(incoming, "sysdata"), "shared_font.bin"), "system font", font.size, progress);
-            }
-            for (Document document : game) {
-                if (document.name.startsWith("vertex/")) {
-                    copy(open(tree, document.id), new File(incoming, document.name), "the game's shader list", document.size, progress);
-                }
-            }
-            for (Document parts : mii) {
-                copy(open(tree, parts.id), new File(new File(incoming, "sysdata"), parts.name), "Mii parts", parts.size, progress);
-            }
-            settle(incoming);
-        }
-        return found.size();
-    }
-
-    private void findGames(Uri tree, String parent, int depth, List<List<Document>> found) {
-        List<Document> here = children(tree, parent);
-        boolean rom = false, code = false;
-        for (Document document : here) {
-            rom |= "game.3ds".equals(document.name);
-            code |= "title.so".equals(document.name);
-        }
-        if (rom && code) {
-            // the system font is in sysdata beside them, the shaders the
-            // kit found in the game in vertex
-            List<Document> files = new ArrayList<>(here);
-            for (Document document : here) {
-                if (document.folder && "sysdata".equals(document.name)) {
-                    files.addAll(children(tree, document.id));
-                } else if (document.folder && "vertex".equals(document.name)) {
-                    for (Document shader : children(tree, document.id)) {
-                        shader.name = "vertex/" + shader.name;
-                        files.add(shader);
-                    }
-                }
-            }
-            found.add(files);
-            return;
-        }
-        if (depth < 4) {
-            for (Document document : here) {
-                if (document.folder) {
-                    findGames(tree, document.id, depth + 1, found);
-                }
-            }
-        }
-    }
-
-    private InputStream open(Uri tree, String id) throws IOException {
-        InputStream in = getContentResolver().openInputStream(DocumentsContract.buildDocumentUriUsingTree(tree, id));
-        if (in == null) {
-            throw new IOException("could not open it");
-        }
-        return in;
-    }
-
-    /**
-     * a pack file: a zip of a game's folder as the kit builds it, game.3ds,
-     * title.so, sysdata/shared_font.bin and vertex/, in any folder inside it.
-     */
-    private int importPack(Uri uri, Progress progress) throws IOException {
-        try (ParcelFileDescriptor descriptor = getContentResolver().openFileDescriptor(uri, "r")) {
-            if (descriptor != null && descriptor.getStatSize() > 0) {
-                ensureSelectedSpace(descriptor.getStatSize());
-            }
-        }
-        InputStream raw = getContentResolver().openInputStream(uri);
-        if (raw == null) {
-            throw new IOException("could not open it");
-        }
-        File incoming = incoming();
-        boolean rom = false, code = false;
-        try (ZipInputStream zip = new ZipInputStream(raw)) {
-            ZipEntry entry;
-            while ((entry = zip.getNextEntry()) != null) {
-                if (entry.getSize() > 0) {
-                    ensureSelectedSpace(entry.getSize());
-                }
-                String name = new File(entry.getName()).getName();
-                if ("game.3ds".equals(name)) {
-                    copy(zip, new File(incoming, name), name, entry.getSize(), progress);
-                    rom = true;
-                } else if ("title.so".equals(name)) {
-                    copy(zip, new File(incoming, name), name, entry.getSize(), progress);
-                    code = true;
-                } else if ("shared_font.bin".equals(name)) {
-                    copy(zip, new File(new File(incoming, "sysdata"), name), "system font", entry.getSize(), progress);
-                } else if (entry.getName().contains("/vertex/") && !entry.isDirectory()) {
-                    copy(zip, new File(new File(incoming, "vertex"), name), "the game's shader list", entry.getSize(), progress);
-                } else if (miiParts(name)) {
-                    copy(zip, new File(new File(incoming, "sysdata"), name), "Mii parts", entry.getSize(), progress);
-                }
-            }
-        }
-        if (!rom || !code) {
-            deleteAll(incoming);
-            return 0;
-        }
-        settle(incoming);
-        return 1;
-    }
-
-    /** the Mii parts the kit puts beside the system font, experimental. */
-    private static boolean miiParts(String name) {
-        return "CFL_Res.dat".equals(name) || "CFL_Res.placeholder.dat".equals(name);
-    }
-
     private interface Adding {
         String run() throws IOException;
     }
 
-    /** adding a game, the folder it was coming into gone if it failed. */
+    /** taking in a phone-built game; clean the staging folder if it failed. */
     private String withCleanUp(Adding adding) throws IOException {
         synchronized (INCOMING) {
             try {
                 return adding.run();
             } catch (IOException error) {
-                for (File volume : volumes()) {
-                    deleteAll(new File(new File(volume, "games"), ".incoming"));
+                try {
+                    deleteAll(new File(selectedGames(), ".incoming"));
+                } catch (IOException ignored) {
                 }
                 throw error;
             }
@@ -3720,14 +3664,7 @@ public final class Launcher extends Activity {
         String target = destination.getCanonicalPath();
         if (!remembered.isEmpty()) {
             if (!target.equals(new File(remembered).getCanonicalPath())) {
-                throw new IOException("this title already has a canonical game folder on another volume; use its existing library entry or move it from Details");
-            }
-            return;
-        }
-        for (File volume : volumes()) {
-            File existing = new File(new File(volume, "games"), id);
-            if (existing.isDirectory() && !target.equals(existing.getCanonicalPath())) {
-                throw new IOException("this title already exists on another app-specific volume; use its existing library entry or move it from Details");
+                throw new IOException("this title already has a canonical game folder elsewhere; use its existing library entry or move it from Details");
             }
         }
     }
@@ -3921,7 +3858,7 @@ public final class Launcher extends Activity {
         DisplayManager displays = getSystemService(DisplayManager.class);
         boolean secondDisplay = displays != null
                 && displays.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION).length > 0;
-        String gameRoot = prefs().getString(FolderLocations.GAME_ROOT, null);
+        File gameRoot = configuredGameRoot();
         Map<String, String> serializedSettings = deviceSerializedSettings();
         PageModels.DeviceValues values = new PageModels.DeviceValues(
                 prefs().getString("orientation", "auto"),
@@ -3932,8 +3869,10 @@ public final class Launcher extends Activity {
                 "true".equals(setting("menu_bottom_screen", "false")) ? "bottom" : "main",
                 setting("touch_controls", "true"),
                 storageSummary(),
-                gameRoot == null ? "Pocket Native scans the app's games/ folders automatically."
-                        : "Pocket Native scans the selected game folder automatically.",
+                storageUsageSummary(),
+                gameRoot == null
+                        ? "Choose a folder in Storage. Pocket Native scans it for game folders with game.3ds."
+                        : "Scanning " + gameRoot.getPath() + " for game folders. Building stays optional.",
                 secondDisplay, serializedSettings);
         SettingsPage.Model model = SettingsPage.Model.device(values,
                 deviceSectionId(), deviceSearchText, version());
@@ -3945,10 +3884,10 @@ public final class Launcher extends Activity {
                             Toast.LENGTH_SHORT).show();
                 } else if ("build-games".equals(actionId)) {
                     buildGames();
-                } else if ("choose-storage".equals(actionId)) {
-                    chooseStorage(null);
                 } else if ("choose-folders".equals(actionId)) {
                     showStorageFolders();
+                } else if ("show-storage-usage".equals(actionId)) {
+                    showStorageUsage();
                 } else if ("copy-logs".equals(actionId)) {
                     copyLogs();
                 } else if ("edit-console-name".equals(actionId)) {
@@ -4257,12 +4196,12 @@ public final class Launcher extends Activity {
             groups.put(section, group);
         }
         LinearLayout libraryGroup = groups.get("Library");
-        String gameRoot = prefs().getString(FolderLocations.GAME_ROOT, null);
+        File gameRoot = configuredGameRoot();
         TextView discovery = PocketUi.body(this, gameRoot == null
-                ? "Pocket Native scans the app's games/ folders automatically."
-                : "Pocket Native scans the selected game folder automatically.");
+                ? "Choose a folder in Storage. Pocket Native scans it for game folders with game.3ds."
+                : "Scanning " + gameRoot.getPath() + " for game folders. Building stays optional.");
         discovery.setTextColor(PocketUi.mutedColor(this));
-        addSearchable(libraryGroup, discovery, "automatic discover scan games game folder");
+        addSearchable(libraryGroup, discovery, "discover scan games game folder chosen");
         Button rescanGames = button("Rescan game folders", v -> {
             refresh();
             Toast.makeText(this, games.size() + " game folders found", Toast.LENGTH_SHORT).show();
@@ -4272,15 +4211,18 @@ public final class Launcher extends Activity {
         addSearchable(libraryGroup, buildGamesAction, "build prepare compile games on this phone");
 
         LinearLayout storageGroup = groups.get("Storage");
-        TextView storageSummary = PocketUi.body(this, storageSummary());
-        storageSummary.setTextColor(PocketUi.mutedColor(this));
-        addSearchable(storageGroup, storageSummary, "storage automatic internal removable volume free space");
-        Button chooseStorage = button("Choose storage", v -> chooseStorage(storageSummary));
-        chooseStorage.setMinimumHeight(dp(PocketUi.CONTROL_MIN));
-        addSearchable(storageGroup, chooseStorage, "choose storage automatic internal removable volume");
+        TextView storageSummaryView = PocketUi.body(this, storageSummary());
+        storageSummaryView.setTextColor(PocketUi.mutedColor(this));
+        addSearchable(storageGroup, storageSummaryView, "storage user chosen folder game root scan");
+        TextView usageSummaryView = PocketUi.body(this, storageUsageSummary());
+        usageSummaryView.setTextColor(PocketUi.mutedColor(this));
+        addSearchable(storageGroup, usageSummaryView, "storage utilization total per game breakdown size");
         Button chooseFolders = button("Choose folders", v -> showStorageFolders());
         chooseFolders.setMinimumHeight(dp(PocketUi.CONTROL_MIN));
         addSearchable(storageGroup, chooseFolders, "game files save files build data shader cache folder");
+        Button storageBreakdown = button("Storage breakdown", v -> showStorageUsage());
+        storageBreakdown.setMinimumHeight(dp(PocketUi.CONTROL_MIN));
+        addSearchable(storageGroup, storageBreakdown, "storage utilization total per game breakdown");
 
         LinearLayout displayGroup = groups.get("Screen & display");
         String[] orientations = {"auto", "landscape", "portrait"};
@@ -4601,81 +4543,60 @@ public final class Launcher extends Activity {
     }
 
     private String storageSummary() {
-        String selection = prefs().getString("storage_volume", "");
-        try {
-            File chosen = selectedVolume();
-            if (chosen == null) {
-                return (selection.isEmpty() ? "Automatic" : "Selected volume") + " storage is unavailable. "
-                        + "Choose another mounted app-specific volume before importing or building games.";
-            }
-            return (selection.isEmpty() ? "Automatic" : "Selected") + ": " + volumeLabel(chosen)
-                    + " · " + formatStorage(chosen.getUsableSpace()) + " free"
-                    + (selection.isEmpty() ? " (the mounted app-specific volume with the most free space)" : "");
-        } catch (IOException error) {
-            return "Could not read the selected storage: " + error.getMessage();
+        File root = configuredGameRoot();
+        if (root == null) {
+            return hasLegacyGames()
+                    ? "No folder chosen yet. Games are still under old app storage — choose a user-accessible folder."
+                    : "No folder chosen yet. Choose a game folder to scan.";
         }
+        if (!root.isDirectory()) {
+            return "Chosen folder is unavailable: " + root.getPath();
+        }
+        return root.getPath() + " · " + StorageUsage.format(root.getUsableSpace()) + " free";
     }
 
-    private String volumeLabel(File volume) {
-        File[] appDirs = getExternalFilesDirs(null);
-        for (int i = 0; i < appDirs.length; i++) {
-            File dir = appDirs[i];
-            if (dir == null) {
-                continue;
-            }
+    private StorageUsage.Report measureStorageUsage() {
+        List<StorageUsage.Paths> paths = new ArrayList<>();
+        for (File folder : games) {
+            File save = null;
             try {
-                if (StorageLane.samePath(dir, volume)) {
-                    if (!Environment.isExternalStorageRemovable(dir)) {
-                        return "Device app storage";
-                    }
-                    return "Removable app storage " + (i + 1);
-                }
+                save = saveDirectory(folder);
             } catch (IOException ignored) {
             }
+            paths.add(new StorageUsage.Paths(folder.getName(), folder, save,
+                    shaderDataDirectory(folder), codeFor(folder.getName())));
         }
-        return "App-specific storage";
+        return StorageUsage.measure(paths);
     }
 
-    private static String formatStorage(long bytes) {
-        return String.format(Locale.ROOT, "%.1f GB", bytes / 1_000_000_000.0);
+    private String storageUsageSummary() {
+        StorageUsage.Report report = measureStorageUsage();
+        if (report.games.isEmpty()) {
+            return "No game data measured yet";
+        }
+        return StorageUsage.summarize(report, 4);
     }
 
-    private void chooseStorage(TextView summary) {
-        List<File> available = volumes();
-        List<String> options = new ArrayList<>();
-        List<String> values = new ArrayList<>();
-        options.add("Automatic — mounted app-specific volume with most free space");
-        values.add("");
-        for (File volume : available) {
-            options.add(volumeLabel(volume) + " — " + formatStorage(volume.getUsableSpace()) + " free");
-            try {
-                values.add(volume.getCanonicalPath());
-            } catch (IOException error) {
-                values.add(volume.getAbsolutePath());
-            }
+    private void showStorageUsage() {
+        StorageUsage.Report report = measureStorageUsage();
+        if (report.games.isEmpty()) {
+            new AlertDialog.Builder(this).setTitle("Storage used")
+                    .setMessage("No game folders are in the library yet.")
+                    .setPositiveButton("OK", null).show();
+            return;
         }
-        String current = prefs().getString("storage_volume", "");
-        int selected = values.indexOf(current);
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Game storage")
-                .setSingleChoiceItems(options.toArray(new String[0]), selected, (choice, which) -> {
-                    prefs().edit().putString("storage_volume", values.get(which)).apply();
-                    choice.dismiss();
-                    if (summary != null) {
-                        summary.setText(storageSummary());
-                    } else {
-                        showDevice(true);
-                    }
-                    updateLauncherSecondDisplay();
-                })
-                .setNegativeButton("Cancel", null)
-                .create();
-        dialog.setOnKeyListener((activeDialog, keyCode, event) ->
-                handleSettingsControllerKey(dialog, keyCode, event));
-        dialog.show();
-        if (!current.isEmpty() && selected < 0) {
-            Toast.makeText(this, "The selected volume is not mounted. Choose Automatic or another mounted volume.",
-                    Toast.LENGTH_LONG).show();
+        StringBuilder message = new StringBuilder("Total  ·  ")
+                .append(StorageUsage.format(report.totalBytes));
+        for (StorageUsage.GameBreakdown game : report.games) {
+            File folder = findGame(game.id);
+            String label = folder == null ? game.id : name(folder);
+            message.append('\n').append(label).append(" (").append(game.id).append(")  ·  ")
+                    .append(StorageUsage.format(game.bytes));
         }
+        new AlertDialog.Builder(this).setTitle("Storage used")
+                .setMessage(message.toString())
+                .setPositiveButton("OK", null)
+                .show();
     }
 
     private LinearLayout settingsGroup(String title) {
@@ -4735,7 +4656,7 @@ public final class Launcher extends Activity {
     }
 
     private String deviceSettingValue(DeviceSettingTag setting) {
-        if (setting.key.endsWith(":Choose storage")) {
+        if (setting.key.endsWith(":Choose folders") || setting.key.endsWith(":Storage breakdown")) {
             return storageSummary();
         }
         Button selected = selectedChoice(devicePage, setting.key);
@@ -4968,14 +4889,11 @@ public final class Launcher extends Activity {
 
     private File mostRecentGame() {
         File last = null;
-        for (File volume : volumes()) {
-            File[] folders = new File(volume, "games").listFiles();
-            for (File folder : folders == null ? new File[0] : folders) {
-                File log = new File(folder, "data/log.txt");
-                if (log.lastModified() > (last == null
-                        ? 0 : new File(last, "data/log.txt").lastModified())) {
-                    last = folder;
-                }
+        for (File folder : games) {
+            File log = new File(folder, "data/log.txt");
+            if (log.lastModified() > (last == null
+                    ? 0 : new File(last, "data/log.txt").lastModified())) {
+                last = folder;
             }
         }
         return last;

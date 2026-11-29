@@ -88,6 +88,7 @@ final class PageModels {
         final String pausedMenuScreen;
         final String touchControls;
         final String storageSummary;
+        final String storageUsageSummary;
         final String gameRootSummary;
         final boolean secondDisplayAvailable;
         /** Current values keyed by the serialized fields in frontend::settings::Settings. */
@@ -97,14 +98,14 @@ final class PageModels {
                 String screens, String pausedMenuScreen, String touchControls,
                 String storageSummary, String gameRootSummary, boolean secondDisplayAvailable) {
             this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
-                    storageSummary, gameRootSummary, secondDisplayAvailable,
-                    Collections.emptyMap());
+                    storageSummary, "No game data measured yet", gameRootSummary,
+                    secondDisplayAvailable, Collections.emptyMap());
         }
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
                 String screens, String pausedMenuScreen, String touchControls,
-                String storageSummary, String gameRootSummary, boolean secondDisplayAvailable,
-                Map<String, String> serializedSettings) {
+                String storageSummary, String storageUsageSummary, String gameRootSummary,
+                boolean secondDisplayAvailable, Map<String, String> serializedSettings) {
             this.orientation = or(orientation, "auto");
             this.aspect = or(aspect, "Original");
             this.resolution = or(resolution, "1.0");
@@ -112,9 +113,10 @@ final class PageModels {
             this.screens = or(screens, "both");
             this.pausedMenuScreen = or(pausedMenuScreen, "main");
             this.touchControls = or(touchControls, "true");
-            this.storageSummary = or(storageSummary, "Storage location not available");
+            this.storageSummary = or(storageSummary, "No game folder chosen yet");
+            this.storageUsageSummary = or(storageUsageSummary, "No game data measured yet");
             this.gameRootSummary = or(gameRootSummary,
-                    "Pocket Native scans the app's games/ folders automatically.");
+                    "Choose a folder in Storage. Pocket Native scans it for game folders.");
             this.secondDisplayAvailable = secondDisplayAvailable;
             this.serializedSettings = Collections.unmodifiableMap(new LinkedHashMap<>(
                     serializedSettings == null ? Collections.emptyMap() : serializedSettings));
@@ -139,14 +141,16 @@ final class PageModels {
                 new Action("build-games", "Build games",
                         "Prepare 3DS games on this phone.", "build prepare compile games", true)));
         sections.add(section("storage", "Storage",
-                new Info("storage-summary", "Current storage", values.storageSummary,
-                        "automatic internal removable volume free space"),
-                new Action("choose-storage", "Choose storage",
-                        "Choose Automatic or a mounted app-specific volume.",
-                        "choose storage automatic internal removable volume", true),
+                new Info("storage-summary", "Game folder", values.storageSummary,
+                        "user chosen folder game root scan library"),
+                new Info("storage-usage", "Storage used", values.storageUsageSummary,
+                        "storage utilization total per game breakdown size"),
                 new Action("choose-folders", "Choose folders",
-                        "Choose game, save, and build/shader data folders.",
-                        "game files save files build data shader cache folder", true)));
+                        "Choose the scanned game folder plus optional save and build/shader folders.",
+                        "game files save files build data shader cache folder", true),
+                new Action("show-storage-usage", "Storage breakdown",
+                        "Show total storage use and a per-game breakdown.",
+                        "storage utilization total per game breakdown", true)));
 
         List<Item> display = new ArrayList<>();
         display.add(setting("orientation", "Orientation",

@@ -28,8 +28,8 @@ public final class PageModelsTest {
         serializedSettings.put("name", "Player");
         List<PageModels.Section> sections = PageModels.deviceSettings(new PageModels.DeviceValues(
                 "portrait", "SixteenNine", "2.5", "false", "bottom-on-second", "bottom",
-                "false", "Removable · 32 GB free", "Selected game folder", false,
-                serializedSettings));
+                "false", "/storage/games", "Total  ·  1.2 GB\n00040000  ·  800 MB",
+                "Selected game folder", false, serializedSettings));
 
         check(sectionIds(sections).equals(Arrays.asList(
                 "library", "storage", "display", "performance", "controls", "system",
@@ -47,9 +47,10 @@ public final class PageModelsTest {
                 "library rescan remains an action");
         check(item(sections, "library", "build-games") instanceof PageModels.Action,
                 "building remains reachable from Library settings");
-        check(item(sections, "storage", "choose-storage") instanceof PageModels.Action
-                && item(sections, "storage", "choose-folders") instanceof PageModels.Action,
-                "storage and folder workflows remain reachable");
+        check(item(sections, "storage", "choose-folders") instanceof PageModels.Action
+                && item(sections, "storage", "show-storage-usage") instanceof PageModels.Action
+                && item(sections, "storage", "storage-usage") instanceof PageModels.Info,
+                "storage uses chosen folders and utilization instead of app-default volumes");
         check(item(sections, "diagnostics", "copy-logs") instanceof PageModels.Action,
                 "diagnostic log export remains reachable");
         check(item(sections, "system", "edit-console-name") instanceof PageModels.Action
@@ -93,7 +94,7 @@ public final class PageModelsTest {
 
         List<PageModels.Section> withSecondDisplay = PageModels.deviceSettings(
                 new PageModels.DeviceValues("auto", "Original", "1.0", "true", "both", "main",
-                        "true", "Automatic storage", "Automatic discovery", true));
+                        "true", "Chosen folder", "Chosen folder discovery", true));
         check(((PageModels.Setting) item(withSecondDisplay, "display", "screens")).enabled
                 && ((PageModels.Setting) item(withSecondDisplay, "display", "paused-menu-screen")).enabled
                 && ((PageModels.Setting) item(withSecondDisplay, "performance",

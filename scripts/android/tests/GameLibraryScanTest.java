@@ -1,0 +1,67 @@
+package io.github.pocketnative;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.List;
+
+public final class GameLibraryScanTest {
+    public static void main(String[] args) throws Exception {
+        File work = Files.createTempDirectory("pocket-native-library-scan").toFile();
+        try {
+            File nested = new File(work, "Pocket Native/pocket-native/games/0004000001111111");
+            File shallow = new File(work, "0004000002222222");
+            File ignored = new File(work, ".incoming");
+            File incomplete = new File(work, "0004000003333333");
+            check(nested.mkdirs() && shallow.mkdirs() && ignored.mkdirs() && incomplete.mkdirs(),
+                    "create fixture folders");
+            write(new File(nested, "game.3ds"), "rom");
+            write(new File(nested, "title.so"), "code");
+            write(new File(shallow, "game.3ds"), "rom");
+            write(new File(ignored, "game.3ds"), "hidden");
+            write(new File(incomplete, "readme.txt"), "no rom");
+
+            List<File> found = GameLibraryScan.findGameFolders(work);
+            check(found.size() == 2, "finds nested and shallow game folders");
+            check(GameLibraryScan.looksLikeGameFolder(nested)
+                    && GameLibraryScan.looksLikeGameFolder(shallow),
+                    "game.3ds marks a library folder");
+            check(!GameLibraryScan.looksLikeGameFolder(incomplete)
+                    && !GameLibraryScan.looksLikeGameFolder(ignored),
+                    "incomplete and dot folders are ignored");
+            check(GameLibraryScan.titleCodeIn(nested) != null
+                    && GameLibraryScan.titleCodeIn(shallow) == null,
+                    "optional title.so is detected when present");
+            check(GameLibraryScan.findGameFolders(work, 1).size() == 1,
+                    "depth limit still finds top-level games only");
+            check(GameLibraryScan.findGameFolders(null).isEmpty()
+                    && GameLibraryScan.findGameFolders(new File(work, "missing")).isEmpty(),
+                    "missing roots yield an empty scan");
+        } finally {
+            remove(work);
+        }
+        System.out.println("GameLibraryScanTest passed");
+    }
+
+    private static void write(File file, String value) throws IOException {
+        try (FileOutputStream out = new FileOutputStream(file)) {
+            out.write(value.getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
+    private static void remove(File file) throws IOException {
+        File[] children = file.listFiles();
+        if (children != null) {
+            for (File child : children) remove(child);
+        }
+        if (file.exists() && !file.delete()) {
+            throw new IOException("could not clean " + file);
+        }
+    }
+
+    private static void check(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
+    }
+}
