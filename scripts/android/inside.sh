@@ -15,7 +15,11 @@ cp -r titles /work/assets/
 python3 tools/third_party.py /work/assets/THIRD_PARTY_LICENSES.txt pocket-native-android aarch64-linux-android >/dev/null
 cp LICENSE CREDITS.md assets/fonts/OFL.txt /work/assets/
 # the compiler a game is built with on the phone
-cp /work/llvm-*-android.zip /work/assets/
+llvm_version=$(sed -n 's/.*String LLVM = "\(.*\)";/\1/p' scripts/android/java/io/github/pocketnative/Builder.java)
+llvm_archive="/work/llvm-$llvm_version-android.zip"
+[ -f "$llvm_archive" ] || { echo "missing $llvm_archive"; exit 1; }
+cp "$llvm_archive" /work/assets/
+sha256sum "$llvm_archive" | cut -d ' ' -f1 > "/work/assets/llvm-$llvm_version-android.sha256"
 label="Pocket Native"
 [ "$package" = io.github.pocketnative ] || label="Pocket Native (test)"
 bash scripts/android/make_apk.sh "$package" "$label" /work/libpocketnative.so /work/assets "$out" "$keystore"

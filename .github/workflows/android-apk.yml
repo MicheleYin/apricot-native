@@ -33,7 +33,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/pocket-native-llvm/llvm-${{ steps.llvm-version.outputs.version }}-android.zip
-          key: pocket-native-llvm-${{ runner.os }}-${{ hashFiles('kit/build-llvm.sh', 'kit/llvm/*.patch', 'scripts/android/Containerfile', 'scripts/android/java/io/github/pocketnative/Builder.java') }}
+          key: pocket-native-llvm-${{ runner.os }}-${{ steps.llvm-version.outputs.version }}-${{ hashFiles('kit/build-llvm.sh', 'kit/llvm/*.patch', 'scripts/android/Containerfile') }}
 
       - name: Install LLVM build tools
         if: steps.llvm-cache.outputs.cache-hit != 'true'
