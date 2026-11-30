@@ -3,59 +3,112 @@ package io.github.pocketnative;
 import android.app.Activity;
 import android.app.Presentation;
 import android.content.Context;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
+import android.graphics.Color;
 import android.hardware.display.DisplayManager;
-import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.DisplayMetrics;
 import android.view.Display;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
-import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.lang.ref.WeakReference;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
 
 /**
- * Presents a read-only overview of the launcher's current page on a second device display while
- * the launcher is resumed. This is not a game-specific companion and does not own the 3DS
- * second-screen rendering or touch path.
+ * Launcher companion on a device-owned second display (peanuts BottomScreen /
+ * BottomPanel pattern): logo when idle, focused game card, settings explanation,
+ * or build progress. Not the in-game 3DS bottom screen ({@link SecondScreen}).
  */
 final class LauncherSecondDisplay {
+    enum Mode { LOGO, CARD, EXPLAIN, BUILD }
+
     interface Actions {
         void primary();
         void secondary();
+        void openSettings();
     }
 
     static final class State {
-        final String page;
+        final Mode mode;
         final String title;
         final String subtitle;
+        final String status;
+        final String detail;
+        final String body;
+        final String value;
+        final String deflt;
         final Bitmap icon;
-        final List<String> details;
+        final boolean ready;
+        final int progress;
+        final boolean indeterminate;
         final String primaryLabel;
+        final String primaryIcon;
         final String secondaryLabel;
+        final String secondaryIcon;
+        final boolean settingsHint;
+        final boolean dimmed;
 
-        State(String page, String title, String subtitle, Bitmap icon, List<String> details,
-                String primaryLabel, String secondaryLabel) {
-            this.page = page;
-            this.title = title;
-            this.subtitle = subtitle;
+        State(Mode mode, String title, String subtitle, String status, String detail,
+                String body, String value, String deflt, Bitmap icon, boolean ready,
+                int progress, boolean indeterminate, String primaryLabel, String primaryIcon,
+                String secondaryLabel, String secondaryIcon, boolean settingsHint,
+                boolean dimmed) {
+            this.mode = mode == null ? Mode.LOGO : mode;
+            this.title = textOrEmpty(title);
+            this.subtitle = textOrEmpty(subtitle);
+            this.status = textOrEmpty(status);
+            this.detail = textOrEmpty(detail);
+            this.body = textOrEmpty(body);
+            this.value = textOrEmpty(value);
+            this.deflt = textOrEmpty(deflt);
             this.icon = icon;
-            this.details = details == null
-                    ? Collections.<String>emptyList()
-                    : Collections.unmodifiableList(new ArrayList<>(details));
+            this.ready = ready;
+            this.progress = progress;
+            this.indeterminate = indeterminate;
             this.primaryLabel = primaryLabel;
+            this.primaryIcon = primaryIcon;
             this.secondaryLabel = secondaryLabel;
+            this.secondaryIcon = secondaryIcon;
+            this.settingsHint = settingsHint;
+            this.dimmed = dimmed;
+        }
+
+        static State logo(String version, boolean settingsHint, boolean dimmed) {
+            return new State(Mode.LOGO, "Pocket Native", version, "", "", "", "", "",
+                    null, false, -1, false, null, null, null, null, settingsHint, dimmed);
+        }
+
+        static State card(String title, String status, String detail, String body, Bitmap icon,
+                boolean ready, String primaryLabel, String primaryIcon, String secondaryLabel,
+                String secondaryIcon, boolean settingsHint, boolean dimmed) {
+            return new State(Mode.CARD, title, "", status, detail, body, "", "", icon, ready,
+                    -1, false, primaryLabel, primaryIcon, secondaryLabel, secondaryIcon,
+                    settingsHint, dimmed);
+        }
+
+        static State explain(String title, String place, String text, String value, String deflt,
+                String primaryLabel, boolean dimmed) {
+            return new State(Mode.EXPLAIN, title, place, "", "", text, value, deflt, null, false,
+                    -1, false, primaryLabel, "ic_back", null, null, false, dimmed);
+        }
+
+        static State build(String title, String status, String body, Bitmap icon, int progress,
+                boolean indeterminate, String primaryLabel, String primaryIcon,
+                String secondaryLabel, boolean dimmed) {
+            return new State(Mode.BUILD, title, status, "", "", body, "", "", icon, false,
+                    progress, indeterminate, primaryLabel, primaryIcon, secondaryLabel, "ic_back",
+                    true, dimmed);
         }
     }
 
@@ -71,7 +124,7 @@ final class LauncherSecondDisplay {
     private State state;
     private Activity activeActivity;
     private DisplayManager displayManager;
-    private Presentation presentation;
+    private Panel panel;
     private int presentationDisplayId = Display.INVALID_DISPLAY;
     private boolean resumed;
     private boolean destroyed;
@@ -125,7 +178,7 @@ final class LauncherSecondDisplay {
             } catch (RuntimeException ignored) {
             }
         }
-        dismissPresentation();
+        hidePanel();
         activeActivity = null;
     }
 
@@ -138,86 +191,49 @@ final class LauncherSecondDisplay {
         activityReference.clear();
         actions = null;
         state = null;
+        dismissPanel();
     }
 
     private void reconcile() {
         if (!resumed || destroyed || activeActivity == null || state == null || displayManager == null) {
-            dismissPresentation();
+            hidePanel();
             return;
         }
 
         Activity activity = activeActivity;
-        Display current;
-        try {
-            current = activity.getDisplay();
-        } catch (RuntimeException ignored) {
-            dismissPresentation();
-            return;
-        }
-        int currentId = current == null ? Display.DEFAULT_DISPLAY : current.getDisplayId();
-        List<LauncherDisplayPolicy.Candidate> candidates = new ArrayList<>();
-        Display[] available;
-        try {
-            available = displayManager.getDisplays();
-        } catch (RuntimeException ignored) {
-            dismissPresentation();
-            return;
-        }
-        if (available == null) {
-            dismissPresentation();
-            return;
-        }
-        for (Display display : available) {
-            if (display == null || display.getDisplayId() == currentId) {
-                continue;
-            }
-            boolean emulator = emulatorDisplay(display);
-            candidates.add(new LauncherDisplayPolicy.Candidate(display.getDisplayId(), internalDisplay(display),
-                    display.isValid(), (display.getFlags() & Display.FLAG_PRIVATE) != 0,
-                    emulator));
-        }
-
-        LauncherDisplayPolicy.Candidate selected = LauncherDisplayPolicy.select(candidates);
-        if (selected == null) {
-            dismissPresentation();
+        Display target = DisplayScreens.secondFor(activity);
+        if (target == null || !target.isValid()
+                || DisplayScreens.role(activity, target) != ScreenRole.DEVICE) {
+            hidePanel();
             return;
         }
 
         try {
-            Display target = displayManager.getDisplay(selected.id);
-            if (target == null || !target.isValid()
-                    || LauncherDisplayPolicy.role(internalDisplay(target), target.isValid(),
-                    (target.getFlags() & Display.FLAG_PRIVATE) != 0,
-                    emulatorDisplay(target)) != LauncherDisplayPolicy.DEVICE) {
-                dismissPresentation();
-                return;
-            }
-            if (presentation == null || presentationDisplayId != target.getDisplayId()) {
-                dismissPresentation();
+            if (panel == null || presentationDisplayId != target.getDisplayId() || !panel.fits()) {
+                dismissPanel();
                 show(activity, target);
             } else {
-                presentation.setContentView(content(presentation.getContext(), state));
+                panel.bind(state);
             }
         } catch (WindowManager.InvalidDisplayException | IllegalArgumentException ignored) {
-            dismissPresentation();
+            dismissPanel();
         } catch (RuntimeException ignored) {
-            dismissPresentation();
+            dismissPanel();
         }
     }
 
     private void show(Activity activity, Display target) {
-        Presentation next = null;
+        Panel next = null;
         try {
-            next = new Presentation(activity, target);
+            next = new Panel(activity, target, new Actions() {
+                @Override public void primary() { invokePrimary(); }
+                @Override public void secondary() { invokeSecondary(); }
+                @Override public void openSettings() { invokeSettings(); }
+            });
             next.setCancelable(false);
-            next.setContentView(content(next.getContext(), state));
-            Window window = next.getWindow();
-            if (window != null) {
-                window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL);
-            }
             next.show();
-            presentation = next;
+            next.bind(state);
+            panel = next;
             presentationDisplayId = target.getDisplayId();
         } catch (WindowManager.InvalidDisplayException | IllegalArgumentException ignored) {
             if (next != null) {
@@ -230,9 +246,19 @@ final class LauncherSecondDisplay {
         }
     }
 
-    private void dismissPresentation() {
-        Presentation old = presentation;
-        presentation = null;
+    /** Hide without destroying: avoids a black flash when a game takes the display. */
+    private void hidePanel() {
+        if (panel != null && panel.isShowing()) {
+            try {
+                panel.hide();
+            } catch (RuntimeException ignored) {
+            }
+        }
+    }
+
+    private void dismissPanel() {
+        Panel old = panel;
+        panel = null;
         presentationDisplayId = Display.INVALID_DISPLAY;
         if (old != null) {
             dismiss(old);
@@ -243,108 +269,6 @@ final class LauncherSecondDisplay {
         try {
             old.dismiss();
         } catch (RuntimeException ignored) {
-        }
-    }
-
-    private View content(Context context, State page) {
-        FrameLayout root = new FrameLayout(context);
-        root.setBackgroundColor(PocketUi.background(context));
-        ScrollView scroll = new ScrollView(context);
-        scroll.setFillViewport(true);
-        scroll.setClipToPadding(false);
-        int gutter = PocketUi.dp(context, PocketUi.SPACE_6);
-        scroll.setPadding(gutter, gutter, gutter, gutter);
-        root.addView(scroll, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-        LinearLayout column = new LinearLayout(context);
-        column.setOrientation(LinearLayout.VERTICAL);
-        scroll.addView(column, new ScrollView.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        LinearLayout masthead = PocketUi.row(context);
-        column.addView(masthead, PocketUi.gapBottom(context, PocketUi.SPACE_4));
-        LinearLayout brand = new LinearLayout(context);
-        brand.setOrientation(LinearLayout.VERTICAL);
-        masthead.addView(brand, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView appName = PocketUi.label(context, "POCKET NATIVE");
-        appName.setTextSize(PocketUi.TEXT_SMALL);
-        brand.addView(appName, PocketUi.fill());
-        TextView descriptor = PocketUi.caption(context, "Launcher overview");
-        brand.addView(descriptor, PocketUi.fill());
-        TextView displayTag = PocketUi.chip(context, "SECOND DISPLAY");
-        masthead.addView(displayTag, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        LinearLayout card = PocketUi.card(context);
-        column.addView(card, PocketUi.fill());
-        if (page.icon != null) {
-            ImageView icon = new ImageView(context);
-            icon.setImageBitmap(page.icon);
-            icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(
-                    PocketUi.dp(context, 80), PocketUi.dp(context, 80));
-            iconParams.bottomMargin = PocketUi.dp(context, PocketUi.SPACE_4);
-            card.addView(icon, iconParams);
-        }
-        if (notEmpty(page.page)) {
-            TextView label = PocketUi.chip(context, page.page);
-            card.addView(label, PocketUi.gapBottom(context, PocketUi.SPACE_2));
-        }
-        TextView title = PocketUi.title(context, textOrEmpty(page.title));
-        card.addView(title, PocketUi.fill());
-        if (notEmpty(page.subtitle)) {
-            TextView subtitle = PocketUi.body(context, page.subtitle);
-            subtitle.setTextColor(PocketUi.mutedColor(context));
-            card.addView(subtitle, PocketUi.gapTop(context, PocketUi.SPACE_2));
-        }
-        addDetails(context, column, page.details);
-        addActions(context, column, page);
-        TextView footer = PocketUi.caption(context, "Follows the launcher on this device");
-        LinearLayout.LayoutParams footerParams = PocketUi.gapTop(context, PocketUi.SPACE_4);
-        footer.setGravity(android.view.Gravity.CENTER);
-        column.addView(footer, footerParams);
-        PocketUi.enter(root);
-        return root;
-    }
-
-    private void addDetails(Context context, LinearLayout column, List<String> details) {
-        if (details == null || details.isEmpty()) {
-            return;
-        }
-        LinearLayout card = PocketUi.listCard(context);
-        column.addView(card, PocketUi.gapTop(context, PocketUi.SPACE_4));
-        for (String line : details) {
-            if (notEmpty(line)) {
-                TextView text = PocketUi.small(context, line);
-                text.setTextColor(PocketUi.mutedColor(context));
-                card.addView(text, card.getChildCount() == 0
-                        ? PocketUi.fill()
-                        : PocketUi.gapTop(context, PocketUi.SPACE_2));
-            }
-        }
-    }
-
-    private void addActions(Context context, LinearLayout column, State page) {
-        if (page.primaryLabel == null && page.secondaryLabel == null) {
-            return;
-        }
-        LinearLayout actionsRow = PocketUi.row(context);
-        column.addView(actionsRow, PocketUi.gapTop(context, PocketUi.SPACE_4));
-        if (page.primaryLabel != null) {
-            Button primary = PocketUi.button(context, page.primaryLabel, PocketUi.Kind.PRIMARY,
-                    view -> invokePrimary());
-            actionsRow.addView(primary, page.secondaryLabel == null ? PocketUi.fill() : PocketUi.weight());
-        }
-        if (page.secondaryLabel != null) {
-            Button secondary = PocketUi.button(context, page.secondaryLabel, PocketUi.Kind.TONAL,
-                    view -> invokeSecondary());
-            LinearLayout.LayoutParams params = page.primaryLabel == null ? PocketUi.fill() : PocketUi.weight();
-            if (page.primaryLabel != null) {
-                params.leftMargin = PocketUi.dp(context, PocketUi.SPACE_2);
-            }
-            actionsRow.addView(secondary, params);
         }
     }
 
@@ -362,42 +286,561 @@ final class LauncherSecondDisplay {
         }
     }
 
-    private static boolean internalDisplay(Display display) {
-        // The API 34 SDK has no public display-type accessor; fail closed on its public system display names.
-        String name = display.getName();
-        if (name == null) {
-            return false;
+    private void invokeSettings() {
+        Actions current = actions;
+        if (resumed && !destroyed && current != null) {
+            current.openSettings();
         }
-        String normalized = name.trim().toLowerCase(java.util.Locale.ROOT);
-        return normalized.equals("built-in screen")
-                || normalized.startsWith("built-in screen ")
-                || normalized.equals("built-in display")
-                || normalized.startsWith("built-in display ")
-                || normalized.equals("internal screen")
-                || normalized.startsWith("internal screen ")
-                || normalized.equals("internal display")
-                || normalized.startsWith("internal display ");
-    }
-
-    private static boolean emulatorDisplay(Display display) {
-        if (internalDisplay(display)) {
-            return false;
-        }
-        String name = display.getName();
-        if (name == null || !name.startsWith("Emulator")) {
-            return false;
-        }
-        String hardware = Build.HARDWARE;
-        String fingerprint = Build.FINGERPRINT;
-        return "ranchu".equals(hardware) || "goldfish".equals(hardware)
-                || (fingerprint != null && fingerprint.contains("generic"));
-    }
-
-    private static boolean notEmpty(String value) {
-        return value != null && !value.trim().isEmpty();
     }
 
     private static String textOrEmpty(String value) {
         return value == null ? "" : value;
+    }
+
+    /** Presentation built once; pages switch and bind in place like peanuts BottomPanel. */
+    private static final class Panel extends Presentation {
+        private static final float DIM = 0.5f;
+
+        private final Actions actions;
+        private final int madeW;
+        private final int madeH;
+        private final int madeDpi;
+        private final boolean wide;
+        private final int coverDp;
+
+        private FrameLayout root;
+        private FrameLayout stage;
+        private View scrim;
+        private View hint;
+        private View[] pages;
+        private Mode page = null;
+
+        private TextView logoTitle;
+        private TextView logoVersion;
+
+        private LinearLayout cardBox;
+        private TextView cardTile;
+        private TextView cardName;
+        private TextView cardStatus;
+        private TextView cardDetail;
+        private TextView cardBody;
+        private PocketUi.Action cardPrimary;
+        private PocketUi.Action cardSecond;
+
+        private TextView exTitle;
+        private TextView exPlace;
+        private TextView exText;
+        private LinearLayout exNowBox;
+        private TextView exNow;
+        private TextView exDefault;
+        private PocketUi.Action exPrimary;
+
+        private TextView buildTile;
+        private TextView buildName;
+        private TextView buildStatus;
+        private TextView buildBody;
+        private ProgressBar buildBar;
+        private TextView buildPct;
+        private PocketUi.Action buildPrimary;
+        private PocketUi.Action buildSecond;
+
+        @SuppressWarnings("deprecation")
+        Panel(Activity owner, Display display, Actions actions) {
+            super(owner, display);
+            this.actions = actions;
+            DisplayMetrics metrics = new DisplayMetrics();
+            display.getRealMetrics(metrics);
+            madeW = metrics.widthPixels;
+            madeH = metrics.heightPixels;
+            madeDpi = metrics.densityDpi;
+            Configuration configuration = getContext().getResources().getConfiguration();
+            int w = configuration.screenWidthDp;
+            int h = configuration.screenHeightDp;
+            wide = w >= 600 && w >= h * 1.25f;
+            coverDp = wide
+                    ? clamp(Math.round(h * 0.42f), 120, 280)
+                    : clamp(Math.round(h * 0.25f), 72, 120);
+        }
+
+        @Override
+        protected void onCreate(android.os.Bundle saved) {
+            super.onCreate(saved);
+            Window window = getWindow();
+            if (window != null) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+                window.setDecorFitsSystemWindows(false);
+                window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(
+                        PocketUi.background(getContext())));
+            }
+            Context context = getContext();
+            root = new FrameLayout(context);
+            root.setBackgroundColor(PocketUi.background(context));
+            stage = new FrameLayout(context);
+            root.addView(stage, fill());
+            scrim = new View(context);
+            scrim.setBackgroundColor(0xFF000000);
+            scrim.setClickable(true);
+            scrim.setAlpha(0f);
+            scrim.setVisibility(View.GONE);
+            root.addView(scrim, fill());
+            setContentView(root);
+            build();
+        }
+
+        @SuppressWarnings("deprecation")
+        boolean fits() {
+            Display display = getDisplay();
+            if (display == null || !display.isValid()) {
+                return false;
+            }
+            DisplayMetrics metrics = new DisplayMetrics();
+            display.getRealMetrics(metrics);
+            return metrics.widthPixels == madeW && metrics.heightPixels == madeH
+                    && metrics.densityDpi == madeDpi;
+        }
+
+        void bind(State state) {
+            if (state == null || stage == null) {
+                return;
+            }
+            dim(state.dimmed);
+            setHint(state.settingsHint
+                    && (state.mode == Mode.LOGO || state.mode == Mode.CARD
+                    || state.mode == Mode.BUILD));
+            switch (state.mode) {
+                case CARD:
+                    bindCard(state);
+                    switchTo(Mode.CARD);
+                    break;
+                case EXPLAIN:
+                    bindExplain(state);
+                    switchTo(Mode.EXPLAIN);
+                    break;
+                case BUILD:
+                    bindBuild(state);
+                    switchTo(Mode.BUILD);
+                    break;
+                case LOGO:
+                default:
+                    bindLogo(state);
+                    switchTo(Mode.LOGO);
+                    break;
+            }
+        }
+
+        private void build() {
+            Context context = getContext();
+            stage.removeAllViews();
+            pages = new View[] {
+                    page(logoPage()),
+                    page(cardPage()),
+                    page(explainPage()),
+                    page(buildPage())
+            };
+            for (View view : pages) {
+                view.setVisibility(View.GONE);
+                stage.addView(view);
+            }
+            if (hint != null) {
+                root.removeView(hint);
+            }
+            hint = settingsBar(context);
+            hint.setVisibility(View.GONE);
+            root.addView(hint, root.indexOfChild(stage) + 1,
+                    new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
+        }
+
+        private View page(View column) {
+            Context context = getContext();
+            ScrollView scroll = new ScrollView(context);
+            scroll.setFillViewport(true);
+            scroll.setVerticalScrollBarEnabled(false);
+            scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            FrameLayout frame = new FrameLayout(context);
+            int pad = PocketUi.dp(context, wide ? 24 : 16);
+            frame.setPadding(pad, pad, pad, pad + PocketUi.dp(context, 56));
+            FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.CENTER);
+            LinearLayout capped = new LinearLayout(context);
+            capped.setOrientation(LinearLayout.VERTICAL);
+            capped.setGravity(Gravity.CENTER_HORIZONTAL);
+            int max = PocketUi.dp(context, wide ? 880 : 560);
+            capped.setLayoutParams(new FrameLayout.LayoutParams(max,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+            capped.addView(column, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            frame.addView(capped, params);
+            scroll.addView(frame, fill());
+            return scroll;
+        }
+
+        private View settingsBar(Context context) {
+            FrameLayout bar = new FrameLayout(context);
+            int pad = PocketUi.dp(context, wide ? 24 : 16);
+            bar.setPadding(pad, 0, pad, PocketUi.dp(context, 12));
+            android.widget.Button button = PocketUi.button(context, "Settings", PocketUi.Kind.QUIET,
+                    view -> actions.openSettings());
+            button.setCompoundDrawablePadding(PocketUi.dp(context, 10));
+            android.graphics.drawable.Drawable icon = PocketUi.icon(context, "ic_settings",
+                    PocketUi.accentColor(context));
+            if (icon != null) {
+                int size = PocketUi.dp(context, 22);
+                icon.setBounds(0, 0, size, size);
+                button.setCompoundDrawablesRelative(icon, null, null, null);
+            }
+            LinearLayout row = PocketUi.row(context);
+            row.addView(button, PocketUi.wrap());
+            FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.CENTER_HORIZONTAL);
+            LinearLayout capped = new LinearLayout(context);
+            capped.setOrientation(LinearLayout.VERTICAL);
+            capped.addView(row);
+            bar.addView(capped, params);
+            return bar;
+        }
+
+        private View logoPage() {
+            Context context = getContext();
+            LinearLayout column = column(context);
+            column.setGravity(Gravity.CENTER_HORIZONTAL);
+            ImageView badge = new ImageView(context);
+            badge.setImageResource(android.R.drawable.sym_def_app_icon);
+            try {
+                badge.setImageResource(context.getApplicationInfo().icon);
+            } catch (RuntimeException ignored) {
+            }
+            int size = PocketUi.dp(context, wide ? 128 : 96);
+            badge.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            column.addView(badge, new LinearLayout.LayoutParams(size, size));
+            logoTitle = PocketUi.title(context, "Pocket Native");
+            logoTitle.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams titleParams = PocketUi.wrap();
+            titleParams.topMargin = PocketUi.dp(context, 16);
+            column.addView(logoTitle, titleParams);
+            logoVersion = PocketUi.small(context, "");
+            logoVersion.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams versionParams = PocketUi.wrap();
+            versionParams.topMargin = PocketUi.dp(context, 4);
+            column.addView(logoVersion, versionParams);
+            return column;
+        }
+
+        private View cardPage() {
+            Context context = getContext();
+            LinearLayout column = column(context);
+            cardBox = PocketUi.card(context);
+            LinearLayout top = PocketUi.row(context);
+            top.setGravity(wide ? Gravity.CENTER_VERTICAL : Gravity.TOP);
+            cardTile = PocketUi.tile(context, "?", coverDp);
+            top.addView(cardTile);
+            LinearLayout info = column(context);
+            info.setPadding(PocketUi.dp(context, 16), 0, 0, 0);
+            cardName = PocketUi.text(context, "", wide ? 26 : 22, PocketUi.textColor(context), 800);
+            cardName.setMaxLines(wide ? 3 : 2);
+            cardName.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            info.addView(cardName);
+            cardStatus = PocketUi.status(context, "", true);
+            LinearLayout.LayoutParams statusParams = PocketUi.fill();
+            statusParams.topMargin = PocketUi.dp(context, 8);
+            info.addView(cardStatus, statusParams);
+            cardDetail = PocketUi.small(context, "");
+            LinearLayout.LayoutParams detailParams = PocketUi.fill();
+            detailParams.topMargin = PocketUi.dp(context, 8);
+            info.addView(cardDetail, detailParams);
+            cardBody = PocketUi.small(context, "");
+            LinearLayout.LayoutParams bodyParams = PocketUi.fill();
+            bodyParams.topMargin = PocketUi.dp(context, 4);
+            info.addView(cardBody, bodyParams);
+            top.addView(info, PocketUi.weight());
+            cardBox.addView(top);
+            cardPrimary = PocketUi.action(context, "ic_play", "Play", PocketUi.Kind.PRIMARY,
+                    view -> actions.primary());
+            cardSecond = PocketUi.action(context, null, "Details", PocketUi.Kind.TONAL,
+                    view -> actions.secondary());
+            if (wide) {
+                LinearLayout.LayoutParams pairParams = PocketUi.fill();
+                pairParams.topMargin = PocketUi.dp(context, 16);
+                info.addView(PocketUi.pair(context, cardPrimary, cardSecond), pairParams);
+            } else {
+                LinearLayout.LayoutParams primaryParams = PocketUi.fill();
+                primaryParams.topMargin = PocketUi.dp(context, 16);
+                cardBox.addView(cardPrimary, primaryParams);
+                LinearLayout.LayoutParams secondParams = PocketUi.fill();
+                secondParams.topMargin = PocketUi.dp(context, 10);
+                cardBox.addView(cardSecond, secondParams);
+            }
+            column.addView(cardBox);
+            return column;
+        }
+
+        private View explainPage() {
+            Context context = getContext();
+            LinearLayout column = column(context);
+            LinearLayout card = PocketUi.card(context);
+            int pad = PocketUi.dp(context, 16);
+            card.setPadding(pad, pad, pad, pad);
+            exTitle = PocketUi.text(context, "", 18, PocketUi.textColor(context), 700);
+            exTitle.setMaxLines(2);
+            exTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            card.addView(exTitle);
+            exPlace = PocketUi.small(context, "");
+            LinearLayout.LayoutParams placeParams = PocketUi.fill();
+            placeParams.topMargin = PocketUi.dp(context, 2);
+            card.addView(exPlace, placeParams);
+            exText = PocketUi.body(context, "");
+            exText.setLineSpacing(0, 1.3f);
+            LinearLayout.LayoutParams textParams = PocketUi.fill();
+            textParams.topMargin = PocketUi.dp(context, 12);
+            card.addView(exText, textParams);
+            exNowBox = PocketUi.inner(context);
+            int innerPad = PocketUi.dp(context, 12);
+            exNowBox.setPadding(innerPad, PocketUi.dp(context, 10), innerPad,
+                    PocketUi.dp(context, 10));
+            TextView nowLabel = PocketUi.text(context, "Now", 12, PocketUi.mutedColor(context), 700);
+            exNowBox.addView(nowLabel);
+            exNow = PocketUi.text(context, "", 15, PocketUi.textColor(context), 600);
+            exNow.setMaxLines(4);
+            exNow.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams nowParams = PocketUi.fill();
+            nowParams.topMargin = PocketUi.dp(context, 2);
+            exNowBox.addView(exNow, nowParams);
+            LinearLayout.LayoutParams nowBoxParams = PocketUi.fill();
+            nowBoxParams.topMargin = PocketUi.dp(context, 12);
+            card.addView(exNowBox, nowBoxParams);
+            exDefault = PocketUi.chip(context, "");
+            LinearLayout.LayoutParams chipParams = PocketUi.wrap();
+            chipParams.topMargin = PocketUi.dp(context, 12);
+            card.addView(exDefault, chipParams);
+            exPrimary = PocketUi.action(context, "ic_back", "Back to library", PocketUi.Kind.TONAL,
+                    view -> actions.primary());
+            LinearLayout.LayoutParams actionParams = PocketUi.fill();
+            actionParams.topMargin = PocketUi.dp(context, 16);
+            card.addView(exPrimary, actionParams);
+            column.addView(card);
+            return column;
+        }
+
+        private View buildPage() {
+            Context context = getContext();
+            LinearLayout column = column(context);
+            LinearLayout card = PocketUi.card(context);
+            LinearLayout top = PocketUi.row(context);
+            buildTile = PocketUi.tile(context, "?", 52);
+            top.addView(buildTile);
+            LinearLayout info = column(context);
+            info.setPadding(PocketUi.dp(context, 14), 0, 0, 0);
+            buildName = PocketUi.text(context, "", 17, PocketUi.textColor(context), 700);
+            buildName.setMaxLines(2);
+            buildName.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            info.addView(buildName);
+            buildStatus = PocketUi.text(context, "", 13, PocketUi.accentColor(context), 600);
+            LinearLayout.LayoutParams statusParams = PocketUi.fill();
+            statusParams.topMargin = PocketUi.dp(context, 2);
+            info.addView(buildStatus, statusParams);
+            top.addView(info, PocketUi.weight());
+            card.addView(top);
+            buildBody = PocketUi.body(context, "");
+            LinearLayout.LayoutParams bodyParams = PocketUi.fill();
+            bodyParams.topMargin = PocketUi.dp(context, 12);
+            card.addView(buildBody, bodyParams);
+            buildBar = PocketUi.progress(context);
+            buildBar.setMax(100);
+            LinearLayout.LayoutParams barParams = PocketUi.fill();
+            barParams.topMargin = PocketUi.dp(context, 10);
+            card.addView(buildBar, barParams);
+            buildPct = PocketUi.small(context, "");
+            LinearLayout.LayoutParams pctParams = PocketUi.fill();
+            pctParams.topMargin = PocketUi.dp(context, 6);
+            card.addView(buildPct, pctParams);
+            buildPrimary = PocketUi.action(context, "ic_build", "Start", PocketUi.Kind.PRIMARY,
+                    view -> actions.primary());
+            buildSecond = PocketUi.action(context, "ic_back", "Back", PocketUi.Kind.TONAL,
+                    view -> actions.secondary());
+            LinearLayout.LayoutParams pairParams = PocketUi.fill();
+            pairParams.topMargin = PocketUi.dp(context, 14);
+            card.addView(PocketUi.pair(context, buildPrimary, buildSecond), pairParams);
+            column.addView(card);
+            return column;
+        }
+
+        private void bindLogo(State state) {
+            logoTitle.setText(state.title.isEmpty() ? "Pocket Native" : state.title);
+            logoVersion.setText(state.subtitle);
+            logoVersion.setVisibility(state.subtitle.isEmpty() ? View.GONE : View.VISIBLE);
+        }
+
+        private void bindCard(State state) {
+            cardName.setText(state.title);
+            PocketUi.tileIcon(cardTile, state.icon);
+            if (state.icon == null) {
+                cardTile.setText(letter(state.title));
+            }
+            if (state.status.isEmpty()) {
+                cardStatus.setVisibility(View.GONE);
+            } else {
+                cardStatus.setVisibility(View.VISIBLE);
+                PocketUi.status(cardStatus, state.status,
+                        state.ready ? PocketUi.leafColor(cardStatus.getContext())
+                                : PocketUi.accentColor(cardStatus.getContext()));
+            }
+            setLine(cardDetail, state.detail);
+            setLine(cardBody, state.body);
+            boolean hasPrimary = state.primaryLabel != null;
+            boolean hasSecond = state.secondaryLabel != null;
+            cardPrimary.setVisibility(hasPrimary ? View.VISIBLE : View.GONE);
+            if (hasPrimary) {
+                cardPrimary.setText(state.primaryLabel);
+                cardPrimary.setIcon(state.primaryIcon);
+            }
+            cardSecond.setVisibility(hasSecond ? View.VISIBLE : View.GONE);
+            if (hasSecond) {
+                cardSecond.setText(state.secondaryLabel);
+                cardSecond.setIcon(state.secondaryIcon);
+            }
+        }
+
+        private void bindExplain(State state) {
+            exTitle.setText(state.title);
+            exPlace.setText(state.subtitle);
+            exPlace.setVisibility(state.subtitle.isEmpty() ? View.GONE : View.VISIBLE);
+            exText.setText(state.body);
+            exText.setVisibility(state.body.isEmpty() ? View.GONE : View.VISIBLE);
+            boolean hasValue = !state.value.isEmpty();
+            exNowBox.setVisibility(hasValue ? View.VISIBLE : View.GONE);
+            if (hasValue) {
+                exNow.setText(state.value);
+            }
+            boolean hasDefault = !state.deflt.isEmpty();
+            exDefault.setVisibility(hasDefault ? View.VISIBLE : View.GONE);
+            if (hasDefault) {
+                exDefault.setText("App default: " + state.deflt);
+            }
+            if (state.primaryLabel != null) {
+                exPrimary.setText(state.primaryLabel);
+                exPrimary.setVisibility(View.VISIBLE);
+            } else {
+                exPrimary.setVisibility(View.GONE);
+            }
+        }
+
+        private void bindBuild(State state) {
+            buildName.setText(state.title);
+            PocketUi.tileIcon(buildTile, state.icon);
+            if (state.icon == null) {
+                buildTile.setText(letter(state.title));
+            }
+            buildStatus.setText(state.subtitle);
+            buildStatus.setVisibility(state.subtitle.isEmpty() ? View.GONE : View.VISIBLE);
+            buildBody.setText(state.body);
+            buildBody.setVisibility(state.body.isEmpty() ? View.GONE : View.VISIBLE);
+            if (state.progress < 0 && !state.indeterminate) {
+                buildBar.setVisibility(View.GONE);
+                buildPct.setVisibility(View.GONE);
+            } else {
+                buildBar.setVisibility(View.VISIBLE);
+                buildBar.setIndeterminate(state.indeterminate);
+                if (!state.indeterminate) {
+                    buildBar.setProgress(Math.max(0, Math.min(100, state.progress)));
+                    buildPct.setVisibility(View.VISIBLE);
+                    buildPct.setText(state.progress + " %");
+                } else {
+                    buildPct.setVisibility(View.GONE);
+                }
+            }
+            if (state.primaryLabel != null) {
+                buildPrimary.setText(state.primaryLabel);
+                buildPrimary.setIcon(state.primaryIcon);
+                buildPrimary.setVisibility(View.VISIBLE);
+            } else {
+                buildPrimary.setVisibility(View.GONE);
+            }
+            if (state.secondaryLabel != null) {
+                buildSecond.setText(state.secondaryLabel);
+                buildSecond.setVisibility(View.VISIBLE);
+            } else {
+                buildSecond.setVisibility(View.GONE);
+            }
+        }
+
+        private void switchTo(Mode mode) {
+            if (page == mode) {
+                return;
+            }
+            int index = indexOf(mode);
+            for (int i = 0; i < pages.length; i++) {
+                pages[i].setVisibility(i == index ? View.VISIBLE : View.GONE);
+                pages[i].setAlpha(1f);
+            }
+            page = mode;
+            PocketUi.enter(pages[index]);
+        }
+
+        private void setHint(boolean on) {
+            if (hint == null) {
+                return;
+            }
+            hint.setVisibility(on ? View.VISIBLE : View.GONE);
+        }
+
+        private void dim(boolean on) {
+            if (scrim == null) {
+                return;
+            }
+            if (on) {
+                scrim.setVisibility(View.VISIBLE);
+                scrim.setAlpha(DIM);
+            } else {
+                scrim.setAlpha(0f);
+                scrim.setVisibility(View.GONE);
+            }
+        }
+
+        private static int indexOf(Mode mode) {
+            switch (mode) {
+                case CARD:
+                    return 1;
+                case EXPLAIN:
+                    return 2;
+                case BUILD:
+                    return 3;
+                case LOGO:
+                default:
+                    return 0;
+            }
+        }
+
+        private static LinearLayout column(Context context) {
+            LinearLayout column = new LinearLayout(context);
+            column.setOrientation(LinearLayout.VERTICAL);
+            return column;
+        }
+
+        private static FrameLayout.LayoutParams fill() {
+            return new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT);
+        }
+
+        private static void setLine(TextView view, String text) {
+            if (text == null || text.isEmpty()) {
+                view.setVisibility(View.GONE);
+            } else {
+                view.setVisibility(View.VISIBLE);
+                view.setText(text);
+            }
+        }
+
+        private static String letter(String name) {
+            String trimmed = name == null ? "" : name.trim();
+            return trimmed.isEmpty() ? "?"
+                    : trimmed.substring(0, trimmed.offsetByCodePoints(0, 1))
+                            .toUpperCase(java.util.Locale.ROOT);
+        }
+
+        private static int clamp(int value, int min, int max) {
+            return Math.max(min, Math.min(max, value));
+        }
     }
 }
