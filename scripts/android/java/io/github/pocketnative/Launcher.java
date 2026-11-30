@@ -230,6 +230,19 @@ public final class Launcher extends Activity {
                         if (folder != null) showGameDetails(folder);
                     }
 
+                    @Override public void onOpenBuildProgress(String gameId) {
+                        if (gameId != null) {
+                            File folder = findGame(gameId);
+                            if (folder != null) selectGame(folder);
+                        }
+                        libraryFilter = LibraryReadiness.FILTER_BUILDING;
+                        if (building || busyBuilding()) {
+                            showBuild(true);
+                        } else {
+                            updateGameList();
+                        }
+                    }
+
                     @Override public void onLibraryFolderAction() {
                         libraryFolderAction();
                     }
@@ -581,7 +594,9 @@ public final class Launcher extends Activity {
         for (int i = 0; i < filters.getChildCount(); i++) {
             View child = filters.getChildAt(i);
             if (child instanceof TextView) {
-                styleLibraryFilter((TextView) child, i == libraryFilter);
+                Object tag = child.getTag();
+                int filterId = tag instanceof Integer ? (Integer) tag : i;
+                styleLibraryFilter((TextView) child, filterId == libraryFilter);
             }
         }
     }
@@ -591,12 +606,17 @@ public final class Launcher extends Activity {
         if (libraryPage == null) {
             return;
         }
+        boolean showBuilding = isBuildProgressVisible();
+        if (!showBuilding && libraryFilter == LibraryReadiness.FILTER_BUILDING) {
+            libraryFilter = LibraryReadiness.FILTER_ALL;
+        }
         String query = libraryQuery.trim().toLowerCase(Locale.ROOT);
         int filter = libraryFilter;
         displayedGames.clear();
         for (File folder : games) {
             boolean ready = LibraryReadiness.ready(folder, codeFor(folder.getName()));
-            if (!LibraryReadiness.matches(filter, ready)) {
+            boolean buildingGame = isLibraryGameBuilding(folder.getName());
+            if (!LibraryReadiness.matches(filter, ready, buildingGame)) {
                 continue;
             }
             String title = name(folder);
@@ -607,6 +627,11 @@ public final class Launcher extends Activity {
             displayedGames.add(folder);
         }
         Collections.sort(displayedGames, (a, b) -> {
+            boolean aBuilding = isLibraryGameBuilding(a.getName());
+            boolean bBuilding = isLibraryGameBuilding(b.getName());
+            if (aBuilding != bBuilding) {
+                return aBuilding ? -1 : 1;
+            }
             int order = name(a).compareToIgnoreCase(name(b));
             return order != 0 ? order : a.getName().compareToIgnoreCase(b.getName());
         });
@@ -618,21 +643,50 @@ public final class Launcher extends Activity {
                 readyCount++;
             }
             String built = builtWith(folder);
-            String status = !ready ? "Listed from your folder · not compiled yet"
-                    : built.isEmpty() ? "Ready to play · build version unknown"
-                    : version().equals(built) ? "Ready to play"
-                    : "Ready · update available · built with " + built;
+            boolean buildingGame = isLibraryGameBuilding(folder.getName());
+            boolean queued = buildingGame && !isActiveBuildTarget(folder.getName());
+            int percent = buildingGame && isActiveBuildTarget(folder.getName())
+                    ? liveBuildPercent() : -1;
+            String status;
+            String detail = "";
+            if (buildingGame) {
+                if (queued) {
+                    int place = buildQueuePlace(folder.getName());
+                    status = place > 0 ? "Queued · " + place + " of " + buildTargetKeys.size()
+                            : "Queued";
+                    detail = "Waiting while another game builds";
+                } else {
+                    status = percent >= 0
+                            ? PocketUi.joined("Building", percent + " %")
+                            : "Building";
+                    detail = !buildProgressNote.isEmpty() ? buildProgressNote
+                            : (!buildCurrentStatus.isEmpty() ? buildCurrentStatus
+                                    : "Progress updates live on this card");
+                }
+            } else if (!ready) {
+                status = "Listed from your folder · not compiled yet";
+            } else if (built.isEmpty()) {
+                status = "Ready to play · build version unknown";
+            } else if (version().equals(built)) {
+                status = "Ready to play";
+            } else {
+                status = "Ready · update available · built with " + built;
+            }
             items.add(new LibraryPage.GameItem(folder.getName(), name(folder), status,
-                    new File(folder, "icon.png").getPath(), ready));
+                    new File(folder, "icon.png").getPath(), ready, buildingGame, queued,
+                    percent, detail));
         }
         String count;
-        if (filter == 1) {
+        if (filter == LibraryReadiness.FILTER_READY) {
             count = displayedGames.size() + " ready to play · " + games.size() + " total";
-        } else if (filter == 2) {
+        } else if (filter == LibraryReadiness.FILTER_BUILD_NEEDED) {
             count = displayedGames.size() + " need a build · " + games.size() + " total";
+        } else if (filter == LibraryReadiness.FILTER_BUILDING) {
+            count = buildingCountLabel();
         } else {
             count = displayedGames.size() + " of " + games.size() + " games · "
-                    + readyCount + " ready · " + (displayedGames.size() - readyCount) + " need a build";
+                    + readyCount + " ready · " + (displayedGames.size() - readyCount) + " need a build"
+                    + (showBuilding ? " · building" : "");
         }
         File root = configuredGameRoot();
         String emptyMessage;
@@ -640,19 +694,22 @@ public final class Launcher extends Activity {
             emptyMessage = hasLegacyGames()
                     ? "Games are still under the old app storage. Choose a user-accessible packs folder; Pocket Native will offer to copy them."
                     : "Choose a packs folder in Settings > Storage. Settled games appear here; put loose dumps in the originals folder and build them.";
-        } else if (games.isEmpty()) {
+        } else if (games.isEmpty() && !showBuilding) {
             emptyMessage = "No packs found under " + root.getPath()
                     + ". Put title folders (with game.3ds) here, or build loose dumps from the originals folder.";
-        } else if (filter == 1) {
+        } else if (filter == LibraryReadiness.FILTER_READY) {
             emptyMessage = "No ready-to-play games match this search.";
-        } else if (filter == 2) {
+        } else if (filter == LibraryReadiness.FILTER_BUILD_NEEDED) {
             emptyMessage = "No games needing a build match this search.";
+        } else if (filter == LibraryReadiness.FILTER_BUILDING) {
+            emptyMessage = "Nothing is building right now.";
         } else {
             emptyMessage = "No games match this search.";
         }
         String folderAction = root == null ? "Choose packs" : "Rescan";
+        LibraryPage.BuildProgress pinned = showBuilding ? pinnedBuildProgress() : null;
         libraryPage.render(new LibraryPage.Model(libraryQuery, filter, count, emptyMessage,
-                folderAction, items));
+                folderAction, showBuilding, pinned, items));
         styleLibraryFilterChips();
         if (selectedGame == null || !displayedGames.contains(selectedGame)) {
             selectedGame = displayedGames.isEmpty() ? null : displayedGames.get(0);
@@ -1107,18 +1164,36 @@ public final class Launcher extends Activity {
                 : current.equals(built) ? "Up to date (Pocket Native " + built + ")"
                 : "Update available (built with Pocket Native " + built + ")";
         boolean ready = LibraryReadiness.ready(folder, codeFor(folder.getName()));
+        boolean buildingGame = isLibraryGameBuilding(folder.getName());
+        int livePercent = buildingGame && isActiveBuildTarget(folder.getName())
+                ? liveBuildPercent() : -1;
+        String launchStatus = buildingGame
+                ? (livePercent >= 0
+                        ? PocketUi.joined("Building", livePercent + " %")
+                        : (buildCurrentStatus.isEmpty() ? "Building…" : buildCurrentStatus))
+                : (ready ? "Ready to play" : "Build needed");
         String size = String.format(Locale.ROOT, "%.1f MB", new File(folder, "game.3ds").length() / (1024.0 * 1024.0));
         String location = folder.getPath();
         if (!isCanonicalLocation(folder)) {
             location += " (older copy; its remembered folder is unavailable)";
         }
         GamePage.Model model = new GamePage.Model(folder.getName(), name(folder), size,
-                ready ? "Ready to play" : "Build needed", location, buildStatus, ready,
-                !titleIsRunning(folder), !titleIsRunning(folder), true,
+                launchStatus, location, buildStatus, ready, buildingGame, livePercent,
+                buildingGame && buildCurrentIndeterminate,
+                buildingGame ? (!buildProgressNote.isEmpty() ? buildProgressNote : buildCurrentStatus)
+                        : "",
+                !titleIsRunning(folder) && !buildingGame,
+                !titleIsRunning(folder) && !buildingGame, !buildingGame,
                 new File(folder, "icon.png").getPath());
         View page = GamePage.create(this, model, new GamePage.Callbacks() {
             @Override public void onPrimaryAction(String gameId) {
-                if (folder.getName().equals(gameId)) playOrBuild(folder);
+                if (!folder.getName().equals(gameId)) return;
+                if (isLibraryGameBuilding(folder.getName())) {
+                    libraryFilter = LibraryReadiness.FILTER_BUILDING;
+                    showBuild(true);
+                } else {
+                    playOrBuild(folder);
+                }
             }
             @Override public void onAreaSelected(String gameId, String areaId) {
                 if (folder.getName().equals(gameId)) routeGameArea(folder, areaId);
@@ -2517,7 +2592,10 @@ public final class Launcher extends Activity {
             return;
         }
         if (building || busyBuilding()) {
-            Toast.makeText(this, "A game build is already running", Toast.LENGTH_LONG).show();
+            Toast.makeText(this,
+                    "Building now: progress is on the library card and the Build screen.",
+                    Toast.LENGTH_LONG).show();
+            libraryFilter = LibraryReadiness.FILTER_BUILDING;
             showBuild(true);
             return;
         }
@@ -2989,6 +3067,13 @@ public final class Launcher extends Activity {
     private int buildTotalProgress;
     private boolean buildCurrentIndeterminate;
     private final List<Boolean> selectedRoms = new ArrayList<>();
+    /**
+     * Keys for the games currently handed to Builder: library title IDs, or
+     * {@code dump:<absolute path>} for loose originals. Index matches Builder’s
+     * queue so live progress can mark the active card.
+     */
+    private final List<String> buildTargetKeys = new ArrayList<>();
+    private int buildActiveIndex = -1;
 
     /** the phone check, then the build page: refused on a phone too weak, warned on one that may struggle. */
     private void buildGames() {
@@ -3304,6 +3389,7 @@ public final class Launcher extends Activity {
             return;
         }
         ArrayList<String> uris = new ArrayList<>(), names = new ArrayList<>(), shaderDirs = new ArrayList<>();
+        ArrayList<String> keys = new ArrayList<>();
         int cia = 0;
         for (int i = 0; i < selectedRoms.size(); i++) {
             if (!Boolean.TRUE.equals(selectedRoms.get(i))) continue;
@@ -3311,11 +3397,13 @@ public final class Launcher extends Activity {
             if (GameLibraryScan.looksLikeGameFolder(entry)) {
                 uris.add(Uri.fromFile(new File(entry, "game.3ds")).toString());
                 names.add(name(entry));
+                keys.add(entry.getName());
                 File shaderData = shaderDataDirectory(entry);
                 shaderDirs.add(shaderData == null ? "" : shaderData.getPath());
             } else {
                 uris.add(Uri.fromFile(entry).toString());
                 names.add(entry.getName());
+                keys.add(dumpBuildKey(entry));
                 shaderDirs.add("");
                 cia += entry.getName().toLowerCase(Locale.ROOT).matches(".*\\.z?cia$") ? 1 : 0;
             }
@@ -3351,6 +3439,9 @@ public final class Launcher extends Activity {
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         startForegroundService(build);
         building = true;
+        buildTargetKeys.clear();
+        buildTargetKeys.addAll(keys);
+        buildActiveIndex = keys.isEmpty() ? -1 : 0;
         buildFailures = "";
         buildCurrentStatus = "Starting...";
         buildCurrentProgress = 0;
@@ -3358,7 +3449,12 @@ public final class Launcher extends Activity {
         buildTotalStatus = names.size() > 1 ? "All " + names.size() + " games" : "";
         buildTotalProgress = 0;
         buildProgressNote = "";
+        libraryFilter = LibraryReadiness.FILTER_BUILDING;
         renderBuildPage();
+        updateGameList();
+        if (gameOverviewVisible) {
+            renderGameOverview();
+        }
     }
 
     /** what Builder says as it goes: a game's progress, a game done, the queue done. */
@@ -3369,6 +3465,7 @@ public final class Launcher extends Activity {
             String name = data.getString("name", "");
             if (code == PROGRESS) {
                 int done = data.getInt("done"), of = data.getInt("of");
+                buildActiveIndex = index;
                 buildCurrentStatus = "Building " + name
                         + (count > 1 ? " (" + (index + 1) + " of " + count + ")" : "");
                 buildCurrentIndeterminate = of == 0;
@@ -3380,12 +3477,15 @@ public final class Launcher extends Activity {
                 if (data.getString("note") != null) {
                     buildProgressNote = data.getString("note");
                 }
+                publishLiveBuildProgress(false);
             } else if (code == GAME_DONE) {
                 String error = data.getString("error");
                 if (error != null) {
                     buildFailures += name + ": " + error + "\n";
                 }
+                buildActiveIndex = index + 1;
                 takeBuiltQuietly();
+                publishLiveBuildProgress(true);
             } else if (code == FINISHED) {
                 building = false;
                 int built = data.getInt("built");
@@ -3398,11 +3498,135 @@ public final class Launcher extends Activity {
                 buildTotalStatus = "";
                 buildProgressNote = !buildFailures.isEmpty()
                         ? "The build's log is build.log beside the games." : "";
+                buildTargetKeys.clear();
+                buildActiveIndex = -1;
+                publishLiveBuildProgress(true);
+            } else {
+                renderBuildPage();
+                updateLauncherSecondDisplay();
             }
-            renderBuildPage();
-            updateLauncherSecondDisplay();
         }
     };
+
+    /** Push Builder progress into Build page, library cards, game page, and second screen. */
+    private void publishLiveBuildProgress(boolean structureChanged) {
+        renderBuildPage();
+        if (structureChanged || libraryFilter == LibraryReadiness.FILTER_BUILDING
+                || libraryPage == null) {
+            updateGameList();
+        } else if (isBuildProgressVisible()) {
+            String activeId = activeBuildLibraryId();
+            int percent = liveBuildPercent();
+            String statusLabel = percent >= 0
+                    ? PocketUi.joined("Building", percent + " %")
+                    : (buildCurrentStatus.isEmpty() ? "Building" : buildCurrentStatus);
+            String detail = !buildProgressNote.isEmpty() ? buildProgressNote : buildCurrentStatus;
+            libraryPage.updateLiveProgress(pinnedBuildProgress(), activeId, percent,
+                    buildCurrentIndeterminate, statusLabel, detail);
+            styleLibraryFilterChips();
+        } else {
+            updateGameList();
+        }
+        if (gameOverviewVisible) {
+            renderGameOverview();
+        }
+        updateLauncherSecondDisplay();
+    }
+
+    private static String dumpBuildKey(File entry) {
+        return "dump:" + entry.getAbsolutePath();
+    }
+
+    private boolean isBuildProgressVisible() {
+        return building || busyBuilding() || !buildTargetKeys.isEmpty();
+    }
+
+    private boolean isLibraryGameBuilding(String titleId) {
+        int place = buildTargetIndex(titleId);
+        return place >= 0 && place >= buildActiveIndex && building;
+    }
+
+    private boolean isActiveBuildTarget(String titleId) {
+        int place = buildTargetIndex(titleId);
+        return place >= 0 && place == buildActiveIndex && building;
+    }
+
+    private int buildTargetIndex(String titleId) {
+        if (titleId == null) return -1;
+        for (int i = 0; i < buildTargetKeys.size(); i++) {
+            if (titleId.equals(buildTargetKeys.get(i))) return i;
+        }
+        return -1;
+    }
+
+    private String activeBuildLibraryId() {
+        if (!building || buildActiveIndex < 0 || buildActiveIndex >= buildTargetKeys.size()) {
+            return null;
+        }
+        String key = buildTargetKeys.get(buildActiveIndex);
+        return key.startsWith("dump:") ? null : key;
+    }
+
+    private int buildQueuePlace(String titleId) {
+        int place = buildTargetIndex(titleId);
+        return place >= 0 ? place + 1 : -1;
+    }
+
+    private int liveBuildPercent() {
+        if (buildCurrentIndeterminate) return -1;
+        return Math.max(0, Math.min(100, buildCurrentProgress / 10));
+    }
+
+    private String buildingCountLabel() {
+        int n = buildTargetKeys.size();
+        if (n <= 0) {
+            return busyBuilding() ? "Building in the background" : "Nothing building";
+        }
+        if (n == 1) {
+            int percent = liveBuildPercent();
+            return percent >= 0 ? "Building · " + percent + " %" : "Building 1 game";
+        }
+        int active = Math.max(0, buildActiveIndex) + 1;
+        return "Building " + active + " of " + n;
+    }
+
+    private LibraryPage.BuildProgress pinnedBuildProgress() {
+        if (!isBuildProgressVisible()) return null;
+        String title = "Building";
+        String iconPath = null;
+        String activeId = activeBuildLibraryId();
+        if (activeId != null) {
+            File folder = findGame(activeId);
+            if (folder != null) {
+                title = name(folder);
+                iconPath = new File(folder, "icon.png").getPath();
+            }
+        } else if (buildActiveIndex >= 0 && buildActiveIndex < buildTargetKeys.size()) {
+            String key = buildTargetKeys.get(buildActiveIndex);
+            if (key.startsWith("dump:")) {
+                title = new File(key.substring("dump:".length())).getName();
+            }
+        } else if (!buildCurrentStatus.isEmpty()) {
+            title = buildCurrentStatus;
+        }
+        int percent = liveBuildPercent();
+        String status = buildCurrentStatus.isEmpty()
+                ? (busyBuilding() && !building
+                        ? "Building in the background"
+                        : "Starting…")
+                : buildCurrentStatus;
+        String body = !buildProgressNote.isEmpty()
+                ? buildProgressNote
+                : (buildTargetKeys.size() > 1
+                        ? buildTotalStatus.isEmpty()
+                                ? (buildActiveIndex + 1) + " of " + buildTargetKeys.size()
+                                        + " in the queue."
+                                : buildTotalStatus
+                        : "Live progress also stays on this card if you leave Build.");
+        String percentLabel = percent >= 0 ? percent + " %" : "";
+        return new LibraryPage.BuildProgress(title, status, body, percentLabel,
+                Math.max(0, percent), buildCurrentIndeterminate || percent < 0, iconPath);
+    }
 
     /** whether the builder's process is up, building. */
     private boolean busyBuilding() {
@@ -3427,8 +3651,11 @@ public final class Launcher extends Activity {
         // a builder that died never said it finished
         if (building && !busyBuilding()) {
             building = false;
+            buildTargetKeys.clear();
+            buildActiveIndex = -1;
             buildCurrentStatus = "The build process ended before reporting completion.";
             updateStart();
+            updateGameList();
         }
         // while the page builds, it takes each game in as it is done
         if (!building) {
