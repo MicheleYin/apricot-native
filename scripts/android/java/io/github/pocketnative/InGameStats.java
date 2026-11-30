@@ -1,8 +1,6 @@
 package io.github.pocketnative;
 
 import android.app.AlertDialog;
-import android.os.Handler;
-import android.os.Looper;
 import android.widget.LinearLayout;
 import android.widget.Toast;
 
@@ -142,7 +140,7 @@ final class InGameStats {
                     JSONArray choices = row.getJSONArray("choices");
                     List<String> choiceLabels = new ArrayList<>();
                     List<String> choiceValues = new ArrayList<>();
-                    int selected = 0;
+                    int selectedIndex = 0;
                     for (int c = 0; c < choices.length(); c++) {
                         JSONObject choice = choices.getJSONObject(c);
                         choiceLabels.add(choice.getString("label"));
@@ -150,9 +148,10 @@ final class InGameStats {
                         choiceValues.add(choiceValue);
                         if (choiceValue.equals(value)
                                 || (follows && "default".equals(choiceValue))) {
-                            selected = c;
+                            selectedIndex = c;
                         }
                     }
+                    final int selected = selectedIndex;
                     String shown = follows ? "Default" : choiceLabels.get(selected);
                     PocketUi.Setting setting = PocketUi.setting(activity, "⚙", label, view -> {
                         new AlertDialog.Builder(activity)
@@ -169,10 +168,6 @@ final class InGameStats {
                                             if (ok) {
                                                 changed.set(true);
                                                 dialog.dismiss();
-                                                // Rebuild after a short delay so the sheet refreshes.
-                                                new Handler(Looper.getMainLooper()).post(() -> {
-                                                    // Dismiss parent by recreating — simplest refresh.
-                                                });
                                             } else {
                                                 Toast.makeText(activity, "Could not save setting",
                                                         Toast.LENGTH_SHORT).show();
