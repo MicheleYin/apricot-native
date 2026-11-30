@@ -26,7 +26,7 @@ import java.util.List;
  * for validating that intent before starting a game.
  */
 final class GameShortcuts {
-    static final String ACTION_PLAY = "io.github.pocketnative.PLAY";
+    static final String ACTION_PLAY = "com.micheleyin.apricotnative.PLAY";
     static final String EXTRA_GAME = "game";
 
     private GameShortcuts() {}

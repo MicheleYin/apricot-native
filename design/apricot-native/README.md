@@ -30,7 +30,16 @@ In-game Look: grey sheets unchanged; focus ring `#FF6B35`.
 - APK label / About / toolbar strings — **Apricot Native**
 - Save archive wire format still says `Pocket Native` (compat)
 
+## Package
+
+| | Id |
+|---|---|
+| Release | `com.micheleyin.apricotnative` |
+| Test (`build.sh --test`) | `com.micheleyin.apricotnative.test` |
+
+Java sources stay under `io.github.pocketnative` (fully qualified in the
+manifest). PLAY intent: `com.micheleyin.apricotnative.PLAY`.
+
 ## Follow-ups
 
 - Adaptive mipmap / wordmark SVG shipping
-- Optional `applicationId` rename for side-by-side install

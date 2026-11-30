@@ -1,7 +1,7 @@
 #!/bin/bash
 # make_apk.sh <package> <label> <libpocketnative.so> <assets dir> <out.apk> <keystore>
 #
-# Packages Pocket Native's app with the SDK's build tools, no Gradle: the
+# Packages Apricot Native's app with the SDK's build tools, no Gradle: the
 # manifest linked against the platform with the profiles as assets, the
 # launcher's and the game's Java classes as classes.dex, the engine in
 # lib/arm64-v8a, aligned and signed with the keystore, which is made the
@@ -43,7 +43,7 @@ cp "$engine" "$work/lib/arm64-v8a/libpocketnative.so"
 if [ ! -f "$keystore" ]; then
     echo "== making a signing key, $keystore"
     keytool -genkeypair -keystore "$keystore" -storepass "$pass" -keypass "$pass" -alias pocketnative \
-        -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Pocket Native" >/dev/null 2>&1
+        -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Apricot Native" >/dev/null 2>&1
 fi
 "$BUILD_TOOLS_BIN/apksigner" sign --ks "$keystore" --ks-pass "pass:$pass" --ks-key-alias pocketnative --out "$out" "$work/aligned.apk"
 rm -f "$out.idsig"

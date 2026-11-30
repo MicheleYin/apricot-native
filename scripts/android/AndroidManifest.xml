@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Pocket Native on Android: the launcher, a plain activity of its own,
+<!-- Apricot Native on Android: the launcher, a plain activity of its own,
      and the game, a NativeActivity that loads libpocketnative.so in a
      process of its own, so that quitting a game ends it. make_apk.sh fills
      in the package, version and label. -->

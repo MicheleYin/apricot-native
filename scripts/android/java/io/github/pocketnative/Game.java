@@ -117,7 +117,7 @@ public final class Game extends NativeActivity {
                 // Reset: the launcher starts the game again once this
                 // process has ended
                 if (code == 3) {
-                    startActivity(new Intent("io.github.pocketnative.PLAY").setClass(Game.this, Launcher.class)
+                    startActivity(new Intent("com.micheleyin.apricotnative.PLAY").setClass(Game.this, Launcher.class)
                             .putExtra("game", getIntent().getStringExtra("game")).putExtra("again", true));
                 }
                 finish();

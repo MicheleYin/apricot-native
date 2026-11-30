@@ -134,7 +134,7 @@ are its update and rebuild.
 
 ## 2b. Or build on your phone
 
-1. **Install the app.** Download `pocket-native.apk` under Assets on the
+1. **Install the app.** Download `apricot-native.apk` under Assets on the
    [latest release](https://github.com/whovian64/pocket-native/releases/latest)
    onto the phone and open it. The first time, Android asks you to allow
    installing apps from your browser or file manager.

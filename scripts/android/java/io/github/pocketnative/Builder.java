@@ -86,7 +86,7 @@ public final class Builder extends Service {
         BuildTrace.installCrashHook(this);
         BuildTrace.mark(this, "builder onCreate");
         PowerManager pm = getSystemService(PowerManager.class);
-        wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "pocketnative:build");
+        wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "apricotnative:build");
         wake.setReferenceCounted(false);
     }
 

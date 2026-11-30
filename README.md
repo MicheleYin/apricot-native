@@ -274,7 +274,7 @@ cargo test --workspace --features zakuro-gpu/gles
 ```
 
 GitHub Actions builds an Android test APK on pushes and pull requests. Open
-the **Build Android test APK** run and download its `pocket-native-test-apk`
+the **Build Android test APK** run and download its `apricot-native-test-apk`
 artifact; you can also trigger the
 [workflow](.github/workflows/android-apk.yml) manually from the Actions tab.
 The test APK installs beside the release app. The LLVM compiler is cached

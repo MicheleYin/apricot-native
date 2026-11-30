@@ -3,7 +3,7 @@
 # container: /src the repository, read only, /work the scratch space kept
 # between builds.
 set -euo pipefail
-out="$1" keystore="$2" package="${3:-io.github.pocketnative}"
+out="$1" keystore="$2" package="${3:-com.micheleyin.apricotnative}"
 cd /src
 cargo build --release --locked --target aarch64-linux-android -p pocket-native-android
 "$NDK_BIN/llvm-strip" -o /work/libpocketnative.so "$CARGO_TARGET_DIR/aarch64-linux-android/release/libpocketnative.so"
@@ -21,5 +21,5 @@ llvm_archive="/work/llvm-$llvm_version-android.zip"
 cp "$llvm_archive" /work/assets/
 sha256sum "$llvm_archive" | cut -d ' ' -f1 > "/work/assets/llvm-$llvm_version-android.sha256"
 label="Apricot Native"
-[ "$package" = io.github.pocketnative ] || label="Apricot Native (test)"
+[ "$package" = com.micheleyin.apricotnative ] || label="Apricot Native (test)"
 bash scripts/android/make_apk.sh "$package" "$label" /work/libpocketnative.so /work/assets "$out" "$keystore"

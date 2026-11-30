@@ -124,7 +124,7 @@ public final class Launcher extends Activity {
         }
     }
     /** a shortcut's intent: the game in the "game" extra, played at once. */
-    private static final String PLAY_GAME = "io.github.pocketnative.PLAY";
+    private static final String PLAY_GAME = "com.micheleyin.apricotnative.PLAY";
     private static final String RELEASES = "https://api.github.com/repos/whovian64/pocket-native/releases/latest";
 
     private final List<File> games = new ArrayList<>();
@@ -5674,7 +5674,7 @@ public final class Launcher extends Activity {
             PackageInstaller installer = getPackageManager().getPackageInstaller();
             int id = installer.createSession(new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL));
             try (PackageInstaller.Session session = installer.openSession(id)) {
-                try (OutputStream out = session.openWrite("pocket-native.apk", 0, apk.length()); InputStream in = new FileInputStream(apk)) {
+                try (OutputStream out = session.openWrite("apricot-native.apk", 0, apk.length()); InputStream in = new FileInputStream(apk)) {
                     byte[] buffer = new byte[1 << 20];
                     int read;
                     while ((read = in.read(buffer)) > 0) {

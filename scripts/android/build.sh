@@ -1,7 +1,7 @@
 #!/bin/bash
-# build.sh [--out dir] [--test]: builds Pocket Native's Android app,
-# pocket-native.apk in the output directory (build/ by default), inside a
-# container (podman or docker). --test makes io.github.pocketnative.test,
+# build.sh [--out dir] [--test]: builds Apricot Native's Android app,
+# apricot-native.apk in the output directory (build/ by default), inside a
+# container (podman or docker). --test makes com.micheleyin.apricotnative.test,
 # signed with a test key, which installs beside the real app. The real app is
 # signed with the keystore in KEYSTORE (its password in KEYSTORE_PASS), kept
 # by whoever releases it. LLVM_ZIP names the compiler the app builds games
@@ -43,11 +43,11 @@ user=(--user "$(id -u):$(id -g)")
 [ "$(basename "$engine")" = podman ] && user=(--userns=keep-id)
 mounts=(-v "$repo:/src:ro" -v "$out/.work-android:/work" -v "$out:/out")
 if [ $test = 1 ]; then
-    args=(/out/pocket-native-test.apk /work/test.keystore io.github.pocketnative.test)
+    args=(/out/apricot-native-test.apk /work/test.keystore com.micheleyin.apricotnative.test)
 else
     [ -n "${KEYSTORE:-}" ] && [ -f "$KEYSTORE" ] || { echo "KEYSTORE names the release keystore; --test builds without it"; exit 2; }
     mounts+=(-v "$(dirname "$(realpath "$KEYSTORE")"):/keys")
-    args=(/out/pocket-native.apk "/keys/$(basename "$KEYSTORE")")
+    args=(/out/apricot-native.apk "/keys/$(basename "$KEYSTORE")")
 fi
 "$engine" run --rm "${user[@]}" "${mounts[@]}" -e CARGO_HOME=/work/cargo -e CARGO_TARGET_DIR=/work/target -e HOME=/work \
     -e KEYSTORE_PASS="${KEYSTORE_PASS:-android}" "$image" bash /src/scripts/android/inside.sh "${args[@]}"
