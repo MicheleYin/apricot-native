@@ -15,18 +15,25 @@ public final class GameLibraryScanTest {
             File shallow = new File(work, "0004000002222222");
             File ignored = new File(work, ".incoming");
             File incomplete = new File(work, "0004000003333333");
-            check(nested.mkdirs() && shallow.mkdirs() && ignored.mkdirs() && incomplete.mkdirs(),
+            File dumps = new File(work, "dumps");
+            File deep = new File(work, "a/b/c/d/e/0004000004444444");
+            check(nested.mkdirs() && shallow.mkdirs() && ignored.mkdirs() && incomplete.mkdirs()
+                            && dumps.mkdirs() && deep.mkdirs(),
                     "create fixture folders");
             write(new File(nested, "game.3ds"), "rom");
             write(new File(nested, "title.so"), "code");
             write(new File(shallow, "game.3ds"), "rom");
             write(new File(ignored, "game.3ds"), "hidden");
             write(new File(incomplete, "readme.txt"), "no rom");
+            write(new File(dumps, "Mario.3ds"), "dump-rom");
+            write(new File(dumps, "Zelda.cia"), "cia-rom");
+            write(new File(deep, "game.3ds"), "deep-rom");
 
             List<File> found = GameLibraryScan.findGameFolders(work);
-            check(found.size() == 2, "finds nested and shallow game folders");
+            check(found.size() == 3, "finds nested, shallow, and depth-5 game folders");
             check(GameLibraryScan.looksLikeGameFolder(nested)
-                    && GameLibraryScan.looksLikeGameFolder(shallow),
+                    && GameLibraryScan.looksLikeGameFolder(shallow)
+                    && GameLibraryScan.looksLikeGameFolder(deep),
                     "game.3ds marks a library folder");
             check(!GameLibraryScan.looksLikeGameFolder(incomplete)
                     && !GameLibraryScan.looksLikeGameFolder(ignored),
@@ -39,6 +46,17 @@ public final class GameLibraryScanTest {
             check(GameLibraryScan.findGameFolders(null).isEmpty()
                     && GameLibraryScan.findGameFolders(new File(work, "missing")).isEmpty(),
                     "missing roots yield an empty scan");
+
+            List<File> loose = GameLibraryScan.findLooseRoms(work);
+            check(loose.size() == 2, "finds loose dumps and skips settled game.3ds");
+            check(GameLibraryScan.isSupportedRom(new File(dumps, "Mario.3ds"))
+                    && GameLibraryScan.isSupportedRom(new File(dumps, "Zelda.cia"))
+                    && !GameLibraryScan.isSupportedRom(new File(incomplete, "readme.txt")),
+                    "ROM extension helper matches supported dumps");
+            for (File rom : loose) {
+                check(!"game.3ds".equalsIgnoreCase(rom.getName()),
+                        "settled game.3ds is not a loose dump");
+            }
         } finally {
             remove(work);
         }

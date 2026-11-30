@@ -9,15 +9,17 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Discovers game folders under a user-chosen root. A game folder contains
- * {@code game.3ds}; compiled {@code title.so} is optional and not required to
- * appear in the library (building stays deferred).
+ * Discovers game folders and loose ROM dumps under a user-chosen root.
+ * A game folder contains {@code game.3ds}; compiled {@code title.so} is
+ * optional and not required to appear in the library (building stays deferred).
  */
 final class GameLibraryScan {
+    static final int DEFAULT_MAX_DEPTH = 6;
+
     private GameLibraryScan() {}
 
     static List<File> findGameFolders(File root) {
-        return findGameFolders(root, 4);
+        return findGameFolders(root, DEFAULT_MAX_DEPTH);
     }
 
     static List<File> findGameFolders(File root, int maxDepth) {
@@ -25,8 +27,26 @@ final class GameLibraryScan {
             return Collections.emptyList();
         }
         Map<String, File> found = new LinkedHashMap<>();
-        walk(root, 0, Math.max(0, maxDepth), found);
+        walkGames(root, 0, Math.max(0, maxDepth), found);
         return new ArrayList<>(found.values());
+    }
+
+    /**
+     * ROM dumps under {@code root} that are not already inside a settled
+     * game folder ({@code …/&lt;titleId&gt;/game.3ds}). Used to fill the
+     * build queue without adding them to the library until built.
+     */
+    static List<File> findLooseRoms(File root) {
+        return findLooseRoms(root, DEFAULT_MAX_DEPTH);
+    }
+
+    static List<File> findLooseRoms(File root, int maxDepth) {
+        if (root == null || !root.isDirectory() || maxDepth < 0) {
+            return Collections.emptyList();
+        }
+        List<File> found = new ArrayList<>();
+        walkRoms(root, 0, Math.max(0, maxDepth), found);
+        return found;
     }
 
     static boolean looksLikeGameFolder(File folder) {
@@ -36,13 +56,26 @@ final class GameLibraryScan {
                 && new File(folder, "game.3ds").isFile();
     }
 
+    static boolean isSupportedRom(File file) {
+        if (file == null || !file.isFile() || file.getName().startsWith(".")) {
+            return false;
+        }
+        String name = file.getName().toLowerCase(Locale.ROOT);
+        for (String extension : PageModels.ROM_EXTENSIONS) {
+            if (name.endsWith(extension)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     static File titleCodeIn(File folder) {
         if (folder == null) return null;
         File code = new File(folder, "title.so");
         return code.isFile() ? code : null;
     }
 
-    private static void walk(File directory, int depth, int maxDepth, Map<String, File> found) {
+    private static void walkGames(File directory, int depth, int maxDepth, Map<String, File> found) {
         if (looksLikeGameFolder(directory)) {
             found.putIfAbsent(directory.getName().toUpperCase(Locale.ROOT), directory);
             return;
@@ -56,7 +89,28 @@ final class GameLibraryScan {
         }
         for (File child : children) {
             if (child != null && child.isDirectory() && !child.getName().startsWith(".")) {
-                walk(child, depth + 1, maxDepth, found);
+                walkGames(child, depth + 1, maxDepth, found);
+            }
+        }
+    }
+
+    private static void walkRoms(File directory, int depth, int maxDepth, List<File> found) {
+        if (looksLikeGameFolder(directory)) {
+            // Settled library folders are listed separately; skip their game.3ds.
+            return;
+        }
+        File[] children = directory.listFiles();
+        if (children == null) {
+            return;
+        }
+        for (File child : children) {
+            if (child == null || child.getName().startsWith(".")) {
+                continue;
+            }
+            if (child.isFile() && isSupportedRom(child) && !"game.3ds".equalsIgnoreCase(child.getName())) {
+                found.add(child);
+            } else if (child.isDirectory() && depth < maxDepth) {
+                walkRoms(child, depth + 1, maxDepth, found);
             }
         }
     }

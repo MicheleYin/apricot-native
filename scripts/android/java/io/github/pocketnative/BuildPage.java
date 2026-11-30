@@ -116,7 +116,8 @@ final class BuildPage {
         TextView help = PocketUi.small(context, model.listHelp);
         page.addView(help, rowParams(context));
         if (!model.updating) {
-            page.addView(PocketUi.button(context, model.scanning ? "Looking for games..." : "Choose a folder",
+            page.addView(PocketUi.button(context,
+                    model.scanning ? "Looking for games..." : "Choose base game folder",
                     PocketUi.Kind.PRIMARY, view -> callbacks.onChooseFolder()), rowParams(context));
             View choose = page.getChildAt(page.getChildCount() - 1);
             choose.setEnabled(!model.scanning && !model.building);
@@ -148,8 +149,11 @@ final class BuildPage {
         page.getChildAt(page.getChildCount() - 1).setEnabled(!model.building);
 
         TextView formats = PocketUi.caption(context,
-                "Supported 3DS files: " + String.join(", ", PageModels.ROM_EXTENSIONS)
-                        + ". The selected folder and folders inside it are searched.");
+                model.updating
+                        ? "Rebuild games already in your library with this Pocket Native version."
+                        : "Supported dumps: " + String.join(", ", PageModels.ROM_EXTENSIONS)
+                                + ". Settled game folders appear as Build needed in the library; "
+                                + "loose dumps under the base folder join this queue without building until you Start.");
         page.addView(formats, rowParams(context));
 
         if (model.games.size() > 1) {
