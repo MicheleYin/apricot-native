@@ -26,6 +26,8 @@ import android.os.Looper;
 import android.os.ResultReceiver;
 import android.os.Environment;
 import android.provider.Settings;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.util.TypedValue;
@@ -281,8 +283,25 @@ public final class Launcher extends Activity {
 
         setContentView(root);
         if (getWindow() != null) PadFocus.watch(getWindow());
+        // targetSdk 34 enables predictive back: system Back (and B mapped to
+        // KEYCODE_BACK) skips onBackPressed / key dispatch and would finish the
+        // activity. Register so Settings / game details pop to the library.
+        registerLauncherBackCallback();
         refresh();
         playShortcut(getIntent());
+    }
+
+    private void registerLauncherBackCallback() {
+        if (Build.VERSION.SDK_INT < 33) return;
+        getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                new OnBackInvokedCallback() {
+                    @Override public void onBackInvoked() {
+                        if (!navigateUp()) {
+                            finish();
+                        }
+                    }
+                });
     }
 
     @Override
@@ -5516,10 +5535,15 @@ public final class Launcher extends Activity {
     }
 
     /**
-     * Pop one launcher screen (dialogs → game settings → game page → Build → Settings).
+     * Pop one launcher screen toward the library
+     * (dialogs → game settings → game page → Build → Settings → library).
      * @return true when Back/B was consumed instead of leaving the app.
      */
     private boolean navigateUp() {
+        if (manageSheetDialog != null && manageSheetDialog.isShowing()) {
+            manageSheetDialog.cancel();
+            return true;
+        }
         if (deviceSettingChoiceDialog != null && deviceSettingChoiceDialog.isShowing()) {
             deviceSettingChoiceDialog.cancel();
             return true;
@@ -5536,11 +5560,13 @@ public final class Launcher extends Activity {
             gameSettingsDialog.cancel();
             return true;
         }
+        // Game details and Settings both host on devicePage: prefer the game stack.
         if (gameSettingsPageVisible && activeGamePageFolder != null) {
             showGameDetails(activeGamePageFolder);
             return true;
         }
-        if (gameOverviewVisible) {
+        if (gameOverviewVisible || (devicePage.getVisibility() == View.VISIBLE
+                && deviceSettingsPage == null && activeGamePageFolder != null)) {
             returnToGameLibrary();
             return true;
         }
@@ -5554,6 +5580,7 @@ public final class Launcher extends Activity {
                 updateLauncherSecondDisplay();
                 return true;
             }
+            // Settings top (hub / sidebar section / phone section): always library.
             showDevice(false);
             return true;
         }
@@ -5572,19 +5599,15 @@ public final class Launcher extends Activity {
      * Peanuts-style controller Back: handle B / Back in {@code dispatchKeyEvent} on
      * release so nested pages pop instead of finishing the activity. Dialogs built
      * with {@link PocketUi#dialog} cancel themselves first via their OnKeyListener.
+     * System Back on API 33+ also goes through {@link #registerLauncherBackCallback()}.
      */
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         int keyCode = event.getKeyCode();
-        boolean pageOverlay = devicePage.getVisibility() == View.VISIBLE
-                || buildPage.getVisibility() == View.VISIBLE
-                || gameSettingsPageVisible
-                || gameOverviewVisible;
-        boolean trackedDialog = (deviceSettingChoiceDialog != null
-                && deviceSettingChoiceDialog.isShowing())
-                || (gameSettingsChoiceDialog != null && gameSettingsChoiceDialog.isShowing())
-                || (gameSettingsConfirmDialog != null && gameSettingsConfirmDialog.isShowing())
-                || (gameSettingsDialog != null && gameSettingsDialog.isShowing());
+        boolean pageOverlay = LauncherNav.hasOverlay(gameSettingsPageVisible, gameOverviewVisible,
+                buildPage.getVisibility() == View.VISIBLE,
+                devicePage.getVisibility() == View.VISIBLE)
+                || (manageSheetDialog != null && manageSheetDialog.isShowing());
         if (pageOverlay && event.getAction() == KeyEvent.ACTION_DOWN
                 && event.getRepeatCount() == 0 && keyCode == KeyEvent.KEYCODE_BUTTON_A) {
             View focused = getCurrentFocus();
@@ -5593,9 +5616,9 @@ public final class Launcher extends Activity {
                 return true;
             }
         }
-        // Only consume B/Back here for page overlays. Tracked dialogs and
-        // PocketUi.dialog sheets install their own listener (ACTION_UP → cancel).
-        if (PocketUi.isBack(keyCode) && pageOverlay && !trackedDialog) {
+        // Consume B/Back above the library so KEYCODE_BACK (pads often map B here)
+        // cannot finish the activity under predictive back.
+        if (PocketUi.isBack(keyCode) && pageOverlay) {
             if (event.getAction() == KeyEvent.ACTION_UP && event.getRepeatCount() == 0) {
                 navigateUp();
             }

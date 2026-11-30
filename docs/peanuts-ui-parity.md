@@ -170,7 +170,7 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 
 ### Done on `feature/android-app-feature-parity`
 
-- Phase 0 Back/B + PadFocus dialogs
+- Phase 0 Back/B + PadFocus dialogs; API 33+ `OnBackInvokedCallback` so Settings / game details pop to the library under predictive back
 - Phase 1 Icons + banana tokens
 - Phase 2 Feel / Haptics / Motion / FocusFrame
 - Phase 3 Settings shell (tablet hub / wide sidebar / phone drawer) + Help/About stubs
