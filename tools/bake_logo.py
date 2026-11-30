@@ -1,16 +1,31 @@
 #!/usr/bin/env python3
 """Bakes the logo for the engine, the kit, the Android app and the README.
 
-    tools/bake_logo.py "Pocket Native-02.png" "Pocket Native-01.png"
+    tools/bake_logo.py colour.png mono.png [plate.png]
 
-The colour logo is the first, the monochrome one the second. Writes:
+The colour logo is the first (fruit on transparent), the monochrome one the
+second. Optional plate.png is the brand-board app icon (fruit on the dark
+rounded plate) used for the README mark and legacy ``ic_launcher.png``.
+
+Writes:
 
     assets/logo/mono.alpha      u16 width, u16 height, then alpha bytes, the
                                 monochrome logo for the handheld's screens
     assets/logo/colour.rgba     u16 width, u16 height, then RGBA, for the kit
     assets/logo/pocket-native.png
+    assets/logo/apricot-native.png (same bake; prefer this name going forward)
     scripts/android/res/mipmap-*/ic_launcher.png and ic_launcher_foreground.png,
                                 the adaptive icon's logo
+
+Brand-board source (shipping app icon):
+
+    design/apricot-native/assets/apricot-native-icon.jpg
+    → fruit / mono / plate PNGs beside it, then:
+
+    tools/bake_logo.py \\
+        design/apricot-native/assets/apricot-native-fruit.png \\
+        design/apricot-native/assets/apricot-native-mono.png \\
+        design/apricot-native/assets/apricot-native-icon-plate.png
 """
 import struct
 import sys
@@ -32,30 +47,34 @@ def square(image, side):
     image = image.copy()
     image.thumbnail((side, side), Image.LANCZOS)
     out = Image.new("RGBA", (side, side))
-    out.paste(image, ((side - image.width) // 2, (side - image.height) // 2))
+    out.paste(image, ((side - image.width) // 2, (side - image.height) // 2), image)
     return out
 
 
-def main(colour_png, mono_png):
+def main(colour_png, mono_png, plate_png=None):
     colour = Image.open(colour_png).convert("RGBA")
     mono = Image.open(mono_png).convert("RGBA")
+    plate = Image.open(plate_png).convert("RGBA") if plate_png else colour
     out = ROOT / "assets" / "logo"
     out.mkdir(parents=True, exist_ok=True)
     alpha = sized(mono, MONO_HEIGHT).getchannel("A")
     (out / "mono.alpha").write_bytes(struct.pack("<HH", *alpha.size) + alpha.tobytes())
     small = sized(colour, COLOUR_HEIGHT)
     (out / "colour.rgba").write_bytes(struct.pack("<HH", *small.size) + small.tobytes())
-    sized(colour, 512).save(out / "pocket-native.png", optimize=True)
+    sized(plate, 512).save(out / "pocket-native.png", optimize=True)
+    sized(plate, 512).save(out / "apricot-native.png", optimize=True)
     for density, side in ANDROID.items():
         folder = ROOT / "scripts" / "android" / "res" / f"mipmap-{density}"
         folder.mkdir(parents=True, exist_ok=True)
-        square(colour, side).save(folder / "ic_launcher.png", optimize=True)
+        square(plate, side).save(folder / "ic_launcher.png", optimize=True)
         # 108 dp, the logo filling the middle 72 dp a launcher shows
         canvas = Image.new("RGBA", (side * 9 // 4,) * 2)
         logo = square(colour, side * 9 // 4 * 70 // 108)
-        canvas.paste(logo, ((canvas.width - logo.width) // 2,) * 2)
+        canvas.paste(logo, ((canvas.width - logo.width) // 2,) * 2, logo)
         canvas.save(folder / "ic_launcher_foreground.png", optimize=True)
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:3])
+    if len(sys.argv) not in (3, 4):
+        raise SystemExit("usage: bake_logo.py colour.png mono.png [plate.png]")
+    main(*sys.argv[1:4])

@@ -61,6 +61,14 @@ impl HostArchive {
         HostArchive::at(base.join("savedata").join(format!("{program_id:016X}")))
     }
 
+    /// the running title's own save data, when the frontend has selected an
+    /// independent folder; otherwise the usual folder under the user's data.
+    pub fn user_save_data(base: &Path, program_id: u64) -> HostArchive {
+        std::env::var_os("ZAKURO_SAVEDATA")
+            .map(HostArchive::at)
+            .unwrap_or_else(|| HostArchive::save_data(base, program_id))
+    }
+
     /// extra data, which titles keep outside their save, caches, downloaded
     /// content, data shared between versions of a game.
     pub fn ext_data(base: &Path, id: u64, shared: bool) -> HostArchive {

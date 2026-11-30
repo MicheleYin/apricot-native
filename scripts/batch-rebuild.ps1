@@ -13,7 +13,7 @@ $repo = Split-Path -Parent $PSScriptRoot
 # while the build copies it back, and put back if it did not, also when a
 # build stopped halfway left it there
 if (-not $Out) { $Out = Join-Path $repo "build" }
-$games = Join-Path $Out "Pocket Native\pocket-native\games"
+$games = Join-Path $Out "Apricot Native\apricot-native\games"
 $staging = Join-Path $repo ".update\games"
 function Restore {
     foreach ($copy in @(Get-ChildItem -LiteralPath $staging -Filter *.3ds -ErrorAction SilentlyContinue)) {
@@ -47,5 +47,5 @@ try {
     Restore
     if (-not (Get-ChildItem -LiteralPath $staging)) { Remove-Item -Recurse -Force -LiteralPath (Join-Path $repo ".update") }
 }
-if ($status -eq 0) { Write-Host "== done: copy `"Pocket Native`" onto the card again, over the old one" }
+if ($status -eq 0) { Write-Host "== done: copy `"Apricot Native`" onto the card again, over the old one" }
 exit $status

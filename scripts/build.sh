@@ -1,15 +1,15 @@
 #!/bin/bash
 # build.sh <rom>... [--keys aes_keys.txt] [--out dir] [--precache] [--game-only] [--wait]
 #
-# Builds Pocket Native and games for the handheld from your own ROMs,
+# Builds Apricot Native and games for the handheld from your own ROMs,
 # .3ds/.cci or .cia files, compressed (.zcci/.zcia) or not, with your
 # console's aes_keys.txt where they are encrypted, on this PC with a kit
 # that carries its programs, else inside a container (podman or docker). With no ROM it asks for them, --precache (or
 # PN_PRECACHE=1) lists the shaders the games' models need for the handheld
 # to build when a game first starts, --game-only (or PN_GAME_ONLY=1) leaves
-# Pocket Native itself out, for a card or the Android app that has it
+# Apricot Native itself out, for a card or the Android app that has it
 # already, and --wait waits for Enter at the end.
-# Leaves "Pocket Native" in the output directory, build/ by default, to copy
+# Leaves "Apricot Native" in the output directory, build/ by default, to copy
 # into roms/ports on the card.
 set -euo pipefail
 

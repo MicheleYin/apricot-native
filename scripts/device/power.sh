@@ -1,6 +1,6 @@
 #!/bin/sh
 # power.sh saver|balanced|performance|normal: the CPU, GPU and memory speeds
-# for Pocket Native's Power setting, normal as the system keeps them, for after
+# for Apricot Native's Power setting, normal as the system keeps them, for after
 # a game
 cpu=/sys/devices/system/cpu/cpufreq/policy0
 # Rockchip's ff400000.gpu and the H700's 1800000.gpu alike, as muOS finds it

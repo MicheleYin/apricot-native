@@ -1,0 +1,211 @@
+package com.micheleyin.apricotnative;
+
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/** JDK-only checks for the settings catalog used by Android page components. */
+public final class PageModelsTest {
+    public static void main(String[] args) {
+        Map<String, String> serializedSettings = new LinkedHashMap<>();
+        serializedSettings.put("frame_cap", "60");
+        serializedSettings.put("power", "Performance");
+        serializedSettings.put("interpolate_to", "0");
+        serializedSettings.put("show_fps", "false");
+        serializedSettings.put("show_performance", "true");
+        serializedSettings.put("show_clock", "true");
+        serializedSettings.put("show_building", "true");
+        serializedSettings.put("show_saving", "false");
+        serializedSettings.put("touch_speed", "Normal");
+        serializedSettings.put("cursor", "Auto");
+        serializedSettings.put("buttons", "Nintendo");
+        serializedSettings.put("left_stick", "CirclePad");
+        serializedSettings.put("dpad", "Dpad");
+        serializedSettings.put("right_stick", "Cursor");
+        serializedSettings.put("reverse_tilt_x", "false");
+        serializedSettings.put("reverse_tilt_y", "true");
+        serializedSettings.put("name", "Player");
+        List<PageModels.Section> sections = PageModels.deviceSettings(new PageModels.DeviceValues(
+                "portrait", "SixteenNine", "2.5", "false", "bottom-on-second", "bottom",
+                "false", "/storage/games", "Total  ·  1.2 GB\n00040000  ·  800 MB",
+                "Selected game folder", false, serializedSettings));
+
+        check(sectionIds(sections).equals(Arrays.asList(
+                "library", "storage", "display", "performance", "controls", "system",
+                "app", "help", "about")),
+                "global settings hub includes App, Help, and About");
+        check(itemIds(sections, "performance").equals(Arrays.asList(
+                "frame_cap", "power", "interpolate_to", "show_fps", "show_performance",
+                "show_clock", "show_building", "show_saving")),
+                "Performance exposes only supported serialized settings");
+        check(itemIds(sections, "controls").equals(Arrays.asList(
+                "touch_speed", "cursor", "buttons", "left_stick", "dpad", "right_stick",
+                "reverse_tilt_x", "reverse_tilt_y", "touch-controls")),
+                "Controls keeps Touch controls and exposes the serialized global controls");
+        check(itemIds(sections, "library").equals(Arrays.asList(
+                "game-discovery", "rescan-games", "free-up-space", "build_precache")),
+                "Library exposes rescan, free up space, and precache; Build is per-game only");
+        check(item(sections, "library", "rescan-games") instanceof PageModels.Action
+                && item(sections, "library", "rescan-games").description.contains("without building"),
+                "library rescan lists games without building");
+        check(item(sections, "library", "free-up-space") instanceof PageModels.Action
+                && item(sections, "library", "free-up-space").description.toLowerCase()
+                        .contains("original dump"),
+                "library Free up space deletes built games' original dumps");
+        setting(sections, "library", "build_precache", "true", "true", "false");
+        check(item(sections, "storage", "choose-packs-folder") instanceof PageModels.Action
+                && item(sections, "storage", "choose-originals-folder") instanceof PageModels.Action
+                && item(sections, "storage", "show-storage-usage") instanceof PageModels.Action
+                && item(sections, "storage", "packs-summary") instanceof PageModels.Info
+                && item(sections, "storage", "originals-summary") instanceof PageModels.Info
+                && item(sections, "storage", "storage-usage") instanceof PageModels.Info,
+                "storage exposes packs + originals folders and utilization");
+        check(item(sections, "help", "copy-logs") instanceof PageModels.Action,
+                "log export remains reachable under Help");
+        check(item(sections, "app", "check-app-update") instanceof PageModels.Action
+                && item(sections, "app", "check-app-update").description.toLowerCase()
+                        .contains("github"),
+                "App settings expose Check for update from GitHub releases");
+        check(BuildInfo.RELEASES_API.contains(BuildInfo.RELEASES_REPO)
+                && BuildInfo.RELEASES_REPO.equals("MicheleYin/apricot-native"),
+                "self-update targets MicheleYin/apricot-native releases");
+        check(item(sections, "about", "about-app") instanceof PageModels.Info
+                && item(sections, "about", "about-app").title.contains(BuildInfo.CARGO),
+                "About names the Apricot Native version");
+        check(item(sections, "about", "about-zakuro") instanceof PageModels.Info
+                && item(sections, "about", "about-zakuro").title.contains(BuildInfo.ZAKURO_ENGINE)
+                && item(sections, "about", "about-zakuro").title.toLowerCase().contains("host")
+                && item(sections, "about", "about-zakuro").description.contains("fearkov"),
+                "About names the Zakuro host version explicitly");
+        check(item(sections, "about", "about-recompiler") instanceof PageModels.Info
+                && item(sections, "about", "about-recompiler").title.contains(BuildInfo.RECOMPILER),
+                "About names the 3dsrecomp / recompiler version");
+        check(itemIds(sections, "about").containsAll(Arrays.asList(
+                "about-app", "about-zakuro", "about-recompiler", "about-base",
+                "about-origins", "about-ui", "about-font", "about-crates", "about-credits")),
+                "About lists versions and credits rows");
+        check(item(sections, "about", "about-base").title.contains(BuildInfo.POCKET_NATIVE_BASE)
+                && item(sections, "about", "about-base").description.toLowerCase()
+                        .contains("pocket native")
+                && item(sections, "about", "about-base").description.toLowerCase()
+                        .contains("whovian64"),
+                "About credits Pocket Native as the original base with its version");
+        check(item(sections, "about", "about-app").description.contains(BuildInfo.POCKET_NATIVE_BASE),
+                "About app row names the Pocket Native baseline version");
+        check(item(sections, "about", "about-ui").title.toLowerCase().contains("peanuts")
+                && item(sections, "about", "about-ui").description.toLowerCase()
+                        .contains("ui inspiration"),
+                "About credits Peanuts Native as UI inspiration");
+        check(sections.stream().allMatch(s -> s.icon != null && !s.icon.isEmpty()),
+                "every settings section has a hub icon");
+        check(item(sections, "system", "edit-console-name") instanceof PageModels.Action
+                && item(sections, "system", "edit-console-name").description.equals("Current name: Player"),
+                "3DS console name is editable from global settings");
+        check(item(sections, "system", "add-console-keys") instanceof PageModels.Action
+                && item(sections, "system", "add-console-keys").description.toLowerCase().contains("keys"),
+                "console keys are a top-level Settings action");
+
+        setting(sections, "display", "orientation", "portrait",
+                "auto", "landscape", "portrait");
+        setting(sections, "display", "aspect", "SixteenNine",
+                "Original", "Integer", "FourThree", "SixteenTen", "SixteenNine", "Stretch");
+        setting(sections, "display", "resolution", "2.5",
+                "1.0", "1.25", "1.5", "1.75", "2.0", "2.25", "2.5",
+                "2.75", "3.0", "3.25", "3.5");
+        setting(sections, "display", "smooth", "false", "true", "false");
+        setting(sections, "display", "bottom-screen", "true", "true", "false");
+        setting(sections, "display", "screens", "bottom-on-second",
+                "bottom-on-second", "both");
+        setting(sections, "display", "paused-menu-screen", "bottom", "main", "bottom");
+        setting(sections, "controls", "touch-controls", "false", "true", "false");
+        setting(sections, "performance", "frame_cap", "60", "20", "30", "60");
+        setting(sections, "performance", "power", "Performance",
+                "Saver", "Balanced", "Performance");
+        setting(sections, "performance", "interpolate_to", "0", "0", "30", "60");
+        setting(sections, "performance", "show_fps", "false", "false", "true");
+        setting(sections, "performance", "show_performance", "true", "false", "true");
+        setting(sections, "performance", "show_clock", "true", "false", "true");
+        setting(sections, "performance", "show_building", "true", "false", "true");
+        setting(sections, "performance", "show_saving", "false", "false", "true");
+        setting(sections, "controls", "touch_speed", "Normal", "Slow", "Normal", "Fast");
+        setting(sections, "controls", "cursor", "Auto", "Auto", "Shown", "Hidden");
+        setting(sections, "controls", "buttons", "Nintendo", "Nintendo", "Xbox");
+        setting(sections, "controls", "left_stick", "CirclePad",
+                "CirclePad", "Dpad", "Touch");
+        setting(sections, "controls", "dpad", "Dpad", "Dpad", "CirclePad", "Touch");
+        setting(sections, "controls", "right_stick", "Cursor", "Cursor", "CStick");
+        setting(sections, "controls", "reverse_tilt_x", "false", "false", "true");
+        setting(sections, "controls", "reverse_tilt_y", "true", "false", "true");
+        check(!((PageModels.Setting) item(sections, "display", "bottom-screen")).enabled
+                && !((PageModels.Setting) item(sections, "display", "screens")).enabled
+                && !((PageModels.Setting) item(sections, "display", "paused-menu-screen")).enabled
+                && !((PageModels.Setting) item(sections, "performance", "show_performance")).enabled,
+                "second-display settings are disabled when no second display exists");
+
+        List<PageModels.Section> withSecondDisplay = PageModels.deviceSettings(
+                new PageModels.DeviceValues("auto", "Original", "1.0", "true", "both", "main",
+                        "true", "Chosen folder", "Chosen folder discovery", true, false));
+        check(((PageModels.Setting) item(withSecondDisplay, "display", "bottom-screen")).enabled
+                && "false".equals(((PageModels.Setting) item(withSecondDisplay, "display",
+                        "bottom-screen")).value)
+                && ((PageModels.Setting) item(withSecondDisplay, "display", "screens")).enabled
+                && ((PageModels.Setting) item(withSecondDisplay, "display", "paused-menu-screen")).enabled
+                && ((PageModels.Setting) item(withSecondDisplay, "performance",
+                        "show_performance")).enabled,
+                "second-display settings enable when a second display exists; Bottom screen can be off");
+        check(PageModels.ROM_EXTENSIONS.equals(Arrays.asList(
+                ".3ds", ".cci", ".cia", ".zcci", ".zcia")),
+                "build support retains all five 3DS file extensions");
+        PageModels.Setting inherited = new PageModels.Setting("inherited", "Inherited setting",
+                "", "", "enabled", PageModels.choices("On", "enabled", "Off", "disabled"),
+                true, true);
+        check(inherited.followsDefault,
+                "per-game settings can distinguish inherited values from game overrides");
+        System.out.println("PageModelsTest passed");
+    }
+
+    private static void setting(List<PageModels.Section> sections, String section, String id,
+            String value, String... expectedValues) {
+        PageModels.Item item = item(sections, section, id);
+        check(item instanceof PageModels.Setting, id + " is represented as a setting");
+        PageModels.Setting setting = (PageModels.Setting) item;
+        check(setting.value.equals(value), id + " preserves the provided current value");
+        java.util.ArrayList<String> actual = new java.util.ArrayList<>();
+        for (PageModels.Choice choice : setting.choices) actual.add(choice.value);
+        check(actual.equals(Arrays.asList(expectedValues)),
+                id + " preserves supported option values and their order");
+    }
+
+    private static PageModels.Item item(List<PageModels.Section> sections, String sectionId, String id) {
+        for (PageModels.Section section : sections) {
+            if (section.id.equals(sectionId)) {
+                for (PageModels.Item item : section.items) {
+                    if (item.id.equals(id)) return item;
+                }
+            }
+        }
+        throw new AssertionError("missing " + sectionId + "/" + id);
+    }
+
+    private static List<String> sectionIds(List<PageModels.Section> sections) {
+        java.util.ArrayList<String> ids = new java.util.ArrayList<>();
+        for (PageModels.Section section : sections) ids.add(section.id);
+        return ids;
+    }
+
+    private static List<String> itemIds(List<PageModels.Section> sections, String sectionId) {
+        java.util.ArrayList<String> ids = new java.util.ArrayList<>();
+        for (PageModels.Section section : sections) {
+            if (section.id.equals(sectionId)) {
+                for (PageModels.Item item : section.items) ids.add(item.id);
+                return ids;
+            }
+        }
+        throw new AssertionError("missing section " + sectionId);
+    }
+
+    private static void check(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
+    }
+}

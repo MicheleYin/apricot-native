@@ -1,6 +1,6 @@
 //! the kit's build of a game for the handhelds without a container, what
 //! scripts/container/inside.sh does: the game unpacked when it is a Z3DS
-//! one, recompiled, its shaders found, and Pocket Native put together
+//! one, recompiled, its shaders found, and Apricot Native put together
 //! around it in the output folder from the kit's own files.
 
 use std::path::{Path, PathBuf};
@@ -15,10 +15,10 @@ const MII_URL: &str = "https://raw.githubusercontent.com/azahar-emu/azahar/c9e1e
 
 pub struct Kit<'a> {
     pub rom: &'a Path,
-    /// the folder the card's "Pocket Native" folder goes in.
+    /// the folder the card's "Apricot Native" folder goes in.
     pub out: &'a Path,
     /// the kit's files: titles, scripts/device, the licences, and the
-    /// handheld's engine at bin/aarch64/pocket-native.
+    /// handheld's engine at bin/aarch64/apricot-native.
     pub kit: &'a Path,
     /// where the build keeps what it makes along the way.
     pub work: &'a Path,
@@ -120,7 +120,7 @@ pub fn prepare(kit: &Kit, events: &(dyn Fn(Event) + Sync)) -> Result<Prepared, S
     say("== recompiling the game for the handheld".to_owned());
     // the places the handheld ran the interpreter at, for the build to take,
     // and none of this PC's own
-    let played = kit.out.join("Pocket Native").join("pocket-native").join("games").join(&id).join("title.hints");
+    let played = kit.out.join("Apricot Native").join("apricot-native").join("games").join(&id).join("title.hints");
     std::env::set_var("RECOMP_HINTS", &played);
     if std::fs::metadata(&played).is_ok_and(|meta| meta.len() > 0) {
         say("== with the places the handheld interpreted".to_owned());
@@ -138,15 +138,15 @@ pub fn prepare(kit: &Kit, events: &(dyn Fn(Event) + Sync)) -> Result<Prepared, S
     Ok(prepared)
 }
 
-/// what comes after the compile: the shaders, the font, and Pocket Native
+/// what comes after the compile: the shaders, the font, and Apricot Native
 /// put together around the game.
 pub fn finish(kit: &Kit, prepared: &Prepared, events: &(dyn Fn(Event) + Sync)) -> Result<(), String> {
     let at = |path: &Path, error: std::io::Error| format!("{}, {error}", path.display());
     let say = |text: String| events(Event::Note(text));
     let (game, id) = (&prepared.game, &prepared.id);
     let keys = kit.keys.map(decrypt::load_keys).transpose()?;
-    let top = kit.out.join("Pocket Native");
-    let pn = top.join("pocket-native");
+    let top = kit.out.join("Apricot Native");
+    let pn = top.join("apricot-native");
     let games = pn.join("games").join(id);
 
     say("== finding the game's shaders".to_owned());
@@ -191,11 +191,15 @@ pub fn finish(kit: &Kit, prepared: &Prepared, events: &(dyn Fn(Event) + Sync)) -
         std::fs::write(&font, shared_font(&kit.get(FONT_URL)?)?).map_err(|e| at(&font, e))?;
     }
 
-    say("== putting Pocket Native together".to_owned());
+    say("== putting Apricot Native together".to_owned());
     let sysdata = games.join("sysdata");
     std::fs::create_dir_all(&sysdata).map_err(|e| at(&sysdata, e))?;
     if !kit.game_only {
-        copy(&kit.kit.join("bin").join("aarch64").join("pocket-native"), &pn.join("pocket-native"))?;
+        let engine_bin = ["apricot-native", "pocket-native"].into_iter()
+            .map(|name| kit.kit.join("bin").join("aarch64").join(name))
+            .find(|path| path.is_file())
+            .ok_or_else(|| "missing handheld engine binary".to_owned())?;
+        copy(&engine_bin, &pn.join("apricot-native"))?;
         let titles = pn.join("titles");
         let _ = std::fs::remove_dir_all(&titles);
         copy_tree(&kit.kit.join("titles"), &titles)?;
@@ -212,14 +216,14 @@ pub fn finish(kit: &Kit, prepared: &Prepared, events: &(dyn Fn(Event) + Sync)) -
     mii_parts_everywhere(kit, keys.as_ref(), &prepared.dir, &pn, &say)?;
 
     // the handheld's ports list shows the game by its launcher beside
-    // Pocket Native, named as the game, which FAT cards and Windows take
+    // Apricot Native, named as the game, which FAT cards and Windows take
     let name = std::fs::read_to_string(kit.kit.join("titles").join(id).join("profile.toml"))
         .ok()
         .and_then(|profile| profile.lines().find_map(|line| line.strip_prefix("name = \"")?.strip_suffix('"').map(str::to_owned)))
         .unwrap_or_else(|| id.clone());
     let named: String = name.replace(": ", " - ").chars().filter(|c| !"\\/:*?\"<>|".contains(*c)).collect();
     let launcher = top.join(format!("{named}.sh"));
-    std::fs::write(&launcher, format!("#!/bin/bash\nexec \"$(dirname \"$0\")/pocket-native/run.sh\" {id}\n")).map_err(|e| at(&launcher, e))?;
+    std::fs::write(&launcher, format!("#!/bin/bash\nexec \"$(dirname \"$0\")/apricot-native/run.sh\" {id}\n")).map_err(|e| at(&launcher, e))?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;

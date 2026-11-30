@@ -31,8 +31,8 @@ if [ ! -f "$src/.unpacked" ]; then
     tar -xJf "$out/dl/llvm-project-$version.src.tar.xz" -C "$out/src" "llvm-project-$version.src/"{llvm,clang,lld,cmake,third-party,libunwind}
     touch "$src/.unpacked"
 fi
-# the patches not in yet: WASI support, and every job of a compile in clang's
-# own process
+# targeted fixes for downloaded LLVM source: WASI support, in-process clang
+# compilation, and headers that must include their fixed-width integer types.
 for change in "$repo/kit/llvm/"*.patch; do
     patch -d "$src" -p1 -R -s -f --dry-run < "$change" >/dev/null 2>&1 || patch -d "$src" -p1 -s < "$change"
 done

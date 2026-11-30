@@ -1,8 +1,40 @@
 # Credits
 
+## Pocket Native
+
+Apricot Native is based on
+[Pocket Native](https://github.com/whovian64/pocket-native) by **whovian64** —
+the original 3DS Android recompiler app that brought Zakuro and 3dsrecomp to
+handhelds. Engine work, pack building, and the Android host in this tree grew
+from that project.
+
+## Peanuts Native
+
+The launcher UI — settings hub, game manage sheets, Free up space, and related
+patterns — is inspired by
+[Peanuts Native](https://github.com/MicheleYin/peanuts-native). Apricot's
+Orchard Mist chrome adapts that feel for 3DS packs and originals.
+
+## Engine versions (this tree)
+
+Apricot Native uses its **own fork version line** in root `Cargo.toml`
+(`workspace.package.version`), distinct from upstream Pocket Native. The
+Android About screen and `BuildInfo.java` show:
+
+| What | Version in this tree | Notes |
+|---|---|---|
+| **Apricot Native** (app) | **0.7.0** (Cargo.toml) | This fork’s version — not Pocket Native’s |
+| Based on Pocket Native | **0.6.5** (`BuildInfo.POCKET_NATIVE_BASE`) | Upstream release this tree diverged from |
+| **Zakuro host** (`engine/` crates `zakuro-*`) | same as Apricot Cargo.toml | [fearkov/zakuro](https://github.com/fearkov/zakuro) |
+| **3dsrecomp** (`recompiler/`) | same as Apricot Cargo.toml | [fearkov/3dsrecomp](https://github.com/fearkov/3dsrecomp) |
+
+When you share a pack or compare builds, name the **Apricot Native** and
+**Zakuro host** lines from Settings › About — and say it is based on Pocket
+Native 0.6.5 when comparing to upstream.
+
 ## Zakuro and 3dsrecomp
 
-Pocket Native is a fork of [Zakuro](https://github.com/fearkov/zakuro), the
+Apricot Native is a fork of [Zakuro](https://github.com/fearkov/zakuro), the
 3DS emulator, and [3dsrecomp](https://github.com/fearkov/3dsrecomp), its
 ahead-of-time recompiler, both by **fearkov** under the MIT license. The
 emulator in `engine/` and the recompiler in `recompiler/` are their work.
@@ -23,7 +55,7 @@ first APK build.
 
 ## Contributors
 
-Code from these people is in Pocket Native, through their commits and
+Code from these people is in Apricot Native, through their commits and
 pull requests:
 
 - **gopnikcosmoslav2077**: the Android port ([#8](https://github.com/whovian64/pocket-native/pull/8)),
