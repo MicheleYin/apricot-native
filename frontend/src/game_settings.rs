@@ -237,7 +237,7 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
         })
         .unwrap_or(layouts()[0]);
     rows.push(row(
-        "Display",
+        "Picture",
         "layout",
         "Screen layout",
         layout_choice.3,
@@ -258,7 +258,7 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
         caps.sort_unstable();
     }
     rows.push(row(
-        "Performance",
+        "Speed",
         "frame_cap",
         "Frame cap",
         cap.to_string(),
@@ -595,6 +595,14 @@ mod tests {
         let internal = &fixture.0;
         let before: Value = serde_json::from_str(&snapshot(&folder, internal).unwrap()).unwrap();
         let rows = before["rows"].as_array().unwrap();
+        assert_eq!(
+            rows.iter().find(|row| row["id"] == "layout").unwrap()["section"],
+            "Picture"
+        );
+        assert_eq!(
+            rows.iter().find(|row| row["id"] == "frame_cap").unwrap()["section"],
+            "Speed"
+        );
         assert_eq!(
             rows.iter().find(|row| row["id"] == "frame_cap").unwrap()["value"],
             "60"

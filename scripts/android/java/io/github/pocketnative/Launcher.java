@@ -1281,8 +1281,7 @@ public final class Launcher extends Activity {
             showGameFolders(folder);
         } else if (GamePage.AREA_HELP.equals(areaId)) {
             showGameHelp(folder);
-        } else if (GamePage.AREA_DISPLAY.equals(areaId)
-                || GamePage.AREA_PERFORMANCE.equals(areaId)
+        } else if (GamePage.AREA_GRAPHICS.equals(areaId)
                 || GamePage.AREA_PROFILE_OPTIONS.equals(areaId)
                 || GamePage.AREA_CONTROLS.equals(areaId)
                 || GamePage.AREA_ADVANCED.equals(areaId)) {
@@ -1395,10 +1394,8 @@ public final class Launcher extends Activity {
             String note = "Default follows the global setting, this game's profile, or built-in defaults. "
                     + "Changes apply to this game only. Pocket Native " + version()
                     + "\nD-pad: move · A / Enter: choose · B / Back: return.";
-            if (GamePage.AREA_DISPLAY.equals(areaId)) {
-                note += "\nThis game can override screen layout. Aspect ratio remains global under Settings > Screen & display.";
-            } else if (GamePage.AREA_PERFORMANCE.equals(areaId)) {
-                note += "\nThis game's supported performance override is frame cap. Resolution and interpolation remain global under Settings > Performance.";
+            if (GamePage.AREA_GRAPHICS.equals(areaId)) {
+                note += "\nGraphics groups Picture (layout) and Speed (frame cap). Aspect, resolution, and interpolation stay global under Settings.";
             }
             SettingsPage.Model model = new SettingsPage.Model(title, subtitle, note,
                     gameSettingsSearchText, selectedSectionId, sections, true, true,
@@ -1501,8 +1498,12 @@ public final class Launcher extends Activity {
     }
 
     private boolean gameSettingsAreaIncludes(String areaId, String sectionTitle) {
-        if (GamePage.AREA_DISPLAY.equals(areaId)) return "Display".equals(sectionTitle);
-        if (GamePage.AREA_PERFORMANCE.equals(areaId)) return "Performance".equals(sectionTitle);
+        if (GamePage.AREA_GRAPHICS.equals(areaId)) {
+            return "Picture".equals(sectionTitle)
+                    || "Speed".equals(sectionTitle)
+                    || "Display".equals(sectionTitle)
+                    || "Performance".equals(sectionTitle);
+        }
         if (GamePage.AREA_PROFILE_OPTIONS.equals(areaId)) {
             return "Profile".equals(sectionTitle) || "Profile options".equals(sectionTitle);
         }
@@ -1512,9 +1513,8 @@ public final class Launcher extends Activity {
     }
 
     private String gameSettingsAreaTitle(String areaId) {
-        if (GamePage.AREA_DISPLAY.equals(areaId)) return "Display";
-        if (GamePage.AREA_PERFORMANCE.equals(areaId)) return "Performance";
-        if (GamePage.AREA_PROFILE_OPTIONS.equals(areaId)) return "Profile / options";
+        if (GamePage.AREA_GRAPHICS.equals(areaId)) return "Graphics";
+        if (GamePage.AREA_PROFILE_OPTIONS.equals(areaId)) return "Game options";
         if (GamePage.AREA_CONTROLS.equals(areaId)) return "Controls";
         if (GamePage.AREA_ADVANCED.equals(areaId)) return "Advanced";
         return "Game settings";

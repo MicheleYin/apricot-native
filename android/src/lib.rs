@@ -26,7 +26,7 @@ use std::time::Duration;
 
 use android_activity::input::{Axis, InputEvent, KeyAction, Keycode, MotionAction};
 use android_activity::{AndroidApp, InputStatus, MainEvent, PollEvent};
-use jni::objects::{JClass, JObject, JString, JValue};
+use jni::objects::{JClass, JFloatArray, JObject, JString, JValue};
 use jni::sys::{jboolean, jfloat, jint, jstring, JNI_TRUE};
 use jni::{JNIEnv, JavaVM, NativeMethod};
 
@@ -60,6 +60,43 @@ pub extern "system" fn Java_io_github_pocketnative_GameSettingsBridge_resetNativ
     let result = env.get_string(&folder).ok().map(|value| String::from(value))
         .is_some_and(|folder| pocket_native::game_settings::reset(Path::new(&folder)).is_ok());
     if result { JNI_TRUE } else { 0 }
+}
+
+/// Peanuts-style Bridge.frameTimes: oldest→newest present intervals in ms.
+#[no_mangle]
+pub extern "system" fn Java_io_github_pocketnative_FrameBridge_frameTimes(
+    env: JNIEnv,
+    _class: JClass,
+    out: JFloatArray,
+) -> jint {
+    let Ok(capacity) = env.get_array_length(&out) else {
+        return 0;
+    };
+    if capacity <= 0 {
+        return 0;
+    }
+    let mut buffer = vec![0f32; capacity as usize];
+    let count = pocket_native::frame_bridge::copy_times(&mut buffer);
+    if count == 0 {
+        return 0;
+    }
+    if env
+        .set_float_array_region(&out, 0, &buffer[..count])
+        .is_err()
+    {
+        return 0;
+    }
+    count as jint
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_github_pocketnative_FrameBridge_snapshotNative(
+    env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    env.new_string(pocket_native::frame_bridge::snapshot_json())
+        .ok()
+        .map_or(std::ptr::null_mut(), |text| text.into_raw())
 }
 
 /// how far the frontend's sticks go, as input::stick takes them.
@@ -121,6 +158,7 @@ fn android_main(app: AndroidApp) {
     ACTIVITY.store(app.activity_as_ptr(), Ordering::Relaxed);
     VM.store(app.vm_as_ptr(), Ordering::Relaxed);
     pocket_native::set_text_input_handler(android_text_input);
+    pocket_native::set_stats_ui_handler(android_stats_ui);
     let _ = pocket_native::BEFORE_EXIT.set(finish);
     {
         let pad = pad.clone();
@@ -418,6 +456,28 @@ fn activity_extra(app: &AndroidApp, key: &str) -> Result<Option<String>, String>
         let _ = env.exception_clear();
     }
     extra.map_err(|e| e.to_string())
+}
+
+fn android_stats_ui() -> Result<bool, String> {
+    let vm_ptr = VM.load(Ordering::Relaxed);
+    let activity_ptr = ACTIVITY.load(Ordering::Relaxed);
+    if vm_ptr.is_null() || activity_ptr.is_null() {
+        return Err("the game screen is not available".into());
+    }
+    // SAFETY: android_main stored the VM and activity for the activity lifetime.
+    let vm = unsafe { JavaVM::from_raw(vm_ptr.cast()).map_err(|error| error.to_string())? };
+    let activity = unsafe { JObject::from_raw(activity_ptr.cast()) };
+    let mut env = vm.attach_current_thread_permanently().map_err(|error| error.to_string())?;
+    let result = (|| -> jni::errors::Result<bool> {
+        env.call_method(&activity, "presentPerformanceMonitor", "()Z", &[])?
+            .z()
+    })();
+    if env.exception_check().unwrap_or(false) {
+        let _ = env.exception_describe();
+        let _ = env.exception_clear();
+        return Err("the Android performance monitor failed".into());
+    }
+    result.map_err(|error| error.to_string())
 }
 
 fn android_text_input(

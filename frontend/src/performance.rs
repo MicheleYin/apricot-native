@@ -23,6 +23,10 @@ impl FrameHistory {
         self.samples.push_back(ms);
     }
 
+    pub fn len(&self) -> usize {
+        self.samples.len()
+    }
+
     pub fn median_ms(&self) -> Option<f32> {
         self.percentile_ms(0.5)
     }
@@ -72,7 +76,7 @@ impl FrameHistory {
         );
         draw_row(
             canvas,
-            "MEDIAN",
+            "FT",
             &self
                 .median_ms()
                 .map_or_else(|| "N/A".to_owned(), |ms| format!("{ms:.1} ms")),
@@ -83,10 +87,10 @@ impl FrameHistory {
         );
         draw_row(
             canvas,
-            "1% LOW",
+            "1%L",
             &self
                 .one_percent_low_fps()
-                .map_or_else(|| "N/A".to_owned(), |value| format!("{value:.1} FPS")),
+                .map_or_else(|| "N/A".to_owned(), |value| format!("{value:.1}")),
             text_left,
             text_right,
             top + 29.0,
@@ -153,6 +157,17 @@ impl FrameHistory {
         let value = sorted[lower] as f64 + (sorted[upper] as f64 - sorted[lower] as f64) * fraction;
         Some(value as f32)
     }
+}
+
+/// Present FPS is on pace when it meets the target (half-FPS rounding slack).
+pub fn on_pace(fps: f32, target_fps: u32) -> bool {
+    target_fps > 0 && fps.is_finite() && fps + 0.5 >= target_fps as f32
+}
+
+/// Aim frame time in ms for a target present rate.
+#[cfg_attr(not(test), allow(dead_code))]
+pub fn aim_ms(target_fps: u32) -> Option<f32> {
+    (target_fps > 0).then(|| 1000.0 / target_fps as f32)
 }
 
 fn draw_row(
@@ -236,5 +251,21 @@ mod tests {
 
         history.record_ms(16.0);
         assert_eq!(history.median_ms(), Some(16.0));
+    }
+
+    #[test]
+    fn on_pace_uses_half_fps_slack_against_target() {
+        assert!(on_pace(60.0, 60));
+        assert!(on_pace(59.6, 60));
+        assert!(!on_pace(59.4, 60));
+        assert!(!on_pace(60.0, 0));
+        assert!(!on_pace(f32::NAN, 60));
+    }
+
+    #[test]
+    fn aim_ms_matches_target_frame_time() {
+        assert_eq!(aim_ms(0), None);
+        assert!((aim_ms(60).unwrap() - 1000.0 / 60.0).abs() < 0.0001);
+        assert_eq!(aim_ms(30), Some(1000.0 / 30.0));
     }
 }
