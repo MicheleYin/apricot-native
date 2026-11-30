@@ -103,7 +103,7 @@ Rotation** turns the picture for a panel mounted sideways.
 
 | System | State |
 |---|---|
-| ArkOS | The main target. Its EmulationStation lists the `Pocket Native` folder under Ports only with **Scan Ports folder on boot** on (Start > UI Settings) |
+| ArkOS | The main target. Its EmulationStation lists the `Apricot Native` folder under Ports only with **Scan Ports folder on boot** on (Start > UI Settings) |
 | dArkOS, dArkOSRE, ArkOS and dArkOS for clones | Played by testers on R36S clones, the RX6H and the RG52 Mini |
 | Knulli | Played by testers on H700 handhelds. Ports run as root, with no sudo. **Power**'s Balanced and Performance hold the H700's GPU at its top speed, and the game's log says what it got |
 | muOS | Played by testers on H700 handhelds. The screens go through `/dev/fb0`, muOS having no `libgbm`, and both of muOS's pads are read: its kernel's `muOS-Keys` and the one muOS makes itself. **Power**'s Balanced and Performance raise the H700's GPU clock as well as the CPU's |
@@ -295,7 +295,7 @@ are only for my releases and forks I've approved, see the end of
 [LICENSE](LICENSE). The menu font is under the SIL
 Open Font License, see [assets/fonts/OFL.txt](assets/fonts/OFL.txt).
 Every build also puts `LICENSE`, `CREDITS.md`, `OFL.txt` and
-`THIRD_PARTY_LICENSES.txt` in `Pocket Native/pocket-native`.
+`THIRD_PARTY_LICENSES.txt` in `Apricot Native/apricot-native`.
 
 Apricot Native is not affiliated with or endorsed by Nintendo. Nintendo
 3DS and the game names are trademarks of their owners.

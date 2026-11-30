@@ -335,7 +335,7 @@ impl eframe::App for App {
                 self.saved.store(&self.kit);
             }
             let game_only = egui::Checkbox::new(&mut self.saved.game_only, "Build games only");
-            let hint = "For a handheld or the Android app that already has Apricot Native: the build has just the games, without the app itself. Copy the \"Pocket Native\" folder it makes over the one you have; the games go in beside the ones there.";
+            let hint = "For a handheld or the Android app that already has Apricot Native: the build has just the games, without the app itself. Copy the \"Apricot Native\" folder it makes over the one you have; the games go in beside the ones there.";
             if ui.add_enabled(idle, game_only).on_hover_text(hint).changed() {
                 self.saved.store(&self.kit);
             }
@@ -441,8 +441,8 @@ fn progress(ui: &mut egui::Ui, job: &Job, show_log: &mut bool) {
     let state = match job.finished {
         None => what.to_owned(),
         Some(true) => match job.kind {
-            Kind::Update => "Updated. Copy the Pocket Native folder onto your card again.".into(),
-            _ => "Done. Copy the Pocket Native folder onto your handheld's card.".into(),
+            Kind::Update => "Updated. Copy the Apricot Native folder onto your card again.".into(),
+            _ => "Done. Copy the Apricot Native folder onto your handheld's card.".into(),
         },
         Some(false) => "Stopped with an error, the log below says where.".into(),
     };

@@ -28,7 +28,7 @@ In-game Look: grey sheets unchanged; focus ring `#FF6B35`.
 - `PocketUi.java` + `res/values{,-night}/colors.xml` — launcher tokens
 - `frontend/src/menu.rs` + `peanuts_ingame.xml` / `pil_layout_*.xml` — Look focus
 - APK label / About / toolbar strings — **Apricot Native**
-- Save archive wire format still says `Pocket Native` (compat)
+- Save archive writes `Apricot Native`; still reads legacy Pocket manifests
 
 ## Package
 
@@ -37,9 +37,9 @@ In-game Look: grey sheets unchanged; focus ring `#FF6B35`.
 | Release | `com.micheleyin.apricotnative` |
 | Test (`build.sh --test`) | `com.micheleyin.apricotnative.test` |
 
-Java sources stay under `io.github.pocketnative` (fully qualified in the
+Java sources stay under `com.micheleyin.apricotnative` (fully qualified in the
 manifest). PLAY intent: `com.micheleyin.apricotnative.PLAY`.
 
 ## Follow-ups
 
-- On-disk kit/ports folder still named `Pocket Native` (compat)
+- On-disk kit/ports folder: `Apricot Native/apricot-native/`

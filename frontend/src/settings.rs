@@ -494,13 +494,13 @@ impl Advanced {
     }
 }
 
-/// POCKET_NATIVE_CONFIG, or pocket-native in the XDG configuration directory.
+/// POCKET_NATIVE_CONFIG, or apricot-native in the XDG configuration directory.
 pub fn config_dir() -> PathBuf {
     if let Some(dir) = std::env::var_os("POCKET_NATIVE_CONFIG") {
         return dir.into();
     }
     let base = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|home| Path::new(&home).join(".config")));
-    base.unwrap_or_else(|| ".".into()).join("pocket-native")
+    base.unwrap_or_else(|| ".".into()).join("apricot-native")
 }
 
 pub fn load<T: for<'de> Deserialize<'de> + Default>(path: &Path) -> T {

@@ -147,7 +147,7 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 ### Pocket flow (current)
 
 1. Tap **Build needed** → **Manage/GameSheet** (Base + **Update** setting + Build primary).
-2. Game page **Build settings**: Update setting (rebuild when stamped with an older Pocket Native) + Build/Rebuild.
+2. Game page **Build settings**: Update setting (rebuild when stamped with an older Apricot Native) + Build/Rebuild.
 3. One-game **Build / Update / Rebuild** starts Builder and returns to Home **Building** filter; progress on cover + pin + notification.
 4. Building cover tap stays on library progress (no Build page).
 
@@ -158,7 +158,7 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 | A | Scan **loose dumps as Build needed covers** (synthetic ids `dump:<path>`), Manage sheet Build starts that dump | Peanuts shows dumps as Home covers |
 | B | Collapse UX copy: “Game folder” primary; packs vs originals as advanced / same-folder default | Peanuts one game folder mental model |
 | C | ~~Remove Build page / Build all…~~ **Done** — Build and Update are per-game only | Matches Peanuts |
-| D | Optional **Import pack** (prebuilt `Pocket Native/` folder from PC kit) as sheet action — copy/settle without recompile when `title.so` present | Closest to Peanuts Import pack |
+| D | Optional **Import pack** (prebuilt `Apricot Native/` folder from PC kit) as sheet action — copy/settle without recompile when `title.so` present | Closest to Peanuts Import pack |
 | E | Keep capability gate (`Builder.judge`) but surface it on the sheet like Peanuts keys/firmware warnings | Same refusal UX |
 | F | Update `START_HERE.md` / README Android section to match hub + sheet flow | Docs currently lag |
 

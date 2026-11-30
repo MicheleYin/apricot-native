@@ -1,6 +1,6 @@
 # Trying a game
 
-Pocket Native runs any 3DS game Zakuro can boot, and nothing in it is
+Apricot Native runs any 3DS game Zakuro can boot, and nothing in it is
 specific to one game: a game without a profile simply runs without one.
 What's known about each game is on the
 [compatibility list](compatibility.md). This page is for trying one that
@@ -37,7 +37,7 @@ It presses A now and then and Start once in a while. It writes
 - both screens at eight points through the run, as BMPs
 
 On the handheld, from the game's folder
-(`Pocket Native/pocket-native/games/<title id>`):
+(`Apricot Native/apricot-native/games/<title id>`):
 
 ```bash
 ZAKURO_KMS=1 ZAKURO_RECOMPILED=title.so ZAKURO_DATA=data ../../pocket-native --probe game.3ds 3600

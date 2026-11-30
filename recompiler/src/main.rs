@@ -33,7 +33,7 @@ the title's models need, those its title list holds and those of other
 titles' lists for shaders it has too, for the engine to build before the
 game starts. learn adds the shaders a run
 used, from its shaders.txt and the vertex programs kept beside it, to a
-title list, which holds no game data. kit puts Pocket Native together
+title list, which holds no game data. kit puts Apricot Native together
 for the handhelds in out around the game, as the container's build does,
 from the kit's files in the kit dir, the current one when none is given.";
 

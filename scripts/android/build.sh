@@ -35,7 +35,7 @@ if ! "$engine" image inspect "$image" >/dev/null 2>&1; then
     [ "$built" = 1 ] || { echo "Android build container failed after retries"; exit 1; }
 fi
 mkdir -p "$out/.work-android"
-llvm=$(sed -n 's/.*String LLVM = "\(.*\)";/\1/p' "$repo/scripts/android/java/io/github/pocketnative/Builder.java")
+llvm=$(sed -n 's/.*String LLVM = "\(.*\)";/\1/p' "$repo/scripts/android/java/com/micheleyin/apricotnative/Builder.java")
 [ -n "${LLVM_ZIP:-}" ] && [ -f "$LLVM_ZIP" ] || { echo "LLVM_ZIP names llvm-$llvm-android.zip, which kit/build-llvm.sh android makes"; exit 2; }
 [ "$(basename "$LLVM_ZIP")" = "llvm-$llvm-android.zip" ] || { echo "LLVM_ZIP must be named llvm-$llvm-android.zip for Builder.java version $llvm"; exit 2; }
 cp "$LLVM_ZIP" "$out/.work-android/llvm-$llvm-android.zip"
