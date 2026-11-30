@@ -36,7 +36,7 @@ use pocket_native::input::{self, Pad, A, B, DOWN, FN, L1, L2, L3, LEFT, R1, R2, 
 
 /// The launcher edits the exact typed settings files the game frontend reads.
 #[no_mangle]
-pub extern "system" fn Java_io_github_pocketnative_GameSettingsBridge_snapshotNative(mut env: JNIEnv, _class: JClass, folder: JString, internal: JString) -> jstring {
+pub extern "system" fn Java_com_micheleyin_apricotnative_GameSettingsBridge_snapshotNative(mut env: JNIEnv, _class: JClass, folder: JString, internal: JString) -> jstring {
     let result = (|| {
         let folder: String = env.get_string(&folder).ok()?.into();
         let internal: String = env.get_string(&internal).ok()?.into();
@@ -46,7 +46,7 @@ pub extern "system" fn Java_io_github_pocketnative_GameSettingsBridge_snapshotNa
 }
 
 #[no_mangle]
-pub extern "system" fn Java_io_github_pocketnative_GameSettingsBridge_setNative(mut env: JNIEnv, _class: JClass, folder: JString, internal: JString, id: JString, value: JString) -> jboolean {
+pub extern "system" fn Java_com_micheleyin_apricotnative_GameSettingsBridge_setNative(mut env: JNIEnv, _class: JClass, folder: JString, internal: JString, id: JString, value: JString) -> jboolean {
     let result = (|| {
         let folder: String = env.get_string(&folder).ok()?.into();
         let internal: String = env.get_string(&internal).ok()?.into();
@@ -58,7 +58,7 @@ pub extern "system" fn Java_io_github_pocketnative_GameSettingsBridge_setNative(
 }
 
 #[no_mangle]
-pub extern "system" fn Java_io_github_pocketnative_GameSettingsBridge_resetNative(mut env: JNIEnv, _class: JClass, folder: JString) -> jboolean {
+pub extern "system" fn Java_com_micheleyin_apricotnative_GameSettingsBridge_resetNative(mut env: JNIEnv, _class: JClass, folder: JString) -> jboolean {
     let result = env.get_string(&folder).ok().map(|value| String::from(value))
         .is_some_and(|folder| pocket_native::game_settings::reset(Path::new(&folder)).is_ok());
     if result { JNI_TRUE } else { 0 }
@@ -66,7 +66,7 @@ pub extern "system" fn Java_io_github_pocketnative_GameSettingsBridge_resetNativ
 
 /// Peanuts-style Bridge.frameTimes: oldest→newest present intervals in ms.
 #[no_mangle]
-pub extern "system" fn Java_io_github_pocketnative_FrameBridge_frameTimes(
+pub extern "system" fn Java_com_micheleyin_apricotnative_FrameBridge_frameTimes(
     env: JNIEnv,
     _class: JClass,
     out: JFloatArray,
@@ -92,7 +92,7 @@ pub extern "system" fn Java_io_github_pocketnative_FrameBridge_frameTimes(
 }
 
 #[no_mangle]
-pub extern "system" fn Java_io_github_pocketnative_FrameBridge_snapshotNative(
+pub extern "system" fn Java_com_micheleyin_apricotnative_FrameBridge_snapshotNative(
     env: JNIEnv,
     _class: JClass,
 ) -> jstring {
