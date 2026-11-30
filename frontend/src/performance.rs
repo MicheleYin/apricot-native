@@ -165,6 +165,7 @@ pub fn on_pace(fps: f32, target_fps: u32) -> bool {
 }
 
 /// Aim frame time in ms for a target present rate.
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn aim_ms(target_fps: u32) -> Option<f32> {
     (target_fps > 0).then(|| 1000.0 / target_fps as f32)
 }
