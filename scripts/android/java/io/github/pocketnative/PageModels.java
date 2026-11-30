@@ -70,11 +70,21 @@ final class PageModels {
     static final class Section {
         final String id;
         final String title;
+        /** Peanuts {@code pi_*} name for hub tiles and nav. */
+        final String icon;
+        /** Short line under the hub tile title. */
+        final String summary;
         final List<Item> items;
 
         Section(String id, String title, List<Item> items) {
+            this(id, title, "settings", "", items);
+        }
+
+        Section(String id, String title, String icon, String summary, List<Item> items) {
             this.id = required(id, "section id");
             this.title = required(title, "section title");
+            this.icon = icon == null || icon.isEmpty() ? "settings" : icon;
+            this.summary = summary == null ? "" : summary;
             this.items = immutable(items);
         }
     }
@@ -186,7 +196,8 @@ final class PageModels {
     /** The global settings shipped by Pocket Native, with current values supplied by the host. */
     static List<Section> deviceSettings(DeviceValues values) {
         List<Section> sections = new ArrayList<>();
-        sections.add(section("library", "Library",
+        sections.add(section("library", "Library", "library",
+                "Where packs live, rescan, and build",
                 new Info("game-discovery", "Game packs", values.gameRootSummary,
                         "automatic discover scan packs title folders game.3ds"),
                 new Action("rescan-games", "Rescan game packs",
@@ -200,7 +211,8 @@ final class PageModels {
                         values.buildPrecache ? "true" : "false",
                         choices("On", "true", "Off", "false"),
                         "precache shaders build first start", true)));
-        sections.add(section("storage", "Storage",
+        sections.add(section("storage", "Storage", "storage",
+                "Packs, originals, and space used",
                 new Info("packs-summary", "Game packs", values.storageSummary,
                         "packs settled title folders game.3ds library"),
                 new Info("originals-summary", "Original dumps", values.originalsSummary,
@@ -262,9 +274,14 @@ final class PageModels {
                 values.pausedMenuScreen, choices("Main screen", "main",
                         "Bottom screen", "bottom"),
                 "paused menu overlay second display bottom screen", values.secondDisplayAvailable));
-        sections.add(new Section("display", "Screen & display", display));
+        String screensIcon = values.secondDisplayAvailable ? "companion" : "screen-landscape";
+        String screensSummary = values.secondDisplayAvailable
+                ? "Both screens, orientation, and the companion"
+                : "Orientation, shape, and sharpness";
+        sections.add(new Section("display", "Screen & display", screensIcon, screensSummary, display));
 
-        sections.add(section("performance", "Performance",
+        sections.add(section("performance", "Performance", "gauge",
+                "Frame cap, power, and on-screen meters",
                 setting("frame_cap", "Frame cap",
                         "The most pictures shown a second. Lower lasts longer and runs cooler.",
                         values.settingValue("frame_cap"),
@@ -303,7 +320,8 @@ final class PageModels {
                         values.settingValue("show_saving"),
                         choices("Off", "false", "On", "true"), "saving popup", true)));
 
-        sections.add(section("controls", "Controls",
+        sections.add(section("controls", "Controls", "controller",
+                "Touch, sticks, and face-button labels",
                 setting("touch_speed", "Touch cursor speed",
                         "How fast the right stick moves the touch cursor.",
                         values.settingValue("touch_speed"),
@@ -348,7 +366,8 @@ final class PageModels {
                         "Buttons and a circle pad on the screen. They hide while a gamepad is used.",
                         values.touchControls, choices("On", "true", "Off", "false"),
                         "buttons circle pad gamepad", true)));
-        sections.add(section("system", "3DS system",
+        sections.add(section("system", "3DS system", "console",
+                "Console name and aes_keys for .cia",
                 new Action("edit-console-name", "Console name",
                         values.settingValue("name").isEmpty()
                                 ? "Set the name games see for this console."
@@ -359,7 +378,8 @@ final class PageModels {
                         "aes_keys.txt console keys cia encrypted games", true)));
         boolean hapticsOn = !"false".equalsIgnoreCase(values.settingValue("haptics"));
         boolean motionOn = !"false".equalsIgnoreCase(values.settingValue("motion"));
-        sections.add(section("app", "App",
+        sections.add(section("app", "App", "settings",
+                "Haptics, motion, and how the launcher feels",
                 setting("haptics", "Haptics",
                         "A light tap when you move or choose in the launcher.",
                         hapticsOn ? "true" : "false",
@@ -370,10 +390,25 @@ final class PageModels {
                         motionOn ? "true" : "false",
                         choices("On", "true", "Off", "false"),
                         "motion animation reduced feel", true)));
-        sections.add(section("diagnostics", "Diagnostics",
+        sections.add(section("help", "Help", "info",
+                "Readiness tips, Back behaviour, and logs",
+                new Info("help-ready", "Ready vs build needed",
+                        "Ready games already have a pack. Build needed means put dumps in the originals folder and open Build games.",
+                        "ready build needed packs originals help"),
+                new Info("help-back", "Back and B",
+                        "Back or controller B pops one sheet or page. Leave a running game from the pause menu Quit row.",
+                        "back button b navigate up quit help"),
                 new Action("copy-logs", "Copy game logs to Downloads",
                         "Copy the latest game logs and Android exit details.",
-                        "copy game logs downloads diagnostics report", true)));
+                        "copy game logs downloads diagnostics report help", true)));
+        sections.add(section("about", "About", "peanut",
+                "What Pocket Native is",
+                new Info("about-app", "Pocket Native",
+                        "A 3DS emulator for Android handhelds. Packs, originals, and keys stay on this device.",
+                        "about pocket native 3ds emulator"),
+                new Info("about-ui", "Banana UI",
+                        "Launcher chrome follows the Peanuts banana design language (icons, feel, hub).",
+                        "about peanuts banana ui credits")));
         return Collections.unmodifiableList(sections);
     }
 
@@ -391,6 +426,11 @@ final class PageModels {
 
     private static Section section(String id, String title, Item... items) {
         return new Section(id, title, Arrays.asList(items));
+    }
+
+    private static Section section(String id, String title, String icon, String summary,
+            Item... items) {
+        return new Section(id, title, icon, summary, Arrays.asList(items));
     }
 
     private static Setting setting(String id, String title, String description, String value,

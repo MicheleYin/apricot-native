@@ -33,6 +33,12 @@ final class LibraryPage {
         void onOpenDetails(String gameId);
         void onOpenBuildProgress(String gameId);
         void onLibraryFolderAction();
+        /** First-run empty card: choose packs folder. */
+        void onSetupChoosePacks();
+        /** First-run empty card: choose originals folder. */
+        void onSetupChooseOriginals();
+        /** First-run empty card: add aes_keys.txt. */
+        void onSetupAddKeys();
     }
 
     static final class GameItem {
@@ -97,20 +103,29 @@ final class LibraryPage {
         final String folderActionLabel;
         final boolean showBuildingFilter;
         final BuildProgress pinnedProgress;
+        /** Peanuts first-run card when no packs folder is set. */
+        final boolean setupEmpty;
         final List<GameItem> games;
 
         Model(String query, int filter, String count, String emptyMessage, List<GameItem> games) {
-            this(query, filter, count, emptyMessage, "Choose folder", false, null, games);
+            this(query, filter, count, emptyMessage, "Choose folder", false, null, false, games);
         }
 
         Model(String query, int filter, String count, String emptyMessage,
                 String folderActionLabel, List<GameItem> games) {
-            this(query, filter, count, emptyMessage, folderActionLabel, false, null, games);
+            this(query, filter, count, emptyMessage, folderActionLabel, false, null, false, games);
         }
 
         Model(String query, int filter, String count, String emptyMessage,
                 String folderActionLabel, boolean showBuildingFilter,
                 BuildProgress pinnedProgress, List<GameItem> games) {
+            this(query, filter, count, emptyMessage, folderActionLabel, showBuildingFilter,
+                    pinnedProgress, false, games);
+        }
+
+        Model(String query, int filter, String count, String emptyMessage,
+                String folderActionLabel, boolean showBuildingFilter,
+                BuildProgress pinnedProgress, boolean setupEmpty, List<GameItem> games) {
             this.query = query == null ? "" : query;
             this.filter = filter < LibraryReadiness.FILTER_ALL
                     || filter > LibraryReadiness.FILTER_BUILDING
@@ -121,6 +136,7 @@ final class LibraryPage {
                     ? "Choose folder" : folderActionLabel;
             this.showBuildingFilter = showBuildingFilter;
             this.pinnedProgress = pinnedProgress;
+            this.setupEmpty = setupEmpty;
             this.games = Collections.unmodifiableList(new ArrayList<>(games == null
                     ? Collections.emptyList() : games));
         }
@@ -219,9 +235,8 @@ final class LibraryPage {
                     PocketUi.gapBottom(context, PocketUi.GAP));
         }
         if (next.games.isEmpty() && next.pinnedProgress == null) {
-            LinearLayout empty = PocketUi.card(context);
-            empty.addView(PocketUi.body(context, next.emptyMessage));
-            list.addView(empty, PocketUi.fill());
+            list.addView(next.setupEmpty ? setupCard() : plainEmpty(next.emptyMessage),
+                    PocketUi.fill());
             return;
         }
         if (next.games.isEmpty() && next.filter == LibraryReadiness.FILTER_BUILDING
@@ -230,9 +245,7 @@ final class LibraryPage {
             return;
         }
         if (next.games.isEmpty()) {
-            LinearLayout empty = PocketUi.card(context);
-            empty.addView(PocketUi.body(context, next.emptyMessage));
-            list.addView(empty, PocketUi.fill());
+            list.addView(plainEmpty(next.emptyMessage), PocketUi.fill());
             return;
         }
         // Peanuts Home: cover grid (4 cols on tablet, 3 on phone).
@@ -356,6 +369,64 @@ final class LibraryPage {
     private void applyFind(String raw) {
         String query = raw == null ? "" : raw.trim();
         if (callbacks != null) callbacks.onSearchChanged(query);
+    }
+
+    private View plainEmpty(String message) {
+        LinearLayout empty = PocketUi.card(context);
+        empty.addView(PocketUi.body(context, message));
+        return empty;
+    }
+
+    /** Peanuts-style first-run card: happy banana + setup rows. */
+    private View setupCard() {
+        LinearLayout card = PocketUi.card(context);
+        card.setGravity(Gravity.CENTER_HORIZONTAL);
+        card.setPadding(PocketUi.dp(context, 20), PocketUi.dp(context, 28),
+                PocketUi.dp(context, 20), PocketUi.dp(context, 20));
+        android.widget.ImageView badge = new android.widget.ImageView(context);
+        int happy = context.getResources().getIdentifier(
+                "ic_banana_happy", "drawable", context.getPackageName());
+        if (happy != 0) {
+            badge.setImageResource(happy);
+            badge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            card.addView(badge, new LinearLayout.LayoutParams(
+                    PocketUi.dp(context, 80), PocketUi.dp(context, 80)));
+        }
+        TextView heading = PocketUi.heading(context, "Set up your games");
+        heading.setGravity(Gravity.CENTER);
+        card.addView(heading, PocketUi.gapTop(context, PocketUi.SPACE_3));
+        TextView blurb = PocketUi.small(context,
+                "Packs, originals and keys stay on this device. Nothing is uploaded.");
+        blurb.setGravity(Gravity.CENTER);
+        card.addView(blurb, PocketUi.gapTop(context, PocketUi.SPACE_2));
+        LinearLayout steps = PocketUi.row(context);
+        steps.setGravity(Gravity.CENTER);
+        String[] chips = {"1  Keys", "2  Packs", "3  Originals"};
+        for (int i = 0; i < chips.length; i++) {
+            LinearLayout.LayoutParams lp = PocketUi.wrap();
+            if (i > 0) lp.leftMargin = PocketUi.dp(context, 6);
+            steps.addView(PocketUi.chip(context, chips[i]), lp);
+        }
+        card.addView(steps, PocketUi.gapTop(context, PocketUi.GAP));
+        PocketUi.Setting keys = PocketUi.setting(context, "key", "Console keys",
+                Feel.button(v -> {
+                    if (callbacks != null) callbacks.onSetupAddKeys();
+                })).chevron(context)
+                .value("Needed for .cia and encrypted games. Import aes_keys.txt.");
+        card.addView(keys.view, PocketUi.gapTop(context, PocketUi.GAP));
+        PocketUi.Setting packs = PocketUi.setting(context, "folder", "Packs folder",
+                Feel.button(v -> {
+                    if (callbacks != null) callbacks.onSetupChoosePacks();
+                })).chevron(context)
+                .value("Required. Settled title folders with game.3ds appear in the library.");
+        card.addView(packs.view);
+        PocketUi.Setting originals = PocketUi.setting(context, "cartridge", "Originals folder",
+                Feel.button(v -> {
+                    if (callbacks != null) callbacks.onSetupChooseOriginals();
+                })).chevron(context)
+                .value("Loose dumps (.3ds, .cia, …) for the build queue. Can match packs.");
+        card.addView(originals.view);
+        return card;
     }
 
     private void addFilter(String label, int filter) {

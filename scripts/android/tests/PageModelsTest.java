@@ -33,8 +33,8 @@ public final class PageModelsTest {
 
         check(sectionIds(sections).equals(Arrays.asList(
                 "library", "storage", "display", "performance", "controls", "system",
-                "app", "diagnostics")),
-                "global settings include App feel (haptics/motion) with Performance and 3DS system");
+                "app", "help", "about")),
+                "global settings hub includes App, Help, and About");
         check(itemIds(sections, "performance").equals(Arrays.asList(
                 "frame_cap", "power", "interpolate_to", "show_fps", "show_performance",
                 "show_clock", "show_building", "show_saving")),
@@ -60,8 +60,12 @@ public final class PageModelsTest {
                 && item(sections, "storage", "originals-summary") instanceof PageModels.Info
                 && item(sections, "storage", "storage-usage") instanceof PageModels.Info,
                 "storage exposes packs + originals folders and utilization");
-        check(item(sections, "diagnostics", "copy-logs") instanceof PageModels.Action,
-                "diagnostic log export remains reachable");
+        check(item(sections, "help", "copy-logs") instanceof PageModels.Action,
+                "log export remains reachable under Help");
+        check(item(sections, "about", "about-app") instanceof PageModels.Info,
+                "About exposes the Pocket Native blurb");
+        check(sections.stream().allMatch(s -> s.icon != null && !s.icon.isEmpty()),
+                "every settings section has a hub icon");
         check(item(sections, "system", "edit-console-name") instanceof PageModels.Action
                 && item(sections, "system", "edit-console-name").description.equals("Current name: Player"),
                 "3DS console name is editable from global settings");

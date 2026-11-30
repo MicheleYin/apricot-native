@@ -42,10 +42,21 @@ final class SettingsPage {
         final boolean showResetAll;
         final boolean showResetAdvanced;
         final boolean resetAdvancedEnabled;
+        /** Peanuts tablet hub: section tiles first, then a section page. */
+        final boolean hubNavigation;
+        final boolean startAtHub;
 
         Model(String title, String subtitle, String note, String searchQuery,
                 String selectedSectionId, List<PageModels.Section> sections,
                 boolean showResetAll, boolean showResetAdvanced, boolean resetAdvancedEnabled) {
+            this(title, subtitle, note, searchQuery, selectedSectionId, sections,
+                    showResetAll, showResetAdvanced, resetAdvancedEnabled, false, true);
+        }
+
+        Model(String title, String subtitle, String note, String searchQuery,
+                String selectedSectionId, List<PageModels.Section> sections,
+                boolean showResetAll, boolean showResetAdvanced, boolean resetAdvancedEnabled,
+                boolean hubNavigation, boolean startAtHub) {
             this.title = title == null ? "Settings" : title;
             this.subtitle = subtitle == null ? "" : subtitle;
             this.note = note == null ? "" : note;
@@ -55,15 +66,22 @@ final class SettingsPage {
             this.showResetAll = showResetAll;
             this.showResetAdvanced = showResetAdvanced;
             this.resetAdvancedEnabled = resetAdvancedEnabled;
+            this.hubNavigation = hubNavigation;
+            this.startAtHub = startAtHub;
         }
 
         static Model device(PageModels.DeviceValues values, String selectedSectionId,
                 String searchQuery, String version) {
+            return device(values, selectedSectionId, searchQuery, version, true);
+        }
+
+        static Model device(PageModels.DeviceValues values, String selectedSectionId,
+                String searchQuery, String version, boolean startAtHub) {
             return new Model("Settings", "Applies to every game",
                     "Changes take effect the next time a game starts. More settings are in the menu in game, the Menu button or Back, where Edit touch controls moves and sizes them.\n\nPocket Native "
                             + version,
                     searchQuery, selectedSectionId, PageModels.deviceSettings(values),
-                    false, false, false);
+                    false, false, false, true, startAtHub);
         }
     }
 
@@ -78,8 +96,12 @@ final class SettingsPage {
     private final Map<String, View> itemViews = new LinkedHashMap<>();
     private final List<String> visibleSectionIds = new ArrayList<>();
     private final List<TextView> sectionButtons = new ArrayList<>();
+    private final android.widget.FrameLayout stage;
+    private View hubView;
+    private View detailBody;
     private Spinner selector;
     private boolean bindingSections;
+    private boolean atHub;
     private String selectedSection;
     private String query;
     private AlertDialog searchDialog;
@@ -89,9 +111,11 @@ final class SettingsPage {
         this.model = model;
         this.callbacks = callbacks;
         this.query = model.searchQuery == null ? "" : model.searchQuery;
+        this.atHub = model.hubNavigation && model.startAtHub;
         page = PocketUi.page(context);
         page.setLayoutParams(new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        stage = new android.widget.FrameLayout(context);
         // Title + back live in the Launcher bar (peanuts: one Settings header, not app name + Settings).
         ImageView searchButton = PocketUi.iconButton(context, "ic_search", "Search settings",
                 PocketUi.Kind.QUIET, view -> openSearch());
@@ -104,7 +128,10 @@ final class SettingsPage {
         tools.addView(searchButton, PocketUi.wrap());
         page.addView(tools);
 
-        TextView prompt = PocketUi.small(context, "D-pad: move · A / Enter: choose · B / Back: return");
+        TextView prompt = PocketUi.small(context,
+                model.hubNavigation
+                        ? "D-pad: move · A: open section · B / Back: hub or library"
+                        : "D-pad: move · A / Enter: choose · B / Back: return");
         page.addView(prompt, PocketUi.gapTop(context, PocketUi.SPACE_2));
 
         content = new LinearLayout(context);
@@ -148,7 +175,11 @@ final class SettingsPage {
         scroll.setFillViewport(true);
         scroll.addView(content);
         boolean wide = context.getResources().getConfiguration().screenWidthDp >= 600;
-        if (wide) {
+        LinearLayout detail = new LinearLayout(context);
+        detail.setOrientation(LinearLayout.VERTICAL);
+        detail.setLayoutParams(new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (wide && !model.hubNavigation) {
             LinearLayout body = PocketUi.row(context);
             LinearLayout rail = new LinearLayout(context);
             rail.setOrientation(LinearLayout.VERTICAL);
@@ -168,11 +199,9 @@ final class SettingsPage {
             body.addView(railScroll, railParams);
             body.addView(scroll, new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
-            LinearLayout.LayoutParams bodyParams = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
-            bodyParams.topMargin = PocketUi.dp(context, PocketUi.GAP);
-            page.addView(body, bodyParams);
-        } else {
+            detail.addView(body, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        } else if (!model.hubNavigation) {
             selector = new Spinner(context);
             ArrayAdapter<String> adapter = new ArrayAdapter<>(context,
                     android.R.layout.simple_spinner_item, sectionTitles(model.sections));
@@ -191,16 +220,145 @@ final class SettingsPage {
             LinearLayout.LayoutParams selectorParams = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, PocketUi.dp(context, PocketUi.CONTROL_MIN));
             selectorParams.topMargin = PocketUi.dp(context, PocketUi.GAP);
-            page.addView(selector, selectorParams);
-            page.addView(scroll, new LinearLayout.LayoutParams(
+            detail.addView(selector, selectorParams);
+            detail.addView(scroll, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        } else {
+            // Hub mode: one section at a time, full width (Back returns to tiles).
+            detail.addView(scroll, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
+        detailBody = detail;
+        LinearLayout.LayoutParams stageParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
+        stageParams.topMargin = PocketUi.dp(context, PocketUi.GAP);
+        page.addView(stage, stageParams);
         selectedSection = model.selectedSectionId;
         filter(query);
+        if (model.hubNavigation) {
+            hubView = buildHub();
+            if (atHub) showHub(false);
+            else showSectionDetail(false);
+        } else {
+            stage.addView(detailBody, new android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+    }
+
+    static SettingsPage bind(Context context, Model model, Callbacks callbacks) {
+        return new SettingsPage(context, model, callbacks);
     }
 
     static View create(Context context, Model model, Callbacks callbacks) {
-        return new SettingsPage(context, model, callbacks).page;
+        return bind(context, model, callbacks).page;
+    }
+
+    View view() {
+        return page;
+    }
+
+    boolean atHub() {
+        return model.hubNavigation && atHub;
+    }
+
+    /** Pop section → hub when hub navigation is on. */
+    boolean consumeBack() {
+        if (!model.hubNavigation || atHub) return false;
+        showHub(true);
+        return true;
+    }
+
+    private LinearLayout buildHub() {
+        LinearLayout col = new LinearLayout(context);
+        col.setOrientation(LinearLayout.VERTICAL);
+        int avail = context.getResources().getConfiguration().screenWidthDp - 40;
+        int cols = Math.max(2, Math.min(4, Math.max(1, avail / 160)));
+        LinearLayout row = null;
+        int n = 0;
+        for (PageModels.Section section : model.sections) {
+            if (n % cols == 0) {
+                row = PocketUi.row(context);
+                row.setBaselineAligned(false);
+                col.addView(row, PocketUi.gapBottom(context, PocketUi.GAP));
+            }
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
+            if (n % cols > 0) lp.leftMargin = PocketUi.dp(context, PocketUi.GAP);
+            row.addView(hubTile(section), lp);
+            n++;
+        }
+        int trailing = n % cols;
+        if (trailing != 0 && row != null) {
+            for (int i = trailing; i < cols; i++) {
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
+                lp.leftMargin = PocketUi.dp(context, PocketUi.GAP);
+                row.addView(new android.widget.Space(context), lp);
+            }
+        }
+        ScrollView hubScroll = new ScrollView(context);
+        hubScroll.setFillViewport(true);
+        hubScroll.addView(col);
+        LinearLayout wrap = new LinearLayout(context);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.addView(hubScroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        return wrap;
+    }
+
+    private View hubTile(PageModels.Section section) {
+        LinearLayout tile = new LinearLayout(context);
+        tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setMinimumHeight(PocketUi.dp(context, 148));
+        int pad = PocketUi.dp(context, 16);
+        tile.setPadding(pad, pad, pad, pad);
+        tile.setBackground(PocketUi.ripple(context,
+                PocketUi.round(context, PocketUi.tonalSurfaceColor(context), PocketUi.RADIUS_CARD,
+                        PocketUi.outlineColor(context), 1)));
+        TextView icon = PocketUi.tile(context, section.title, 30);
+        Icons.tile(icon, section.icon);
+        tile.addView(icon, new LinearLayout.LayoutParams(
+                PocketUi.dp(context, 30), PocketUi.dp(context, 30)));
+        TextView name = PocketUi.label(context, section.title);
+        name.setTextSize(17);
+        tile.addView(name, PocketUi.gapTop(context, PocketUi.SPACE_3));
+        String summary = section.summary.isEmpty() ? section.title : section.summary;
+        TextView line = PocketUi.small(context, summary);
+        line.setMaxLines(4);
+        line.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        tile.addView(line, PocketUi.gapTop(context, PocketUi.SPACE_1));
+        tile.setClickable(true);
+        tile.setFocusable(true);
+        tile.setTag("settings-hub:" + section.id);
+        tile.setContentDescription(section.title + ". " + summary);
+        tile.setOnClickListener(Feel.button(view -> {
+            selectSection(section.id, true, true);
+            showSectionDetail(true);
+        }));
+        return tile;
+    }
+
+    private void showHub(boolean animate) {
+        atHub = true;
+        stage.removeAllViews();
+        if (hubView.getParent() instanceof ViewGroup) {
+            ((ViewGroup) hubView.getParent()).removeView(hubView);
+        }
+        stage.addView(hubView, new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (animate) PocketUi.enter(hubView);
+        if (callbacks != null) callbacks.onSectionSelected("hub");
+    }
+
+    private void showSectionDetail(boolean animate) {
+        atHub = false;
+        stage.removeAllViews();
+        if (detailBody.getParent() instanceof ViewGroup) {
+            ((ViewGroup) detailBody.getParent()).removeView(detailBody);
+        }
+        stage.addView(detailBody, new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (animate) PocketUi.enter(detailBody);
     }
 
     private void openSearch() {
@@ -287,6 +445,7 @@ final class SettingsPage {
         }
         if (visibleSectionIds.contains(sectionId)) {
             selectSection(sectionId, true, true);
+            if (model.hubNavigation && atHub) showSectionDetail(true);
         }
         scroll.post(() -> {
             View row = itemViews.get(sectionId + ":" + itemId);
