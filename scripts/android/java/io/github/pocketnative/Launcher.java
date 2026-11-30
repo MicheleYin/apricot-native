@@ -3084,6 +3084,19 @@ public final class Launcher extends Activity {
         return pick;
     }
 
+    private TextView text(String words, int sp, int color) {
+        return text(this, words, sp, color);
+    }
+
+    private TextView text(Context context, String words, int sp, int color) {
+        TextView view = new TextView(context);
+        view.setText(words);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        view.setTextColor(color);
+        view.setPadding(0, dp(context, PocketUi.SPACE_1), 0, dp(context, PocketUi.SPACE_1));
+        return view;
+    }
+
     // ---- building games on the phone
 
     private static final int PROGRESS = 1, GAME_DONE = 2, FINISHED = 3;
