@@ -1,7 +1,7 @@
-//! the menu a tap of FN opens: the game pauses under it, the d-pad moves and
-//! changes, A picks, B or FN goes one step back (a subpage to Main, Main to
-//! the game). Colours follow peanuts {@code ingame/Look}: grey sheet, banana
-//! focus, peanut browns.
+//! the menu a tap of FN / Back opens: the game pauses under it, the d-pad
+//! moves and changes, A picks, B or FN goes one step back (a subpage to Main,
+//! Main to the game). Colours match peanuts {@code ingame/Look} tokens: grey
+//! sheet, translucent banana focus ring, peanut tan / bad accents.
 
 use std::collections::HashSet;
 
@@ -10,17 +10,22 @@ use crate::input::{A, B, DOWN, LEFT, MAPPED, RIGHT, UP};
 use crate::profile::Profile;
 use crate::settings::{Advanced, Aspect, Buttons, Cursor, Dpad, GameSettings, Key, Layout, Power, RightStick, Rotation, Settings, Speed, Stick, Stretch};
 
-// Peanuts Look.java: SHEET / ROW / TEXT / QUIET / YELLOW / PEANUT / TAN / SCRIM
-const PANEL: [u8; 3] = [32, 33, 36];       // #202124 sheet
-const EDGE: [u8; 3] = [58, 59, 62];        // #3A3B3E hairline
-const HEADER: [u8; 3] = [21, 22, 24];      // #151618 rail
-const HIGHLIGHT: [u8; 3] = [255, 213, 79]; // #FFD54F banana focus
+// Peanuts Look.java tokens (RGB; alpha applied at the call site).
+const SHEET: [u8; 3] = [32, 33, 36];       // #202124
+const ROW_BG: [u8; 3] = [45, 46, 49];      // #2D2E31
+const CHIP: [u8; 3] = [58, 59, 62];        // #3A3B3E hairline / chip
 const TEXT: [u8; 3] = [232, 234, 237];     // #E8EAED
-const DIM: [u8; 3] = [176, 179, 184];      // #B0B3B8 quiet
-const ACCENT: [u8; 3] = [205, 180, 140];   // #CDB48C tan
-const WARNING: [u8; 3] = [255, 150, 112];  // #FF9670 bad
-const SKY: [u8; 3] = [45, 46, 49];         // #2D2E31 row
-const SUN: [u8; 3] = [255, 213, 79];       // banana yellow
+const QUIET: [u8; 3] = [176, 179, 184];    // #B0B3B8
+const YELLOW: [u8; 3] = [255, 213, 79];    // #FFD54F
+const ON_YELLOW: [u8; 3] = [42, 29, 12];   // #2A1D0C
+const RAIL: [u8; 3] = [21, 22, 24];        // #151618
+const TAN: [u8; 3] = [205, 180, 140];      // #CDB48C
+const BAD: [u8; 3] = [255, 150, 112];      // #FF9670
+/// Look.SCRIM 0x66000000 — 40% black over the paused game.
+const SCRIM_ALPHA: u8 = 0x66;
+/// Look.focus fill 0x26FFD54F — light banana tint under the yellow ring.
+const FOCUS_FILL_ALPHA: u8 = 0x26;
+
 /// the face sizes in the font, the list's and the small one.
 const BIG: usize = 0;
 const SMALL: usize = 1;
@@ -756,36 +761,36 @@ impl Menu {
     }
 
     pub fn draw(&self, canvas: &mut Canvas, settings: &Settings, game: &GameSettings, profile: &Profile, title: &str) {
-        canvas.fill([0.0, 0.0, 640.0, 480.0], rgba([15, 27, 38], 160));
-        for x in (74..=566).step_by(18) {
-            canvas.disc([x as f32, 9.0], 1.2, rgba(SUN, 150));
-            canvas.disc([x as f32, 471.0], 1.2, rgba(SUN, 150));
-        }
+        // Look.SCRIM over the paused game; no decorative dots.
+        canvas.fill([0.0, 0.0, 640.0, 480.0], rgba([0, 0, 0], SCRIM_ALPHA));
         let (x0, y0, x1, y1) = (120.0, 16.0, 520.0, 464.0);
-        canvas.fill([x0 + 5.0, y0 + 6.0, x1 + 5.0, y1 + 6.0], rgba([13, 24, 34], 145));
-        canvas.fill([x0, y0, x1, y1], rgba(PANEL, 255));
-        canvas.outline([x0, y0, x1, y1], 2.5, rgba(EDGE, 255));
-        canvas.outline([x0 + 4.0, y0 + 4.0, x1 - 4.0, y1 - 4.0], 1.0, rgba(EDGE, 255));
-        canvas.fill([x0 + 3.0, y0 + 3.0, x1 - 3.0, y0 + 37.0], rgba(HEADER, 255));
-        canvas.fill([x0 + 3.0, y0 + 33.0, x1 - 3.0, y0 + 37.0], rgba(SUN, 255));
+        canvas.fill([x0, y0, x1, y1], rgba(SHEET, 255));
+        canvas.outline([x0, y0, x1, y1], 1.5, rgba(CHIP, 255));
+        // Header rail + banana hairline (GameMenu head / hair).
+        canvas.fill([x0 + 1.0, y0 + 1.0, x1 - 1.0, y0 + 37.0], rgba(RAIL, 255));
+        canvas.fill([x0 + 1.0, y0 + 36.0, x1 - 1.0, y0 + 38.0], rgba(YELLOW, 255));
         let (heading, state) = match self.page {
             Page::Main => ("Pocket Native", "Paused"),
             Page::Advanced => ("Advanced", "This game"),
             Page::Buttons => ("Buttons", "This game"),
             Page::Stats => ("Performance", "Monitor"),
         };
-        canvas.fill([x0 + 11.0, y0 + 8.0, x0 + 44.0, y0 + 27.0], rgba(SUN, 255));
-        canvas.outline([x0 + 11.0, y0 + 8.0, x0 + 44.0, y0 + 27.0], 1.0, rgba(EDGE, 255));
-        canvas.text(SMALL, "3DS", x0 + 27.5 + canvas.measure(SMALL, "3DS") / 2.0, y0 + 11.0, rgba([42, 29, 12], 255), true);
-        canvas.text(BIG, heading, x0 + 51.0, y0 + 5.0, rgba(HIGHLIGHT, 255), false);
+        // Cover-sized chip (Look.CHIP), banana mark, Look.ON_YELLOW ink.
+        canvas.fill([x0 + 11.0, y0 + 8.0, x0 + 44.0, y0 + 27.0], rgba(CHIP, 255));
+        canvas.fill([x0 + 14.0, y0 + 11.0, x0 + 41.0, y0 + 24.0], rgba(YELLOW, 255));
+        canvas.text(SMALL, "3DS", x0 + 27.5 + canvas.measure(SMALL, "3DS") / 2.0, y0 + 11.0, rgba(ON_YELLOW, 255), true);
+        canvas.text(BIG, heading, x0 + 51.0, y0 + 5.0, rgba(TEXT, 255), false);
         let left = x0 + 51.0 + canvas.measure(BIG, heading) + 10.0;
         if self.page == Page::Main {
             let version = concat!("v", env!("CARGO_PKG_VERSION"));
-            canvas.text(SMALL, version, x0 + 52.0, y0 + 23.0, rgba(DIM, 255), false);
+            // Quiet chip like GameMenu's version pill.
+            let vw = canvas.measure(SMALL, version) + 12.0;
+            canvas.fill([x0 + 51.0, y0 + 22.0, x0 + 51.0 + vw, y0 + 34.0], rgba(CHIP, 255));
+            canvas.text(SMALL, version, x0 + 57.0, y0 + 23.0, rgba(TEXT, 255), false);
         }
         let state = format!(" · {state}");
         let title = shortened(canvas, SMALL, title, x1 - 14.0 - left - canvas.measure(SMALL, &state));
-        canvas.text(SMALL, &format!("{title}{state}"), x1 - 14.0, y0 + 12.0, rgba(DIM, 255), true);
+        canvas.text(SMALL, &format!("{title}{state}"), x1 - 14.0, y0 + 12.0, rgba(QUIET, 255), true);
 
         // the headings and fields from the top of the list, scrolled to keep
         // the selected field in view; touch uses these same row coordinates.
@@ -797,25 +802,23 @@ impl Menu {
             (false, true) => "↓",
             (false, false) => "",
         };
-        canvas.text(SMALL, more, (x0 + x1) / 2.0 + 6.0, y1 - 21.0, rgba(ACCENT, 255), false);
+        canvas.text(SMALL, more, (x0 + x1) / 2.0 + 6.0, y1 - 21.0, rgba(TAN, 255), false);
         for row in rows {
             let Some(y) = row_screen_y(&row, top, height, scroll) else { continue };
             let Some((index, field)) = row.field else {
-                let color = if row.text.starts_with("Nothing") { DIM } else { ACCENT };
-                if color != DIM {
-                    canvas.disc([x0 + 15.0, y + 7.0], 2.5, rgba(SUN, 255));
-                    canvas.fill([x0 + 29.0 + canvas.measure(SMALL, row.text), y + 14.0, x1 - 16.0, y + 15.0], rgba(EDGE, 255));
+                let color = if row.text.starts_with("Nothing") { QUIET } else { TAN };
+                if color != QUIET {
+                    canvas.fill([x0 + 14.0, y + 6.0, x0 + 17.0, y + 9.0], rgba(YELLOW, 255));
+                    canvas.fill([x0 + 29.0 + canvas.measure(SMALL, row.text), y + 14.0, x1 - 16.0, y + 15.0], rgba(CHIP, 255));
                 }
-                canvas.text(SMALL, row.text, x0 + if color == DIM { 22.0 } else { 24.0 }, y, rgba(color, 255), false);
+                canvas.text(SMALL, row.text, x0 + if color == QUIET { 22.0 } else { 24.0 }, y, rgba(color, 255), false);
                 continue;
             };
             let selected = index == self.cursor;
-            // Dark brown on banana focus (Look.ON_YELLOW).
-            const ON_YELLOW: [u8; 3] = [42, 29, 12];
+            // Look.focus: translucent banana fill + yellow ring (not a solid banana bar).
             if selected {
-                canvas.fill([x0 + 9.0, y - 1.0, x1 - 9.0, y + 18.0], rgba(HIGHLIGHT, 255));
-                canvas.outline([x0 + 9.0, y - 1.0, x1 - 9.0, y + 18.0], 1.2, rgba(EDGE, 255));
-                canvas.disc([x0 + 17.0, y + 8.0], 3.0, rgba(ON_YELLOW, 255));
+                canvas.fill([x0 + 9.0, y - 1.0, x1 - 9.0, y + 18.0], rgba(YELLOW, FOCUS_FILL_ALPHA));
+                canvas.outline([x0 + 9.0, y - 1.0, x1 - 9.0, y + 18.0], 2.5, rgba(YELLOW, 255));
             }
             let (name, value) = label(field, settings, game, profile);
             if self.confirm == Some(index) {
@@ -824,28 +827,26 @@ impl Menu {
                     Field::Restart => "Restart? Unsaved progress is lost",
                     _ => "Reset? Unsaved progress is lost",
                 };
-                canvas.text(BIG, ask, x0 + 27.0, y, rgba(WARNING, 255), false);
-                canvas.text(SMALL, "A again", x1 - 18.0, y + 2.0, rgba(WARNING, 255), true);
+                canvas.text(BIG, ask, x0 + 27.0, y, rgba(BAD, 255), false);
+                canvas.text(SMALL, "A again", x1 - 18.0, y + 2.0, rgba(BAD, 255), true);
             } else {
-                let ink = if selected { ON_YELLOW } else { TEXT };
                 let name = shortened(canvas, BIG, &name, 190.0);
-                canvas.text(BIG, &name, x0 + 27.0, y, rgba(ink, 255), false);
+                canvas.text(BIG, &name, x0 + 27.0, y, rgba(TEXT, 255), false);
                 if !value.is_empty() {
                     let value = shortened(canvas, BIG, &value, 124.0);
                     let value = if selected && field == Field::Layout { format!("< {value} >") } else { value };
                     if selected {
                         let pill_width = (canvas.measure(BIG, &value) + 14.0).min(150.0);
-                        canvas.fill([x1 - 17.0 - pill_width, y, x1 - 17.0, y + 17.0], rgba(HEADER, 255));
-                        canvas.outline([x1 - 17.0 - pill_width, y, x1 - 17.0, y + 17.0], 1.0, rgba(EDGE, 255));
-                        canvas.text(BIG, &value, x1 - 24.0, y, rgba(HIGHLIGHT, 255), true);
+                        canvas.fill([x1 - 17.0 - pill_width, y, x1 - 17.0, y + 17.0], rgba(CHIP, 255));
+                        canvas.text(BIG, &value, x1 - 24.0, y, rgba(YELLOW, 255), true);
                     } else {
-                        canvas.text(BIG, &value, x1 - 18.0, y, rgba(ACCENT, 255), true);
+                        canvas.text(BIG, &value, x1 - 18.0, y, rgba(QUIET, 255), true);
                     }
                 }
             }
         }
-        canvas.fill([x0 + 10.0, help_top, x1 - 10.0, y1 - 31.0], rgba(SKY, 255));
-        canvas.outline([x0 + 10.0, help_top, x1 - 10.0, y1 - 31.0], 1.0, rgba(EDGE, 255));
+        canvas.fill([x0 + 10.0, help_top, x1 - 10.0, y1 - 31.0], rgba(ROW_BG, 255));
+        canvas.outline([x0 + 10.0, help_top, x1 - 10.0, y1 - 31.0], 1.0, rgba(CHIP, 255));
         let fields: Vec<Field> = sections(self.page, profile).into_iter().flat_map(|(_, fields)| fields).collect();
         if let Some(&field) = fields.get(self.cursor) {
             let blurb = if self.page == Page::Stats {
@@ -858,14 +859,15 @@ impl Menu {
                 canvas.text(SMALL, text, x0 + 14.0, help_top + 4.0 + line as f32 * 16.0, rgba(TEXT, 255), false);
             }
         }
-        canvas.fill([x0 + 10.0, y1 - 27.0, x1 - 10.0, y1 - 26.0], rgba(EDGE, 255));
-        canvas.fill([x0 + 13.0, y1 - 23.0, x0 + 26.0, y1 - 8.0], rgba(HIGHLIGHT, 255));
-        canvas.text(SMALL, "A", x0 + 19.5 + canvas.measure(SMALL, "A") / 2.0, y1 - 22.0, rgba([42, 29, 12], 255), true);
-        canvas.text(SMALL, "Select", x0 + 31.0, y1 - 21.0, rgba(DIM, 255), false);
-        canvas.fill([x0 + 77.0, y1 - 23.0, x0 + 90.0, y1 - 8.0], rgba(HIGHLIGHT, 255));
-        canvas.text(SMALL, "B", x0 + 83.5 + canvas.measure(SMALL, "B") / 2.0, y1 - 22.0, rgba([42, 29, 12], 255), true);
-        canvas.text(SMALL, "Back", x0 + 95.0, y1 - 21.0, rgba(DIM, 255), false);
-        canvas.text(SMALL, "Left/right  change", x1 - 14.0, y1 - 21.0, rgba(DIM, 255), true);
+        // Look.HAIRLINE + key chips (banana on Look.ON_YELLOW).
+        canvas.fill([x0 + 10.0, y1 - 27.0, x1 - 10.0, y1 - 26.0], rgba(CHIP, 255));
+        canvas.fill([x0 + 13.0, y1 - 23.0, x0 + 26.0, y1 - 8.0], rgba(YELLOW, 255));
+        canvas.text(SMALL, "A", x0 + 19.5 + canvas.measure(SMALL, "A") / 2.0, y1 - 22.0, rgba(ON_YELLOW, 255), true);
+        canvas.text(SMALL, "Select", x0 + 31.0, y1 - 21.0, rgba(QUIET, 255), false);
+        canvas.fill([x0 + 77.0, y1 - 23.0, x0 + 90.0, y1 - 8.0], rgba(YELLOW, 255));
+        canvas.text(SMALL, "B", x0 + 83.5 + canvas.measure(SMALL, "B") / 2.0, y1 - 22.0, rgba(ON_YELLOW, 255), true);
+        canvas.text(SMALL, "Back", x0 + 95.0, y1 - 21.0, rgba(QUIET, 255), false);
+        canvas.text(SMALL, "Left/right  change", x1 - 14.0, y1 - 21.0, rgba(QUIET, 255), true);
     }
 }
 
@@ -879,19 +881,19 @@ pub fn preparing(canvas: &mut Canvas, (width, height): (u32, u32), done: usize, 
     canvas.logo(((width - logo_width) / 2.0).round(), height / 2.0 - 52.0 - logo_height, rgba(TEXT, 255));
     centred(canvas, BIG, if loading { "Loading shaders" } else { "Preparing shaders" }, height / 2.0 - 40.0, TEXT);
     let (left, right, top) = (width * 0.2, width * 0.8, height / 2.0);
-    canvas.fill([left, top, right, top + 10.0], rgba([32, 48, 72], 255));
-    canvas.fill([left, top, left + (right - left) * done as f32 / total.max(1) as f32, top + 10.0], rgba(TEXT, 255));
+    canvas.fill([left, top, right, top + 10.0], rgba(ROW_BG, 255));
+    canvas.fill([left, top, left + (right - left) * done as f32 / total.max(1) as f32, top + 10.0], rgba(YELLOW, 255));
     let count = match remaining.map(|time| time.as_secs()) {
         Some(seconds @ 60..) => format!("{done} of {total}, about {} min left", seconds.div_ceil(60)),
         Some(seconds) => format!("{done} of {total}, about {} s left", seconds.max(1)),
         None => format!("{done} of {total}"),
     };
-    centred(canvas, SMALL, &count, top + 22.0, DIM);
+    centred(canvas, SMALL, &count, top + 22.0, QUIET);
     if loading {
-        centred(canvas, SMALL, "The ones built before, a few seconds every start", top + 44.0, DIM);
+        centred(canvas, SMALL, "The ones built before, a few seconds every start", top + 44.0, QUIET);
         centred(canvas, SMALL, "Press B to skip the rest, which load as you play", top + 80.0, TEXT);
     } else {
-        centred(canvas, SMALL, "Only on a first start, or when the game used new ones last time", top + 44.0, DIM);
+        centred(canvas, SMALL, "Only on a first start, or when the game used new ones last time", top + 44.0, QUIET);
         centred(canvas, SMALL, "Press B to skip the rest, which build as you play", top + 80.0, TEXT);
     }
 }
@@ -963,7 +965,7 @@ impl Status {
         let mut x = 14.0;
         let mut drawn = Vec::new();
         if let Some(battery) = self.battery {
-            let color = rgba(if battery <= 15 { WARNING } else { TEXT }, 255);
+            let color = rgba(if battery <= 15 { BAD } else { TEXT }, 255);
             let y = top + 7.0;
             drawn.push(([x, y, x + 22.0, y + 11.0], 1.5, color));
             drawn.push(([x + 22.0, y + 3.5, x + 24.0, y + 7.5], 0.0, color));
