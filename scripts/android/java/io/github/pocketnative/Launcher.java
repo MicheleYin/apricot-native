@@ -184,10 +184,7 @@ public final class Launcher extends Activity {
         root.setBackgroundColor(PocketUi.background(this));
         root.setFitsSystemWindows(true);
 
-        LinearLayout bar = new LinearLayout(this);
-        bar.setOrientation(LinearLayout.HORIZONTAL);
-        PocketUi.padToolbar(bar);
-        settingsButton = button("Settings", v -> showDevice(true));
+        settingsButton = PocketUi.button(this, "Settings", PocketUi.Kind.TONAL, v -> showDevice(true));
         settingsButton.setOnClickListener(v -> {
             if (gameSettingsPageVisible) {
                 showGameDetails(activeGamePageFolder);
@@ -199,18 +196,17 @@ public final class Launcher extends Activity {
                 showDevice(true);
             }
         });
-        TextView brand = PocketUi.title(this, "Pocket Native");
-        brand.setTextSize(TypedValue.COMPLEX_UNIT_SP, PocketUi.TEXT_HEADING);
-        bar.addView(brand, new LinearLayout.LayoutParams(0,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        LinearLayout trailing = PocketUi.row(this);
         Button updateButton = PocketUi.button(this, "Update", PocketUi.Kind.QUIET, v -> update());
-        bar.addView(updateButton, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(PocketUi.CONTROL_MIN)));
+        trailing.addView(updateButton);
         LinearLayout.LayoutParams settingsParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(PocketUi.CONTROL_MIN));
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         settingsParams.leftMargin = dp(PocketUi.SPACE_2);
-        bar.addView(settingsButton, settingsParams);
-        root.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        trailing.addView(settingsButton, settingsParams);
+        LinearLayout bar = PocketUi.header(this, null, "Pocket Native", version(), trailing);
+        PocketUi.padToolbar(bar);
+        root.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
 
         FrameLayout body = new FrameLayout(this);
         libraryPage = new LibraryPage(this,
@@ -330,12 +326,15 @@ public final class Launcher extends Activity {
         return params;
     }
 
-    /** A warm focus fill keeps controller and keyboard focus visible. */
-    private static StateListDrawable highlight(int normal) {
+    /** Banana focus fill keeps controller and keyboard focus visible. */
+    private StateListDrawable highlight(int normal) {
         StateListDrawable states = new StateListDrawable();
-        states.addState(new int[] {android.R.attr.state_pressed}, new ColorDrawable(0xFFF2BE45));
-        states.addState(new int[] {android.R.attr.state_focused}, new ColorDrawable(0xFFFFD978));
-        states.addState(new int[] {android.R.attr.state_selected}, new ColorDrawable(0xFFFFD978));
+        states.addState(new int[] {android.R.attr.state_pressed},
+                new ColorDrawable(PocketUi.bananaDeepColor()));
+        states.addState(new int[] {android.R.attr.state_focused},
+                new ColorDrawable(PocketUi.bananaColor()));
+        states.addState(new int[] {android.R.attr.state_selected},
+                new ColorDrawable(PocketUi.bananaColor()));
         states.addState(new int[] {}, new ColorDrawable(normal));
         return states;
     }
@@ -367,16 +366,16 @@ public final class Launcher extends Activity {
 
     private void styleSelected(Button button, boolean selected) {
         button.setSelected(selected);
-        int selectedFill = PocketUi.background(this);
+        int fill = selected ? PocketUi.bananaColor() : PocketUi.tonalSurfaceColor(this);
         StateListDrawable states = new StateListDrawable();
         states.addState(new int[] {android.R.attr.state_focused},
-                PocketUi.round(this, selectedFill, 16, 0xFF8A5412, 2));
+                PocketUi.round(this, fill, PocketUi.RADIUS_CONTROL, PocketUi.focusColor(this), 2));
         states.addState(new int[] {android.R.attr.state_selected},
-                PocketUi.round(this, selectedFill, 16, 0xFFC78B2B, 2));
+                PocketUi.round(this, PocketUi.bananaColor(), PocketUi.RADIUS_CONTROL, 0, 0));
         states.addState(new int[] {},
-                PocketUi.round(this, PocketUi.background(this), 16, 0xFFE7D6BD, 1));
+                PocketUi.round(this, fill, PocketUi.RADIUS_CONTROL, 0, 0));
         button.setBackground(PocketUi.ripple(this, states));
-        button.setTextColor(PocketUi.textColor(this));
+        button.setTextColor(selected ? PocketUi.onBananaColor() : PocketUi.textColor(this));
     }
 
     private Spinner spinner(String[] options) {
@@ -551,15 +550,13 @@ public final class Launcher extends Activity {
     }
 
     private void styleLibraryFilter(TextView button, boolean selected) {
-        int fill = selected ? 0xFFFFD978 : PocketUi.background(this);
-        int stroke = selected ? 0xFFC78B2B : 0xFFE7D6BD;
+        int fill = selected ? PocketUi.bananaColor() : PocketUi.tonalSurfaceColor(this);
         button.setSelected(selected);
-        button.setTextColor(selected ? 0xFF3B2611 : PocketUi.textColor(this));
-        button.setMinHeight(dp(PocketUi.CONTROL_MIN - 8));
-        button.setPadding(dp(PocketUi.SPACE_2), dp(PocketUi.SPACE_1),
-                dp(PocketUi.SPACE_2), dp(PocketUi.SPACE_1));
+        button.setTextColor(selected ? PocketUi.onBananaColor() : PocketUi.textColor(this));
+        button.setMinHeight(dp(PocketUi.CONTROL_MIN));
+        button.setPadding(dp(18), 0, dp(18), 0);
         button.setBackground(PocketUi.ripple(this,
-                PocketUi.round(this, fill, PocketUi.RADIUS_CHIP, stroke, selected ? 1.5f : 1f)));
+                PocketUi.round(this, fill, PocketUi.RADIUS_CONTROL, 0, 0)));
     }
 
     private void styleLibraryFilterChips() {
@@ -1027,11 +1024,12 @@ public final class Launcher extends Activity {
                 String gameName = name(folder);
                 TextView letter = new TextView(Launcher.this);
                 letter.setText(gameName.isEmpty() ? "?" : gameName.substring(0, 1).toUpperCase(Locale.ROOT));
-                letter.setTextColor(PocketUi.textColor(Launcher.this));
+                letter.setTextColor(PocketUi.onBananaColor());
                 letter.setTextSize(TypedValue.COMPLEX_UNIT_SP, 36);
+                letter.setTypeface(PocketUi.face(800));
                 letter.setGravity(Gravity.CENTER);
-                letter.setBackground(PocketUi.round(Launcher.this, 0xFFFFD978,
-                        PocketUi.RADIUS_CONTROL, 0, 0));
+                letter.setBackground(PocketUi.round(Launcher.this, PocketUi.bananaColor(),
+                        PocketUi.RADIUS_TILE, 0, 0));
                 cover.addView(letter, new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             }
@@ -1981,7 +1979,7 @@ public final class Launcher extends Activity {
                 TextView title = text(label, (int) PocketUi.TEXT_BODY, PocketUi.textColor(this));
                 title.setTypeface(null, android.graphics.Typeface.BOLD);
                 TextView current = text(shownValue, (int) PocketUi.TEXT_SMALL, followsDefault
-                        ? PocketUi.mutedColor(this) : 0xFF9A641A);
+                        ? PocketUi.mutedColor(this) : PocketUi.accentColor(this));
                 setting.addView(title);
                 setting.addView(current);
                 setting.setContentDescription(label + ": " + shownValue);
@@ -2999,7 +2997,7 @@ public final class Launcher extends Activity {
     }
 
     private ProgressBar bar() {
-        ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        ProgressBar bar = Strip.card(this);
         bar.setMax(1000);
         return bar;
     }
@@ -3534,7 +3532,7 @@ public final class Launcher extends Activity {
         PocketUi.padDialog(box);
         TextView label = new TextView(this);
         label.setText("Copying...");
-        ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        ProgressBar bar = Strip.card(this);
         bar.setMax(1000);
         box.addView(label);
         box.addView(bar);
