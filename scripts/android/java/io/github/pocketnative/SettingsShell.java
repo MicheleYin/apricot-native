@@ -1,0 +1,30 @@
+package io.github.pocketnative;
+
+/**
+ * Peanuts Settings layout mode from screen size. Pure Java so JDK tests can
+ * check thresholds without the Android SDK.
+ */
+final class SettingsShell {
+    static final int WIDE_DP = 600;
+    static final int SIDEBAR_DP = 196;
+
+    enum Mode {
+        /** Tablet: section tiles, then a section page; Back returns to tiles. */
+        HUB,
+        /** Wide phone: left sidebar + right detail. */
+        SIDEBAR,
+        /** Narrow phone: one section page + drawer of sections. */
+        PAGE,
+        /** Per-game / non-device settings: caller keeps rail / spinner. */
+        NONE
+    }
+
+    private SettingsShell() {}
+
+    static Mode mode(boolean deviceShell, int smallestWidthDp, int widthDp) {
+        if (!deviceShell) return Mode.NONE;
+        if (smallestWidthDp >= WIDE_DP) return Mode.HUB;
+        if (widthDp >= WIDE_DP) return Mode.SIDEBAR;
+        return Mode.PAGE;
+    }
+}
