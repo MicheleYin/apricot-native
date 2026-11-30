@@ -44,16 +44,11 @@ public final class PageModelsTest {
                 "reverse_tilt_x", "reverse_tilt_y", "touch-controls")),
                 "Controls keeps Touch controls and exposes the serialized global controls");
         check(itemIds(sections, "library").equals(Arrays.asList(
-                "game-discovery", "rescan-games", "build-games", "build_precache")),
-                "Library exposes rescan, build queue, and precache shaders");
+                "game-discovery", "rescan-games", "build_precache")),
+                "Library exposes rescan and precache; Build is per-game only");
         check(item(sections, "library", "rescan-games") instanceof PageModels.Action
                 && item(sections, "library", "rescan-games").description.contains("without building"),
                 "library rescan lists games without building");
-        check(item(sections, "library", "build-games") instanceof PageModels.Action
-                && "Build all…".equals(item(sections, "library", "build-games").title)
-                && item(sections, "library", "build-games").description.toLowerCase().contains("queue")
-                && item(sections, "library", "build-games").description.toLowerCase().contains("update"),
-                "Build all… opens the bulk queue; per-game Update is on Manage / game page");
         setting(sections, "library", "build_precache", "true", "true", "false");
         check(item(sections, "storage", "choose-packs-folder") instanceof PageModels.Action
                 && item(sections, "storage", "choose-originals-folder") instanceof PageModels.Action

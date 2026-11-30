@@ -145,12 +145,11 @@ are its update and rebuild.
 3. **Build a game from Manage or the game page.** Tap a Build needed cover
    → **Build**, or open the game page **Build settings**. **Update** there
    rebuilds a pack stamped with an older Pocket Native. Progress stays on
-   the cover. For several first builds, use Home **Build all…**.
+   the cover and in the notification.
 4. **Add console keys** if your games need them (a `.cia`, or an
    encrypted game).
-5. On **Build all…**, tick games in the queue if needed, and use
-   **Precache shaders** in Settings if you want it, then Start. You can
-   leave the app: the progress is in the notification.
+5. **Precache shaders** in Settings › Library if you want shaders worked
+   out ahead of the first start.
 
 The first build downloads a compiler once. Each game shows up in the
 library as soon as it's scanned (Build needed) and becomes Ready after
@@ -198,8 +197,7 @@ ArkOS), and your games are under Ports.
    **Settings > Storage**), pick the folder that contains your game
    folders, and allow access. The library scans it for folders with
    `game.3ds` and lists them with a **Build needed** chip when they are
-   not compiled yet. Build or Update from Manage / the game page (or use
-   Build all… for a bulk first-build queue).
+   not compiled yet. Build or Update each title from Manage / the game page.
 
 Games stay in the folder you chose. Uninstalling the app does not remove
 that shared folder. To update the app, install a newer `.apk` over the
@@ -340,8 +338,8 @@ Then:
 
 **The Android app** looks for a new version itself and offers to download
 and install it, your games and saves stay. Games built on the phone: open
-**Manage** or the game page and tap **Update** (or **Update all outdated…**
-on Build all…) to rebuild with the new version from their own copies.
+**Manage** or the game page and tap **Update** to rebuild with the new
+version from their own copies.
 
 The menu shows which version you're running, at the top.
 
