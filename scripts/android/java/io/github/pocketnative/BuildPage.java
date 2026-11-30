@@ -99,12 +99,15 @@ final class BuildPage {
         scroll.setFillViewport(true);
         LinearLayout page = PocketUi.page(context);
 
+        // Title + back live in the Launcher bar; mode toggle stays on-page.
         View mode = PocketUi.button(context,
                 model.updating ? "New games" : "Update games", PocketUi.Kind.TONAL,
                 view -> callbacks.onModeChanged(!model.updating));
         mode.setSelected(model.updating);
-        page.addView(PocketUi.header(context, PocketUi.back(context, view -> callbacks.onBack()),
-                "Build games", mode), PocketUi.fill());
+        LinearLayout tools = PocketUi.row(context);
+        tools.setGravity(android.view.Gravity.CENTER_VERTICAL | android.view.Gravity.END);
+        tools.addView(mode, PocketUi.wrap());
+        page.addView(tools);
 
         if (!model.listHelp.isEmpty()) {
             page.addView(PocketUi.small(context, model.listHelp), rowParams(context));
@@ -242,8 +245,7 @@ final class BuildPage {
             }
             page.addView(progress, rowParams(context));
         }
-        page.addView(PocketUi.button(context, "Back to games", PocketUi.Kind.QUIET,
-                view -> callbacks.onBack()), rowParams(context));
+        // Back is only the header leading control (no second "Back to games" button).
         scroll.addView(page);
         return scroll;
     }

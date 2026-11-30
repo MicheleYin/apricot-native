@@ -141,7 +141,10 @@ public final class Launcher extends Activity {
     /** the game list, and Settings in its place while that destination is open. */
     private View gamesPage;
     private FrameLayout devicePage;
+    private FrameLayout toolbarHost;
+    private Button updateButton;
     private Button settingsButton;
+    private View.OnClickListener settingsAction;
     private boolean resumedBefore;
     private AlertDialog gameSettingsDialog;
     private AlertDialog gameSettingsChoiceDialog;
@@ -182,29 +185,16 @@ public final class Launcher extends Activity {
         root.setBackgroundColor(PocketUi.background(this));
         root.setFitsSystemWindows(true);
 
+        updateButton = PocketUi.button(this, "Update", PocketUi.Kind.QUIET, v -> update());
         settingsButton = PocketUi.button(this, "Settings", PocketUi.Kind.TONAL, v -> showDevice(true));
+        settingsAction = v -> showDevice(true);
         settingsButton.setOnClickListener(v -> {
-            if (gameSettingsPageVisible) {
-                showGameDetails(activeGamePageFolder);
-            } else if (gameOverviewVisible) {
-                returnToGameLibrary();
-            } else if (devicePage.getVisibility() == View.VISIBLE) {
-                showLibrary();
-            } else {
-                showDevice(true);
-            }
+            if (settingsAction != null) settingsAction.onClick(v);
         });
-        LinearLayout trailing = PocketUi.row(this);
-        Button updateButton = PocketUi.button(this, "Update", PocketUi.Kind.QUIET, v -> update());
-        trailing.addView(updateButton);
-        LinearLayout.LayoutParams settingsParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        settingsParams.leftMargin = dp(PocketUi.SPACE_2);
-        trailing.addView(settingsButton, settingsParams);
-        LinearLayout bar = PocketUi.header(this, null, "Pocket Native", version(), trailing);
-        PocketUi.padToolbar(bar);
-        root.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+        toolbarHost = new FrameLayout(this);
+        root.addView(toolbarHost, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
+        showLibraryChrome();
 
         FrameLayout body = new FrameLayout(this);
         libraryPage = new LibraryPage(this,
@@ -1081,8 +1071,7 @@ public final class Launcher extends Activity {
         buildPage.setVisibility(View.GONE);
         gamesPage.setVisibility(View.GONE);
         devicePage.setVisibility(View.VISIBLE);
-        settingsButton.setText("Back to library");
-        styleSelected(settingsButton, false);
+        showBackChrome(name(folder), this::returnToGameLibrary);
         renderGameOverview();
         updateLauncherSecondDisplay();
     }
@@ -1302,11 +1291,10 @@ public final class Launcher extends Activity {
             devicePage.setVisibility(View.VISIBLE);
             gamesPage.setVisibility(View.GONE);
             buildPage.setVisibility(View.GONE);
-            settingsButton.setText("Back to game");
-            styleSelected(settingsButton, false);
 
             String title = name(folder) + " settings";
             String subtitle = gameSettingsAreaTitle(areaId);
+            showBackChrome(title, () -> showGameDetails(folder));
             String note = "Default follows the global setting, this game's profile, or built-in defaults. "
                     + "Changes apply to this game only. Pocket Native " + version()
                     + "\nD-pad: move · A / Enter: choose · B / Back: return.";
@@ -1380,17 +1368,11 @@ public final class Launcher extends Activity {
                     });
                 }
             }
-            LinearLayout page = settingsColumn();
-            PocketUi.padPage(page);
-            page.addView(button("Back to game", view -> showGameDetails(folder)),
-                    settingsButtonParams());
-            page.addView(settings, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
             devicePage.removeAllViews();
-            devicePage.addView(page, new FrameLayout.LayoutParams(
+            devicePage.addView(settings, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            PocketUi.enter(page);
-            page.post(() -> {
+            PocketUi.enter(settings);
+            settings.post(() -> {
                 View focus = null;
                 if (gameSettingsNavFocused) {
                     focus = findFocusableText(settings, gameSettingsSectionName);
@@ -2894,7 +2876,6 @@ public final class Launcher extends Activity {
     /** the list shows the games built already, to build again, not a folder's. */
     private boolean updating;
     private File pendingRebuild;
-    private Button updateButton;
     private ProgressBar currentBar, totalBar;
     private Button folderButton, selectAll, startButton;
     private boolean buildPageCreated;
@@ -2962,8 +2943,7 @@ public final class Launcher extends Activity {
         devicePage.setVisibility(View.GONE);
         buildPage.setVisibility(View.VISIBLE);
         gamesPage.setVisibility(View.GONE);
-        settingsButton.setText("Settings");
-        settingsButton.setSelected(false);
+        showBackChrome("Build games", () -> showBuild(false));
         if (!buildPageCreated) {
             makeBuildPage();
         } else if (pendingRebuild != null) {
@@ -3806,9 +3786,38 @@ public final class Launcher extends Activity {
         buildPage.setVisibility(View.GONE);
         devicePage.setVisibility(View.GONE);
         gamesPage.setVisibility(View.VISIBLE);
+        showLibraryChrome();
+        updateLauncherSecondDisplay();
+    }
+
+    /** Peanuts-style single chrome: library = app title; other screens = back + screen title. */
+    private void showLibraryChrome() {
         settingsButton.setText("Settings");
         styleSelected(settingsButton, false);
-        updateLauncherSecondDisplay();
+        settingsAction = v -> showDevice(true);
+        setToolbarChrome(null, "Pocket Native", version(), true, true);
+    }
+
+    private void setToolbarChrome(View leading, CharSequence title, CharSequence subtitle,
+            boolean showUpdate, boolean showSettings) {
+        toolbarHost.removeAllViews();
+        LinearLayout trailing = PocketUi.row(this);
+        if (showUpdate) trailing.addView(updateButton, PocketUi.wrap());
+        if (showSettings) {
+            LinearLayout.LayoutParams settingsParams = PocketUi.wrap();
+            if (showUpdate) settingsParams.leftMargin = dp(PocketUi.SPACE_2);
+            trailing.addView(settingsButton, settingsParams);
+        }
+        View trailingView = trailing.getChildCount() == 0 ? null : trailing;
+        LinearLayout bar = PocketUi.header(this, leading, title, subtitle, trailingView);
+        PocketUi.padToolbar(bar);
+        toolbarHost.addView(bar, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    }
+
+    private void showBackChrome(CharSequence title, Runnable onBack) {
+        settingsAction = null;
+        setToolbarChrome(PocketUi.back(this, v -> onBack.run()), title, null, false, false);
     }
 
     /** Settings replaces the library; selecting Library always returns to it. */
@@ -3825,8 +3834,7 @@ public final class Launcher extends Activity {
         buildPage.setVisibility(View.GONE);
         devicePage.setVisibility(View.VISIBLE);
         gamesPage.setVisibility(View.GONE);
-        settingsButton.setText("Back to library");
-        styleSelected(settingsButton, false);
+        showBackChrome("Settings", this::showLibrary);
 
         boolean secondDisplay = DisplayScreens.available(this);
         File gameRoot = configuredGameRoot();
@@ -4126,12 +4134,9 @@ public final class Launcher extends Activity {
         buildPage.setVisibility(View.GONE);
         devicePage.setVisibility(View.VISIBLE);
         gamesPage.setVisibility(View.GONE);
-        settingsButton.setText("Back to library");
-        styleSelected(settingsButton, false);
+        showBackChrome("Settings", this::showLibrary);
         LinearLayout page = settingsColumn();
         PocketUi.padPage(page);
-        TextView heading = PocketUi.title(this, "Settings");
-        page.addView(heading);
         TextView subtitle = PocketUi.body(this, "Applies to every game");
         subtitle.setTextColor(PocketUi.mutedColor(this));
         subtitle.setPadding(0, 0, 0, dp(PocketUi.SPACE_2));
