@@ -1,8 +1,13 @@
 # Start here
 
-Apricot Native doesn't come with games, and it doesn't play your game
-files directly. Each of your 3DS games is rebuilt into a program made for
-your device first. There are two ways to do that:
+**Apricot Native** is a fork of
+[Pocket Native](https://github.com/whovian64/pocket-native) for Nintendo
+**3DS** games. It uses **ahead-of-time (AOT) recompilation** (not classic
+emulation while you play): Pocket DS titles are rebuilt into a native program
+for Android and Linux handhelds. It is developed and tested on an **AYN Thor**.
+It doesn't come with games, and it doesn't play your dumps directly. Each of
+your 3DS games is AOT-recompiled for your device first. There are two ways to
+do that:
 
 - **On a PC (Windows or Linux)** with the kit, a program for any device:
   drop your games on it, then copy the `Apricot Native` folder it makes to
