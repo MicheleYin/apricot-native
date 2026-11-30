@@ -235,11 +235,40 @@ final class LibraryPage {
             list.addView(empty, PocketUi.fill());
             return;
         }
+        // Peanuts Home: cover grid (4 cols on tablet, 3 on phone).
+        int columns = context.getResources().getConfiguration().screenWidthDp >= 600 ? 4 : 3;
+        LinearLayout grid = new LinearLayout(context);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout row = null;
         for (int index = 0; index < next.games.size(); index++) {
-            View card = gameCard(next.games.get(index));
-            list.addView(card, PocketUi.gapBottom(context, PocketUi.GAP));
-            PocketUi.enter(card, index * 24L);
+            if (index % columns == 0) {
+                row = new LinearLayout(context);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.TOP);
+                grid.addView(row, PocketUi.gapBottom(context, PocketUi.GAP));
+            }
+            View tile = coverTile(next.games.get(index));
+            LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (index % columns < columns - 1) {
+                cell.rightMargin = PocketUi.dp(context, PocketUi.SPACE_2);
+            }
+            row.addView(tile, cell);
+            PocketUi.enter(tile, index * 24L);
         }
+        int trailing = next.games.size() % columns;
+        if (trailing != 0 && row != null) {
+            for (int i = trailing; i < columns; i++) {
+                View spacer = new View(context);
+                LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                if (i < columns - 1) {
+                    cell.rightMargin = PocketUi.dp(context, PocketUi.SPACE_2);
+                }
+                row.addView(spacer, cell);
+            }
+        }
+        list.addView(grid, PocketUi.fill());
     }
 
     /**
@@ -382,31 +411,48 @@ final class LibraryPage {
         return card;
     }
 
-    private View gameCard(GameItem game) {
-        LinearLayout card = PocketUi.card(context);
-        card.setFocusable(true);
-        card.setClickable(true);
-        card.setTag("game-card:" + game.id);
-        gameCards.put(game.id, card);
+    /** Peanuts-style cover cell: art, name, status chip; tap plays / opens. */
+    private View coverTile(GameItem game) {
+        LinearLayout cell = new LinearLayout(context);
+        cell.setOrientation(LinearLayout.VERTICAL);
+        cell.setFocusable(true);
+        cell.setClickable(true);
+        cell.setTag("game-card:" + game.id);
+        gameCards.put(game.id, cell);
+        cell.setBackground(PocketUi.round(context, android.graphics.Color.TRANSPARENT,
+                PocketUi.RADIUS_CONTROL, 0, 0));
+        cell.setPadding(PocketUi.dp(context, 2), PocketUi.dp(context, 2),
+                PocketUi.dp(context, 2), PocketUi.dp(context, 2));
 
-        LinearLayout header = PocketUi.row(context);
-        TextView cover = PocketUi.tile(context, game.title, 56);
+        TextView cover = PocketUi.tile(context, game.title, 96);
         if (game.iconPath != null) {
             android.graphics.Bitmap bitmap = BitmapFactory.decodeFile(game.iconPath);
             if (bitmap != null) PocketUi.tileIcon(cover, bitmap);
         }
-        LinearLayout.LayoutParams coverParams = new LinearLayout.LayoutParams(
-                PocketUi.dp(context, 56), PocketUi.dp(context, 56));
-        coverParams.rightMargin = PocketUi.dp(context, PocketUi.GAP);
-        header.addView(cover, coverParams);
+        cover.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, PocketUi.dp(context, 96)));
+        cell.addView(cover);
 
-        LinearLayout text = new LinearLayout(context);
-        text.setOrientation(LinearLayout.VERTICAL);
+        if (game.building && !game.queued) {
+            ProgressBar strip = Strip.card(context);
+            strip.setTag("build-strip");
+            strip.setMax(100);
+            strip.setIndeterminate(game.buildPercent < 0);
+            if (game.buildPercent >= 0) {
+                strip.setProgress(Math.max(0, Math.min(100, game.buildPercent)));
+            }
+            LinearLayout.LayoutParams stripParams = PocketUi.gapTop(context, PocketUi.SPACE_1);
+            stripParams.width = ViewGroup.LayoutParams.MATCH_PARENT;
+            stripParams.height = PocketUi.dp(context, 4);
+            cell.addView(strip, stripParams);
+        }
+
         TextView title = PocketUi.label(context, game.title);
         title.setSingleLine(true);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        text.addView(title, PocketUi.fill());
-        text.addView(PocketUi.caption(context, game.id), PocketUi.fill());
+        title.setGravity(Gravity.CENTER_HORIZONTAL);
+        cell.addView(title, PocketUi.gapTop(context, PocketUi.SPACE_2));
+
         CharSequence readinessLabel;
         int readinessColor;
         if (game.building) {
@@ -427,70 +473,24 @@ final class LibraryPage {
         }
         TextView readiness = PocketUi.status(context, readinessLabel, readinessColor);
         readiness.setTag("build-status");
-        text.addView(readiness, PocketUi.gapTop(context, PocketUi.SPACE_1));
+        readiness.setGravity(Gravity.CENTER_HORIZONTAL);
+        cell.addView(readiness, PocketUi.gapTop(context, PocketUi.SPACE_1));
         String detail = !game.buildDetail.isEmpty() ? game.buildDetail : game.status;
-        if (!detail.isEmpty()) {
-            TextView detailView = PocketUi.small(context, detail);
+        if (!detail.isEmpty() && game.building) {
+            TextView detailView = PocketUi.caption(context, detail);
             detailView.setTag("build-detail");
-            text.addView(detailView, PocketUi.fill());
-        }
-        header.addView(text, PocketUi.weight());
-        header.addView(PocketUi.more(context, "Options for " + game.title, view -> {
-            if (callbacks != null) {
-                callbacks.onGameSelected(game.id);
-                callbacks.onGameOptions(game.id);
-            }
-        }));
-        card.addView(header, PocketUi.fill());
-
-        if (game.building && !game.queued) {
-            ProgressBar strip = Strip.card(context);
-            strip.setTag("build-strip");
-            strip.setMax(100);
-            strip.setIndeterminate(game.buildPercent < 0);
-            if (game.buildPercent >= 0) {
-                strip.setProgress(Math.max(0, Math.min(100, game.buildPercent)));
-            }
-            LinearLayout.LayoutParams stripParams = PocketUi.gapTop(context, PocketUi.SPACE_2);
-            stripParams.width = ViewGroup.LayoutParams.MATCH_PARENT;
-            stripParams.height = PocketUi.dp(context, 6);
-            card.addView(strip, stripParams);
+            detailView.setGravity(Gravity.CENTER_HORIZONTAL);
+            detailView.setMaxLines(2);
+            cell.addView(detailView, PocketUi.fill());
         }
 
-        String actionLabel;
-        String actionIcon;
-        PocketUi.Kind actionKind;
-        if (game.building) {
-            actionLabel = game.queued ? "Queued" : "Building";
-            actionIcon = "ic_build";
-            actionKind = PocketUi.Kind.TONAL;
-        } else if (game.ready) {
-            actionLabel = "Play";
-            actionIcon = "ic_play";
-            actionKind = PocketUi.Kind.PRIMARY;
-        } else {
-            actionLabel = "Build";
-            actionIcon = "ic_build";
-            actionKind = PocketUi.Kind.TONAL;
-        }
-        PocketUi.Action primary = PocketUi.action(context, actionIcon, actionLabel, actionKind,
-                view -> {
-                    if (callbacks == null) return;
-                    callbacks.onGameSelected(game.id);
-                    if (game.building) callbacks.onOpenBuildProgress(game.id);
-                    else if (game.ready) callbacks.onPlay(game.id);
-                    else callbacks.onOpenDetails(game.id);
-                });
-        primary.setEnabled(!game.queued);
-        card.addView(primary, PocketUi.gapTop(context, PocketUi.GAP));
-
-        String description = game.title + ", " + readinessLabel
-                + (detail.isEmpty() ? "" : ", " + detail);
-        card.setContentDescription(description);
-        card.setOnFocusChangeListener((view, focused) -> {
+        cell.setContentDescription(game.title + ", " + readinessLabel);
+        cell.setOnFocusChangeListener((view, focused) -> {
+            Motion.focus(cover, focused, false);
             if (focused && callbacks != null) callbacks.onGameSelected(game.id);
         });
-        card.setOnKeyListener((view, keyCode, event) -> {
+        cell.setOnKeyListener((view, keyCode, event) -> {
+            Haptics.focusKey(view, event);
             if (keyCode == KeyEvent.KEYCODE_BUTTON_Y && event.getAction() == KeyEvent.ACTION_DOWN
                     && event.getRepeatCount() == 0 && callbacks != null) {
                 callbacks.onGameSelected(game.id);
@@ -499,20 +499,22 @@ final class LibraryPage {
             }
             return false;
         });
-        card.setOnClickListener(view -> {
+        View.OnClickListener open = Feel.launch(view -> {
             if (callbacks == null) return;
             callbacks.onGameSelected(game.id);
             if (game.building) callbacks.onOpenBuildProgress(game.id);
             else if (game.ready) callbacks.onPlay(game.id);
             else callbacks.onOpenDetails(game.id);
         });
-        card.setOnLongClickListener(view -> {
+        cell.setOnClickListener(open);
+        cell.setOnLongClickListener(view -> {
             if (callbacks == null) return false;
+            Haptics.play(view, Haptics.Word.HEAVY);
             callbacks.onGameSelected(game.id);
             callbacks.onGameOptions(game.id);
             return true;
         });
-        return card;
+        return cell;
     }
 
     private static String required(String value) {

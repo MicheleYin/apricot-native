@@ -12,9 +12,9 @@ Branch `feature/android-app-feature-parity` already landed banana chrome, search
 | --- | --- | --- |
 | Launcher UI | Java Views in `android/app/.../dev/peanuts/ui` + `dev/nxnative/android` | Java Views in `scripts/android/java/io/github/pocketnative` |
 | Design system | `PUi.java` (copy of upstream `Ui.java`) + banana `colors.xml` / `themes.xml` | `PocketUi.java` (intentionally aligned with `PUi`) + matching `bn_*` colours |
-| Icons | `pi_*` / `pis_*` vector set (~120) via `Icons.java` / in-game `Look.java` | 9 `ic_*` vectors + **emoji tiles** (`emojiFor`) |
-| Interactions | `Feel`, `Haptics`, `Motion`, `MenuFeel`, `FocusFrame`, `PadFocus` | Mostly silent taps; no focus ring; no menu tones |
-| In-game menu | Android overlay: `ingame/GameMenu`, `Rail`, `BottomMenu`, `Look` | Rust canvas menu: `frontend/src/menu.rs` (+ pause HUD) |
+| Icons | `pi_*` / `pis_*` vector set (~120) via `Icons.java` / in-game `Look.java` | **Vendored `pi_*`/`pis_*` + `Icons.tile`** (emoji fallback only) |
+| Interactions | `Feel`, `Haptics`, `Motion`, `MenuFeel`, `FocusFrame`, `PadFocus` | **`Feel`/`Haptics`/`Motion`/`PadFocus`/`FocusFrame` ported**; MenuFeel still pending |
+| In-game menu | Android overlay: `ingame/GameMenu`, `Rail`, `BottomMenu`, `Look` | Rust `menu.rs` restyled to Peanuts Look greys + banana focus |
 | Software keyboard | Android sheets / in-game paths | `GameKeyboard.java` + Rust `keyboard.rs` fallback |
 | Back / B | `dispatchKeyEvent` + `PadFocus` + layered `onBackPressed` hooks | `onKeyDown` + partial `navigateUp()` |
 

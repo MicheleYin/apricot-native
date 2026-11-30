@@ -357,6 +357,19 @@ final class PageModels {
                 new Action("add-console-keys", "Console keys",
                         values.consoleKeysStatus,
                         "aes_keys.txt console keys cia encrypted games", true)));
+        boolean hapticsOn = !"false".equalsIgnoreCase(values.settingValue("haptics"));
+        boolean motionOn = !"false".equalsIgnoreCase(values.settingValue("motion"));
+        sections.add(section("app", "App",
+                setting("haptics", "Haptics",
+                        "A light tap when you move or choose in the launcher.",
+                        hapticsOn ? "true" : "false",
+                        choices("On", "true", "Off", "false"),
+                        "haptics vibrate feel touch feedback", true),
+                setting("motion", "Motion",
+                        "Soft motion when pages open and when focus moves.",
+                        motionOn ? "true" : "false",
+                        choices("On", "true", "Off", "false"),
+                        "motion animation reduced feel", true)));
         sections.add(section("diagnostics", "Diagnostics",
                 new Action("copy-logs", "Copy game logs to Downloads",
                         "Copy the latest game logs and Android exit details.",

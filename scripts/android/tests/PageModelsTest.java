@@ -33,8 +33,8 @@ public final class PageModelsTest {
 
         check(sectionIds(sections).equals(Arrays.asList(
                 "library", "storage", "display", "performance", "controls", "system",
-                "diagnostics")),
-                "global settings keep the existing sections and add Performance and 3DS system");
+                "app", "diagnostics")),
+                "global settings include App feel (haptics/motion) with Performance and 3DS system");
         check(itemIds(sections, "performance").equals(Arrays.asList(
                 "frame_cap", "power", "interpolate_to", "show_fps", "show_performance",
                 "show_clock", "show_building", "show_saving")),

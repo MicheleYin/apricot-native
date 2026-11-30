@@ -526,12 +526,13 @@ pub fn run(mut args: Vec<String>) {
         }
 
         if menu.open || tapped {
+            // FN / Android Back (mapped to FN) and L3+R2: one step back while the
+            // menu is open — subpage → Main → resume — matching B (peanuts).
             let action = if !menu.open {
                 menu.show();
                 Action::Redraw
             } else if tapped {
-                menu.open = false;
-                Action::Resume
+                menu.step_back(&profile)
             } else if menu_touch_edge && settings.menu_bottom_screen && zakuro_gpu::second_window() {
                 let (x, y) = second_touch.unwrap();
                 menu.touch(x * PANEL.0 as f32, y * PANEL.1 as f32, &mut settings, &mut game, &profile)
