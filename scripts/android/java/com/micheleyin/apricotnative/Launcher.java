@@ -173,6 +173,8 @@ public final class Launcher extends Activity {
     private String gameSettingsSearchText = "";
     private boolean gameOverviewVisible;
     private boolean gameSettingsPageVisible;
+    /** Game page › Saves: export / import / clear / per-game save folder. */
+    private boolean gameSavesPageVisible;
     private SettingsPage deviceSettingsPage;
     private boolean deviceAtHub = true;
     private BananaBackgroundView bananaBackground;
@@ -932,6 +934,9 @@ public final class Launcher extends Activity {
                         if (gameSettingsDialog.getButton(AlertDialog.BUTTON_POSITIVE) != null) {
                             gameSettingsDialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
                         }
+                    } else if (gameSavesPageVisible && activeGamePageFolder != null) {
+                        // "Back to game"
+                        showGameDetails(activeGamePageFolder);
                     } else if (gameSettingsPageVisible && activeGamePageFolder != null) {
                         // "Back to game"
                         showGameDetails(activeGamePageFolder);
@@ -963,6 +968,8 @@ public final class Launcher extends Activity {
                                     && gameSettingsChoiceDialog.isShowing())
                             || (gameSettingsDialog != null && gameSettingsDialog.isShowing())) {
                         return;
+                    } else if (gameSavesPageVisible && activeGamePageFolder != null) {
+                        showGameDetails(activeGamePageFolder);
                     } else if (gameSettingsPageVisible && activeGamePageFolder != null) {
                         // Explain mode has no secondary; keep a safe back-to-game.
                         showGameDetails(activeGamePageFolder);
@@ -1091,6 +1098,12 @@ public final class Launcher extends Activity {
                     gameSettingsSectionName.isEmpty()
                             ? "Settings for this game only."
                             : "Section: " + gameSettingsSectionName,
+                    "", "", "Back to game", dimmed);
+        }
+        if (gameSavesPageVisible && activeGamePageFolder != null) {
+            File folder = activeGamePageFolder;
+            return LauncherSecondDisplay.State.explain("Saves", name(folder),
+                    "Export, import, or clear this game's save, and choose its save folder.",
                     "", "", "Back to game", dimmed);
         }
         if (gameOverviewVisible && devicePage.getVisibility() == View.VISIBLE
@@ -1430,6 +1443,7 @@ public final class Launcher extends Activity {
         activeGamePageFolder = folder;
         gameOverviewVisible = true;
         gameSettingsPageVisible = false;
+        gameSavesPageVisible = false;
         gamesPage.setVisibility(View.GONE);
         devicePage.setVisibility(View.VISIBLE);
         showBackChrome(name(folder), this::returnToGameLibrary);
@@ -1502,7 +1516,7 @@ public final class Launcher extends Activity {
                 if (folder.getName().equals(gameId)) showGameFolders(folder);
             }
             @Override public void onManageSave(String gameId) {
-                if (folder.getName().equals(gameId)) manageSave(folder);
+                if (folder.getName().equals(gameId)) showGameSavesPage(folder);
             }
             @Override public void onMoveGame(String gameId) {
                 if (folder.getName().equals(gameId)) chooseMoveTarget(folder);
@@ -1555,7 +1569,7 @@ public final class Launcher extends Activity {
 
     private void routeGameArea(File folder, String areaId) {
         if (GamePage.AREA_SAVES.equals(areaId)) {
-            manageSave(folder);
+            showGameSavesPage(folder);
         } else if (GamePage.AREA_FILES.equals(areaId)) {
             showGameFolders(folder);
         } else if (GamePage.AREA_HELP.equals(areaId)) {
@@ -1663,6 +1677,7 @@ public final class Launcher extends Activity {
             activeGamePageFolder = folder;
             gameOverviewVisible = false;
             gameSettingsPageVisible = true;
+            gameSavesPageVisible = false;
             devicePage.setVisibility(View.VISIBLE);
             gamesPage.setVisibility(View.GONE);
 
@@ -1771,6 +1786,7 @@ public final class Launcher extends Activity {
         activeGamePageFolder = folder;
         gameOverviewVisible = true;
         gameSettingsPageVisible = false;
+        gameSavesPageVisible = false;
         if (devicePage.getVisibility() == View.VISIBLE) renderGameOverview();
         showGameSettingsLegacy(folder);
     }
@@ -2265,6 +2281,10 @@ public final class Launcher extends Activity {
             refresh();
             Toast.makeText(this, "Folder selected. The previous folder was left unchanged.",
                     Toast.LENGTH_LONG).show();
+            if (gameSavesPageVisible && activeGamePageFolder != null
+                    && preference.equals(FolderLocations.saveKey(activeGamePageFolder.getName()))) {
+                showGameSavesPage(activeGamePageFolder);
+            }
         } catch (IOException error) {
             Toast.makeText(this, "Could not remember that folder: " + error.getMessage(), Toast.LENGTH_LONG).show();
         }
@@ -3169,54 +3189,130 @@ public final class Launcher extends Activity {
         }
     }
 
-    private void manageSave(File folder) {
+    /**
+     * Game page › Saves: Peanuts-style rows for export, import, clear, and a
+     * per-game save folder override.
+     */
+    private void showGameSavesPage(File folder) {
+        if (folder == null) return;
         if (!isCanonicalLocation(folder)) {
             Toast.makeText(this, "This is an older copy. Make the game's remembered folder available before managing its save.",
                     Toast.LENGTH_LONG).show();
             return;
         }
-        if (!saveAllowed()) {
+        if (titleIsRunning(folder)) {
+            Toast.makeText(this, "Close this game before managing its save", Toast.LENGTH_LONG).show();
             return;
         }
-        try {
-            File save = checkedSaveDirectory(folder);
-            String id = SaveArchive.titleId(folder);
-            File latest = SaveArchive.latestBackup(getFilesDir(), folder, save);
-            List<String> actions = new ArrayList<>();
-            if (save.isDirectory()) {
-                actions.add("Export backup");
-            }
-            actions.add("Restore from file");
-            if (latest != null) {
-                actions.add("Restore last safety backup");
-            }
-            if (save.isDirectory()) {
-                actions.add("Delete save");
-            }
-            String status = save.isDirectory() ? "Savedata is present at " + save.getPath() + "."
-                    : "No savedata folder exists yet.";
-            String recovery = latest == null ? "" : "\nA safety backup is available in Apricot Native.";
-            PocketUi.dialog(this)
-                    .setTitle("Manage save")
-                    .setMessage(status + "\nOnly this game's selected savedata folder is managed; logs and other data are left alone."
-                            + recovery + "\nExport a backup to keep a copy outside Apricot Native.")
-                    .setItems(actions.toArray(new String[0]), (dialog, which) -> {
-                        String action = actions.get(which);
-                        if ("Export backup".equals(action)) {
-                            startSaveExport(folder);
-                        } else if ("Restore from file".equals(action)) {
-                            startSaveImport(folder);
-                        } else if ("Restore last safety backup".equals(action)) {
-                            confirmSafetyRestore(folder, latest);
-                        } else if ("Delete save".equals(action)) {
-                            confirmSaveDelete(folder);
-                        }
-                    })
-                    .setNegativeButton("Close", null)
-                    .show();
-        } catch (IOException error) {
-            Toast.makeText(this, "Could not locate this game's save: " + error.getMessage(), Toast.LENGTH_LONG).show();
+        if (storageMoveActive || saveFlowActive) {
+            saveAllowed();
+            return;
         }
+        File save;
+        try {
+            save = checkedSaveDirectory(folder);
+        } catch (IOException error) {
+            Toast.makeText(this, "Could not locate this game's save: " + error.getMessage(),
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        File latest = SaveArchive.latestBackup(getFilesDir(), folder, save);
+        boolean hasSave = save.isDirectory();
+        String override = prefs().getString(FolderLocations.saveKey(folder.getName()), "");
+        boolean customFolder = override != null && !override.isEmpty();
+
+        activeGamePageFolder = folder;
+        gameOverviewVisible = true;
+        gameSettingsPageVisible = false;
+        gameSavesPageVisible = true;
+        gamesPage.setVisibility(View.GONE);
+        devicePage.setVisibility(View.VISIBLE);
+        showBackChrome("Saves · " + name(folder), () -> showGameDetails(folder));
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        LinearLayout page = PocketUi.page(this);
+        page.addView(PocketUi.section(this, "Save data"));
+        page.addView(PocketUi.small(this, hasSave
+                        ? "Savedata is present. Only this game's selected savedata folder is managed; logs and other data stay."
+                        : "No savedata folder exists yet. Import a backup or play the game to create one."),
+                PocketUi.gapTop(this, PocketUi.SPACE_2));
+
+        LinearLayout actions = PocketUi.listCard(this);
+        actions.addView(PocketUi.setting(this, "save-up", "Export backup", v -> {
+            if (!hasSave) {
+                Toast.makeText(this, "There is no save to export", Toast.LENGTH_LONG).show();
+                return;
+            }
+            startSaveExport(folder);
+        }).chevron(this).value(hasSave
+                ? "Write a ZIP outside Apricot Native"
+                : "No savedata to export").view);
+        actions.addView(PocketUi.setting(this, "save-down", "Import save", v ->
+                startSaveImport(folder)
+        ).chevron(this).value("Restore from an Apricot Native ZIP (current save is backed up first)").view,
+                PocketUi.gapTop(this, PocketUi.SPACE_1));
+        if (latest != null) {
+            actions.addView(PocketUi.setting(this, "history", "Restore last safety backup", v ->
+                    confirmSafetyRestore(folder, latest)
+            ).chevron(this).value("Replace savedata with the last in-app safety backup").view,
+                    PocketUi.gapTop(this, PocketUi.SPACE_1));
+        }
+        actions.addView(PocketUi.setting(this, "trash", "Clear save", v -> {
+            if (!hasSave) {
+                Toast.makeText(this, "There is no save to clear", Toast.LENGTH_LONG).show();
+                return;
+            }
+            confirmSaveDelete(folder);
+        }).chevron(this).value(hasSave
+                ? "Delete savedata after making a safety backup"
+                : "No savedata to clear").view,
+                PocketUi.gapTop(this, PocketUi.SPACE_1));
+        page.addView(actions, PocketUi.gapTop(this, PocketUi.SPACE_2));
+
+        page.addView(PocketUi.section(this, "Save folder"),
+                PocketUi.gapTop(this, PocketUi.SECTION_GAP));
+        page.addView(PocketUi.small(this, customFolder
+                        ? "This game uses a custom save folder. Choosing another folder does not move files; an empty folder can be seeded from the current save."
+                        : "Default save location for this title. Choose a folder to override it for this game only."),
+                PocketUi.gapTop(this, PocketUi.SPACE_2));
+        LinearLayout folderCard = PocketUi.listCard(this);
+        folderCard.addView(PocketUi.setting(this, "folder", "Save folder", v -> {
+            if (!folderChangesAllowed()) return;
+            requestFolderSelection("save", folder);
+        }).chevron(this).value(save.getPath()).view);
+        if (customFolder) {
+            folderCard.addView(PocketUi.setting(this, "undo", "Use default save folder", v -> {
+                if (!folderChangesAllowed()) return;
+                PocketUi.dialog(this).setTitle("Reset save folder?")
+                        .setMessage("This game will use the global or pack default save location again. Files in the custom folder stay where they are and are not moved.")
+                        .setPositiveButton("Reset", (d, w) -> {
+                            prefs().edit().remove(FolderLocations.saveKey(folder.getName())).apply();
+                            Toast.makeText(this, "Save folder reset to default", Toast.LENGTH_SHORT).show();
+                            showGameSavesPage(folder);
+                        })
+                        .setNegativeButton("Cancel", null)
+                        .show();
+            }).chevron(this).value("Clear the per-game override").view,
+                    PocketUi.gapTop(this, PocketUi.SPACE_1));
+        }
+        page.addView(folderCard, PocketUi.gapTop(this, PocketUi.SPACE_2));
+
+        scroll.addView(page);
+        devicePage.removeAllViews();
+        devicePage.addView(scroll, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        PocketUi.enter(scroll);
+        scroll.post(() -> {
+            View focus = firstFocusable(scroll);
+            if (focus != null) focus.requestFocus();
+        });
+        updateLauncherSecondDisplay();
+    }
+
+    /** Legacy dialog entry; prefer {@link #showGameSavesPage}. */
+    private void manageSave(File folder) {
+        showGameSavesPage(folder);
     }
 
     private boolean saveAllowed() {
@@ -3259,7 +3355,7 @@ public final class Launcher extends Activity {
             Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT)
                     .addCategory(Intent.CATEGORY_OPENABLE)
                     .setType("application/zip")
-                    .putExtra(Intent.EXTRA_TITLE, "Pocket-Native-save-" + SaveArchive.titleId(folder) + ".zip");
+                    .putExtra(Intent.EXTRA_TITLE, "Apricot-Native-save-" + SaveArchive.titleId(folder) + ".zip");
             startActivityForResult(create, SAVE_EXPORT);
         } catch (IOException | android.content.ActivityNotFoundException error) {
             cancelSaveFlow();
@@ -3348,7 +3444,7 @@ public final class Launcher extends Activity {
             PocketUi.dialog(this)
                     .setTitle("Delete save?")
                     .setMessage("Delete only this game's selected savedata folder? "
-                            + "A safety backup is made first and can be restored from Manage save. "
+                            + "A safety backup is made first and can be restored from Saves. "
                             + "Logs and other data are not changed.")
                     .setPositiveButton("Back up and delete", (dialog, which) -> runSaveWork("Deleting save", progress -> {
                         if (gameProcess() != 0) {
@@ -3356,7 +3452,7 @@ public final class Launcher extends Activity {
                         }
                         checkedSaveDirectory(folder);
                         SaveArchive.delete(folder, saveDirectory(folder), getFilesDir());
-                        return "Save deleted. Its safety backup is available under Manage save.";
+                        return "Save deleted. Its safety backup is available under Saves.";
                     }))
                     .setNegativeButton("Cancel", (dialog, which) -> cancelSaveFlow())
                     .setOnCancelListener(dialog -> cancelSaveFlow())
@@ -3372,6 +3468,7 @@ public final class Launcher extends Activity {
             Toast.makeText(this, "Close the running game before managing its save", Toast.LENGTH_LONG).show();
             return;
         }
+        final File refreshFolder = saveFlowGame;
         inBackground(title, progress -> {
             try {
                 if (gameProcess() != 0) {
@@ -3382,6 +3479,11 @@ public final class Launcher extends Activity {
                 throw new IOException("the document provider or save operation failed: " + error.getMessage(), error);
             } finally {
                 cancelSaveFlow();
+            }
+        }, () -> {
+            if (gameSavesPageVisible && refreshFolder != null
+                    && refreshFolder.equals(activeGamePageFolder)) {
+                showGameSavesPage(refreshFolder);
             }
         });
     }
@@ -4598,6 +4700,7 @@ public final class Launcher extends Activity {
     private void showLibrary() {
         gameOverviewVisible = false;
         gameSettingsPageVisible = false;
+        gameSavesPageVisible = false;
         activeGamePageFolder = null;
         devicePage.setVisibility(View.GONE);
         gamesPage.setVisibility(View.VISIBLE);
@@ -4660,6 +4763,7 @@ public final class Launcher extends Activity {
         }
         gameOverviewVisible = false;
         gameSettingsPageVisible = false;
+        gameSavesPageVisible = false;
         activeGamePageFolder = null;
         devicePage.setVisibility(View.VISIBLE);
         gamesPage.setVisibility(View.GONE);
@@ -6011,6 +6115,10 @@ public final class Launcher extends Activity {
             return true;
         }
         // Game details and Settings both host on devicePage: prefer the game stack.
+        if (gameSavesPageVisible && activeGamePageFolder != null) {
+            showGameDetails(activeGamePageFolder);
+            return true;
+        }
         if (gameSettingsPageVisible && activeGamePageFolder != null) {
             showGameDetails(activeGamePageFolder);
             return true;
