@@ -88,7 +88,7 @@ final class SettingsPage {
         page = PocketUi.page(context);
         page.setLayoutParams(new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        page.addView(PocketUi.title(context, model.title));
+        page.addView(PocketUi.header(context, null, model.title, null));
         if (!model.subtitle.isEmpty()) {
             TextView subtitle = PocketUi.small(context, model.subtitle);
             page.addView(subtitle, PocketUi.gapTop(context, PocketUi.SPACE_1));
@@ -103,35 +103,39 @@ final class SettingsPage {
         search.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         PocketUi.padField(search);
-        search.setBackground(PocketUi.round(context, PocketUi.background(context),
+        search.setBackground(PocketUi.round(context, PocketUi.tonalSurfaceColor(context),
                 PocketUi.RADIUS_CONTROL, PocketUi.outlineColor(context), 1));
         search.setMinHeight(PocketUi.dp(context, PocketUi.CONTROL_MIN));
-        page.addView(search, PocketUi.gapTop(context, PocketUi.SPACE_3));
+        page.addView(search, PocketUi.gapTop(context, PocketUi.GAP));
         TextView prompt = PocketUi.small(context, "D-pad: move · A / Enter: choose · B / Back: return");
         page.addView(prompt, PocketUi.gapTop(context, PocketUi.SPACE_2));
 
         content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
         for (PageModels.Section section : model.sections) {
-            LinearLayout group = PocketUi.card(context);
-            group.addView(PocketUi.heading(context, section.title));
+            LinearLayout group = new LinearLayout(context);
+            group.setOrientation(LinearLayout.VERTICAL);
+            group.addView(PocketUi.section(context, section.title));
+            LinearLayout card = PocketUi.listCard(context);
             for (PageModels.Item item : section.items) {
                 View row = createItem(section, item);
                 itemViews.put(section.id + ":" + item.id, row);
-                group.addView(row, PocketUi.gapTop(context, PocketUi.SPACE_2));
+                card.addView(row);
             }
+            group.addView(card, PocketUi.gapTop(context, PocketUi.SPACE_2));
             sectionViews.put(section.id, group);
-            content.addView(group, PocketUi.gapBottom(context, PocketUi.SPACE_3));
+            content.addView(group, PocketUi.gapBottom(context, PocketUi.SECTION_GAP));
         }
         if (model.showResetAll) {
             content.addView(PocketUi.button(context, "Reset all game settings",
-                    PocketUi.Kind.DANGER, view -> callbacks.onResetAll()), rowParams());
+                    PocketUi.Kind.DANGER, view -> callbacks.onResetAll()),
+                    PocketUi.gapBottom(context, PocketUi.SPACE_2));
         }
         if (model.showResetAdvanced) {
             View reset = PocketUi.button(context, "Reset advanced settings only",
                     PocketUi.Kind.DANGER, view -> callbacks.onResetAdvanced());
             reset.setEnabled(model.resetAdvancedEnabled);
-            content.addView(reset, rowParams());
+            content.addView(reset, PocketUi.gapBottom(context, PocketUi.SPACE_2));
         }
         if (!model.note.isEmpty()) {
             TextView note = PocketUi.small(context, model.note);
@@ -154,17 +158,17 @@ final class SettingsPage {
             for (PageModels.Section section : model.sections) {
                 TextView button = navButton(section);
                 sectionButtons.add(button);
-                rail.addView(button, rowParams());
+                rail.addView(button, PocketUi.gapBottom(context, PocketUi.SPACE_2));
             }
             LinearLayout.LayoutParams railParams = new LinearLayout.LayoutParams(
                     PocketUi.dp(context, 176), ViewGroup.LayoutParams.MATCH_PARENT);
-            railParams.rightMargin = PocketUi.dp(context, PocketUi.SPACE_3);
+            railParams.rightMargin = PocketUi.dp(context, PocketUi.GAP);
             body.addView(rail, railParams);
             body.addView(scroll, new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
             LinearLayout.LayoutParams bodyParams = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
-            bodyParams.topMargin = PocketUi.dp(context, PocketUi.SPACE_3);
+            bodyParams.topMargin = PocketUi.dp(context, PocketUi.GAP);
             page.addView(body, bodyParams);
         } else {
             selector = new Spinner(context);
@@ -184,7 +188,7 @@ final class SettingsPage {
             });
             LinearLayout.LayoutParams selectorParams = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, PocketUi.dp(context, PocketUi.CONTROL_MIN));
-            selectorParams.topMargin = PocketUi.dp(context, PocketUi.SPACE_3);
+            selectorParams.topMargin = PocketUi.dp(context, PocketUi.GAP);
             page.addView(selector, selectorParams);
             page.addView(scroll, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
@@ -214,39 +218,32 @@ final class SettingsPage {
     }
 
     private View createItem(PageModels.Section section, PageModels.Item item) {
+        String emoji = emojiFor(section.id, item.id);
         if (item instanceof PageModels.Setting) {
             PageModels.Setting setting = (PageModels.Setting) item;
-            LinearLayout row = PocketUi.listCard(context);
-            row.setFocusable(true);
-            row.setClickable(true);
-            row.addView(PocketUi.label(context, setting.title));
-            row.addView(PocketUi.body(context, currentChoice(setting)));
-            if (!setting.description.isEmpty()) {
-                row.addView(PocketUi.caption(context, setting.description));
-            }
-            row.setContentDescription(setting.title + ": " + currentChoice(setting));
-            row.setEnabled(setting.enabled);
-            row.setOnClickListener(view -> choose(section, setting));
-            return row;
+            PocketUi.Setting row = PocketUi.setting(context, emoji, setting.title, view ->
+                    choose(section, setting)).chevron(context)
+                    .value(currentChoice(setting));
+            row.view.setContentDescription(setting.title + ": " + currentChoice(setting));
+            row.view.setEnabled(setting.enabled);
+            row.view.setAlpha(setting.enabled ? 1f : 0.55f);
+            return row.view;
         }
         if (item instanceof PageModels.Action) {
             PageModels.Action action = (PageModels.Action) item;
-            LinearLayout row = PocketUi.listCard(context);
-            if (!action.description.isEmpty()) {
-                row.addView(PocketUi.caption(context, action.description));
-            }
-            row.addView(PocketUi.button(context, action.title, PocketUi.Kind.TONAL,
-                    view -> callbacks.onAction(action.id)));
-            row.getChildAt(row.getChildCount() - 1).setEnabled(action.enabled);
-            return row;
+            PocketUi.Setting row = PocketUi.setting(context, emoji, action.title, view ->
+                    callbacks.onAction(action.id)).chevron(context);
+            if (!action.description.isEmpty()) row.value(action.description);
+            row.view.setEnabled(action.enabled);
+            row.view.setAlpha(action.enabled ? 1f : 0.55f);
+            return row.view;
         }
         PageModels.Info info = (PageModels.Info) item;
-        LinearLayout row = PocketUi.listCard(context);
-        row.addView(PocketUi.label(context, info.title));
-        if (!info.description.isEmpty()) {
-            row.addView(PocketUi.small(context, info.description));
-        }
-        return row;
+        PocketUi.Setting row = PocketUi.setting(context, emoji, info.title, null);
+        if (!info.description.isEmpty()) row.value(info.description);
+        row.view.setClickable(false);
+        row.view.setFocusable(false);
+        return row.view;
     }
 
     private void choose(PageModels.Section section, PageModels.Setting setting) {
@@ -295,9 +292,14 @@ final class SettingsPage {
         for (int i = 0; i < sectionButtons.size(); i++) {
             PageModels.Section section = model.sections.get(i);
             boolean selected = section.id.equals(sectionId);
-            sectionButtons.get(i).setSelected(selected);
-            sectionButtons.get(i).setTextColor(selected
-                    ? PocketUi.accentColor(context) : PocketUi.textColor(context));
+            TextView button = sectionButtons.get(i);
+            button.setSelected(selected);
+            button.setBackground(PocketUi.ripple(context,
+                    PocketUi.round(context,
+                            selected ? PocketUi.bananaColor() : PocketUi.tonalSurfaceColor(context),
+                            PocketUi.RADIUS_CONTROL, 0, 0)));
+            button.setTextColor(selected
+                    ? PocketUi.onBananaColor() : PocketUi.textColor(context));
         }
         int selectedIndex = visibleSectionIds.indexOf(sectionId);
         if (selector != null && selectedIndex >= 0) {
@@ -309,7 +311,11 @@ final class SettingsPage {
             LinearLayout group = sectionViews.get(sectionId);
             if (group != null) scroll.smoothScrollTo(0, group.getTop());
             if (requestFocus && group != null) {
-                View target = group.getChildCount() > 1 ? group.getChildAt(1) : group;
+                View target = group.getChildCount() > 1
+                        && group.getChildAt(1) instanceof ViewGroup
+                        && ((ViewGroup) group.getChildAt(1)).getChildCount() > 0
+                        ? ((ViewGroup) group.getChildAt(1)).getChildAt(0)
+                        : group;
                 target.requestFocus();
             }
         });
@@ -323,11 +329,16 @@ final class SettingsPage {
         for (PageModels.Section section : model.sections) {
             LinearLayout group = sectionViews.get(section.id);
             boolean sectionHasMatch = false;
+            LinearLayout card = group.getChildCount() > 1 && group.getChildAt(1) instanceof LinearLayout
+                    ? (LinearLayout) group.getChildAt(1) : null;
             for (PageModels.Item item : section.items) {
                 boolean matches = matches(item, needle);
                 View view = itemViews.get(section.id + ":" + item.id);
                 view.setVisibility(matches ? View.VISIBLE : View.GONE);
                 sectionHasMatch |= matches;
+            }
+            if (card != null) {
+                card.setVisibility(sectionHasMatch ? View.VISIBLE : View.GONE);
             }
             group.setVisibility(sectionHasMatch ? View.VISIBLE : View.GONE);
             if (sectionHasMatch) visibleSectionIds.add(section.id);
@@ -393,7 +404,21 @@ final class SettingsPage {
         return titles;
     }
 
-    private LinearLayout.LayoutParams rowParams() {
-        return PocketUi.gapBottom(context, PocketUi.SPACE_2);
+    private static String emojiFor(String sectionId, String itemId) {
+        String key = (sectionId + "/" + itemId).toLowerCase(Locale.ROOT);
+        if (key.contains("storage") || key.contains("folder") || key.contains("files")) return "📁";
+        if (key.contains("build") || key.contains("shader")) return "🔧";
+        if (key.contains("display") || key.contains("screen") || key.contains("layout")) return "🖥";
+        if (key.contains("control") || key.contains("input") || key.contains("touch")) return "🎮";
+        if (key.contains("audio") || key.contains("sound")) return "🔊";
+        if (key.contains("save")) return "💾";
+        if (key.contains("performance") || key.contains("frame") || key.contains("speed")) return "⏱";
+        if (key.contains("network") || key.contains("update")) return "🌐";
+        if (key.contains("help") || key.contains("about") || key.contains("log")) return "ℹ";
+        if (key.contains("key") || key.contains("aes")) return "🔑";
+        if (key.contains("system") || key.contains("3ds")) return "⚙️";
+        if (key.contains("library") || key.contains("game")) return "📚";
+        if (key.contains("advanced")) return "🛠";
+        return "•";
     }
 }
