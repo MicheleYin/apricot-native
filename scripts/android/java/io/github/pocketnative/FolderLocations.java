@@ -5,9 +5,23 @@ import android.content.SharedPreferences;
 import java.io.File;
 import java.io.IOException;
 
-/** Global storage roots and per-game folder overrides (user-chosen paths only). */
+/**
+ * User-chosen storage roots.
+ * <ul>
+ *   <li>{@link #PACKS_ROOT} — settled title folders ({@code game.3ds} packs) for the library</li>
+ *   <li>{@link #ORIGINALS_ROOT} — loose ROM dumps for the build queue</li>
+ *   <li>Optional {@link #SAVE_ROOT} / {@link #BUILD_ROOT} — defaults stay inside each pack</li>
+ * </ul>
+ * Legacy key {@code game_files_root} is the packs root (same value).
+ */
 final class FolderLocations {
-    static final String GAME_ROOT = "game_files_root";
+    /** Settled packs / library game folders (legacy name kept for prefs compatibility). */
+    static final String PACKS_ROOT = "game_files_root";
+    /** @deprecated use {@link #PACKS_ROOT} */
+    @Deprecated
+    static final String GAME_ROOT = PACKS_ROOT;
+    /** Loose original dumps (.3ds / .cia / …) for building. */
+    static final String ORIGINALS_ROOT = "originals_root";
     static final String SAVE_ROOT = "save_files_root";
     static final String BUILD_ROOT = "build_data_root";
 
@@ -30,6 +44,36 @@ final class FolderLocations {
             throw new IOException("the selected " + label + " folder is not available or writable");
         }
         return root;
+    }
+
+    /** Library packs folder (settled title IDs). */
+    static File packsRoot(SharedPreferences prefs) {
+        return configuredRoot(prefs, PACKS_ROOT);
+    }
+
+    static File requirePacksRoot(SharedPreferences prefs) throws IOException {
+        return requireRoot(prefs, PACKS_ROOT, "game packs");
+    }
+
+    /**
+     * Loose originals folder. Falls back to packs root when unset so existing
+     * installs that used one shared base folder keep working.
+     */
+    static File originalsRoot(SharedPreferences prefs) {
+        File originals = configuredRoot(prefs, ORIGINALS_ROOT);
+        return originals != null ? originals : packsRoot(prefs);
+    }
+
+    static File requireOriginalsRoot(SharedPreferences prefs) throws IOException {
+        File originals = configuredRoot(prefs, ORIGINALS_ROOT);
+        if (originals != null) {
+            return requireRoot(prefs, ORIGINALS_ROOT, "original dumps");
+        }
+        return requirePacksRoot(prefs);
+    }
+
+    static boolean originalsExplicit(SharedPreferences prefs) {
+        return configuredRoot(prefs, ORIGINALS_ROOT) != null;
     }
 
     static File saveDirectory(SharedPreferences prefs, String id, File gameFolder) throws IOException {
