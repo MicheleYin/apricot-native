@@ -73,7 +73,21 @@ public final class Builder extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         ArrayList<String> roms = intent == null ? null : intent.getStringArrayListExtra("roms");
-        if (busy || roms == null || roms.isEmpty()) {
+        // startForegroundService must be answered with startForeground even when there
+        // is nothing to do — otherwise Android kills the launcher process.
+        ensureForeground("Building games", "Starting…");
+        if (busy) {
+            // Handshake answered; leave the in-progress build's FGS alone.
+            return START_NOT_STICKY;
+        }
+        String gamesPath = intent == null ? null : intent.getStringExtra("games");
+        if (roms == null || roms.isEmpty() || gamesPath == null || gamesPath.isEmpty()) {
+            String detail = "The build request had no game to compile.";
+            shown.setOngoing(false).setContentTitle("Nothing to build").setContentText(detail)
+                    .setStyle(new Notification.BigTextStyle().bigText(detail));
+            getSystemService(NotificationManager.class).notify(SHOWN, shown.build());
+            stopForeground(STOP_FOREGROUND_REMOVE);
+            stopSelf(startId);
             return START_NOT_STICKY;
         }
         busy = true;
@@ -82,20 +96,12 @@ public final class Builder extends Service {
         String buildRoot = intent.getStringExtra("build_root");
         receiver = intent.getParcelableExtra("receiver");
         count = roms.size();
-        NotificationManager manager = getSystemService(NotificationManager.class);
-        manager.createNotificationChannel(new NotificationChannel(CHANNEL, "Building games", NotificationManager.IMPORTANCE_LOW));
-        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, Launcher.class), PendingIntent.FLAG_IMMUTABLE);
-        shown = new Notification.Builder(this, CHANNEL)
-                .setSmallIcon(android.R.drawable.stat_sys_download)
-                .setContentTitle("Building games")
-                .setContentIntent(open)
-                .setOngoing(true)
-                .setOnlyAlertOnce(true);
-        startForeground(SHOWN, shown.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+        shown.setContentTitle("Building games").setContentText("Starting…").setOngoing(true);
+        getSystemService(NotificationManager.class).notify(SHOWN, shown.build());
         String keys = intent.getStringExtra("keys");
         int jobs = intent.getIntExtra("jobs", 1);
         precache = intent.getBooleanExtra("precache", true);
-        File games = new File(intent.getStringExtra("games"));
+        File games = new File(gamesPath);
         new Thread(() -> {
             int built = 0;
             StringBuilder failed = new StringBuilder();
@@ -142,7 +148,7 @@ public final class Builder extends Service {
             shown.setOngoing(false).setProgress(0, 0, false).setSmallIcon(android.R.drawable.stat_sys_download_done)
                     .setContentTitle(title).setContentText(words).setStyle(new Notification.BigTextStyle().bigText(words));
             stopForeground(STOP_FOREGROUND_DETACH);
-            manager.notify(SHOWN, shown.build());
+            getSystemService(NotificationManager.class).notify(SHOWN, shown.build());
             Bundle finished = said();
             finished.putInt("built", built);
             tell(FINISHED, finished);
@@ -150,6 +156,35 @@ public final class Builder extends Service {
             stopSelf();
         }).start();
         return START_NOT_STICKY;
+    }
+
+    /**
+     * Answer a {@code startForegroundService} start. Safe to call again once
+     * {@link #shown} exists.
+     */
+    private void ensureForeground(String title, String text) {
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        manager.createNotificationChannel(new NotificationChannel(CHANNEL, "Building games",
+                NotificationManager.IMPORTANCE_LOW));
+        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, Launcher.class),
+                PendingIntent.FLAG_IMMUTABLE);
+        if (shown == null) {
+            shown = new Notification.Builder(this, CHANNEL)
+                    .setSmallIcon(android.R.drawable.stat_sys_download)
+                    .setContentTitle(title)
+                    .setContentText(text)
+                    .setContentIntent(open)
+                    .setOngoing(true)
+                    .setOnlyAlertOnce(true);
+        } else {
+            shown.setContentTitle(title).setContentText(text).setOngoing(true);
+        }
+        try {
+            startForeground(SHOWN, shown.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+        } catch (RuntimeException ignored) {
+            // Still better to fail the empty path below than to leave the FGS
+            // handshake unanswered from the caller's process.
+        }
     }
 
     /** Settled library ROM: {@code <game-root>/<titleId>/game.3ds}. Loose dumps are first builds. */

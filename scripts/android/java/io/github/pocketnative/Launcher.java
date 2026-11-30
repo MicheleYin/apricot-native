@@ -1171,7 +1171,8 @@ public final class Launcher extends Activity {
         PocketUi.Setting update = PocketUi.setting(this, "download", "Update", v -> {
             if (buildingGame || !updateAvailable) return;
             if (manageSheetDialog != null) manageSheetDialog.dismiss();
-            rebuildGame(folder);
+            // After the sheet closes — starting Builder during dismiss can race the window.
+            box.post(() -> rebuildGame(folder));
         }).value(gameUpdateStatus(folder));
         if (updateAvailable && !buildingGame) {
             update.chevron(this);
@@ -1186,7 +1187,7 @@ public final class Launcher extends Activity {
             }), PocketUi.gapBottom(this, PocketUi.SPACE_2));
             box.addView(PocketUi.action(this, "ic_build", "Rebuild", PocketUi.Kind.TONAL, v -> {
                 if (manageSheetDialog != null) manageSheetDialog.dismiss();
-                rebuildGame(folder);
+                box.post(() -> rebuildGame(folder));
             }), PocketUi.gapBottom(this, PocketUi.SPACE_2));
         } else if (!buildingGame) {
             box.addView(PocketUi.body(this,
@@ -1194,7 +1195,7 @@ public final class Launcher extends Activity {
                     PocketUi.gapBottom(this, PocketUi.SPACE_2));
             box.addView(PocketUi.action(this, "ic_build", "Build", PocketUi.Kind.PRIMARY, v -> {
                 if (manageSheetDialog != null) manageSheetDialog.dismiss();
-                playOrBuild(folder);
+                box.post(() -> playOrBuild(folder));
             }), PocketUi.gapBottom(this, PocketUi.SPACE_2));
         } else {
             box.addView(PocketUi.action(this, "ic_build", "Show cover progress",
@@ -3208,7 +3209,13 @@ public final class Launcher extends Activity {
                 .putExtra("games", gameRoot.getPath())
                 .putExtra("receiver", progress)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        startForegroundService(build);
+        try {
+            startForegroundService(build);
+        } catch (RuntimeException error) {
+            Toast.makeText(this, "Could not start the builder: " + error.getMessage(),
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
         building = true;
         buildTargetKeys.clear();
         buildTargetKeys.addAll(keys);
