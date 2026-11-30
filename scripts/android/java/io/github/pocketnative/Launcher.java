@@ -1174,9 +1174,7 @@ public final class Launcher extends Activity {
                 PocketUi.gapBottom(this, PocketUi.SPACE_2));
         PocketUi.Setting update = PocketUi.setting(this, "download", "Update", v -> {
             if (buildingGame || !updateAvailable) return;
-            if (manageSheetDialog != null) manageSheetDialog.dismiss();
-            // After the sheet closes — starting Builder during dismiss can race the window.
-            box.post(() -> rebuildGame(folder));
+            runAfterManageSheet(() -> rebuildGame(folder));
         }).value(gameUpdateStatus(folder));
         if (updateAvailable && !buildingGame) {
             update.chevron(this);
@@ -1186,37 +1184,52 @@ public final class Launcher extends Activity {
         box.addView(update.view, PocketUi.gapBottom(this, PocketUi.SPACE_2));
         if (!buildingGame && ready) {
             box.addView(PocketUi.action(this, "ic_play", "Play", PocketUi.Kind.PRIMARY, v -> {
-                if (manageSheetDialog != null) manageSheetDialog.dismiss();
-                play(folder);
+                runAfterManageSheet(() -> play(folder));
             }), PocketUi.gapBottom(this, PocketUi.SPACE_2));
             box.addView(PocketUi.action(this, "ic_build", "Rebuild", PocketUi.Kind.TONAL, v -> {
-                if (manageSheetDialog != null) manageSheetDialog.dismiss();
-                box.post(() -> rebuildGame(folder));
+                runAfterManageSheet(() -> rebuildGame(folder));
             }), PocketUi.gapBottom(this, PocketUi.SPACE_2));
         } else if (!buildingGame) {
             box.addView(PocketUi.body(this,
                     "Build compiles this title on the device. Progress stays on the cover and in the notification."),
                     PocketUi.gapBottom(this, PocketUi.SPACE_2));
             box.addView(PocketUi.action(this, "ic_build", "Build", PocketUi.Kind.PRIMARY, v -> {
-                if (manageSheetDialog != null) manageSheetDialog.dismiss();
-                box.post(() -> playOrBuild(folder));
+                runAfterManageSheet(() -> playOrBuild(folder));
             }), PocketUi.gapBottom(this, PocketUi.SPACE_2));
         } else {
             box.addView(PocketUi.action(this, "ic_build", "Show cover progress",
                     PocketUi.Kind.TONAL, v -> {
-                        if (manageSheetDialog != null) manageSheetDialog.dismiss();
-                        libraryFilter = LibraryReadiness.FILTER_BUILDING;
-                        updateGameList();
+                        runAfterManageSheet(() -> {
+                            libraryFilter = LibraryReadiness.FILTER_BUILDING;
+                            updateGameList();
+                        });
                     }), PocketUi.gapBottom(this, PocketUi.SPACE_2));
         }
         box.addView(PocketUi.setting(this, "game", "Open game page", Feel.button(v -> {
-            if (manageSheetDialog != null) manageSheetDialog.dismiss();
-            showGameDetails(folder);
+            runAfterManageSheet(() -> showGameDetails(folder));
         })).chevron(this).view);
         manageSheetDialog = PocketUi.sheet(this, "Manage " + title, box)
                 .setNegativeButton("Close", null)
                 .show();
         updateLauncherSecondDisplay();
+    }
+
+    /**
+     * Dismiss Manage, then run {@code action} on a view that stays attached.
+     * Posting on the sheet's content after dismiss never runs (detached RunQueue).
+     */
+    private void runAfterManageSheet(Runnable action) {
+        if (manageSheetDialog != null) {
+            manageSheetDialog.dismiss();
+            manageSheetDialog = null;
+        }
+        View host = toolbarHost != null ? toolbarHost
+                : (getWindow() != null ? getWindow().getDecorView() : null);
+        if (host != null) {
+            host.post(action);
+        } else {
+            action.run();
+        }
     }
 
     /** Details use only metadata already present in the installed game folder. */
