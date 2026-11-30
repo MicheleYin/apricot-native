@@ -128,7 +128,11 @@ public final class Launcher extends Activity {
     private static final String RELEASES = "https://api.github.com/repos/whovian64/pocket-native/releases/latest";
 
     private final List<File> games = new ArrayList<>();
+    /** Loose ROM dumps under originals, shown as Build needed covers. */
+    private final List<File> looseDumps = new ArrayList<>();
     private final List<File> displayedGames = new ArrayList<>();
+    private final List<File> displayedDumps = new ArrayList<>();
+    private File selectedDump;
     private volatile boolean saveFlowActive;
     private volatile boolean storageMoveActive;
     private File saveFlowGame;
@@ -224,11 +228,23 @@ public final class Launcher extends Activity {
                     }
 
                     @Override public void onGameSelected(String gameId) {
+                        if (isDumpId(gameId)) {
+                            selectedDump = findDump(gameId);
+                            selectedGame = null;
+                            updateLauncherSecondDisplay();
+                            return;
+                        }
+                        selectedDump = null;
                         File folder = findGame(gameId);
                         if (folder != null) selectGame(folder);
                     }
 
                     @Override public void onGameOptions(String gameId) {
+                        if (isDumpId(gameId)) {
+                            File dump = findDump(gameId);
+                            if (dump != null) showDumpManageSheet(dump);
+                            return;
+                        }
                         File folder = findGame(gameId);
                         if (folder != null) showGameManageSheet(folder);
                     }
@@ -246,19 +262,35 @@ public final class Launcher extends Activity {
                     }
 
                     @Override public void onPlay(String gameId) {
+                        if (isDumpId(gameId)) {
+                            File dump = findDump(gameId);
+                            if (dump != null) showDumpManageSheet(dump);
+                            return;
+                        }
                         File folder = findGame(gameId);
                         if (folder != null) play(folder);
                     }
 
                     @Override public void onOpenDetails(String gameId) {
+                        if (isDumpId(gameId)) {
+                            File dump = findDump(gameId);
+                            if (dump != null) showDumpManageSheet(dump);
+                            return;
+                        }
                         File folder = findGame(gameId);
                         if (folder != null) showGameDetails(folder);
                     }
 
                     @Override public void onOpenBuildProgress(String gameId) {
                         if (gameId != null) {
-                            File folder = findGame(gameId);
-                            if (folder != null) selectGame(folder);
+                            if (isDumpId(gameId)) {
+                                selectedDump = findDump(gameId);
+                                selectedGame = null;
+                            } else {
+                                selectedDump = null;
+                                File folder = findGame(gameId);
+                                if (folder != null) selectGame(folder);
+                            }
                         }
                         // Peanuts: progress lives on the cover / pinned card, not a separate page.
                         libraryFilter = LibraryReadiness.FILTER_BUILDING;
@@ -518,6 +550,7 @@ public final class Launcher extends Activity {
     private void refresh() {
         clearLegacyVolumePreference();
         games.clear();
+        looseDumps.clear();
         java.util.Map<String, File> discovered = new java.util.LinkedHashMap<>();
         java.util.Map<String, File> preferred = new java.util.LinkedHashMap<>();
         java.util.Map<String, String> remembered = prefs().getAll().entrySet().stream()
@@ -532,6 +565,24 @@ public final class Launcher extends Activity {
             // Existing installs may still have games under old app-specific trees until
             // the user picks a folder; surface them so the library is not emptied overnight.
             gameRoots.addAll(legacyAppGameRoots());
+        }
+        // Decode/copy first step often leaves title folders under originals
+        // (…/<titleId>/game.3ds) before compile. List them as Build needed.
+        File originalsRoot = FolderLocations.originalsRoot(prefs());
+        if (originalsRoot != null) {
+            boolean already = false;
+            for (File root : gameRoots) {
+                try {
+                    if (StorageLane.samePath(root, originalsRoot)) {
+                        already = true;
+                        break;
+                    }
+                } catch (IOException ignored) {
+                }
+            }
+            if (!already) {
+                gameRoots.add(originalsRoot);
+            }
         }
         Set<String> hidden = LibraryExclusion.hidden(prefs());
         for (File root : gameRoots) {
@@ -574,6 +625,15 @@ public final class Launcher extends Activity {
         }
         locations.apply();
         Collections.sort(games, (a, b) -> name(a).compareToIgnoreCase(name(b)));
+        if (originalsRoot != null && originalsRoot.isDirectory()) {
+            for (File rom : GameLibraryScan.findLooseRoms(originalsRoot)) {
+                looseDumps.add(rom);
+            }
+            Collections.sort(looseDumps, (a, b) -> dumpTitle(a).compareToIgnoreCase(dumpTitle(b)));
+        }
+        if (selectedDump != null && !looseDumps.contains(selectedDump)) {
+            selectedDump = null;
+        }
         updateGameList();
         GameShortcuts.refreshPinned(this);
         if (gameOverviewVisible && devicePage.getVisibility() == View.VISIBLE
@@ -628,6 +688,7 @@ public final class Launcher extends Activity {
         String query = libraryQuery.trim().toLowerCase(Locale.ROOT);
         int filter = libraryFilter;
         displayedGames.clear();
+        displayedDumps.clear();
         for (File folder : games) {
             boolean ready = LibraryReadiness.ready(folder, codeFor(folder.getName()));
             boolean buildingGame = isLibraryGameBuilding(folder.getName());
@@ -641,6 +702,19 @@ public final class Launcher extends Activity {
             }
             displayedGames.add(folder);
         }
+        for (File rom : looseDumps) {
+            String key = dumpBuildKey(rom);
+            boolean buildingDump = isLibraryGameBuilding(key);
+            if (!LibraryReadiness.matches(filter, false, buildingDump)) {
+                continue;
+            }
+            String title = dumpTitle(rom);
+            if (!query.isEmpty() && !title.toLowerCase(Locale.ROOT).contains(query)
+                    && !rom.getName().toLowerCase(Locale.ROOT).contains(query)) {
+                continue;
+            }
+            displayedDumps.add(rom);
+        }
         Collections.sort(displayedGames, (a, b) -> {
             boolean aBuilding = isLibraryGameBuilding(a.getName());
             boolean bBuilding = isLibraryGameBuilding(b.getName());
@@ -649,6 +723,14 @@ public final class Launcher extends Activity {
             }
             int order = name(a).compareToIgnoreCase(name(b));
             return order != 0 ? order : a.getName().compareToIgnoreCase(b.getName());
+        });
+        Collections.sort(displayedDumps, (a, b) -> {
+            boolean aBuilding = isLibraryGameBuilding(dumpBuildKey(a));
+            boolean bBuilding = isLibraryGameBuilding(dumpBuildKey(b));
+            if (aBuilding != bBuilding) {
+                return aBuilding ? -1 : 1;
+            }
+            return dumpTitle(a).compareToIgnoreCase(dumpTitle(b));
         });
         int readyCount = 0;
         List<LibraryPage.GameItem> items = new ArrayList<>();
@@ -691,27 +773,60 @@ public final class Launcher extends Activity {
                     new File(folder, "icon.png").getPath(), ready, buildingGame, queued,
                     percent, detail));
         }
+        for (File rom : displayedDumps) {
+            String key = dumpBuildKey(rom);
+            boolean buildingDump = isLibraryGameBuilding(key);
+            boolean queued = buildingDump && !isActiveBuildTarget(key);
+            int percent = buildingDump && isActiveBuildTarget(key) ? liveBuildPercent() : -1;
+            String status;
+            String detail = "";
+            if (buildingDump) {
+                if (queued) {
+                    int place = buildQueuePlace(key);
+                    status = place > 0 ? "Queued · " + place + " of " + buildTargetKeys.size()
+                            : "Queued";
+                    detail = "Waiting while another game builds";
+                } else {
+                    status = percent >= 0
+                            ? PocketUi.joined("Building", percent + " %")
+                            : "Building";
+                    detail = !buildProgressNote.isEmpty() ? buildProgressNote
+                            : (!buildCurrentStatus.isEmpty() ? buildCurrentStatus
+                                    : "Progress updates live on this card");
+                }
+            } else {
+                status = "Build needed";
+                detail = "Original dump · tap to build into packs";
+            }
+            items.add(new LibraryPage.GameItem(key, dumpTitle(rom), status, null,
+                    false, buildingDump, queued, percent, detail));
+        }
+        int listed = displayedGames.size() + displayedDumps.size();
+        int total = games.size() + looseDumps.size();
+        int needBuild = (games.size() - readyCount) + looseDumps.size();
         String count;
         if (filter == LibraryReadiness.FILTER_READY) {
-            count = displayedGames.size() + " ready to play · " + games.size() + " total";
+            count = displayedGames.size() + " ready to play · " + total + " total";
         } else if (filter == LibraryReadiness.FILTER_BUILD_NEEDED) {
-            count = displayedGames.size() + " need a build · " + games.size() + " total";
+            count = listed + " need a build · " + total + " total";
         } else if (filter == LibraryReadiness.FILTER_BUILDING) {
             count = buildingCountLabel();
         } else {
-            count = displayedGames.size() + " of " + games.size() + " games · "
-                    + readyCount + " ready · " + (displayedGames.size() - readyCount) + " need a build"
+            count = listed + " of " + total + " games · "
+                    + readyCount + " ready · " + needBuild + " need a build"
                     + (showBuilding ? " · building" : "");
         }
         File root = configuredGameRoot();
+        File originals = FolderLocations.originalsRoot(prefs());
         String emptyMessage;
         if (root == null) {
             emptyMessage = hasLegacyGames()
                     ? "Games are still under the old app storage. Choose a user-accessible packs folder; Apricot Native will offer to copy them."
                     : "Choose a packs folder in Settings › Storage. Covers appear here; Build needed opens Manage on that title.";
-        } else if (games.isEmpty() && !showBuilding) {
-            emptyMessage = "No packs found under " + root.getPath()
-                    + ". Put title folders (with game.3ds) here. Build each cover from Manage when needed.";
+        } else if (games.isEmpty() && looseDumps.isEmpty() && !showBuilding) {
+            emptyMessage = "No packs or dumps found. Put title folders (with game.3ds) under packs, or loose .3ds/.cia dumps under originals"
+                    + (originals != null ? " (" + originals.getPath() + ")" : "")
+                    + ", then Rescan.";
         } else if (filter == LibraryReadiness.FILTER_READY) {
             emptyMessage = "No ready-to-play games match this search.";
         } else if (filter == LibraryReadiness.FILTER_BUILD_NEEDED) {
@@ -723,18 +838,48 @@ public final class Launcher extends Activity {
         }
         String folderAction = root == null ? "Choose packs" : "Rescan";
         LibraryPage.BuildProgress pinned = showBuilding ? pinnedBuildProgress() : null;
-        boolean setupEmpty = root == null && games.isEmpty() && !showBuilding;
+        boolean setupEmpty = root == null && games.isEmpty() && looseDumps.isEmpty() && !showBuilding;
         libraryPage.render(new LibraryPage.Model(libraryQuery, filter, count, emptyMessage,
                 folderAction, showBuilding, pinned, setupEmpty, items));
         styleLibraryFilterChips();
-        if (selectedGame == null || !displayedGames.contains(selectedGame)) {
-            selectedGame = displayedGames.isEmpty() ? null : displayedGames.get(0);
+        if (selectedGame != null && !displayedGames.contains(selectedGame)) {
+            selectedGame = null;
+        }
+        if (selectedDump != null && !displayedDumps.contains(selectedDump)) {
+            selectedDump = null;
+        }
+        if (selectedGame == null && selectedDump == null) {
+            if (!displayedGames.isEmpty()) {
+                selectedGame = displayedGames.get(0);
+            } else if (!displayedDumps.isEmpty()) {
+                selectedDump = displayedDumps.get(0);
+            }
         }
         updateLauncherSecondDisplay();
     }
 
+    private static boolean isDumpId(String id) {
+        return id != null && id.startsWith("dump:");
+    }
+
+    private File findDump(String id) {
+        if (!isDumpId(id)) return null;
+        String path = id.substring("dump:".length());
+        for (File rom : looseDumps) {
+            if (rom.getAbsolutePath().equals(path)) return rom;
+        }
+        return null;
+    }
+
+    private static String dumpTitle(File rom) {
+        if (rom == null) return "Dump";
+        String name = rom.getName();
+        int dot = name.lastIndexOf('.');
+        return dot > 0 ? name.substring(0, dot) : name;
+    }
+
     private File findGame(String id) {
-        if (id == null) return null;
+        if (id == null || isDumpId(id)) return null;
         for (File folder : games) {
             if (id.equals(folder.getName())) return folder;
         }
@@ -2797,6 +2942,92 @@ public final class Launcher extends Activity {
         startBuilds();
     }
 
+    /** Manage sheet for a loose original dump (Build needed cover). */
+    private void showDumpManageSheet(File rom) {
+        if (rom == null || !rom.isFile()) return;
+        selectedDump = rom;
+        selectedGame = null;
+        String key = dumpBuildKey(rom);
+        boolean buildingDump = isLibraryGameBuilding(key);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        String status = buildingDump ? "Building… progress is on the cover." : "Build needed";
+        box.addView(PocketUi.small(this, status),
+                PocketUi.gapBottom(this, PocketUi.SPACE_2));
+        box.addView(PocketUi.setting(this, "cartridge", "Original dump", null)
+                .value(rom.getPath()).view,
+                PocketUi.gapBottom(this, PocketUi.SPACE_2));
+        if (!buildingDump) {
+            box.addView(PocketUi.body(this,
+                    "Build copies and compiles this dump into your packs folder. Progress stays on the cover."),
+                    PocketUi.gapBottom(this, PocketUi.SPACE_2));
+            box.addView(PocketUi.action(this, "ic_build", "Build", PocketUi.Kind.PRIMARY, v -> {
+                runAfterManageSheet(() -> startImmediateDumpBuild(rom));
+            }), PocketUi.gapBottom(this, PocketUi.SPACE_2));
+        } else {
+            box.addView(PocketUi.action(this, "ic_build", "Show cover progress",
+                    PocketUi.Kind.TONAL, v -> {
+                        runAfterManageSheet(() -> {
+                            libraryFilter = LibraryReadiness.FILTER_BUILDING;
+                            updateGameList();
+                        });
+                    }), PocketUi.gapBottom(this, PocketUi.SPACE_2));
+        }
+        manageSheetDialog = PocketUi.sheet(this, "Manage " + dumpTitle(rom), box)
+                .setNegativeButton("Close", null)
+                .show();
+        updateLauncherSecondDisplay();
+    }
+
+    /**
+     * First-time build from a loose dump under originals: Builder copies, then
+     * settles the pack under the packs folder.
+     */
+    private void startImmediateDumpBuild(File rom) {
+        BuildTrace.mark(this, "startImmediateDumpBuild path="
+                + (rom == null ? "null" : rom.getPath()));
+        if (rom == null || !GameLibraryScan.isSupportedRom(rom)) {
+            BuildTrace.mark(this, "startImmediateDumpBuild abort: not a supported dump");
+            Toast.makeText(this, "This is not a supported dump", Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (configuredGameRoot() == null) {
+            BuildTrace.mark(this, "startImmediateDumpBuild abort: no packs root");
+            PocketUi.dialog(this).setTitle("Packs folder needed")
+                    .setMessage("Choose a packs folder under Settings > Storage first. Built games settle there after the dump is compiled.")
+                    .setPositiveButton("Open Storage", (d, w) -> {
+                        deviceSection = sectionIndex("Storage");
+                        showDevice(true);
+                    })
+                    .setNegativeButton("Cancel", null).show();
+            return;
+        }
+        if (saveFlowActive) {
+            Toast.makeText(this, "Finish managing the save first", Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (building || busyBuilding()) {
+            Toast.makeText(this, "Building now: progress is on the cover.", Toast.LENGTH_LONG).show();
+            libraryFilter = LibraryReadiness.FILTER_BUILDING;
+            showLibrary();
+            return;
+        }
+        runBuildCapabilityCheck(() -> {
+            buildQueue.clear();
+            buildQueue.add(rom);
+            buildCurrentStatus = "Starting...";
+            buildCurrentProgress = 0;
+            buildCurrentIndeterminate = true;
+            buildTotalStatus = "";
+            buildTotalProgress = 0;
+            buildProgressNote = "";
+            buildFailures = "";
+            libraryFilter = LibraryReadiness.FILTER_BUILDING;
+            showLibrary();
+            startBuilds();
+        });
+    }
+
     private void playOrBuild(File folder) {
         if (!new File(folder, "game.3ds").isFile()) {
             play(folder);
@@ -3570,8 +3801,7 @@ public final class Launcher extends Activity {
         if (!building || buildActiveIndex < 0 || buildActiveIndex >= buildTargetKeys.size()) {
             return null;
         }
-        String key = buildTargetKeys.get(buildActiveIndex);
-        return key.startsWith("dump:") ? null : key;
+        return buildTargetKeys.get(buildActiveIndex);
     }
 
     private int buildQueuePlace(String titleId) {
@@ -3603,15 +3833,16 @@ public final class Launcher extends Activity {
         String iconPath = null;
         String activeId = activeBuildLibraryId();
         if (activeId != null) {
-            File folder = findGame(activeId);
-            if (folder != null) {
-                title = name(folder);
-                iconPath = new File(folder, "icon.png").getPath();
-            }
-        } else if (buildActiveIndex >= 0 && buildActiveIndex < buildTargetKeys.size()) {
-            String key = buildTargetKeys.get(buildActiveIndex);
-            if (key.startsWith("dump:")) {
-                title = new File(key.substring("dump:".length())).getName();
+            if (isDumpId(activeId)) {
+                File dump = findDump(activeId);
+                title = dump != null ? dumpTitle(dump)
+                        : new File(activeId.substring("dump:".length())).getName();
+            } else {
+                File folder = findGame(activeId);
+                if (folder != null) {
+                    title = name(folder);
+                    iconPath = new File(folder, "icon.png").getPath();
+                }
             }
         } else if (!buildCurrentStatus.isEmpty()) {
             title = buildCurrentStatus;

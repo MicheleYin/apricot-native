@@ -273,15 +273,6 @@ public final class Builder extends Service {
         stopSelf(startId);
     }
 
-    /** Settled library ROM: {@code <game-root>/<titleId>/game.3ds}. Loose dumps are first builds. */
-    private static boolean isSettledGameRom(File rom) {
-        if (rom == null || !rom.isFile() || !"game.3ds".equalsIgnoreCase(rom.getName())) {
-            return false;
-        }
-        File folder = rom.getParentFile();
-        return folder != null && folder.getParentFile() != null;
-    }
-
     private String copyRomIntoWork(InputStream in, long size, File work, File out, File game)
             throws IOException {
         long needed = 2 * size + (3L << 30);
@@ -328,11 +319,8 @@ public final class Builder extends Service {
     private String run(Uri rom, String name, File tools, String keys, int jobs, File games,
                        String selectedShaderDir, String buildRoot) {
         File fileRom = "file".equals(rom.getScheme()) ? new File(rom.getPath()) : null;
-        boolean rebuildSettled = fileRom != null && isSettledGameRom(fileRom);
-        if (rebuildSettled) {
-            // Settled library layout: <game-root>/<titleId>/game.3ds
-            games = fileRom.getParentFile().getParentFile();
-        }
+        // {@code games} is the packs root from the launcher. Keep it for settle.
+        boolean rebuildSettled = GameLibraryScan.isPackRebuild(fileRom, games);
         if (!Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState(games))) {
             return "the game's storage is unavailable; mount its volume and retry before rebuilding";
         }
