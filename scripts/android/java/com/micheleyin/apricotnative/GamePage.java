@@ -132,7 +132,9 @@ final class GamePage {
                 "game", true, false),
         new Area(AREA_CONTROLS, "Controls", "Touch controls and game input options.", "controller",
                 true, false),
-        new Area(AREA_SAVES, "Saves", "Manage this game's saved data.", "saves", false, false),
+        new Area(AREA_SAVES, "Saves",
+                "Export, import, or clear this game's save, and choose its save folder.",
+                "saves", false, false),
         new Area(AREA_FILES, "Files", "Game, save, and build data folders.", "storage", false, true),
         new Area(AREA_HELP, "Help", "Game logs, diagnostics, and report.", "info", false, false),
         new Area(AREA_ADVANCED, "Advanced", "Advanced per-game settings.", "settings", true, false)
