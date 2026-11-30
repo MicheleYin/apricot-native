@@ -1,11 +1,11 @@
 # Start here
 
-Pocket Native doesn't come with games, and it doesn't play your game
+Apricot Native doesn't come with games, and it doesn't play your game
 files directly. Each of your 3DS games is rebuilt into a program made for
 your device first. There are two ways to do that:
 
 - **On a PC (Windows or Linux)** with the kit, a program for any device:
-  drop your games on it, then copy the `Pocket Native` folder it makes to
+  drop your games on it, then copy the `Apricot Native` folder it makes to
   your handheld's card, or add it in the Android app.
 - **On an Android phone**, in the app itself: pick a folder with your
   games and it builds them right there.
@@ -65,11 +65,11 @@ Open the kit. Then:
    - **Precache shaders** works out, from a game's files, the shaders its
      3D models need, and the handheld builds them the first time the game
      starts instead of while you play. More on it [below](#precache-shaders).
-   - **Build games only** leaves Pocket Native itself out, for a handheld
+   - **Build games only** leaves Apricot Native itself out, for a handheld
      or Android app that already has it: copy the folder it makes over the
      one you have.
 4. **Build**, and wait. The window shows how far along each game is and
-   keeps the log, which is also saved as `pocket-native-kit-log.txt` in
+   keeps the log, which is also saved as `apricot-native-kit-log.txt` in
    the build folder as it goes.
 
 The very first build downloads the small compiler once. After that, each
@@ -79,9 +79,9 @@ and runs it again later, so a build may slow down near the end on a PC
 with little memory.
 
 When it's done, **Open the build folder**. Unless you changed it with
-**Build into**, that's a `Pocket Native` folder in your home folder
-(`C:\Users\<you>\Pocket Native` on Windows, `~/Pocket Native` on Linux).
-In it is the `Pocket Native` folder with your games, the one that goes on
+**Build into**, that's a `Apricot Native` folder in your home folder
+(`C:\Users\<you>\Apricot Native` on Windows, `~/Apricot Native` on Linux).
+In it is the `Apricot Native` folder with your games, the one that goes on
 your device. Building more games later adds them to the same folder.
 
 Windows says it protected your PC, or Linux won't open the kit? See
@@ -100,9 +100,9 @@ games the kit has a shader list for. Menus, text, effects and other
 games' shaders are built the first time they're drawn, as before.
 
 **Share your shaders.** Each game keeps a list of the shaders it built on
-your handheld. Copy the card's `Pocket Native` folder back into the kit's
+your handheld. Copy the card's `Apricot Native` folder back into the kit's
 build folder and run **Rebuild all games** with Precache shaders ticked:
-the kit builds those shaders in too, and writes `Pocket Native/shaders to
+the kit builds those shaders in too, and writes `Apricot Native/shaders to
 share/<title id>.txt`. That file holds only GPU settings, no game data.
 Send it to us (a GitHub issue or the Discord) and it goes into the kit, so
 everyone's first start of that game has them, and other games' too where
@@ -129,12 +129,12 @@ powershell -ExecutionPolicy Bypass -File scripts\build.ps1 C:\path\to\game.3ds -
 ```
 
 `--precache` (`-Precache`) and `--game-only` there do what the window's
-boxes do. `Update Pocket Native` and `Rebuild all games` (`.bat` on Windows)
+boxes do. `Update Apricot Native` and `Rebuild all games` (`.bat` on Windows)
 are its update and rebuild.
 
 ## 2b. Or build on your phone
 
-1. **Install the app.** Download `pocket-native.apk` under Assets on the
+1. **Install the app.** Download `apricot-native.apk` under Assets on the
    [latest release](https://github.com/whovian64/pocket-native/releases/latest)
    onto the phone and open it. The first time, Android asks you to allow
    installing apps from your browser or file manager.
@@ -144,7 +144,7 @@ are its update and rebuild.
    until you compile them.
 3. **Build a game from Manage or the game page.** Tap a Build needed cover
    → **Build**, or open the game page **Build settings**. **Update** there
-   rebuilds a pack stamped with an older Pocket Native. Progress stays on
+   rebuilds a pack stamped with an older Apricot Native. Progress stays on
    the cover and in the notification.
 4. **Add console keys** if your games need them (a `.cia`, or an
    encrypted game).
@@ -163,7 +163,7 @@ Built on your phone? They're in the app already, skip to [step 4](#4-play).
 ### On a Linux handheld
 
 Put the handheld's SD card in your PC and copy the **whole**
-`Pocket Native` folder from the build folder into the folder your system
+`Apricot Native` folder from the build folder into the folder your system
 keeps ports in:
 
 | System | Where it goes |
@@ -176,11 +176,11 @@ keeps ports in:
 On ArkOS it ends up like this:
 
 ```
-roms/ports/Pocket Native/Pokémon Omega Ruby.sh
-roms/ports/Pocket Native/pocket-native/
+roms/ports/Apricot Native/Pokémon Omega Ruby.sh
+roms/ports/Apricot Native/apricot-native/
 ```
 
-The `.sh` files are the launchers, one per game, and `pocket-native`
+The `.sh` files are the launchers, one per game, and `apricot-native`
 holds the program and the games. They only work together, so copy the
 folder as it is: don't rename anything or move files between the two.
 
@@ -190,7 +190,7 @@ ArkOS), and your games are under Ports.
 ### On Android
 
 1. **Install the app**, as in [step 2b](#2b-or-build-on-your-phone).
-2. **Copy your games over.** Copy the `Pocket Native` folder from the
+2. **Copy your games over.** Copy the `Apricot Native` folder from the
    kit's build folder onto the device, for example into `Download`
    over USB.
 3. **Choose that folder in the app.** Tap **Choose folder** (or
@@ -230,12 +230,12 @@ Tap a game to play it. Search by its name or title ID, sort by name or
 title ID, and filter by the build version recorded in the app. **Details**
 shows the title ID, game-file size and whether the game is up to date;
 from there you can play, pin a home-screen shortcut, or use **Build
-settings** (**Update** when the pack was built with an older Pocket Native,
+settings** (**Update** when the pack was built with an older Apricot Native,
 or **Build** / **Rebuild**). Manage on a cover has the same Update setting.
 **Manage save**
 exports or restores a ZIP, or deletes that game's savedata; restore and
 delete make an in-app safety backup first. Export a copy somewhere outside
-the app to keep it if you uninstall Pocket Native. These actions touch only
+the app to keep it if you uninstall Apricot Native. These actions touch only
 the selected save folder (by default `data/user/savedata/<title ID>`), not
 logs or other game data, and are unavailable while a game is running.
 **Game folders** lets you select this title's existing game folder, save
@@ -324,16 +324,16 @@ worth knowing first:
 
 **The kit** tells you when a new version is out: click **Update to
 *version*** in its window (or, with the kit as a folder, open `Update
-Pocket Native`). It downloads the new version into the kit and builds
+Apricot Native`). It downloads the new version into the kit and builds
 every game in the build folder again from the copies the last build kept,
 so you don't need your game files for it.
 
 Then:
 
-- **Linux handheld:** copy the `Pocket Native` folder onto the card
+- **Linux handheld:** copy the `Apricot Native` folder onto the card
   again, over the old one.
 - **Android, games built on the PC:** install the new `.apk`, then add the
-  rebuilt `Pocket Native` folder in the app again. A game added again
+  rebuilt `Apricot Native` folder in the app again. A game added again
   keeps its saves and settings.
 
 **The Android app** looks for a new version itself and offers to download
@@ -344,7 +344,7 @@ version from their own copies.
 The menu shows which version you're running, at the top.
 
 A game that ran parts of itself slowly, interpreted, writes down where in
-`title.hints` beside it on the card. Copy the `Pocket Native` folder from
+`title.hints` beside it on the card. Copy the `Apricot Native` folder from
 the card back over the one in the kit's build folder, then **Rebuild all
 games** in the kit, and the build makes those parts run at full speed too. Copy the
 folder onto the card again after. Games built on the phone keep their
@@ -353,7 +353,7 @@ hints themselves; **Update** on that game builds them in.
 On Android with games built on the PC, the app keeps `title.hints` in the
 game's own folder under the folder you chose in Settings > Storage. Copy it
 into the same game's folder in the kit's build folder,
-`Pocket Native/pocket-native/games/<title id>/`, then **Rebuild all games**
+`Apricot Native/apricot-native/games/<title id>/`, then **Rebuild all games**
 and point the app at the rebuilt tree again: its saves, settings and hints
 stay.
 
@@ -374,7 +374,7 @@ the kit's window or `Build a game.bat`, or start the script with
 `-ExecutionPolicy Bypass` as in [The kit as a folder](#the-kit-as-a-folder).
 
 **A build fails or crashes.** The kit's log is
-`pocket-native-kit-log.txt` in the build folder: please send it. A game
+`apricot-native-kit-log.txt` in the build folder: please send it. A game
 that won't build with the kit's own compiler falls back to Docker or
 Podman if one of them is running.
 
@@ -391,15 +391,15 @@ fine. If the build stops even so, close other programs and build again.
 
 **Miis have no heads, or heads with no faces (experimental).** Mii heads
 are drawn from the console's Mii parts, which are Nintendo's and can't come
-with Pocket Native. The build gets them and copies them into every game it
+with Apricot Native. The build gets them and copies them into every game it
 builds:
 - with your console's full `aes_keys.txt` (one with the `slot0x3DKeyX` and
   `common0` lines), it downloads them from Nintendo's update servers and
   opens them with your keys, as a 3DS gets its system data;
 - a `CFL_Res.dat` from your own console, or the `00000000.app.romfs` Citra
   and Azahar keep them in (`nand/.../title/0004009b/00010202/content/`), put
-  in the kit's folder (`%LOCALAPPDATA%\Pocket Native\kit` on Windows,
-  `~/.local/share/pocket-native/kit` on Linux, when you use the kit's program
+  in the kit's folder (`%LOCALAPPDATA%\Apricot Native\kit` on Windows,
+  `~/.local/share/apricot-native/kit` on Linux, when you use the kit's program
   on its own), works too, as does a game you build that carries
   them (Animal Crossing: New Leaf does).
 
@@ -423,26 +423,26 @@ first (GodMode9: Decrypt file) and build it without keys.
 **The phone says it can't build games.** Building needs an Arm phone with
 4 GB of memory or more and a processor that isn't too slow. Build them on
 a PC with the kit instead, with **Build games only** ticked, copy the
-`Pocket Native` folder onto the device, and choose that folder in
+`Apricot Native` folder onto the device, and choose that folder in
 **Settings > Storage**.
 
 **The update can't reach GitHub.** Check the connection and try again, or
 download the new kit by hand as in step 1.
 
 **The game isn't under Ports.** The folder is in the wrong place, or
-the frontend hasn't been restarted. The whole `Pocket Native` folder
+the frontend hasn't been restarted. The whole `Apricot Native` folder
 goes inside the ports folder. If it still doesn't show, your system may
 only list launchers sitting directly in the ports folder. On ArkOS
 that's EmulationStation's **Scan Ports folder on boot** (Start > UI
 Settings), which is off by default: turn it on. Or move the `.sh` files
-and the `pocket-native` folder out of `Pocket Native`, side by side
+and the `apricot-native` folder out of `Apricot Native`, side by side
 into the ports folder itself.
 
 **The game is listed but won't start.** The folder arrived in pieces.
 Delete it from the card and copy the whole folder again.
 
 **The Android app says there's no game there.** Pick the `Pocket
-Native` folder the kit made, the one with `pocket-native` inside.
+Native` folder the kit made, the one with `apricot-native` inside.
 Games built with a kit from 0.3.0 or before don't load on Android:
 update the kit and build them again.
 
@@ -476,18 +476,18 @@ on the [Discord](https://discord.gg/fZ7Q9hmWCd), and say:
 
 - the device and the system on it (ArkOS, Knulli, muOS, Android ...)
 - the game, and which region
-- the Pocket Native version, from the top of the menu
+- the Apricot Native version, from the top of the menu
 - what happened, and where in the game
 
 and attach the game's `log.txt`:
 
-- **Linux handheld:** `Pocket Native/pocket-native/games/<title id>/data/log.txt`
+- **Linux handheld:** `Apricot Native/apricot-native/games/<title id>/data/log.txt`
   on the card
 - **Android:** **Device > Copy game logs to Downloads** makes a
-  `pocket-native-logs.txt` in Downloads, with the last run's log too.
+  `apricot-native-logs.txt` in Downloads, with the last run's log too.
 
 Copy it off right after the problem, the next start of that game
-replaces it. For a build problem, send `pocket-native-kit-log.txt` from
+replaces it. For a build problem, send `apricot-native-kit-log.txt` from
 the kit's build folder, or the app's `build.log`.
 
 A game that works is worth an issue too, it goes on the

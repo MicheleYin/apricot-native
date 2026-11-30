@@ -70,11 +70,11 @@ pub fn kit_root() -> Result<PathBuf, String> {
 static PACK: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/kit.pack"));
 
 /// the kit the program carries, in the user's data folder, unpacked again
-/// when the program carries another. Its games go to a Pocket Native folder
+/// when the program carries another. Its games go to an Apricot Native folder
 /// in the user's own, where the kit didn't say otherwise before.
 fn unpack() -> std::io::Result<PathBuf> {
     let var = |name: &str| std::env::var_os(name).map(PathBuf::from).ok_or_else(|| std::io::Error::other(format!("{name} isn't set")));
-    let (data, home) = if cfg!(windows) { (var("LOCALAPPDATA")?.join("Pocket Native"), var("USERPROFILE")?) } else { (var("XDG_DATA_HOME").or_else(|_| var("HOME").map(|home| home.join(".local/share")))?.join("pocket-native"), var("HOME")?) };
+    let (data, home) = if cfg!(windows) { (var("LOCALAPPDATA")?.join("Apricot Native"), var("USERPROFILE")?) } else { (var("XDG_DATA_HOME").or_else(|_| var("HOME").map(|home| home.join(".local/share")))?.join("apricot-native"), var("HOME")?) };
     let kit = data.join("kit");
     let stamp = {
         use std::hash::{Hash, Hasher};
@@ -87,7 +87,7 @@ fn unpack() -> std::io::Result<PathBuf> {
     }
     unpack_into(PACK, &kit)?;
     if !kit.join("kit.txt").exists() {
-        std::fs::write(kit.join("kit.txt"), format!("out={}\n", home.join("Pocket Native").display()))?;
+        std::fs::write(kit.join("kit.txt"), format!("out={}\n", home.join("Apricot Native").display()))?;
     }
     std::fs::write(kit.join(".pack"), stamp)?;
     Ok(kit)
@@ -192,7 +192,7 @@ impl Job {
             places: (kit.to_path_buf(), out.to_path_buf()),
             lines,
             log: Vec::new(),
-            file: std::fs::File::create(out.join("pocket-native-kit-log.txt")).ok(),
+            file: std::fs::File::create(out.join("apricot-native-kit-log.txt")).ok(),
             games: Vec::new(),
             expected: if kind == Kind::Build { roms.len() } else { 0 },
             finished: None,
@@ -243,7 +243,7 @@ impl Job {
                 Some(Stage::Tools)
             } else if rest.starts_with("recompiling") {
                 Some(Stage::Recompiling(0, 0))
-            } else if rest.starts_with("putting Pocket Native together") || rest.starts_with("finding the game's shaders") {
+            } else if rest.starts_with("putting Apricot Native together") || rest.starts_with("finding the game's shaders") {
                 Some(Stage::Packing)
             } else if rest.starts_with("done") {
                 Some(Stage::Done)
@@ -293,7 +293,7 @@ impl Job {
 /// .update\games goes back to its folder, or goes where one as big is back.
 #[cfg_attr(not(windows), allow(dead_code))]
 fn restore(kit: &Path, out: &Path) {
-    let games = out.join("Pocket Native").join("pocket-native").join("games");
+    let games = out.join("Apricot Native").join("apricot-native").join("games");
     let staging = kit.join(".update").join("games");
     let Ok(copies) = std::fs::read_dir(&staging) else { return };
     for copy in copies.flatten().map(|entry| entry.path()).filter(|path| path.extension().is_some_and(|extension| extension == "3ds")) {
@@ -359,7 +359,7 @@ pub enum Engine {
 
 pub fn engine(kit: &Path) -> Engine {
     let recomp = kit.join("bin").join(if cfg!(windows) { "3dsrecomp.exe" } else { "3dsrecomp" });
-    if recomp.is_file() && kit.join("bin").join("aarch64").join("pocket-native").is_file() {
+    if recomp.is_file() && (kit.join("bin").join("aarch64").join("apricot-native").is_file() || kit.join("bin").join("aarch64").join("pocket-native").is_file()) {
         return Engine::Native;
     }
     let order = if cfg!(windows) { ["docker", "podman"] } else { ["podman", "docker"] };
@@ -373,7 +373,7 @@ pub fn engine(kit: &Path) -> Engine {
 
 /// Docker Desktop installed with winget, in a window of its own to follow.
 pub fn install_docker() -> std::io::Result<()> {
-    Command::new("cmd").args(["/c", "start", "powershell", "-NoExit", "-Command", "winget install -e --id Docker.DockerDesktop; Write-Host 'Start Docker Desktop, then press Check again in Pocket Native.'"]).spawn().map(drop)
+    Command::new("cmd").args(["/c", "start", "powershell", "-NoExit", "-Command", "winget install -e --id Docker.DockerDesktop; Write-Host 'Start Docker Desktop, then press Check again in Apricot Native.'"]).spawn().map(drop)
 }
 
 /// what update's check says: the newer version out, None when this one is
@@ -405,7 +405,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("pn-kit-restore-{}", std::process::id()));
         let (kit, out) = (root.join("kit"), root.join("out"));
         let staging = kit.join(".update").join("games");
-        let games = out.join("Pocket Native").join("pocket-native").join("games");
+        let games = out.join("Apricot Native").join("apricot-native").join("games");
         std::fs::create_dir_all(&staging).unwrap();
         std::fs::create_dir_all(games.join("A")).unwrap();
         // A's build had copied it back already, B's had not started
@@ -433,7 +433,7 @@ mod tests {
     fn the_build_lines_tell_each_games_progress() {
         let job = job_reading(&[
             "== 0004000000030800 Mario Kart 7",
-            "== building the recompiler and Pocket Native",
+            "== building the recompiler and Apricot Native",
             "== recompiling the game for the handheld",
             "compiled 36 of 72",
         ]);

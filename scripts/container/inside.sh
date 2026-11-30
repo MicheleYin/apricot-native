@@ -1,7 +1,7 @@
 #!/bin/bash
 # inside.sh <rom> [aes_keys.txt]: the build, in the container. /src is the
 # repository, read only, /work the scratch space kept between builds, and
-# /out where "Pocket Native" is put together.
+# /out where "Apricot Native" is put together.
 set -euo pipefail
 
 # the open-source system font from Azahar's archives, generated from them
@@ -51,7 +51,7 @@ id=$(python3 tools/title_id.py "$game")
 name=$(sed -n '/^name = "/{s/^name = "\(.*\)"$/\1/p;q}' "titles/$id/profile.toml" 2>/dev/null || true)
 echo "== $id ${name:-(no profile yet)}"
 
-echo "== building the recompiler and Pocket Native"
+echo "== building the recompiler and Apricot Native"
 cargo build --release --locked -p recomp3ds --bin 3dsrecomp
 if [ -z "${PN_GAME_ONLY:-}" ]; then
     cargo build --release --locked --target aarch64-unknown-linux-gnu -p pocket-native
@@ -62,9 +62,9 @@ echo "== recompiling the game for the handheld"
 # the card, comes back with the card's folder and is recompiled too
 hints="$HOME/.local/share/3dsrecomp/$id.hints"
 rm -f "$hints"
-if [ -s "/out/Pocket Native/pocket-native/games/$id/title.hints" ]; then
+if [ -s "/out/Apricot Native/apricot-native/games/$id/title.hints" ]; then
     mkdir -p "$(dirname "$hints")"
-    cp "/out/Pocket Native/pocket-native/games/$id/title.hints" "$hints"
+    cp "/out/Apricot Native/apricot-native/games/$id/title.hints" "$hints"
     echo "== with $(wc -l < "$hints") places the handheld interpreted"
 fi
 overrides=()
@@ -79,14 +79,14 @@ rm -rf /work/vertex
 titled=()
 if [ -n "${PN_PRECACHE:-}" ]; then
     own="titles/$id/shaders.txt"
-    played="/out/Pocket Native/pocket-native/games/$id/data/shaders.txt"
+    played="/out/Apricot Native/apricot-native/games/$id/data/shaders.txt"
     if [ -f "$played" ]; then
         rm -f "/work/played-$id.txt"
         "$CARGO_TARGET_DIR/release/3dsrecomp" learn "$game" "$played" "/work/played-$id.txt" | tail -1 || true
         if [ -f "/work/played-$id.txt" ]; then
             # the list to share, its vertex shaders by key and no game data
-            mkdir -p "/out/Pocket Native/shaders to share"
-            cp "/work/played-$id.txt" "/out/Pocket Native/shaders to share/$id.txt"
+            mkdir -p "/out/Apricot Native/shaders to share"
+            cp "/work/played-$id.txt" "/out/Apricot Native/shaders to share/$id.txt"
             ours=()
             if [ -f "$own" ]; then ours=("$own"); fi
             { head -1 "/work/played-$id.txt"; tail -q -n +2 "/work/played-$id.txt" "${ours[@]}" | sort -u; } > "/work/own-$id.txt"
@@ -106,19 +106,19 @@ if [ ! -f /work/shared_font.bin ]; then
     python3 tools/make_shared_font.py /work/shared_font.app.romfs.h /work/shared_font.bin
 fi
 
-echo "== putting Pocket Native together"
-top="/out/Pocket Native"
-pn="$top/pocket-native"
+echo "== putting Apricot Native together"
+top="/out/Apricot Native"
+pn="$top/apricot-native"
 mkdir -p "$pn/games/$id/sysdata"
-# Pocket Native itself, unless only the game is wanted, for a card or the
+# Apricot Native itself, unless only the game is wanted, for a card or the
 # Android app that has it already
 if [ -z "${PN_GAME_ONLY:-}" ]; then
-    aarch64-linux-gnu-strip -o "$pn/pocket-native" "$CARGO_TARGET_DIR/aarch64-unknown-linux-gnu/release/pocket-native"
+    aarch64-linux-gnu-strip -o "$pn/apricot-native" "$CARGO_TARGET_DIR/aarch64-unknown-linux-gnu/release/pocket-native"
     rm -rf "$pn/titles" && cp -r titles "$pn/titles"
     cp scripts/device/run.sh scripts/device/power.sh scripts/device/3ds.sh "$pn/"
     cp LICENSE CREDITS.md assets/fonts/OFL.txt "$pn/"
     python3 tools/third_party.py "$pn/THIRD_PARTY_LICENSES.txt" >/dev/null
-    chmod +x "$pn/run.sh" "$pn/power.sh" "$pn/3ds.sh" "$pn/pocket-native"
+    chmod +x "$pn/run.sh" "$pn/power.sh" "$pn/3ds.sh" "$pn/apricot-native"
 fi
 aarch64-linux-gnu-strip -o "$pn/games/$id/title.so" "/work/recomp/$id/$id.so"
 cp /work/shared_font.bin "$pn/games/$id/sysdata/shared_font.bin"
@@ -163,6 +163,6 @@ rm -rf "${pn:?}/games/${id:?}/vertex"
 rm -f /work/game.*
 # FAT cards and Windows take no colons and a few other characters in a name
 launcher="$top/$(printf %s "${name:-$id}" | sed 's/: / - /g; s/[\\/:*?"<>|]//g').sh"
-printf '#!/bin/bash\nexec "$(dirname "$0")/pocket-native/run.sh" %s\n' "$id" > "$launcher"
+printf '#!/bin/bash\nexec "$(dirname "$0")/apricot-native/run.sh" %s\n' "$id" > "$launcher"
 chmod +x "$launcher"
-echo "== done: copy \"Pocket Native\" into roms/ports on the handheld's card"
+echo "== done: copy \"Apricot Native\" into roms/ports on the handheld's card"

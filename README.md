@@ -1,6 +1,6 @@
 <p align="center"><img src="assets/logo/pocket-native.png" alt="" width="200"></p>
 
-# Pocket Native
+# Apricot Native
 
 Nintendo 3DS games on cheap handhelds and Android, rebuilt for them
 instead of emulated.
@@ -44,7 +44,7 @@ Native only works with games dumped from your own console. **No
 precompiled shaders are included either**, so each game builds its own
 the first time it runs.
 
-Pocket Native is a fork of [Zakuro](https://github.com/fearkov/zakuro),
+Apricot Native is a fork of [Zakuro](https://github.com/fearkov/zakuro),
 a 3DS emulator built to run recompiled code, and
 [3dsrecomp](https://github.com/fearkov/3dsrecomp), its recompiler, both
 by fearkov. On top of them it adds:
@@ -103,7 +103,7 @@ Rotation** turns the picture for a panel mounted sideways.
 
 | System | State |
 |---|---|
-| ArkOS | The main target. Its EmulationStation lists the `Pocket Native` folder under Ports only with **Scan Ports folder on boot** on (Start > UI Settings) |
+| ArkOS | The main target. Its EmulationStation lists the `Apricot Native` folder under Ports only with **Scan Ports folder on boot** on (Start > UI Settings) |
 | dArkOS, dArkOSRE, ArkOS and dArkOS for clones | Played by testers on R36S clones, the RX6H and the RG52 Mini |
 | Knulli | Played by testers on H700 handhelds. Ports run as root, with no sudo. **Power**'s Balanced and Performance hold the H700's GPU at its top speed, and the game's log says what it got |
 | muOS | Played by testers on H700 handhelds. The screens go through `/dev/fb0`, muOS having no `libgbm`, and both of muOS's pads are read: its kernel's `muOS-Keys` and the one muOS makes itself. **Power**'s Balanced and Performance raise the H700's GPU clock as well as the CPU's |
@@ -266,7 +266,7 @@ much for a handheld with 1 GB.
 | `scripts/` | The kit's build scripts (`build.sh`, `build.ps1`, `container/`), the Android build (`android/`) and what runs on the handheld (`device/`) |
 | `tools/` | Build helpers: title IDs, `.cia` and `.3ds` decryption, the system font, licenses |
 
-Pocket Native builds and runs on a Linux PC too, with Mesa's OpenGL ES:
+Apricot Native builds and runs on a Linux PC too, with Mesa's OpenGL ES:
 
 ```bash
 cargo build --release -p pocket-native
@@ -274,7 +274,7 @@ cargo test --workspace --features zakuro-gpu/gles
 ```
 
 GitHub Actions builds an Android test APK on pushes and pull requests. Open
-the **Build Android test APK** run and download its `pocket-native-test-apk`
+the **Build Android test APK** run and download its `apricot-native-test-apk`
 artifact; you can also trigger the
 [workflow](.github/workflows/android-apk.yml) manually from the Actions tab.
 The test APK installs beside the release app. The LLVM compiler is cached
@@ -289,13 +289,13 @@ profile and the advanced settings a profile can set.
 
 ## Credits and license
 
-See [CREDITS.md](CREDITS.md). Pocket Native is under the MIT license,
-like Zakuro, see [LICENSE](LICENSE). The Pocket Native logos are not: they
+See [CREDITS.md](CREDITS.md). Apricot Native is under the MIT license,
+like Zakuro, see [LICENSE](LICENSE). The Apricot Native logos are not: they
 are only for my releases and forks I've approved, see the end of
 [LICENSE](LICENSE). The menu font is under the SIL
 Open Font License, see [assets/fonts/OFL.txt](assets/fonts/OFL.txt).
 Every build also puts `LICENSE`, `CREDITS.md`, `OFL.txt` and
-`THIRD_PARTY_LICENSES.txt` in `Pocket Native/pocket-native`.
+`THIRD_PARTY_LICENSES.txt` in `Apricot Native/apricot-native`.
 
-Pocket Native is not affiliated with or endorsed by Nintendo. Nintendo
+Apricot Native is not affiliated with or endorsed by Nintendo. Nintendo
 3DS and the game names are trademarks of their owners.

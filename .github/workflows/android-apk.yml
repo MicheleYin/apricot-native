@@ -25,7 +25,7 @@ jobs:
         id: llvm-version
         shell: bash
         run: |
-          version="$(sed -n 's/.*String LLVM = "\([^"]*\)";/\1/p' scripts/android/java/io/github/pocketnative/Builder.java)"
+          version="$(sed -n 's/.*String LLVM = "\([^"]*\)";/\1/p' scripts/android/java/com/micheleyin/apricotnative/Builder.java)"
           test -n "$version"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
@@ -90,7 +90,7 @@ jobs:
       - name: Upload the test APK
         uses: actions/upload-artifact@v4
         with:
-          name: pocket-native-test-apk
-          path: ${{ runner.temp }}/pocket-native-apk/pocket-native-test.apk
+          name: apricot-native-test-apk
+          path: ${{ runner.temp }}/pocket-native-apk/apricot-native-test.apk
           if-no-files-found: error
           retention-days: 14

@@ -1,14 +1,14 @@
 # build.ps1 [rom...] [-Keys aes_keys.txt] [-Out folder] [-Precache] [-GameOnly]
 #
-# build.sh for Windows: builds Pocket Native and games for the handheld from
+# build.sh for Windows: builds Apricot Native and games for the handheld from
 # your own ROMs, .3ds/.cci or .cia files, compressed (.zcci/.zcia) or not,
 # with your console's aes_keys.txt where they are encrypted, on this PC with
 # a kit that carries its programs, else inside a container (Docker Desktop
 # or Podman). With no ROM it asks for them.
 # -Precache (or PN_PRECACHE=1) lists the shaders the games' models need for
 # the handheld to build when a game first starts. -GameOnly (or
-# PN_GAME_ONLY=1) leaves Pocket Native itself out, for a card or the
-# Android app that has it already. Leaves "Pocket Native" in
+# PN_GAME_ONLY=1) leaves Apricot Native itself out, for a card or the
+# Android app that has it already. Leaves "Apricot Native" in
 # the output folder, build\ by default, to copy into roms\ports on the card.
 param(
     [Parameter(Position = 0, ValueFromRemainingArguments = $true)][string[]]$Rom = @(),
@@ -21,7 +21,7 @@ if ($Precache) { $env:PN_PRECACHE = "1" }
 if ($GameOnly) { $env:PN_GAME_ONLY = "1" }
 
 $repo = Split-Path -Parent $PSScriptRoot
-$Host.UI.RawUI.WindowTitle = "Pocket Native"
+$Host.UI.RawUI.WindowTitle = "Apricot Native"
 
 function Pick($title, $filter, $many) {
     Add-Type -AssemblyName System.Windows.Forms
@@ -31,7 +31,7 @@ function Pick($title, $filter, $many) {
     $picked = "$($dialog.ShowDialog($owner))" -eq "OK"
     $owner.Dispose()
     # the keyboard goes back to the console, for what the build asks next
-    [void](New-Object -ComObject WScript.Shell).AppActivate("Pocket Native")
+    [void](New-Object -ComObject WScript.Shell).AppActivate("Apricot Native")
     if (-not $picked) { return @() }
     return $dialog.FileNames
 }

@@ -1,7 +1,7 @@
 //! the menu a tap of FN / Back opens: the game pauses under it, the d-pad
 //! moves and changes, A picks, B or FN goes one step back (a subpage to Main,
 //! Main to the game). Colours match peanuts {@code ingame/Look} tokens: grey
-//! sheet, translucent banana focus ring, peanut tan / bad accents.
+//! sheet, translucent apricot focus ring, tan / bad accents.
 
 use std::collections::HashSet;
 
@@ -10,20 +10,20 @@ use crate::input::{A, B, DOWN, LEFT, MAPPED, RIGHT, UP};
 use crate::profile::Profile;
 use crate::settings::{Advanced, Aspect, Buttons, Cursor, Dpad, GameSettings, Key, Layout, Power, RightStick, Rotation, Settings, Speed, Stick, Stretch};
 
-// Peanuts Look.java tokens (RGB; alpha applied at the call site).
+// Look sheet greys + Orchard Mist apricot focus (RGB; alpha at call site).
 const SHEET: [u8; 3] = [32, 33, 36];       // #202124
 const ROW_BG: [u8; 3] = [45, 46, 49];      // #2D2E31
 const CHIP: [u8; 3] = [58, 59, 62];        // #3A3B3E hairline / chip
 const TEXT: [u8; 3] = [232, 234, 237];     // #E8EAED
 const QUIET: [u8; 3] = [176, 179, 184];    // #B0B3B8
-const YELLOW: [u8; 3] = [255, 213, 79];    // #FFD54F
-const ON_YELLOW: [u8; 3] = [42, 29, 12];   // #2A1D0C
+const YELLOW: [u8; 3] = [255, 107, 53];    // #FF6B35 apricot (symbol kept for call sites)
+const ON_YELLOW: [u8; 3] = [26, 16, 12];   // #1A100C
 const RAIL: [u8; 3] = [21, 22, 24];        // #151618
 const TAN: [u8; 3] = [205, 180, 140];      // #CDB48C
 const BAD: [u8; 3] = [255, 150, 112];      // #FF9670
 /// Look.SCRIM 0x66000000 — 40% black over the paused game.
 const SCRIM_ALPHA: u8 = 0x66;
-/// Look.focus fill 0x26FFD54F — light banana tint under the yellow ring.
+/// Look.focus fill 0x26FF6B35 — light apricot tint under the focus ring.
 const FOCUS_FILL_ALPHA: u8 = 0x26;
 
 /// the face sizes in the font, the list's and the small one.
@@ -770,12 +770,12 @@ impl Menu {
         canvas.fill([x0 + 1.0, y0 + 1.0, x1 - 1.0, y0 + 37.0], rgba(RAIL, 255));
         canvas.fill([x0 + 1.0, y0 + 36.0, x1 - 1.0, y0 + 38.0], rgba(YELLOW, 255));
         let (heading, state) = match self.page {
-            Page::Main => ("Pocket Native", "Paused"),
+            Page::Main => ("Apricot Native", "Paused"),
             Page::Advanced => ("Advanced", "This game"),
             Page::Buttons => ("Buttons", "This game"),
             Page::Stats => ("Performance", "Monitor"),
         };
-        // Cover-sized chip (Look.CHIP), banana mark, Look.ON_YELLOW ink.
+        // Cover-sized chip (Look.CHIP), apricot mark, Look.ON_YELLOW ink.
         canvas.fill([x0 + 11.0, y0 + 8.0, x0 + 44.0, y0 + 27.0], rgba(CHIP, 255));
         canvas.fill([x0 + 14.0, y0 + 11.0, x0 + 41.0, y0 + 24.0], rgba(YELLOW, 255));
         canvas.text(SMALL, "3DS", x0 + 27.5 + canvas.measure(SMALL, "3DS") / 2.0, y0 + 11.0, rgba(ON_YELLOW, 255), true);
@@ -859,7 +859,7 @@ impl Menu {
                 canvas.text(SMALL, text, x0 + 14.0, help_top + 4.0 + line as f32 * 16.0, rgba(TEXT, 255), false);
             }
         }
-        // Look.HAIRLINE + key chips (banana on Look.ON_YELLOW).
+        // Look.HAIRLINE + key chips (apricot on Look.ON_YELLOW).
         canvas.fill([x0 + 10.0, y1 - 27.0, x1 - 10.0, y1 - 26.0], rgba(CHIP, 255));
         canvas.fill([x0 + 13.0, y1 - 23.0, x0 + 26.0, y1 - 8.0], rgba(YELLOW, 255));
         canvas.text(SMALL, "A", x0 + 19.5 + canvas.measure(SMALL, "A") / 2.0, y1 - 22.0, rgba(ON_YELLOW, 255), true);

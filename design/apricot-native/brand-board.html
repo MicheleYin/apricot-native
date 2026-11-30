@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Apricot Native — Brand board</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --ink: #14110f;
+    --ink-2: #3d342c;
+    --quiet: #7a6e63;
+    --apricot: #ff6b35;
+    --apricot-deep: #e04e1c;
+    --apricot-soft: #ffb08a;
+    --on-apricot: #1a100c;
+    --leaf: #2f6b4f;
+    --mist: #eef2f0;
+    --sheet: #f7f9f8;
+    --stroke: #d5ddd8;
+    --night: #121614;
+    --night-card: #1c221f;
+    --look-sheet: #202124;
+    --look-yellow-old: #ffd54f;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: Outfit, system-ui, sans-serif;
+    color: var(--ink);
+    background:
+      radial-gradient(1200px 600px at 10% -10%, #ffd0b8 0%, transparent 55%),
+      radial-gradient(900px 500px at 100% 0%, #cfe5d8 0%, transparent 50%),
+      var(--mist);
+    line-height: 1.45;
+  }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 {
+    font-family: Fraunces, Georgia, serif;
+    font-size: clamp(2.4rem, 5vw, 3.6rem);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    margin: 0 0 8px;
+  }
+  .lede { font-size: 1.15rem; color: var(--ink-2); max-width: 40rem; margin-bottom: 36px; }
+  .tag {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 0.8rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
+    color: var(--apricot-deep); margin-bottom: 16px;
+  }
+  .tag::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--apricot); }
+  section { margin: 56px 0; }
+  h2 {
+    font-family: Fraunces, Georgia, serif;
+    font-size: 1.65rem; margin: 0 0 8px; letter-spacing: -0.02em;
+  }
+  h3 { font-size: 1rem; font-weight: 600; margin: 0 0 12px; }
+  p.note { color: var(--quiet); margin: 0 0 24px; max-width: 42rem; }
+  .grid { display: grid; gap: 20px; }
+  .grid-2 { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+  .grid-3 { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .card {
+    background: var(--sheet);
+    border: 1px solid var(--stroke);
+    border-radius: 20px;
+    padding: 20px;
+    box-shadow: 0 12px 40px rgba(20, 17, 15, 0.06);
+  }
+  .swatches { display: flex; flex-wrap: wrap; gap: 10px; }
+  .swatch {
+    width: 72px; border-radius: 14px; overflow: hidden;
+    border: 1px solid rgba(0,0,0,0.06);
+    background: #fff;
+  }
+  .swatch .chip { height: 52px; }
+  .swatch .meta { padding: 6px 8px; font-size: 0.68rem; color: var(--ink-2); }
+  .swatch code { display: block; font-size: 0.62rem; color: var(--quiet); }
+  .compare {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 16px;
+  }
+  @media (max-width: 700px) { .compare { grid-template-columns: 1fr; } }
+  .old { background: #fff6e0; border-color: #f1dfae; }
+  .logo-row {
+    display: flex; flex-wrap: wrap; gap: 24px; align-items: center;
+  }
+  .logo-tile {
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+    padding: 20px; border-radius: 18px; min-width: 140px;
+  }
+  .logo-tile span { font-size: 0.75rem; color: var(--quiet); font-weight: 500; }
+  .wordmark {
+    display: flex; align-items: center; gap: 14px;
+    font-family: Fraunces, Georgia, serif;
+    font-size: 1.85rem; font-weight: 700; letter-spacing: -0.03em;
+  }
+  .wordmark .native { color: var(--ink); font-weight: 600; }
+  .wordmark .apricot { color: var(--apricot); }
+  .ui-demo {
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-height: 48px; padding: 0 22px; border-radius: 14px;
+    font: 600 15px Outfit, sans-serif; border: 0; cursor: default;
+  }
+  .btn-primary { background: var(--apricot); color: var(--on-apricot); }
+  .btn-tonal { background: #ffe0d0; color: var(--on-apricot); }
+  .btn-quiet { background: transparent; color: var(--ink-2); border: 1px solid var(--stroke); }
+  .btn-danger { background: #fde3d8; color: #b83a12; }
+  .row {
+    display: flex; align-items: center; gap: 14px;
+    padding: 10px 12px; border-radius: 14px; background: #fff;
+    border: 1px solid var(--stroke); min-height: 52px;
+  }
+  .row.focus {
+    background: rgba(255, 107, 53, 0.12);
+    outline: 2.5px solid var(--apricot);
+    outline-offset: 0;
+  }
+  .tile {
+    width: 36px; height: 36px; border-radius: 11px;
+    background: #ffe0d0; display: grid; place-items: center;
+    font-size: 16px;
+  }
+  .row .col { flex: 1; min-width: 0; }
+  .row .title { font-weight: 600; font-size: 15px; }
+  .row .value { font-size: 12px; color: var(--quiet); }
+  .night {
+    background: var(--night); color: #f5f1ea; border-color: #2a332e;
+  }
+  .night .btn-tonal { background: #3a2a22; color: #ffb08a; }
+  .night .row { background: var(--night-card); border-color: #2a332e; color: #f5f1ea; }
+  .night .row .value { color: #a89a8c; }
+  .night .tile { background: #3a2a22; }
+  .look {
+    background: var(--look-sheet); color: #e8eaed; border-radius: 16px; padding: 16px;
+  }
+  .look .focus-ring {
+    margin-top: 10px; padding: 12px 14px; border-radius: 12px;
+    background: rgba(255, 107, 53, 0.15);
+    box-shadow: inset 0 0 0 2.5px var(--apricot);
+  }
+  table.plan {
+    width: 100%; border-collapse: collapse; font-size: 0.92rem;
+  }
+  table.plan th, table.plan td {
+    text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--stroke);
+    vertical-align: top;
+  }
+  table.plan th { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--quiet); }
+  .pill {
+    display: inline-block; padding: 2px 10px; border-radius: 999px;
+    font-size: 0.72rem; font-weight: 600;
+  }
+  .pill-keep { background: #d8efe4; color: #1e5b3a; }
+  .pill-swap { background: #ffe0d0; color: #a03a10; }
+  .pill-new { background: #e4e8ff; color: #2a3a8c; }
+  .hero-lockup {
+    display: flex; flex-wrap: wrap; gap: 28px; align-items: center;
+    padding: 28px; border-radius: 24px;
+    background: linear-gradient(135deg, #14110f 0%, #2a1c16 55%, #3d2818 100%);
+    color: #fff;
+    margin-bottom: 28px;
+  }
+  .hero-lockup .wordmark { font-size: 2.2rem; }
+  .hero-lockup .native { color: #f5f1ea; }
+  .hero-lockup .apricot { color: #ff8a55; }
+  .generated {
+    display: grid; grid-template-columns: 160px 1fr; gap: 20px; align-items: center;
+  }
+  @media (max-width: 600px) { .generated { grid-template-columns: 1fr; } }
+  .generated img { width: 100%; border-radius: 24px; display: block; }
+  .generated .wm img { border-radius: 16px; max-height: 160px; object-fit: contain; background: #fff; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="tag">Brand proposal</div>
+    <h1>Apricot Native</h1>
+    <p class="lede">
+      A rebrand of Pocket Native: keep the Peanuts <em>interaction</em> shell
+      (hub, sheets, Back/B, Feel), replace banana chrome with an apricot orchard
+      system — warmer fruit accent, cooler mist surfaces, ink typography.
+    </p>
+
+    <div class="hero-lockup">
+      <svg width="88" height="88" viewBox="0 0 88 88" aria-hidden="true">
+        <rect width="88" height="88" rx="22" fill="#1a1410"/>
+        <path d="M44 18c-1.2 6.5 2.2 11.5 8.5 14.2-4.8 1.2-8.4 4.2-9.2 9.8C35.5 30.2 28 28.5 24 22c6.5 1.5 13.2-0.2 20-4z" fill="#6f9b7a"/>
+        <ellipse cx="44" cy="52" rx="22" ry="24" fill="#ff6b35"/>
+        <path d="M44 28c8 4 14 14 14 24 0 2.2-.2 4.3-.7 6.2C62 52 66 45 66 38c0-10-8-16-22-10z" fill="#ff8f5c"/>
+        <path d="M38 40c0 14 2.5 26 6 26s6-12 6-26-2.5-10-6-10-6 4-6 10z" fill="#e04e1c" opacity=".55"/>
+      </svg>
+      <div>
+        <div class="wordmark"><span class="apricot">Apricot</span>&nbsp;<span class="native">Native</span></div>
+        <div style="opacity:.72;margin-top:6px;font-size:.95rem">Native Android host · Peanuts shell, orchard chrome</div>
+      </div>
+    </div>
+
+    <section>
+      <h2>Generated logo samples</h2>
+      <p class="note">Raster concepts for icon + wordmark (refine to SVG for shipping).</p>
+      <div class="card generated">
+        <div>
+          <img src="assets/apricot-native-icon.jpg" alt="Apricot Native app icon" />
+          <div style="text-align:center;margin-top:8px;font-size:.75rem;color:var(--quiet)">App icon</div>
+        </div>
+        <div class="wm">
+          <img src="assets/apricot-native-wordmark.jpg" alt="Apricot Native wordmark" />
+          <div style="margin-top:8px;font-size:.75rem;color:var(--quiet)">Wordmark lockup</div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>SVG mark variants</h2>
+      <p class="note">Lightweight marks for APK mipmap / About / splash — geometry only.</p>
+      <div class="card logo-row">
+        <div class="logo-tile" style="background:#14110f">
+          <svg width="72" height="72" viewBox="0 0 88 88"><rect width="88" height="88" rx="22" fill="#1a1410"/><path d="M44 18c-1.2 6.5 2.2 11.5 8.5 14.2-4.8 1.2-8.4 4.2-9.2 9.8C35.5 30.2 28 28.5 24 22c6.5 1.5 13.2-0.2 20-4z" fill="#6f9b7a"/><ellipse cx="44" cy="52" rx="22" ry="24" fill="#ff6b35"/><path d="M44 28c8 4 14 14 14 24 0 2.2-.2 4.3-.7 6.2C62 52 66 45 66 38c0-10-8-16-22-10z" fill="#ff8f5c"/></svg>
+          <span style="color:#a89a8c">On ink</span>
+        </div>
+        <div class="logo-tile" style="background:#eef2f0">
+          <svg width="72" height="72" viewBox="0 0 88 88"><ellipse cx="44" cy="50" rx="26" ry="28" fill="#ff6b35"/><path d="M44 22c0 8 4 12 10 14-6 2-10 6-11 12-8-12-18-14-23-20 8 2 16 0 24-6z" fill="#2f6b4f"/><path d="M44 28c10 5 16 16 16 26-0.8 2-1.5 4-2.5 6 6-6 9-13 9-20 0-12-9-18-22.5-12z" fill="#ffb08a"/></svg>
+          <span>On mist</span>
+        </div>
+        <div class="logo-tile" style="background:#ff6b35">
+          <svg width="72" height="72" viewBox="0 0 88 88"><ellipse cx="44" cy="50" rx="24" ry="26" fill="#1a100c" opacity=".2"/><ellipse cx="44" cy="48" rx="22" ry="24" fill="#fff6f0"/><path d="M44 20c0 7 3 11 9 13-5 1.5-9 5-10 11C36 32 28 30 24 24c7 1.5 13.5 0 20-4z" fill="#2f6b4f"/></svg>
+          <span style="color:#1a100c">Mono on apricot</span>
+        </div>
+        <div class="logo-tile" style="background:#202124">
+          <svg width="72" height="72" viewBox="0 0 88 88"><ellipse cx="44" cy="52" rx="20" ry="22" fill="none" stroke="#ff6b35" stroke-width="4"/><path d="M44 22c0 6 3 10 8 12-5 1-8 4-9 9-6-10-14-12-18-17 6 1 12 0 19-4z" fill="#ff6b35"/></svg>
+          <span style="color:#b0b3b8">In-game Look accent</span>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>From banana → apricot</h2>
+      <p class="note">Keep structure; swap hue. Avoid cream+terracotta brochure look — mist green-grey grounds + vivid apricot CTA.</p>
+      <div class="compare">
+        <div class="card old">
+          <h3>Today — Peanuts banana</h3>
+          <div class="swatches">
+            <div class="swatch"><div class="chip" style="background:#FFF6E0"></div><div class="meta">BG<code>#FFF6E0</code></div></div>
+            <div class="swatch"><div class="chip" style="background:#FFD43B"></div><div class="meta">Banana<code>#FFD43B</code></div></div>
+            <div class="swatch"><div class="chip" style="background:#F2B705"></div><div class="meta">Deep<code>#F2B705</code></div></div>
+            <div class="swatch"><div class="chip" style="background:#3B2611"></div><div class="meta">On<code>#3B2611</code></div></div>
+            <div class="swatch"><div class="chip" style="background:#FFD54F"></div><div class="meta">Look focus<code>#FFD54F</code></div></div>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Proposed — Apricot orchard</h3>
+          <div class="swatches">
+            <div class="swatch"><div class="chip" style="background:#EEF2F0"></div><div class="meta">Mist<code>#EEF2F0</code></div></div>
+            <div class="swatch"><div class="chip" style="background:#FF6B35"></div><div class="meta">Apricot<code>#FF6B35</code></div></div>
+            <div class="swatch"><div class="chip" style="background:#E04E1C"></div><div class="meta">Deep<code>#E04E1C</code></div></div>
+            <div class="swatch"><div class="chip" style="background:#1A100C"></div><div class="meta">On<code>#1A100C</code></div></div>
+            <div class="swatch"><div class="chip" style="background:#2F6B4F"></div><div class="meta">Leaf<code>#2F6B4F</code></div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Three palette directions</h2>
+      <p class="note">Locked: Orchard Mist (A) for PocketUi tokens; in-game Look stays grey sheet with apricot focus ring.</p>
+      <div class="grid grid-3">
+        <div class="card" style="background:#eef2f0">
+          <h3>A · Orchard Mist <span class="pill pill-new">locked</span></h3>
+          <p class="note" style="margin-bottom:12px">Cool mist surfaces, vivid apricot CTAs, sage leaf success.</p>
+          <div class="swatches">
+            <div class="swatch"><div class="chip" style="background:#EEF2F0"></div><div class="meta">bg</div></div>
+            <div class="swatch"><div class="chip" style="background:#F7F9F8"></div><div class="meta">card</div></div>
+            <div class="swatch"><div class="chip" style="background:#FF6B35"></div><div class="meta">accent</div></div>
+            <div class="swatch"><div class="chip" style="background:#2F6B4F"></div><div class="meta">leaf</div></div>
+            <div class="swatch"><div class="chip" style="background:#14110F"></div><div class="meta">ink</div></div>
+          </div>
+        </div>
+        <div class="card" style="background:#14110f;color:#f5f1ea;border-color:#3a2e20">
+          <h3 style="color:#fff">B · Sunset Ink</h3>
+          <p class="note" style="color:#a89a8c;margin-bottom:12px">Dark-first launcher; apricot neon accent; less “fruit stand.”</p>
+          <div class="swatches">
+            <div class="swatch"><div class="chip" style="background:#121614"></div><div class="meta">bg</div></div>
+            <div class="swatch"><div class="chip" style="background:#1C221F"></div><div class="meta">card</div></div>
+            <div class="swatch"><div class="chip" style="background:#FF6B35"></div><div class="meta">accent</div></div>
+            <div class="swatch"><div class="chip" style="background:#FFB08A"></div><div class="meta">soft</div></div>
+            <div class="swatch"><div class="chip" style="background:#F5F1EA"></div><div class="meta">text</div></div>
+          </div>
+        </div>
+        <div class="card" style="background:#f4ebe3">
+          <h3>C · Soft Flesh</h3>
+          <p class="note" style="margin-bottom:12px">Closer to banana warmth; higher risk of cream/terracotta cliché — use sparingly.</p>
+          <div class="swatches">
+            <div class="swatch"><div class="chip" style="background:#F4EBE3"></div><div class="meta">bg</div></div>
+            <div class="swatch"><div class="chip" style="background:#FFF8F2"></div><div class="meta">card</div></div>
+            <div class="swatch"><div class="chip" style="background:#F08A4B"></div><div class="meta">accent</div></div>
+            <div class="swatch"><div class="chip" style="background:#C45C2A"></div><div class="meta">deep</div></div>
+            <div class="swatch"><div class="chip" style="background:#3B2A1A"></div><div class="meta">ink</div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>UI chrome preview (direction A)</h2>
+      <div class="grid grid-2">
+        <div class="card ui-demo">
+          <h3>Light</h3>
+          <div style="display:flex;flex-wrap:wrap;gap:8px">
+            <button class="btn btn-primary">Play</button>
+            <button class="btn btn-tonal">Rebuild</button>
+            <button class="btn btn-quiet">Clear build</button>
+            <button class="btn btn-danger">Remove</button>
+          </div>
+          <div class="row">
+            <div class="tile">▣</div>
+            <div class="col"><div class="title">Zakuro engine 0.6.5</div><div class="value">Emulator core in engine/</div></div>
+          </div>
+          <div class="row focus">
+            <div class="tile">▶</div>
+            <div class="col"><div class="title">Frame cap</div><div class="value">60 · focused</div></div>
+          </div>
+        </div>
+        <div class="card night ui-demo">
+          <h3 style="color:#fff">Night</h3>
+          <div style="display:flex;flex-wrap:wrap;gap:8px">
+            <button class="btn btn-primary">Play</button>
+            <button class="btn btn-tonal">Rebuild</button>
+            <button class="btn btn-quiet" style="border-color:#3a2e20;color:#ffb08a">Clear build</button>
+          </div>
+          <div class="row focus" style="background:rgba(255,107,53,.12);outline-color:#ff6b35">
+            <div class="tile">▶</div>
+            <div class="col"><div class="title">Orientation</div><div class="value">Auto</div></div>
+          </div>
+          <div class="look">
+            <div style="font-size:.8rem;opacity:.7;margin-bottom:6px">In-game Look (unchanged greys)</div>
+            <div>Paused · Pocket → Apricot Native</div>
+            <div class="focus-ring">Resume · apricot focus ring (was banana #FFD54F)</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Migration plan</h2>
+      <p class="note">Do not rewrite Peanuts interaction parity — re-skin tokens, strings, and art.</p>
+      <div class="card" style="padding:0;overflow:hidden">
+        <table class="plan">
+          <thead>
+            <tr><th>Layer</th><th>Action</th><th>Notes</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Name / package</td>
+              <td><span class="pill pill-swap">swap</span></td>
+              <td><code>Apricot Native</code>; package id later (<code>io.github.apricotnative</code>) — keep dual-install if migrating users.</td>
+            </tr>
+            <tr>
+              <td><code>PocketUi</code> colours</td>
+              <td><span class="pill pill-swap">swap</span></td>
+              <td>Rename mentally to ApricotUi tokens: mist BG, apricot accent, leaf success. Same radii / type scale.</td>
+            </tr>
+            <tr>
+              <td>BananaBackground / icons</td>
+              <td><span class="pill pill-swap">swap</span></td>
+              <td>Retint <code>pi_*</code> or ship apricot set; background particles → orchard leaves / soft orbs.</td>
+            </tr>
+            <tr>
+              <td>In-game <code>Look</code> / <code>menu.rs</code></td>
+              <td><span class="pill pill-keep">keep structure</span></td>
+              <td>Grey sheet stays; replace banana focus <code>#FFD54F</code> → apricot <code>#FF6B35</code>.</td>
+            </tr>
+            <tr>
+              <td>Feel / Motion / hub</td>
+              <td><span class="pill pill-keep">keep</span></td>
+              <td>Peanuts behaviour unchanged — only paint.</td>
+            </tr>
+            <tr>
+              <td>Logos / mipmap / About</td>
+              <td><span class="pill pill-new">new</span></td>
+              <td>SVG mark + wordmark; About credits keep Zakuro lines.</td>
+            </tr>
+            <tr>
+              <td>Docs / strings</td>
+              <td><span class="pill pill-swap">swap</span></td>
+              <td>English “Pocket Native” → “Apricot Native”; banana copy → apricot.</td>
+            </tr>
+            <tr>
+              <td>Phased rollout</td>
+              <td><span class="pill pill-new">1→4</span></td>
+              <td>1) Tokens + strings 2) Logos/mipmap 3) Background/art 4) Optional package rename + Play migration.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>Recommended next step</h2>
+      <p class="note">
+        <strong>Direction A (Orchard Mist)</strong> is locked with system light/dark.
+        Tokens live in <code>PocketUi</code> + <code>values</code>/<code>values-night</code>;
+        package id rename remains optional.
+      </p>
+    </section>
+  </div>
+</body>
+</html>

@@ -26,20 +26,20 @@ try {
 }
 
 if ($Check) {
-    if ($newer) { Write-Host "== Pocket Native $latest is out, you have $current. Update Pocket Native.bat updates this kit and builds your games again." }
+    if ($newer) { Write-Host "== Apricot Native $latest is out, you have $current. Update Apricot Native.bat updates this kit and builds your games again." }
     exit 0
 }
 if (-not $newer) {
-    Write-Host "this kit is up to date, Pocket Native $current"
+    Write-Host "this kit is up to date, Apricot Native $current"
     exit 0
 }
 
 if (Test-Path -LiteralPath (Join-Path $repo ".git")) {
-    Write-Host "== updating this git clone to Pocket Native $latest"
+    Write-Host "== updating this git clone to Apricot Native $latest"
     git -C $repo pull --ff-only
     if ($LASTEXITCODE -ne 0) { exit 1 }
 } else {
-    Write-Host "== downloading Pocket Native $latest"
+    Write-Host "== downloading Apricot Native $latest"
     $work = Join-Path $repo ".update\kit"
     Remove-Item -Recurse -Force -LiteralPath $work -ErrorAction SilentlyContinue
     New-Item -ItemType Directory -Force -Path $work | Out-Null
@@ -49,7 +49,7 @@ if (Test-Path -LiteralPath (Join-Path $repo ".git")) {
     Expand-Archive -LiteralPath $zip -DestinationPath $work
     $new = Get-ChildItem -LiteralPath $work -Directory | Select-Object -First 1
     if (-not $new -or -not (Test-Path -LiteralPath (Join-Path $new.FullName "Cargo.toml"))) {
-        Write-Host "the download is not a Pocket Native kit"
+        Write-Host "the download is not an Apricot Native kit"
         exit 1
     }
     Write-Host "== replacing this kit's files, the old ones go in .old"

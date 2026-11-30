@@ -24,7 +24,7 @@ run() { "$engine" run --rm "${user[@]}" -v "$repo:/src:ro" -v "$work:/work" -e C
 # with the licenses of what each is built from
 rm -rf "$work/bin" && mkdir -p "$work/bin/linux/aarch64" "$work/bin/windows/aarch64"
 run "$linux" sh -c 'cd /src && cargo build -q --release --locked -p recomp3ds --bin 3dsrecomp && cargo build -q --release --locked --target aarch64-unknown-linux-gnu -p pocket-native &&
-    strip -o /work/bin/linux/3dsrecomp $CARGO_TARGET_DIR/release/3dsrecomp && aarch64-linux-gnu-strip -o /work/bin/linux/aarch64/pocket-native $CARGO_TARGET_DIR/aarch64-unknown-linux-gnu/release/pocket-native &&
+    strip -o /work/bin/linux/3dsrecomp $CARGO_TARGET_DIR/release/3dsrecomp && aarch64-linux-gnu-strip -o /work/bin/linux/aarch64/pocket-native $CARGO_TARGET_DIR/aarch64-unknown-linux-gnu/release/pocket-native && cp /work/bin/linux/aarch64/pocket-native /work/bin/linux/aarch64/apricot-native &&
     python3 tools/third_party.py /work/bin/linux/aarch64/THIRD_PARTY_LICENSES.txt >/dev/null &&
     python3 tools/third_party.py /work/bin/linux/THIRD_PARTY_LICENSES.txt recomp3ds x86_64-unknown-linux-gnu >/dev/null &&
     python3 tools/third_party.py /work/bin/windows/THIRD_PARTY_LICENSES.txt recomp3ds x86_64-pc-windows-gnu >/dev/null'
