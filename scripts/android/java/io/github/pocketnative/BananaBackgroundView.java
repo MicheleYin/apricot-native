@@ -13,7 +13,7 @@ import android.view.MotionEvent;
 import android.view.View;
 
 /**
- * Peanuts-style banana wallpaper: faint tilted grid that drifts; tap pops a banana.
+ * Orchard Mist wallpaper: faint tilted apricot grid that drifts; tap pops a mark.
  */
 final class BananaBackgroundView extends View implements Choreographer.FrameCallback {
     private static final long POP_MS = 260, RESPAWN_MS = 5000, GROW_MS = 380;

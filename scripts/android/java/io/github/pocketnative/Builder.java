@@ -200,7 +200,7 @@ public final class Builder extends Service {
                 }
                 shareLog(new File(games, "build.log"));
                 String title = built == count ? (count == 1 ? "Built " + name : "Built all " + count + " games") : "Built " + built + " of " + count + " games";
-                String words = failed.length() == 0 ? "Open Pocket Native to play" : failed + "The build's log is pocket-native-build.log in Downloads.";
+                String words = failed.length() == 0 ? "Open Apricot Native to play" : failed + "The build's log is pocket-native-build.log in Downloads.";
                 shown.setOngoing(false).setProgress(0, 0, false).setSmallIcon(android.R.drawable.stat_sys_download_done)
                         .setContentTitle(title).setContentText(words).setStyle(new Notification.BigTextStyle().bigText(words));
                 stopForeground(STOP_FOREGROUND_DETACH);
@@ -427,7 +427,7 @@ public final class Builder extends Service {
                     }
                 }
             }
-            // which Pocket Native built it, for per-game Update to tell, there
+            // which Apricot Native built it, for per-game Update to tell, there
             // before the launcher can take it
             try (OutputStream stamp = new FileOutputStream(new File(built[0], "built.txt"))) {
                 stamp.write(getPackageManager().getPackageInfo(getPackageName(), 0).versionName.getBytes(java.nio.charset.StandardCharsets.UTF_8));

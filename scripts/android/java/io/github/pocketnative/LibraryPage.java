@@ -23,7 +23,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Pocket Native library view. Filtering, launching, and navigation remain host-owned. */
+/** Apricot Native library view. Filtering, launching, and navigation remain host-owned. */
 final class LibraryPage {
     interface Callbacks {
         void onSearchChanged(String query);

@@ -85,7 +85,7 @@ final class SettingsPage {
         static Model device(PageModels.DeviceValues values, String selectedSectionId,
                 String searchQuery, String version, boolean startAtHub) {
             return new Model("Settings", "Applies to every game",
-                    "Changes take effect the next time a game starts. More settings are in the menu in game, the Menu button or Back, where Edit touch controls moves and sizes them.\n\nPocket Native "
+                    "Changes take effect the next time a game starts. More settings are in the menu in game, the Menu button or Back, where Edit touch controls moves and sizes them.\n\nApricot Native "
                             + version + " · Zakuro engine " + BuildInfo.ZAKURO_ENGINE,
                     searchQuery, selectedSectionId, PageModels.deviceSettings(values, version),
                     false, false, false, true, startAtHub);

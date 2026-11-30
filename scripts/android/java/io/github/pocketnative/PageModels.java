@@ -173,7 +173,7 @@ final class PageModels {
             this.storageSummary = or(storageSummary, "No packs folder chosen yet");
             this.storageUsageSummary = or(storageUsageSummary, "No game data measured yet");
             this.gameRootSummary = or(gameRootSummary,
-                    "Choose a packs folder. Pocket Native lists settled games there without building.");
+                    "Choose a packs folder. Apricot Native lists settled games there without building.");
             this.originalsSummary = or(originalsSummary,
                     "Choose an originals folder for loose dumps, or leave it to match packs.");
             this.secondDisplayAvailable = secondDisplayAvailable;
@@ -193,13 +193,13 @@ final class PageModels {
     private PageModels() {
     }
 
-    /** The global settings shipped by Pocket Native, with current values supplied by the host. */
+    /** The global settings shipped by Apricot Native, with current values supplied by the host. */
     static List<Section> deviceSettings(DeviceValues values) {
         return deviceSettings(values, BuildInfo.CARGO);
     }
 
     /**
-     * @param appVersion Pocket Native version shown in About (usually the APK
+     * @param appVersion Apricot Native version shown in About (usually the APK
      *                   {@code versionName}); Zakuro engine / recompiler lines
      *                   use {@link BuildInfo}.
      */
@@ -227,7 +227,7 @@ final class PageModels {
                 new Info("storage-usage", "Storage used", values.storageUsageSummary,
                         "storage utilization total per game breakdown size"),
                 new Action("choose-packs-folder", "Choose packs folder",
-                        "Where Pocket Native stores built game packs (title folders with game.3ds) for the library.",
+                        "Where Apricot Native stores built game packs (title folders with game.3ds) for the library.",
                         "packs folder settled games library game.3ds", true),
                 new Action("choose-originals-folder", "Choose originals folder",
                         "Where your loose original dumps live (.3ds, .cia, …). Build reads them from here.",
@@ -261,7 +261,7 @@ final class PageModels {
                 values.secondDisplayAvailable
                         ? (values.bottomScreen
                                 ? "On: a second screen shows the library game you are on, with Play and its page. Tap Off to leave that screen to Android."
-                                : "Off: a second screen shows Android's own launcher while you are here. Tap On to use it for Pocket Native.")
+                                : "Off: a second screen shows Android's own launcher while you are here. Tap On to use it for Apricot Native.")
                         : "For handhelds with a second display. This one has one.",
                 values.bottomScreen ? "true" : "false",
                 choices("On", "true", "Off", "false"),
@@ -410,9 +410,9 @@ final class PageModels {
                         "copy game logs downloads diagnostics report help", true)));
         sections.add(section("about", "About", "peanut",
                 "Versions, credits, and what this app is built on",
-                new Info("about-app", "Pocket Native " + pocket,
+                new Info("about-app", "Apricot Native " + pocket,
                         "A 3DS emulator for Android handhelds. Packs, originals, and keys stay on this device.",
-                        "about pocket native 3ds emulator version"),
+                        "about apricot native 3ds emulator version"),
                 new Info("about-zakuro", "Zakuro engine " + BuildInfo.ZAKURO_ENGINE,
                         "Emulator core in engine/ (CPU, GPU, services, filesystems). Fork of "
                                 + BuildInfo.ZAKURO_UPSTREAM
@@ -426,9 +426,9 @@ final class PageModels {
                 new Info("about-origins", "Fork origins",
                         "Started from WINDROID-EMU/3dsrecomp (genrogamer), which put Zakuro and 3dsrecomp together. Android port began with gopnikcosmoslav2077 (#8).",
                         "about windroid genrogamer android port credits"),
-                new Info("about-ui", "Banana UI",
-                        "Launcher chrome follows the Peanuts banana design language (icons, feel, hub).",
-                        "about peanuts banana ui credits"),
+                new Info("about-ui", "Apricot UI",
+                        "Orchard Mist launcher chrome: apricot accent, mist surfaces, Peanuts hub and feel.",
+                        "about apricot orchard mist ui peanuts credits"),
                 new Info("about-font", "Menu font",
                         "M PLUS Rounded 1c (SIL Open Font License). System font replacement for games from citra_system_archives / Azahar (Montserrat + GNU Unifont).",
                         "about font mplus ofl citra system archives credits"),
@@ -436,7 +436,7 @@ final class PageModels {
                         "About seventy crates.io dependencies (mostly MIT/Apache-2.0). AAC via Symphonia (MPL-2.0). Release builds ship THIRD_PARTY_LICENSES.txt.",
                         "about rust crates symphonia licenses third party credits"),
                 new Info("about-credits", "Full credits",
-                        "People and projects are listed in CREDITS.md in the Pocket Native repository and beside each build.",
+                        "People and projects are listed in CREDITS.md in the Apricot Native repository and beside each build.",
                         "about credits contributors license")));
         return Collections.unmodifiableList(sections);
     }

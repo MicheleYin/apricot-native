@@ -31,9 +31,9 @@ final class GamePage {
     interface Callbacks {
         void onPrimaryAction(String gameId);
         void onAreaSelected(String gameId, String areaId);
-        /** Rebuild this title with the current Pocket Native (first build, retry, or Update). */
+        /** Rebuild this title with the current Apricot Native (first build, retry, or Update). */
         void onRebuild(String gameId);
-        /** Rebuild because this pack was built with an older Pocket Native. */
+        /** Rebuild because this pack was built with an older Apricot Native. */
         void onUpdate(String gameId);
         /** Drop compiled code / build stamp so Build runs clean again (saves stay). */
         void onClearBuild(String gameId);
@@ -269,7 +269,7 @@ final class GamePage {
         update.view.setEnabled(canAct && model.updateAvailable);
         update.view.setAlpha(canAct && model.updateAvailable ? 1f : 0.7f);
         update.view.setContentDescription(model.updateAvailable
-                ? "Update. " + model.updateStatus + ". Rebuild with this Pocket Native."
+                ? "Update. " + model.updateStatus + ". Rebuild with this Apricot Native."
                 : "Update. " + model.updateStatus);
         card.addView(update.view);
 
@@ -293,7 +293,7 @@ final class GamePage {
         card.addView(clear, clearParams);
         if (!model.building) {
             card.addView(PocketUi.small(context, model.ready
-                    ? "Rebuild compiles this pack again with the current Pocket Native. Clear build drops the compiled code so the next Build starts clean; saves stay."
+                    ? "Rebuild compiles this pack again with the current Apricot Native. Clear build drops the compiled code so the next Build starts clean; saves stay."
                     : "Build compiles this title on the device. Progress stays on the cover and in the notification."),
                     PocketUi.gapTop(context, PocketUi.SPACE_2));
         }

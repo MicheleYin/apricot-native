@@ -61,7 +61,7 @@ public final class PageModelsTest {
                 "log export remains reachable under Help");
         check(item(sections, "about", "about-app") instanceof PageModels.Info
                 && item(sections, "about", "about-app").title.contains(BuildInfo.CARGO),
-                "About names the Pocket Native version");
+                "About names the Apricot Native version");
         check(item(sections, "about", "about-zakuro") instanceof PageModels.Info
                 && item(sections, "about", "about-zakuro").title.contains(BuildInfo.ZAKURO_ENGINE)
                 && item(sections, "about", "about-zakuro").description.contains("fearkov"),

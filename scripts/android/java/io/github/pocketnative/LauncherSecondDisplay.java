@@ -89,7 +89,7 @@ final class LauncherSecondDisplay {
         }
 
         static State logo(String version, boolean settingsHint, boolean dimmed) {
-            return new State(Mode.LOGO, "Pocket Native", version, "", "", "", "", "",
+            return new State(Mode.LOGO, "Apricot Native", version, "", "", "", "", "",
                     null, false, -1, false, null, null, null, null, settingsHint, dimmed);
         }
 
@@ -553,7 +553,7 @@ final class LauncherSecondDisplay {
             int size = PocketUi.dp(context, wide ? 128 : 96);
             badge.setScaleType(ImageView.ScaleType.FIT_CENTER);
             column.addView(badge, new LinearLayout.LayoutParams(size, size));
-            logoTitle = PocketUi.title(context, "Pocket Native");
+            logoTitle = PocketUi.title(context, "Apricot Native");
             logoTitle.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams titleParams = PocketUi.wrap();
             titleParams.topMargin = PocketUi.dp(context, 16);
@@ -705,7 +705,7 @@ final class LauncherSecondDisplay {
         }
 
         private void bindLogo(State state) {
-            logoTitle.setText(state.title.isEmpty() ? "Pocket Native" : state.title);
+            logoTitle.setText(state.title.isEmpty() ? "Apricot Native" : state.title);
             logoVersion.setText(state.subtitle);
             logoVersion.setVisibility(state.subtitle.isEmpty() ? View.GONE : View.VISIBLE);
         }

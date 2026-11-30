@@ -75,7 +75,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Pocket Native's launcher: packs listed from a packs folder, loose dumps
+ * Apricot Native's launcher: packs listed from a packs folder, loose dumps
  * read from an originals folder, Settings for the device, and a Build queue.
  * A game plays in Game, in a process of its own.
  *
@@ -707,7 +707,7 @@ public final class Launcher extends Activity {
         String emptyMessage;
         if (root == null) {
             emptyMessage = hasLegacyGames()
-                    ? "Games are still under the old app storage. Choose a user-accessible packs folder; Pocket Native will offer to copy them."
+                    ? "Games are still under the old app storage. Choose a user-accessible packs folder; Apricot Native will offer to copy them."
                     : "Choose a packs folder in Settings › Storage. Covers appear here; Build needed opens a Manage sheet like Peanuts.";
         } else if (games.isEmpty() && !showBuilding) {
             emptyMessage = "No packs found under " + root.getPath()
@@ -954,8 +954,8 @@ public final class Launcher extends Activity {
             String built = builtWith(folder);
             String detail = built.isEmpty() ? "Title ID  " + folder.getName()
                     : version().equals(built)
-                            ? "Up to date · Pocket Native " + built
-                            : "Built with Pocket Native " + built;
+                            ? "Up to date · Apricot Native " + built
+                            : "Built with Apricot Native " + built;
             File gameFile = new File(folder, "game.3ds");
             String body = String.format(Locale.ROOT, "%.1f MB · %s",
                     gameFile.length() / (1024.0 * 1024.0), folder.getName());
@@ -998,7 +998,7 @@ public final class Launcher extends Activity {
                     ? (games.size() + (games.size() == 1 ? " game discovered. " : " games discovered. ")
                             + (root == null ? "Choose a packs folder to scan."
                                     : "Packs folder: " + root.getPath()))
-                    : "Applies to every game. Pocket Native " + version();
+                    : "Applies to every game. Apricot Native " + version();
             return LauncherSecondDisplay.State.explain(DEVICE_SECTIONS[section],
                     "Settings", body, "", "", "Back to hub", dimmed);
         }
@@ -1012,7 +1012,7 @@ public final class Launcher extends Activity {
             } else if (displayedGames.isEmpty()) {
                 subtitle = "No matches for this search";
             } else {
-                subtitle = "Pocket Native " + version();
+                subtitle = "Apricot Native " + version();
             }
             return LauncherSecondDisplay.State.logo(subtitle, true, dimmed);
         }
@@ -1020,8 +1020,8 @@ public final class Launcher extends Activity {
         String built = builtWith(selectedGame);
         String detail = built.isEmpty() ? "Title ID  " + selectedGame.getName()
                 : version().equals(built)
-                        ? "Up to date · Pocket Native " + built
-                        : "Built with Pocket Native " + built;
+                        ? "Up to date · Apricot Native " + built
+                        : "Built with Apricot Native " + built;
         File gameFile = new File(selectedGame, "game.3ds");
         String body = String.format(Locale.ROOT, "%.1f MB · %s",
                 gameFile.length() / (1024.0 * 1024.0), selectedGame.getName());
@@ -1281,8 +1281,8 @@ public final class Launcher extends Activity {
         String built = builtWith(folder);
         String current = version();
         String buildStatus = built.isEmpty() ? "Build version not recorded"
-                : current.equals(built) ? "Up to date (Pocket Native " + built + ")"
-                : "Update available (built with Pocket Native " + built + ")";
+                : current.equals(built) ? "Up to date (Apricot Native " + built + ")"
+                : "Update available (built with Apricot Native " + built + ")";
         boolean ready = LibraryReadiness.ready(folder, codeFor(folder.getName()));
         boolean buildingGame = isLibraryGameBuilding(folder.getName());
         boolean updateAvailable = gameNeedsAppUpdate(folder);
@@ -1508,7 +1508,7 @@ public final class Launcher extends Activity {
             String subtitle = gameSettingsAreaTitle(areaId);
             showBackChrome(title, () -> showGameDetails(folder));
             String note = "Default follows the global setting, this game's profile, or built-in defaults. "
-                    + "Changes apply to this game only. Pocket Native " + version()
+                    + "Changes apply to this game only. Apricot Native " + version()
                     + "\nD-pad: move · A / Enter: choose · B / Back: return.";
             if (GamePage.AREA_GRAPHICS.equals(areaId)) {
                 note += "\nGraphics groups Picture (layout) and Speed (frame cap). Aspect, resolution, and interpolation stay global under Settings.";
@@ -1829,7 +1829,7 @@ public final class Launcher extends Activity {
         }
         if (!Environment.isExternalStorageManager()) {
             PocketUi.dialog(this).setTitle("Allow file access")
-                    .setMessage("Pocket Native needs All files access to use selected folders as filesystem paths for the game, saves, and build data.")
+                    .setMessage("Apricot Native needs All files access to use selected folders as filesystem paths for the game, saves, and build data.")
                     .setPositiveButton("Open settings", (dialog, which) -> {
                         Intent settings = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
                                 Uri.parse("package:" + getPackageName()));
@@ -2583,7 +2583,7 @@ public final class Launcher extends Activity {
             return;
         }
         PocketUi.dialog(this).setTitle("Copy " + name(folder))
-                .setMessage("Choose a destination folder. Pocket Native will copy this game into a title-ID subfolder there and keep the original unchanged.")
+                .setMessage("Choose a destination folder. Apricot Native will copy this game into a title-ID subfolder there and keep the original unchanged.")
                 .setPositiveButton("Choose folder", (dialog, which) ->
                         requestFolderSelection("move_parent", folder))
                 .setNegativeButton("Cancel", null)
@@ -2664,8 +2664,8 @@ public final class Launcher extends Activity {
                         ? String.format(Locale.ROOT, "%.1f MB", game.length() / (1024.0 * 1024.0))
                         : "missing")
                 .append(game.isFile() ? " (modified " + new java.util.Date(game.lastModified()) + ")" : "")
-                .append("\nBuilt with Pocket Native: ").append(built.isEmpty() ? "not recorded" : built)
-                .append("\nPocket Native app: ").append(version())
+                .append("\nBuilt with Apricot Native: ").append(built.isEmpty() ? "not recorded" : built)
+                .append("\nApricot Native app: ").append(version())
                 .append("\nAndroid: ").append(Build.VERSION.RELEASE)
                 .append("\nDevice: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL)
                 .append("\n\nLogs for this title:");
@@ -2748,7 +2748,7 @@ public final class Launcher extends Activity {
         String why = verdict.length > 2 ? verdict[2] : "building is unavailable";
         if ("blocked".equals(verdict[0])) {
             PocketUi.dialog(this).setTitle("This phone can't build games")
-                    .setMessage(why + ".\n\nBuild them on a PC with Pocket Native's kit, with \"Build games only\" ticked, then put the game folder under your configured games folder. Pocket Native discovers it automatically.")
+                    .setMessage(why + ".\n\nBuild them on a PC with Apricot Native's kit, with \"Build games only\" ticked, then put the game folder under your configured games folder. Apricot Native discovers it automatically.")
                     .setPositiveButton("OK", null).show();
         } else if ("warned".equals(verdict[0])) {
             PocketUi.dialog(this).setTitle("This phone may struggle to build games").setMessage(why + ".")
@@ -2947,11 +2947,11 @@ public final class Launcher extends Activity {
             }
             String status = save.isDirectory() ? "Savedata is present at " + save.getPath() + "."
                     : "No savedata folder exists yet.";
-            String recovery = latest == null ? "" : "\nA safety backup is available in Pocket Native.";
+            String recovery = latest == null ? "" : "\nA safety backup is available in Apricot Native.";
             PocketUi.dialog(this)
                     .setTitle("Manage save")
                     .setMessage(status + "\nOnly this game's selected savedata folder is managed; logs and other data are left alone."
-                            + recovery + "\nExport a backup to keep a copy outside Pocket Native.")
+                            + recovery + "\nExport a backup to keep a copy outside Apricot Native.")
                     .setItems(actions.toArray(new String[0]), (dialog, which) -> {
                         String action = actions.get(which);
                         if ("Export backup".equals(action)) {
@@ -3042,7 +3042,7 @@ public final class Launcher extends Activity {
         PocketUi.dialog(this)
                 .setTitle("Restore save?")
                 .setMessage("Replace only data/user/savedata/" + folder.getName()
-                        + " with this Pocket Native ZIP for the same game? The current save is backed up inside Pocket Native first. "
+                        + " with this Apricot Native ZIP for the same game? The current save is backed up inside Apricot Native first. "
                         + "Use Export backup to keep a copy outside the app.")
                 .setPositiveButton("Back up and restore", (dialog, which) -> runSaveWork("Restoring save", progress -> {
                     if (gameProcess() != 0) {
@@ -3054,7 +3054,7 @@ public final class Launcher extends Activity {
                             throw new IOException("could not open the selected archive");
                         }
                         File backup = SaveArchive.restore(folder, saveDirectory(folder), input, getFilesDir());
-                        return backup == null ? "Save restored" : "Save restored. Safety backup kept in Pocket Native.";
+                        return backup == null ? "Save restored" : "Save restored. Safety backup kept in Apricot Native.";
                     }
                 }))
                 .setNegativeButton("Cancel", (dialog, which) -> cancelSaveFlow())
@@ -3319,7 +3319,7 @@ public final class Launcher extends Activity {
     private final List<String> buildTargetKeys = new ArrayList<>();
     private int buildActiveIndex = -1;
 
-    /** True when this pack was built with a different Pocket Native than the one installed. */
+    /** True when this pack was built with a different Apricot Native than the one installed. */
     private boolean gameNeedsAppUpdate(File folder) {
         if (folder == null || !new File(folder, "game.3ds").isFile()) return false;
         String built = builtWith(folder);
@@ -3331,17 +3331,17 @@ public final class Launcher extends Activity {
         String built = builtWith(folder);
         if (built.isEmpty()) {
             return LibraryReadiness.ready(folder, codeFor(folder.getName()))
-                    ? "Build version not recorded. Rebuild to stamp this Pocket Native."
+                    ? "Build version not recorded. Rebuild to stamp this Apricot Native."
                     : "Not built yet — use Build below.";
         }
         if (version().equals(built)) {
-            return "Up to date · Pocket Native " + built;
+            return "Up to date · Apricot Native " + built;
         }
-        return "Update available · built with Pocket Native " + built
+        return "Update available · built with Apricot Native " + built
                 + ". Tap to rebuild with " + version() + ".";
     }
 
-    /** the version of Pocket Native that built a game here, empty when it wasn't noted. */
+    /** the version of Apricot Native that built a game here, empty when it wasn't noted. */
     private static String builtWith(File folder) {
         try {
             return new String(readAll(new File(folder, "built.txt")), StandardCharsets.UTF_8).trim();
@@ -4129,7 +4129,7 @@ public final class Launcher extends Activity {
         settingsButton.setText("Settings");
         styleSelected(settingsButton, false);
         settingsAction = v -> showDevice(true);
-        setToolbarChrome(null, "Pocket Native", version(), true, true);
+        setToolbarChrome(null, "Apricot Native", version(), true, true);
     }
 
     private void setToolbarChrome(View leading, CharSequence title, CharSequence subtitle,
@@ -4656,7 +4656,7 @@ public final class Launcher extends Activity {
                 second
                         ? (bottomOn
                                 ? "On: a second screen shows the library game you are on, with Play and its page. Tap Off to leave that screen to Android."
-                                : "Off: a second screen shows Android's own launcher while you are here. Tap On to use it for Pocket Native.")
+                                : "Off: a second screen shows Android's own launcher while you are here. Tap On to use it for Apricot Native.")
                         : "For handhelds with a second display. This one has one.",
                 new String[] {"On", "Off"}, bottomOn ? 0 : 1, second,
                 which -> {
@@ -4700,7 +4700,7 @@ public final class Launcher extends Activity {
         addSearchable(diagnosticsGroup, copyLogs, "copy game logs to downloads diagnostics report");
 
         TextView note = new TextView(this);
-        note.setText("Changes take effect the next time a game starts. More settings are in the menu in game, the Menu button or Back, where Edit touch controls moves and sizes them.\n\nPocket Native " + version());
+        note.setText("Changes take effect the next time a game starts. More settings are in the menu in game, the Menu button or Back, where Edit touch controls moves and sizes them.\n\nApricot Native " + version());
         note.setTextColor(PocketUi.mutedColor(this));
         note.setTextSize(TypedValue.COMPLEX_UNIT_SP, PocketUi.TEXT_SMALL);
         note.setPadding(0, dp(PocketUi.SPACE_5), 0, 0);
@@ -5228,7 +5228,7 @@ public final class Launcher extends Activity {
                     runOnUiThread(() -> {
                         Intent send = new Intent(Intent.ACTION_SEND);
                         send.setType("text/plain");
-                        send.putExtra(Intent.EXTRA_SUBJECT, "Pocket Native report: " + name(selectedGame));
+                        send.putExtra(Intent.EXTRA_SUBJECT, "Apricot Native report: " + name(selectedGame));
                         send.putExtra(Intent.EXTRA_STREAM, reportUri);
                         send.setClipData(android.content.ClipData.newRawUri("Game report", reportUri));
                         send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -5251,7 +5251,7 @@ public final class Launcher extends Activity {
     }
 
     private String buildLogBundle(File game) {
-        StringBuilder report = new StringBuilder("Pocket Native " + version() + ", "
+        StringBuilder report = new StringBuilder("Apricot Native " + version() + ", "
                 + Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE + "\n");
         appendExitInfo(report);
         appendBuildTrace(report);
@@ -5260,7 +5260,7 @@ public final class Launcher extends Activity {
     }
 
     private String buildDiagnosticReport(File game) {
-        StringBuilder report = new StringBuilder("Pocket Native game report\n")
+        StringBuilder report = new StringBuilder("Apricot Native game report\n")
                 .append(gameDiagnosticSummary(game)).append("\n\nRecent Android process exits:\n");
         appendExitInfo(report);
         appendBuildTrace(report);
@@ -5642,13 +5642,13 @@ public final class Launcher extends Activity {
                     }
                 }
                 if (!newer(latest, version())) {
-                    message = "Pocket Native " + version() + " is the latest";
+                    message = "Apricot Native " + version() + " is the latest";
                 } else if (apk == null) {
-                    message = "Pocket Native " + latest + " is out, but has no Android app yet";
+                    message = "Apricot Native " + latest + " is out, but has no Android app yet";
                 } else {
                     String url = apk;
                     runOnUiThread(() -> PocketUi.dialog(this)
-                            .setTitle("Pocket Native " + latest)
+                            .setTitle("Apricot Native " + latest)
                             .setMessage("Download and install it? Your games and saves stay.")
                             .setPositiveButton("Update", (dialog, which) -> download(url))
                             .setNegativeButton("Not now", null)

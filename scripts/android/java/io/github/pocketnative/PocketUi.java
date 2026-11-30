@@ -69,34 +69,34 @@ final class PocketUi {
     static final int RADIUS_CHIP = 999;
     static final int RADIUS_TILE = 16;
 
-    // Light (peanuts bn_*)
-    private static final int BG = 0xFFFFF6E0;
-    private static final int CARD = 0xFFFFFDF6;
-    private static final int CARD_STROKE = 0xFFF1DFAE;
-    private static final int TINT = 0xFFFFF0C2;
-    private static final int BANANA = 0xFFFFD43B;
-    private static final int BANANA_DEEP = 0xFFF2B705;
-    private static final int ON_BANANA = 0xFF3B2611;
-    private static final int TEXT = 0xFF3B2A1A;
-    private static final int TEXT_2 = 0xFF7A6347;
-    private static final int ACCENT = 0xFF9A6400;
-    private static final int LEAF = 0xFF1E5B3A;
+    // Orchard Mist light (bn_* XML mirror) — mist surfaces, apricot CTA
+    private static final int BG = 0xFFEEF2F0;
+    private static final int CARD = 0xFFF7F9F8;
+    private static final int CARD_STROKE = 0xFFD5DDD8;
+    private static final int TINT = 0xFFFFE0D0;
+    private static final int BANANA = 0xFFFF6B35;       // apricot primary
+    private static final int BANANA_DEEP = 0xFFE04E1C;
+    private static final int ON_BANANA = 0xFF1A100C;
+    private static final int TEXT = 0xFF14110F;
+    private static final int TEXT_2 = 0xFF5C6B63;
+    private static final int ACCENT = 0xFFE04E1C;
+    private static final int LEAF = 0xFF2F6B4F;
     private static final int DANGER = 0xFFB83A12;
     private static final int DANGER_TINT = 0xFFFDE3D8;
-    private static final int WARN_TINT = 0xFFFFE7B0;
+    private static final int WARN_TINT = 0xFFFFE8D6;
 
-    // Night
-    private static final int DARK_BG = 0xFF17120C;
-    private static final int DARK_CARD = 0xFF241C14;
-    private static final int DARK_STROKE = 0xFF3A2E20;
-    private static final int DARK_TINT = 0xFF3A2D17;
-    private static final int DARK_TEXT = 0xFFFFF1D2;
-    private static final int DARK_TEXT_2 = 0xFFCDB48C;
-    private static final int DARK_ACCENT = 0xFFFFD43B;
+    // Orchard Mist night (system UI_MODE_NIGHT)
+    private static final int DARK_BG = 0xFF121614;
+    private static final int DARK_CARD = 0xFF1C221F;
+    private static final int DARK_STROKE = 0xFF2A332E;
+    private static final int DARK_TINT = 0xFF3A2A22;
+    private static final int DARK_TEXT = 0xFFF5F1EA;
+    private static final int DARK_TEXT_2 = 0xFFA89A8C;
+    private static final int DARK_ACCENT = 0xFFFF6B35;
     private static final int DARK_LEAF = 0xFF7FC79A;
     private static final int DARK_DANGER = 0xFFFF9670;
     private static final int DARK_DANGER_TINT = 0xFF3D2016;
-    private static final int DARK_WARN_TINT = 0xFF3F3014;
+    private static final int DARK_WARN_TINT = 0xFF3F2A18;
 
     private PocketUi() {
     }
@@ -853,7 +853,7 @@ final class PocketUi {
         GradientDrawable mask = new GradientDrawable();
         mask.setColor(Color.BLACK);
         mask.setCornerRadius(shape.getCornerRadius());
-        return new RippleDrawable(ColorStateList.valueOf(0x336B4423), content, mask);
+        return new RippleDrawable(ColorStateList.valueOf(0x33FF6B35), content, mask);
     }
 
     static void enter(View view) {

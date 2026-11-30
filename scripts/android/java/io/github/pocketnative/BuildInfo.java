@@ -8,7 +8,7 @@ package io.github.pocketnative;
  * {@code recompiler/}; both use that workspace version in this tree.
  */
 final class BuildInfo {
-    /** Pocket Native / workspace crate version (Cargo.toml). */
+    /** Apricot Native / workspace crate version (Cargo.toml). */
     static final String CARGO = "0.6.5";
     /**
      * Zakuro engine version this APK runs: the forked {@code zakuro-*} crates

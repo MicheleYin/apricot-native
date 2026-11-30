@@ -20,6 +20,6 @@ llvm_archive="/work/llvm-$llvm_version-android.zip"
 [ -f "$llvm_archive" ] || { echo "missing $llvm_archive"; exit 1; }
 cp "$llvm_archive" /work/assets/
 sha256sum "$llvm_archive" | cut -d ' ' -f1 > "/work/assets/llvm-$llvm_version-android.sha256"
-label="Pocket Native"
-[ "$package" = io.github.pocketnative ] || label="Pocket Native (test)"
+label="Apricot Native"
+[ "$package" = io.github.pocketnative ] || label="Apricot Native (test)"
 bash scripts/android/make_apk.sh "$package" "$label" /work/libpocketnative.so /work/assets "$out" "$keystore"

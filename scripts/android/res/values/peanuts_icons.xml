@@ -5,7 +5,7 @@
     <attr name="pnIconInk" format="color" />
     <attr name="pnIconKernel" format="color" />
 
-    <!-- A row's tile, a page's button: the text colour, the kernel in the accent (yellow in the dark theme, deep gold on cream) -->
+    <!-- A row's tile, a page's button: the text colour, the kernel in the accent (apricot in both themes) -->
     <style name="PeanutsIcon">
         <item name="pnIconInk">@color/bn_text</item>
         <item name="pnIconKernel">@color/bn_accent</item>
@@ -14,7 +14,7 @@
     <style name="PeanutsIconQuiet" parent="PeanutsIcon">
         <item name="pnIconInk">@color/bn_text_2</item>
     </style>
-    <!-- The selected entry, on banana yellow: shell and kernel in the brown of text on yellow -->
+    <!-- The selected entry, on apricot: shell and kernel in the brown of text on yellow -->
     <style name="PeanutsIconOnBanana">
         <item name="pnIconInk">@color/bn_on_banana</item>
         <item name="pnIconKernel">@color/bn_on_banana</item>
