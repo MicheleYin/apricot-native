@@ -23,6 +23,16 @@ Open [`brand-board.html`](brand-board.html) for marks and UI previews.
 
 In-game Look: grey sheets unchanged; focus ring `#FF6B35`.
 
+## App icon
+
+Shipping launcher mark is the brand-board **App icon** raster
+[`assets/apricot-native-icon.jpg`](assets/apricot-native-icon.jpg)
+(fruit on the dark plate). Derived PNGs beside it (`*-fruit.png`,
+`*-mono.png`, `*-icon-plate.png`) bake into README / kit logos and
+`scripts/android/res/mipmap-*/ic_launcher*.png` via
+[`tools/bake_logo.py`](../../tools/bake_logo.py). Adaptive icon
+background is `icon_background` (`#18171C`) in `colors.xml`.
+
 ## Code map
 
 - `PocketUi.java` + `res/values{,-night}/colors.xml` — launcher tokens
