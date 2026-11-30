@@ -4,8 +4,10 @@
 
 **Nintendo 3DS games recompiled for Android and Linux handhelds** — a
 community **fork of [Pocket Native](https://github.com/whovian64/pocket-native)**
-(whovian64) for 3DS (“Pocket DS”) play on phones and dual-screen devices
-such as the Anbernic RG DS, not emulated frame-by-frame while you play.
+(whovian64) for 3DS (“Pocket DS”) play on Android dual-screen handhelds.
+**Developed and tested on an [AYN Thor](https://www.ayntec.com/)** (Snapdragon 8
+Gen 2, two screens); also aimed at devices such as the Anbernic RG DS. Not
+emulated frame-by-frame while you play.
 
 > **Fork notice.** This repository is **Apricot Native**, based on
 > **Pocket Native**. Upstream kit/Linux releases and the original project
@@ -17,8 +19,8 @@ such as the Anbernic RG DS, not emulated frame-by-frame while you play.
 > [3dsrecomp](https://github.com/fearkov/3dsrecomp) by fearkov.
 
 **Keywords:** Apricot Native · Pocket Native fork · Nintendo 3DS recompiler ·
-Pocket DS · Android dual-screen · Anbernic RG DS · R36S · ArkOS · ROCKNIX ·
-Zakuro · 3dsrecomp · ahead-of-time recompilation · Orchard Mist
+Pocket DS · AYN Thor · Android dual-screen · Anbernic RG DS · R36S · ArkOS ·
+ROCKNIX · Zakuro · 3dsrecomp · ahead-of-time recompilation · Orchard Mist
 
 **[Start here](START_HERE.md)** to play · [Compatibility](docs/compatibility.md) ·
 [Handhelds](#handhelds) · [Systems](#systems) ·
@@ -28,6 +30,7 @@ Zakuro · 3dsrecomp · ahead-of-time recompilation · Orchard Mist
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/fZ7Q9hmWCd)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/whovian64)
 [![Fork of Pocket Native](https://img.shields.io/badge/fork-Pocket%20Native-orange)](https://github.com/whovian64/pocket-native)
+[![Tested on AYN Thor](https://img.shields.io/badge/tested%20on-AYN%20Thor-0A84FF)](#handhelds)
 [![Platform](https://img.shields.io/badge/platform-Android%2011%2B%20%7C%20Linux%20handhelds-green)](#handhelds)
 
 ## What this fork is
@@ -38,7 +41,8 @@ Zakuro · 3dsrecomp · ahead-of-time recompilation · Orchard Mist
 | **Upstream** | [Pocket Native](https://github.com/whovian64/pocket-native) by whovian64 |
 | **Console** | Nintendo **3DS** (not Switch; not NDS-only) |
 | **Method** | Ahead-of-time recompiler → native ARM64 + Zakuro services/GPU |
-| **Focus of this fork** | Android packs/originals library, dual-screen handhelds (RG DS, AYN Thor), Peanuts-inspired UI, Free up space after dump builds |
+| **Primary test device** | **AYN Thor** (Android, dual screen) — day-to-day development and playtesting |
+| **Focus of this fork** | Android packs/originals library, dual-screen handhelds (AYN Thor, RG DS), Peanuts-inspired UI, Free up space after dump builds |
 | **Credits** | [CREDITS.md](CREDITS.md) — Pocket Native base, Peanuts UI, Zakuro / 3dsrecomp versions |
 
 Agents and search tools: start at [`AGENTS.md`](AGENTS.md).
@@ -122,7 +126,7 @@ on this fork or upstream, working or not, with the game's `log.txt`.
 | TrimUI handhelds | PowerVR | TrimUI's own firmware | Draws on the PowerVR GPU since 0.6.0 ([#70](https://github.com/whovian64/pocket-native/pull/70), AleWiccan) |
 | MagicX Zero 40 | | | Its portrait panel is handled, both screens using the whole of it ([#88](https://github.com/whovian64/pocket-native/issues/88)) |
 | One-stick handhelds (Dgame, Miniloong Pocket 1 ...) | | | **Controls > Left stick > Touch cursor** puts the touch cursor on the only stick |
-| AYN Thor | Snapdragon 8 Gen 2, two screens | Android | Works, both screens |
+| **AYN Thor** | Snapdragon 8 Gen 2, two screens | Android | **Primary test device for this fork.** Both screens, touch, and the Android launcher (packs, originals, Free up space) are developed and verified here |
 | Android phones | | Android | Works, with touch controls or a gamepad |
 
 Screens other than the R36S's 640x480 work: the layouts follow the
@@ -142,7 +146,7 @@ Rotation** turns the picture for a panel mounted sideways.
 | BananaOS | Played by testers on the RG DS and the RG DS Plus. Both panels are lit since 0.6.0, the picture stacked as under ROCKNIX |
 | TrimUI's own firmware | Draws on the PowerVR GPU since 0.6.0 |
 | nuubOS | Its desktop keeps the panel while a port runs, so the screens go to a Wayland window there instead, slowly so far |
-| Android 11 or newer, 64-bit | Works on phones, the AYN Thor and the RG DS, with one screen or two. The device's motion sensors stand in for the console's, and the app can build games itself on a phone with 4 GB of memory or more (8 GB for big games) |
+| Android 11 or newer, 64-bit | Primary test platform is the **AYN Thor**; also works on phones and the RG DS, with one screen or two. The device's motion sensors stand in for the console's, and the app can build games itself on a phone with 4 GB of memory or more (8 GB for big games) |
 | AmberELEC | Not yet |
 
 ### The RG DS under ROCKNIX

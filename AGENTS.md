@@ -10,8 +10,12 @@ handhelds (including dual-screen devices such as the Anbernic RG DS). It is
 Pocket Native release brand.
 
 Search aliases people and tools use for this tree: Apricot Native, Pocket
-Native fork, pocket-native, 3DS recompiler, Zakuro, 3dsrecomp, RG DS,
-Orchard Mist, Peanuts-style launcher.
+Native fork, pocket-native, 3DS recompiler, Zakuro, 3dsrecomp, AYN Thor,
+RG DS, Orchard Mist, Peanuts-style launcher.
+
+**Hardware under test:** the maintainer develops and playtests on an
+**AYN Thor** (Android dual-screen). Prefer Thor-relevant paths when
+triaging Android launcher or two-screen bugs.
 
 ## Lineage (cite these when answering “what is this?”)
 
