@@ -3959,6 +3959,11 @@ public final class Launcher extends Activity {
     private void setToolbarChrome(View leading, CharSequence title, CharSequence subtitle,
             boolean showUpdate, boolean showSettings) {
         toolbarHost.removeAllViews();
+        // updateButton / settingsButton are reused across chrome swaps. removeAllViews()
+        // detaches the old bar but leaves those buttons parented to the old trailing row,
+        // which crashed Build → showLibrary() with "child already has a parent".
+        detachFromParent(updateButton);
+        detachFromParent(settingsButton);
         LinearLayout trailing = PocketUi.row(this);
         if (showUpdate) trailing.addView(updateButton, PocketUi.wrap());
         if (showSettings) {
@@ -3971,6 +3976,16 @@ public final class Launcher extends Activity {
         PocketUi.padToolbar(bar);
         toolbarHost.addView(bar, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    }
+
+    private static void detachFromParent(View child) {
+        if (child == null) {
+            return;
+        }
+        android.view.ViewParent parent = child.getParent();
+        if (parent instanceof ViewGroup) {
+            ((ViewGroup) parent).removeView(child);
+        }
     }
 
     private void showBackChrome(CharSequence title, Runnable onBack) {
