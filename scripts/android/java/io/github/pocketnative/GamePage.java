@@ -3,13 +3,10 @@ package io.github.pocketnative;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.graphics.drawable.StateListDrawable;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.FrameLayout;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -79,27 +76,33 @@ final class GamePage {
         final String id;
         final String title;
         final String description;
+        final String emoji;
         final boolean settings;
         final boolean needsFiles;
 
-        Area(String id, String title, String description, boolean settings, boolean needsFiles) {
+        Area(String id, String title, String description, String emoji, boolean settings,
+                boolean needsFiles) {
             this.id = id;
             this.title = title;
             this.description = description;
+            this.emoji = emoji;
             this.settings = settings;
             this.needsFiles = needsFiles;
         }
     }
 
     private static final Area[] AREAS = {
-        new Area(AREA_DISPLAY, "Display", "Screen layout for this game.", true, false),
-        new Area(AREA_PERFORMANCE, "Performance", "Frame-rate cap override for this game.", true, false),
-        new Area(AREA_PROFILE_OPTIONS, "Profile / options", "This game's profile and overrides.", true, false),
-        new Area(AREA_CONTROLS, "Controls", "Touch controls and game input options.", true, false),
-        new Area(AREA_SAVES, "Saves", "Manage this game's saved data.", false, false),
-        new Area(AREA_FILES, "Files", "Game, save, and build data folders.", false, true),
-        new Area(AREA_HELP, "Help", "Game logs, diagnostics, and report.", false, false),
-        new Area(AREA_ADVANCED, "Advanced", "Advanced per-game settings.", true, false)
+        new Area(AREA_DISPLAY, "Display", "Screen layout for this game.", "🖥", true, false),
+        new Area(AREA_PERFORMANCE, "Performance", "Frame-rate cap override for this game.", "⏱",
+                true, false),
+        new Area(AREA_PROFILE_OPTIONS, "Profile / options", "This game's profile and overrides.",
+                "📋", true, false),
+        new Area(AREA_CONTROLS, "Controls", "Touch controls and game input options.", "🎮", true,
+                false),
+        new Area(AREA_SAVES, "Saves", "Manage this game's saved data.", "💾", false, false),
+        new Area(AREA_FILES, "Files", "Game, save, and build data folders.", "📁", false, true),
+        new Area(AREA_HELP, "Help", "Game logs, diagnostics, and report.", "ℹ", false, false),
+        new Area(AREA_ADVANCED, "Advanced", "Advanced per-game settings.", "🛠", true, false)
     };
 
     private GamePage() {
@@ -113,13 +116,17 @@ final class GamePage {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         boolean wide = context.getResources().getConfiguration().screenWidthDp >= 600;
-        page.addView(overview(context, model, callbacks, wide), cardParams(context));
-        page.addView(PocketUi.heading(context, "Game areas"), sectionHeadingParams(context));
+        page.addView(PocketUi.header(context, PocketUi.back(context, view -> callbacks.onClose()),
+                model.title, null), PocketUi.fill());
+        page.addView(overview(context, model, callbacks, wide),
+                PocketUi.gapTop(context, PocketUi.GAP));
+        page.addView(PocketUi.section(context, "Game areas"),
+                PocketUi.gapTop(context, PocketUi.SECTION_GAP));
         page.addView(areaHub(context, model, callbacks, wide),
-                new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT));
+                PocketUi.gapTop(context, PocketUi.SPACE_2));
 
-        page.addView(PocketUi.heading(context, "Game actions"), sectionHeadingParams(context));
+        page.addView(PocketUi.section(context, "Game actions"),
+                PocketUi.gapTop(context, PocketUi.SECTION_GAP));
         LinearLayout actions = new LinearLayout(context);
         actions.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
         actions.addView(PocketUi.button(context, "Rebuild / retry", PocketUi.Kind.TONAL,
@@ -128,18 +135,14 @@ final class GamePage {
                 view -> callbacks.onMoveGame(model.id));
         move.setEnabled(model.moveEnabled);
         actions.addView(move, actionParams(context, wide));
-        page.addView(actions, PocketUi.fill());
+        page.addView(actions, PocketUi.gapTop(context, PocketUi.SPACE_2));
 
-        LinearLayout secondary = PocketUi.row(context);
-        secondary.addView(PocketUi.button(context, "Pin shortcut", PocketUi.Kind.QUIET,
-                view -> callbacks.onPinShortcut(model.id)),
-                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        LinearLayout.LayoutParams closeParams = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-        closeParams.leftMargin = PocketUi.dp(context, PocketUi.SPACE_2);
-        secondary.addView(PocketUi.button(context, "Close", PocketUi.Kind.QUIET,
-                view -> callbacks.onClose()), closeParams);
-        page.addView(secondary, buttonParams(context));
+        LinearLayout secondary = PocketUi.pair(context,
+                PocketUi.button(context, "Pin shortcut", PocketUi.Kind.QUIET,
+                        view -> callbacks.onPinShortcut(model.id)),
+                PocketUi.button(context, "Close", PocketUi.Kind.QUIET,
+                        view -> callbacks.onClose()));
+        page.addView(secondary, PocketUi.gapTop(context, PocketUi.GAP));
         scroll.addView(page);
         return scroll;
     }
@@ -150,112 +153,86 @@ final class GamePage {
             overview.setOrientation(LinearLayout.HORIZONTAL);
             overview.setGravity(Gravity.CENTER_VERTICAL);
         }
-        View cover = cover(context, model, wide);
+        TextView cover = PocketUi.tile(context, model.title, wide ? 112 : 120);
+        Bitmap bitmap = model.iconPath == null ? null : BitmapFactory.decodeFile(model.iconPath);
+        if (bitmap != null) PocketUi.tileIcon(cover, bitmap);
         if (wide) {
             LinearLayout.LayoutParams coverParams = new LinearLayout.LayoutParams(
-                    PocketUi.dp(context, 148), PocketUi.dp(context, 148));
+                    PocketUi.dp(context, 112), PocketUi.dp(context, 112));
             coverParams.rightMargin = PocketUi.dp(context, PocketUi.SPACE_5);
             overview.addView(cover, coverParams);
         } else {
             LinearLayout coverRow = PocketUi.row(context);
             coverRow.setGravity(Gravity.CENTER);
-            coverRow.addView(cover, new LinearLayout.LayoutParams(
-                    PocketUi.dp(context, 120), PocketUi.dp(context, 120)));
+            coverRow.addView(cover);
             overview.addView(coverRow, PocketUi.fill());
         }
 
         LinearLayout details = new LinearLayout(context);
         details.setOrientation(LinearLayout.VERTICAL);
-        details.addView(PocketUi.title(context, model.title));
+        details.addView(PocketUi.heading(context, model.title));
         details.addView(PocketUi.small(context, "Title ID  ·  " + model.id));
-        TextView readiness = PocketUi.chip(context, model.launchStatus);
-        readiness.setGravity(Gravity.CENTER_VERTICAL);
-        readiness.setMaxLines(2);
-        LinearLayout.LayoutParams readinessParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        readinessParams.topMargin = PocketUi.dp(context, PocketUi.SPACE_2);
-        details.addView(readiness, readinessParams);
-        addFact(context, details, "Build", model.buildStatus);
-        addFact(context, details, "Storage", model.location);
-        addFact(context, details, "Game file", model.fileSize);
+        TextView readiness = PocketUi.status(context, model.launchStatus, model.ready);
+        details.addView(readiness, PocketUi.gapTop(context, PocketUi.SPACE_2));
+        details.addView(PocketUi.chip(context, "Build · " + model.buildStatus),
+                PocketUi.gapTop(context, PocketUi.SPACE_2));
+        details.addView(PocketUi.chip(context, "Storage · " + model.location),
+                PocketUi.gapTop(context, PocketUi.SPACE_1));
+        details.addView(PocketUi.chip(context, "Game file · " + model.fileSize),
+                PocketUi.gapTop(context, PocketUi.SPACE_1));
         LinearLayout.LayoutParams detailsParams = wide
                 ? new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1)
                 : PocketUi.fill();
-        if (!wide) detailsParams.topMargin = PocketUi.dp(context, PocketUi.SPACE_3);
+        if (!wide) detailsParams.topMargin = PocketUi.dp(context, PocketUi.GAP);
         overview.addView(details, detailsParams);
 
-        View primary = PocketUi.button(context, model.ready ? "Play" : "Build",
+        PocketUi.Action primary = PocketUi.action(context,
+                model.ready ? "ic_play" : "ic_build",
+                model.ready ? "Play" : "Build",
                 PocketUi.Kind.PRIMARY, view -> callbacks.onPrimaryAction(model.id));
-        LinearLayout.LayoutParams primaryParams = PocketUi.fill();
-        primaryParams.topMargin = PocketUi.dp(context, PocketUi.SPACE_3);
-        details.addView(primary, primaryParams);
+        details.addView(primary, PocketUi.gapTop(context, PocketUi.GAP));
         return overview;
-    }
-
-    private static View cover(Context context, Model model, boolean wide) {
-        FrameLayout frame = new FrameLayout(context);
-        Bitmap bitmap = model.iconPath == null ? null : BitmapFactory.decodeFile(model.iconPath);
-        if (bitmap != null) {
-            ImageView image = new ImageView(context);
-            image.setImageBitmap(bitmap);
-            image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            image.setBackground(PocketUi.round(context, PocketUi.surfaceColor(context),
-                    PocketUi.RADIUS_CONTROL, 0, 0));
-            image.setClipToOutline(true);
-            frame.addView(image, new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        } else {
-            TextView initial = PocketUi.title(context,
-                    model.title.isEmpty() ? "?" : model.title.substring(0, 1).toUpperCase());
-            initial.setTextSize(wide ? 48 : 40);
-            initial.setGravity(Gravity.CENTER);
-            initial.setBackground(PocketUi.round(context, PocketUi.tonalSurfaceColor(context),
-                    PocketUi.RADIUS_CONTROL, PocketUi.outlineColor(context), 1));
-            frame.addView(initial, new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        }
-        frame.setContentDescription(model.title + " cover art");
-        return frame;
     }
 
     private static View areaHub(Context context, Model model, Callbacks callbacks, boolean wide) {
         LinearLayout hub = new LinearLayout(context);
         hub.setOrientation(LinearLayout.VERTICAL);
         if (!wide) {
+            LinearLayout card = PocketUi.listCard(context);
             for (Area area : AREAS) {
-                hub.addView(areaCard(context, model, callbacks, area), areaParams(context, false));
+                card.addView(areaRow(context, model, callbacks, area));
             }
+            hub.addView(card, PocketUi.fill());
             return hub;
         }
         for (int i = 0; i < AREAS.length; i += 2) {
             LinearLayout row = PocketUi.row(context);
             row.setGravity(Gravity.TOP);
-            row.addView(areaCard(context, model, callbacks, AREAS[i]), areaParams(context, true));
-            row.addView(areaCard(context, model, callbacks, AREAS[i + 1]), areaParams(context, true));
-            hub.addView(row, PocketUi.fill());
+            LinearLayout left = PocketUi.listCard(context);
+            left.addView(areaRow(context, model, callbacks, AREAS[i]));
+            LinearLayout right = PocketUi.listCard(context);
+            right.addView(areaRow(context, model, callbacks, AREAS[i + 1]));
+            LinearLayout.LayoutParams leftParams = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+            leftParams.rightMargin = PocketUi.dp(context, PocketUi.SPACE_2);
+            row.addView(left, leftParams);
+            row.addView(right, new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            hub.addView(row, PocketUi.gapBottom(context, PocketUi.SPACE_2));
         }
         return hub;
     }
 
-    private static View areaCard(Context context, Model model, Callbacks callbacks, Area area) {
-        LinearLayout card = PocketUi.listCard(context);
-        card.setFocusable(true);
-        card.setClickable(true);
-        card.setMinimumHeight(PocketUi.dp(context, 76));
-        card.setBackground(PocketUi.ripple(context, areaBackground(context, false)));
-        card.setEnabled(areaEnabled(model, area));
-        card.setAlpha(card.isEnabled() ? 1f : 0.55f);
-        card.addView(PocketUi.label(context, area.title));
-        TextView description = PocketUi.small(context, area.description);
-        description.setPadding(0, PocketUi.dp(context, PocketUi.SPACE_1), 0, 0);
-        card.addView(description);
-        card.setContentDescription(area.title + ". " + area.description
-                + (card.isEnabled() ? "" : " Unavailable while the game is running."));
-        card.setOnFocusChangeListener((view, focused) -> {
-            if (focused) view.setBackground(PocketUi.ripple(context, areaBackground(context, true)));
-            else view.setBackground(PocketUi.ripple(context, areaBackground(context, false)));
-        });
-        card.setOnKeyListener((view, keyCode, event) -> {
+    private static View areaRow(Context context, Model model, Callbacks callbacks, Area area) {
+        boolean enabled = areaEnabled(model, area);
+        PocketUi.Setting row = PocketUi.setting(context, area.emoji, area.title, view -> {
+            if (callbacks != null && enabled) callbacks.onAreaSelected(model.id, area.id);
+        }).chevron(context).value(area.description);
+        row.view.setEnabled(enabled);
+        row.view.setAlpha(enabled ? 1f : 0.55f);
+        row.view.setContentDescription(area.title + ". " + area.description
+                + (enabled ? "" : " Unavailable while the game is running."));
+        row.view.setOnKeyListener((view, keyCode, event) -> {
             if ((keyCode == KeyEvent.KEYCODE_BUTTON_A || keyCode == KeyEvent.KEYCODE_ENTER
                     || keyCode == KeyEvent.KEYCODE_DPAD_CENTER)
                     && event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
@@ -263,24 +240,7 @@ final class GamePage {
             }
             return false;
         });
-        card.setOnClickListener(view -> {
-            if (callbacks != null && areaEnabled(model, area)) {
-                callbacks.onAreaSelected(model.id, area.id);
-            }
-        });
-        return card;
-    }
-
-    private static StateListDrawable areaBackground(Context context, boolean focused) {
-        StateListDrawable background = new StateListDrawable();
-        background.addState(new int[] {android.R.attr.state_focused},
-                PocketUi.round(context, PocketUi.tonalSurfaceColor(context), PocketUi.RADIUS_LIST,
-                        PocketUi.focusColor(context), 2));
-        background.addState(new int[0], PocketUi.round(context, PocketUi.surfaceColor(context),
-                PocketUi.RADIUS_LIST,
-                focused ? PocketUi.focusColor(context) : PocketUi.outlineColor(context),
-                focused ? 2 : 1));
-        return background;
+        return row.view;
     }
 
     private static boolean areaEnabled(Model model, Area area) {
@@ -290,33 +250,6 @@ final class GamePage {
         return true;
     }
 
-    private static void addFact(Context context, LinearLayout parent, String label, String value) {
-        TextView fact = PocketUi.small(context, label + "  ·  " + value);
-        fact.setMaxLines(2);
-        parent.addView(fact, PocketUi.fill());
-    }
-
-    private static LinearLayout.LayoutParams areaParams(Context context, boolean wide) {
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                wide ? 0 : ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, wide ? 1 : 0);
-        params.setMargins(0, 0, wide ? PocketUi.dp(context, PocketUi.SPACE_2) : 0,
-                PocketUi.dp(context, PocketUi.SPACE_2));
-        return params;
-    }
-
-    private static LinearLayout.LayoutParams cardParams(Context context) {
-        LinearLayout.LayoutParams params = PocketUi.gapBottom(context, PocketUi.SPACE_2);
-        params.topMargin = PocketUi.dp(context, PocketUi.SPACE_2);
-        return params;
-    }
-
-    private static LinearLayout.LayoutParams sectionHeadingParams(Context context) {
-        LinearLayout.LayoutParams params = PocketUi.gapBottom(context, PocketUi.SPACE_2);
-        params.topMargin = PocketUi.dp(context, PocketUi.SPACE_4);
-        return params;
-    }
-
     private static LinearLayout.LayoutParams actionParams(Context context, boolean wide) {
         LinearLayout.LayoutParams params = wide
                 ? new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1)
@@ -324,10 +257,6 @@ final class GamePage {
         params.topMargin = PocketUi.dp(context, PocketUi.SPACE_2);
         if (wide) params.rightMargin = PocketUi.dp(context, PocketUi.SPACE_2);
         return params;
-    }
-
-    private static LinearLayout.LayoutParams buttonParams(Context context) {
-        return PocketUi.gapTop(context, PocketUi.SPACE_3);
     }
 
     private static String required(String value) {

@@ -31,7 +31,7 @@
         android:extractNativeLibs="false"
         android:isGame="true"
         android:appCategory="game"
-        android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+        android:theme="@style/Theme.Pocket">
         <activity
             android:name="io.github.pocketnative.Launcher"
             android:exported="true"
