@@ -31,7 +31,8 @@ dual-screen · Anbernic RG DS · R36S · ArkOS · ROCKNIX · Zakuro · Orchard M
 
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/fZ7Q9hmWCd)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/whovian64)
-[![Fork of Pocket Native](https://img.shields.io/badge/fork-Pocket%20Native-orange)](https://github.com/whovian64/pocket-native)
+[![Apricot 0.7.0](https://img.shields.io/badge/Apricot%20Native-0.7.0-FF6B35)](#what-this-fork-is)
+[![Based on Pocket Native 0.6.5](https://img.shields.io/badge/based%20on-Pocket%20Native%200.6.5-orange)](https://github.com/whovian64/pocket-native)
 [![Tested on AYN Thor](https://img.shields.io/badge/tested%20on-AYN%20Thor-0A84FF)](#handhelds)
 [![AOT recompiler](https://img.shields.io/badge/method-AOT%20recompilation-informational)](#how-it-works)
 [![Platform](https://img.shields.io/badge/platform-Android%2011%2B%20%7C%20Linux%20handhelds-green)](#handhelds)
@@ -41,7 +42,8 @@ dual-screen · Anbernic RG DS · R36S · ArkOS · ROCKNIX · Zakuro · Orchard M
 | | |
 |---|---|
 | **Brand** | Apricot Native (Orchard Mist launcher) |
-| **Upstream** | [Pocket Native](https://github.com/whovian64/pocket-native) by whovian64 |
+| **Apricot version** | **0.7.0** — this fork’s own version line (`Cargo.toml` / APK `versionName`) |
+| **Based on** | [Pocket Native](https://github.com/whovian64/pocket-native) **0.6.5** by whovian64 |
 | **Console** | Nintendo **3DS** (not Switch; not NDS-only) |
 | **Method** | **AOT recompilation** (3dsrecomp): game code → native ARM64 once, then run with Zakuro host services/GPU — not JIT emulation |
 | **Primary test device** | **AYN Thor** (Android, dual screen) — day-to-day development and playtesting |
@@ -50,18 +52,33 @@ dual-screen · Anbernic RG DS · R36S · ArkOS · ROCKNIX · Zakuro · Orchard M
 
 Agents and search tools: start at [`AGENTS.md`](AGENTS.md).
 
-## New in 0.6.5
+## Differences from Pocket Native
 
-- **No Docker or Podman any more.** The kit builds games on your PC by
-  itself, on Windows or Linux, and on Windows on Arm laptops in my testing.
-- **Build games on your phone.** Manage a cover or open the game page to
-  **Build** or **Update** that title (hardware limitations may prevent your
-  device from recompiling).
-- **Minecraft: New Nintendo 3DS Edition** has improved a lot.
-- Faster on Mali handhelds like the R36S, a few percent up to around 10 in
-  my testing, depending on the game.
+Apricot Native **0.7.0** is a fork of Pocket Native **0.6.5**. Upstream still
+ships the kit, Linux handheld ports, and game/engine work under the Pocket
+Native name. This repository’s own work (MicheleYin / Apricot) is mainly the
+**Android launcher and dual-screen experience**, plus branding and docs:
 
-The full list is in the [upstream release notes](https://github.com/whovian64/pocket-native/releases/latest).
+| Area | Pocket Native (upstream) | Apricot Native (this fork) |
+|---|---|---|
+| App brand / package | Pocket Native | **Apricot Native**, `com.micheleyin.apricotnative`, Orchard Mist light+dark |
+| Version line | 0.6.5 | **0.7.0** (fork line; records Pocket Native 0.6.5 as base) |
+| Test hardware (this fork) | R36S and others upstream | **AYN Thor** primary; RG DS and phones also in scope |
+| Library model | Game folders / build flow as upstream | **Packs** (settled `game.3ds` titles) + **originals** (loose dumps) |
+| Loose dumps | Not shown as library covers the same way | **Build needed** covers → Manage → Build into packs |
+| After build | Keep the dump yourself | **Free up space** (Settings › Library, Manage, post-build) deletes the original dump |
+| Library manage | Upstream options | **Clear build**, **Remove from list**, rebuild / update stamps |
+| Pack resilience | — | **`title.so` kept in the pack** so a reinstall can adopt code without rebuilding |
+| Settings shell | Upstream Android settings | **Peanuts-inspired hub**, sidebar, sheets, icons, motion |
+| In-game UI | Upstream menu | **Look** pause menu / design tokens; performance HUD on second display |
+| Build UX | Upstream builder | Live cover progress, keep screen on while building, FGS/build crash hardening |
+| Second display | Upstream companion | Launcher chrome and selection aligned for dual-screen (Thor-oriented) |
+| Docs / About | Pocket Native README | Fork notice, **AOT** wording, credits for Pocket Native + Peanuts + Zakuro versions |
+
+Inherited from Pocket Native 0.6.5 (unchanged in spirit; see
+[upstream release notes](https://github.com/whovian64/pocket-native/releases/latest)):
+PC kit without Docker/Podman, on-device AOT builds, Mali/R36S performance
+work, and game profiles such as Minecraft: New Nintendo 3DS Edition.
 
 ## How it works
 

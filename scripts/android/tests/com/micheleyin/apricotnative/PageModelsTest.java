@@ -68,8 +68,9 @@ public final class PageModelsTest {
                 "About names the Apricot Native version");
         check(item(sections, "about", "about-zakuro") instanceof PageModels.Info
                 && item(sections, "about", "about-zakuro").title.contains(BuildInfo.ZAKURO_ENGINE)
+                && item(sections, "about", "about-zakuro").title.toLowerCase().contains("host")
                 && item(sections, "about", "about-zakuro").description.contains("fearkov"),
-                "About names the Zakuro engine version explicitly");
+                "About names the Zakuro host version explicitly");
         check(item(sections, "about", "about-recompiler") instanceof PageModels.Info
                 && item(sections, "about", "about-recompiler").title.contains(BuildInfo.RECOMPILER),
                 "About names the 3dsrecomp / recompiler version");
@@ -77,10 +78,14 @@ public final class PageModelsTest {
                 "about-app", "about-zakuro", "about-recompiler", "about-base",
                 "about-origins", "about-ui", "about-font", "about-crates", "about-credits")),
                 "About lists versions and credits rows");
-        check(item(sections, "about", "about-base").description.toLowerCase().contains("pocket native")
+        check(item(sections, "about", "about-base").title.contains(BuildInfo.POCKET_NATIVE_BASE)
+                && item(sections, "about", "about-base").description.toLowerCase()
+                        .contains("pocket native")
                 && item(sections, "about", "about-base").description.toLowerCase()
                         .contains("whovian64"),
-                "About credits Pocket Native as the original base");
+                "About credits Pocket Native as the original base with its version");
+        check(item(sections, "about", "about-app").description.contains(BuildInfo.POCKET_NATIVE_BASE),
+                "About app row names the Pocket Native baseline version");
         check(item(sections, "about", "about-ui").title.toLowerCase().contains("peanuts")
                 && item(sections, "about", "about-ui").description.toLowerCase()
                         .contains("ui inspiration"),
