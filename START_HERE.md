@@ -151,11 +151,8 @@ are its update and rebuild.
 
 The first build downloads a compiler once. Each game shows up in the
 list as soon as it's built, and the build's log is `build.log` beside the
-games. New imports and builds use **Device > Storage**: Automatic keeps
-using the mounted app-specific volume with the most free space, or you can
-choose one of the app's internal/removable volumes. The choice is remembered;
-if that volume is unavailable or short on space, choose another there rather
-than letting the app put the game somewhere else.
+game. Builds use the game folder you chose in **Settings > Storage**;
+choose a user-accessible folder there (not app-private storage).
 
 ## 3. Put the games on your device
 
@@ -194,17 +191,15 @@ ArkOS), and your games are under Ports.
 2. **Copy your games over.** Copy the `Pocket Native` folder from the
    kit's build folder onto the device, for example into `Download`
    over USB.
-3. **Add them in the app.** Tap **Add game**, pick **A folder the kit
-   built**, choose that `Pocket Native` folder, tap **Use this folder**
-   and **Allow**. The app adds every game it finds in there, so one go
-   does them all.
+3. **Choose that folder in the app.** Tap **Choose folder** (or
+   **Settings > Storage > Choose folders**), pick the folder that
+   contains your game folders, and allow access. The library scans it
+   for folders with `game.3ds`. Building stays optional — build a game
+   later when you want to play.
 
-The app keeps its own copy of each game, so you can delete the one in
-the original location afterwards.
-
-Uninstalling the app deletes the games and saves it holds, Android
-removes an app's folder along with it. To update, install a newer
-`.apk` over the old one instead.
+Games stay in the folder you chose. Uninstalling the app does not remove
+that shared folder. To update the app, install a newer `.apk` over the
+old one.
 
 ## 4. Play
 
@@ -259,24 +254,17 @@ settings cannot be edited or reset while that title is running. Use the
 D-pad and A/Enter to navigate and choose; Android Back returns to the game
 list, and returning from a setting choice restores the focused row.
 
-**Device > Storage** shows the active app-specific volume and its free space.
-Automatic chooses the mounted app-specific volume with the most free space;
-or select a mounted device/removable app volume. **Choose folders** sets
-global roots for game/pack files, saves, and build/shader data; save and build
-data use a title-ID subfolder, and per-game choices take precedence. Existing
-game folders are not moved when a root changes. New games and builds use the
-selected game root; existing game folders can be selected individually from
-their Details. Changing the save root copies existing saves into empty
-per-title folders when possible, keeping the originals. Shader lists are
-copied when possible; existing shader caches stay where they were and can be
-rebuilt. Custom folders need **All files access** and must be on the device's
-internal or removable shared storage. Rebuilding an existing title keeps it
-on its current folder. **Move game to another volume** in Details copies and
-verifies the whole game folder before switching the library to the new copy;
-it deliberately leaves the original folder in place. The library lists only
-the canonical copy after a successful move. Adding a title already on another
-volume will not make a second library copy; use its existing entry or move it
-from Details.
+**Settings > Storage** shows the chosen game folder, free space there, and
+storage used (total plus a per-game breakdown). **Choose folders** sets the
+scanned game folder plus optional save and build/shader roots; save and build
+data use a title-ID subfolder, and per-game choices take precedence. The
+library is filled by scanning the game folder — there is no separate Add game
+copy step. Changing the save root copies existing saves into empty per-title
+folders when possible, keeping the originals. Shader lists are copied when
+possible. Chosen folders need **All files access** and must be on the device's
+internal or removable shared storage. **Move game** in Details copies and
+verifies the whole game folder into a destination you pick, then switches the
+library to the new copy while leaving the original in place.
 
 - The on-screen **Menu** button, Android **Back**, and controller
   **Back/Mode** or **Menu** all open the same in-game menu. Press one again,
@@ -359,11 +347,11 @@ folder onto the card again after. Games built on the phone keep their
 hints themselves, **Update games** builds them in.
 
 On Android with games built on the PC, the app keeps `title.hints` in the
-game's own folder, `Android/data/io.github.pocketnative/files/games/<title id>/`
-on the card (or on the phone's storage without one). Copy it into the same
-game's folder in the kit's build folder, `Pocket Native/pocket-native/games/<title id>/`,
-then **Rebuild all games** and add the rebuilt game in the app again: its
-saves, settings and hints stay.
+game's own folder under the folder you chose in Settings > Storage. Copy it
+into the same game's folder in the kit's build folder,
+`Pocket Native/pocket-native/games/<title id>/`, then **Rebuild all games**
+and point the app at the rebuilt tree again: its saves, settings and hints
+stay.
 
 ## If something goes wrong
 
@@ -430,8 +418,9 @@ first (GodMode9: Decrypt file) and build it without keys.
 
 **The phone says it can't build games.** Building needs an Arm phone with
 4 GB of memory or more and a processor that isn't too slow. Build them on
-a PC with the kit instead, with **Build games only** ticked, and add them
-with **Add game**.
+a PC with the kit instead, with **Build games only** ticked, copy the
+`Pocket Native` folder onto the device, and choose that folder in
+**Settings > Storage**.
 
 **The update can't reach GitHub.** Check the connection and try again, or
 download the new kit by hand as in step 1.

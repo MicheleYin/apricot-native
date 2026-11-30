@@ -5,10 +5,8 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.util.Arrays;
-import java.util.Collections;
 
-/** JDK-only checks for storage selection and non-destructive game-folder copies. */
+/** JDK-only checks for non-destructive game-folder copies. */
 public final class StorageLaneTest {
     public static void main(String[] args) throws Exception {
         File work = new File("scripts/android/.storage-lane-test").getAbsoluteFile();
@@ -18,19 +16,6 @@ public final class StorageLaneTest {
             File sourceVolume = new File(work, "source-volume");
             File targetVolume = new File(work, "target-volume");
             check(sourceVolume.mkdir() && targetVolume.mkdir(), "create test volumes");
-            File[] volumes = {sourceVolume, targetVolume};
-            File automatic = StorageLane.chooseVolume(Arrays.asList(volumes), null);
-            check(automatic != null && Arrays.asList(volumes).contains(automatic), "automatic chooses a mounted volume");
-            check(StorageLane.samePath(targetVolume,
-                    StorageLane.chooseVolume(Arrays.asList(volumes), targetVolume.getAbsolutePath())),
-                    "persisted path chooses its volume");
-            check(StorageLane.chooseVolume(Arrays.asList(volumes), new File(work, "missing").getPath()) == null,
-                    "unavailable persisted volume does not fall back");
-            check(StorageLane.chooseVolume(Collections.emptyList(), null) == null, "automatic reports no available volume");
-            File moreFree = new ReportedSpace(sourceVolume, 200);
-            File lessFree = new ReportedSpace(targetVolume, 100);
-            check(StorageLane.chooseVolume(Arrays.asList(lessFree, moreFree), null) == moreFree,
-                    "automatic chooses the mounted volume with most free space");
 
             File source = new File(sourceVolume, "games/0004000001234567");
             write(new File(source, "game.3ds"), "rom bytes");
@@ -132,19 +117,5 @@ public final class StorageLaneTest {
 
     private interface Throwing {
         void run() throws Exception;
-    }
-
-    private static final class ReportedSpace extends File {
-        private final long free;
-
-        ReportedSpace(File path, long free) {
-            super(path.getPath());
-            this.free = free;
-        }
-
-        @Override
-        public long getUsableSpace() {
-            return free;
-        }
     }
 }

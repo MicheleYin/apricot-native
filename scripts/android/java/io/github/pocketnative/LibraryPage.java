@@ -27,7 +27,7 @@ final class LibraryPage {
         void onGameOptions(String gameId);
         void onPlay(String gameId);
         void onOpenDetails(String gameId);
-        void onAddGame();
+        void onLibraryFolderAction();
     }
 
     static final class GameItem {
@@ -51,13 +51,21 @@ final class LibraryPage {
         final int filter;
         final String count;
         final String emptyMessage;
+        final String folderActionLabel;
         final List<GameItem> games;
 
         Model(String query, int filter, String count, String emptyMessage, List<GameItem> games) {
+            this(query, filter, count, emptyMessage, "Choose folder", games);
+        }
+
+        Model(String query, int filter, String count, String emptyMessage,
+                String folderActionLabel, List<GameItem> games) {
             this.query = query == null ? "" : query;
             this.filter = filter < 0 || filter > 2 ? 0 : filter;
             this.count = count == null ? "" : count;
             this.emptyMessage = emptyMessage == null ? "No games found." : emptyMessage;
+            this.folderActionLabel = folderActionLabel == null || folderActionLabel.isEmpty()
+                    ? "Choose folder" : folderActionLabel;
             this.games = Collections.unmodifiableList(new ArrayList<>(games == null
                     ? Collections.emptyList() : games));
         }
@@ -82,13 +90,13 @@ final class LibraryPage {
         LinearLayout heading = PocketUi.row(context);
         heading.addView(PocketUi.title(context, "Library"),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        heading.addView(PocketUi.button(context, "Add game", PocketUi.Kind.PRIMARY,
+        heading.addView(PocketUi.button(context, model.folderActionLabel, PocketUi.Kind.PRIMARY,
                 view -> {
-                    if (callbacks != null) callbacks.onAddGame();
+                    if (callbacks != null) callbacks.onLibraryFolderAction();
                 }));
         root.addView(heading);
         TextView hint = PocketUi.small(context,
-                "Tap to play or prepare · hold or open options for a game's details.");
+                "Library comes from your chosen folder. Build later from a game when you want to play.");
         root.addView(hint, PocketUi.gapTop(context, PocketUi.SPACE_1));
         search = new EditText(context);
         search.setSingleLine(true);
@@ -146,6 +154,16 @@ final class LibraryPage {
             bindingQuery = false;
         }
         count.setText(next.count);
+        if (root.getChildCount() > 0 && root.getChildAt(0) instanceof LinearLayout) {
+            LinearLayout heading = (LinearLayout) root.getChildAt(0);
+            for (int i = 0; i < heading.getChildCount(); i++) {
+                View child = heading.getChildAt(i);
+                if (child instanceof TextView && child.isClickable()) {
+                    ((TextView) child).setText(next.folderActionLabel);
+                    break;
+                }
+            }
+        }
         filters.removeAllViews();
         addFilter("All", 0);
         addFilter("Ready", 1);
