@@ -36,6 +36,7 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.widget.ArrayAdapter;
 import android.widget.BaseAdapter;
@@ -3300,6 +3301,7 @@ public final class Launcher extends Activity {
             return;
         }
         building = true;
+        syncKeepScreenOnForBuild();
         buildTargetKeys.clear();
         buildTargetKeys.addAll(keys);
         buildActiveIndex = keys.isEmpty() ? -1 : 0;
@@ -3316,6 +3318,19 @@ public final class Launcher extends Activity {
             renderGameOverview();
         }
         updateLauncherSecondDisplay();
+    }
+
+    /** Keep the main (and with the second panel, both) displays awake while building. */
+    private void syncKeepScreenOnForBuild() {
+        boolean keep = building || busyBuilding();
+        if (getWindow() == null) {
+            return;
+        }
+        if (keep) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        } else {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
     }
 
     /** what Builder says as it goes: a game's progress, a game done, the queue done. */
@@ -3353,6 +3368,7 @@ public final class Launcher extends Activity {
                 BuildTrace.mark(Launcher.this, "progress FINISHED built=" + data.getInt("built")
                         + " of " + count);
                 building = false;
+                syncKeepScreenOnForBuild();
                 int built = data.getInt("built");
                 buildCurrentIndeterminate = false;
                 buildCurrentProgress = 1000;
@@ -3520,6 +3536,7 @@ public final class Launcher extends Activity {
             updateGameList();
             updateLauncherSecondDisplay();
         }
+        syncKeepScreenOnForBuild();
         // while the page builds, it takes each game in as it is done
         if (!building) {
             takeBuilt();
