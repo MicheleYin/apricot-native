@@ -1580,13 +1580,13 @@ public final class Launcher extends Activity {
             "Save files  ·  " + (save == null ? "Unavailable" : save.getPath()),
             "Build and shader data  ·  " + (buildData == null ? "Default game data and app cache" : buildData.getPath())
         };
-        new AlertDialog.Builder(this).setTitle("Folders · " + name(folder))
+        PocketUi.dialog(this).setTitle("Folders · " + name(folder))
                 .setMessage("Pick this game's folder, save location, or build/shader data location. Choosing a game folder changes which existing folder is used; it does not move anything. An empty save folder can be seeded from the current save.")
                 .setItems(rows, (dialog, which) -> requestFolderSelection(
                         which == 0 ? "game" : which == 1 ? "save" : "build", folder))
                 .setNeutralButton("Reset save/build folders", (dialog, which) -> {
                     if (!folderChangesAllowed()) return;
-                    new AlertDialog.Builder(this).setTitle("Reset folder overrides?")
+                    PocketUi.dialog(this).setTitle("Reset folder overrides?")
                             .setMessage("This game will use the global or app defaults again. Existing save and shader data in the selected folders will stay there and will not be moved.")
                             .setPositiveButton("Reset", (confirm, action) -> {
                                 prefs().edit()
@@ -1611,13 +1611,13 @@ public final class Launcher extends Activity {
                     ? (packsRoot == null ? "Not chosen (defaults to packs)" : "Same as packs")
                     : originalsRoot.getPath())
         };
-        new AlertDialog.Builder(this).setTitle("Storage folders")
+        PocketUi.dialog(this).setTitle("Storage folders")
                 .setMessage("Two folders: originals hold your loose dumps for building; packs hold settled title folders (game.3ds) for the library. Saves and shader data default inside each pack.")
                 .setItems(rows, (dialog, which) -> requestFolderSelection(
                         which == 0 ? "game_root" : "originals_root", null))
                 .setNeutralButton("Reset folders", (dialog, which) -> {
                     if (!folderChangesAllowed()) return;
-                    new AlertDialog.Builder(this).setTitle("Reset storage folders?")
+                    PocketUi.dialog(this).setTitle("Reset storage folders?")
                             .setMessage("The library will stop using these folders until you choose them again. Existing files stay where they are and are not moved.")
                             .setPositiveButton("Reset", (confirm, action) -> {
                                 prefs().edit()
@@ -1643,7 +1643,7 @@ public final class Launcher extends Activity {
             sources.addAll(GameLibraryScan.findGameFolders(root, 1));
         }
         if (sources.isEmpty()) return;
-        new AlertDialog.Builder(this).setTitle("Copy games from old app storage?")
+        PocketUi.dialog(this).setTitle("Copy games from old app storage?")
                 .setMessage(sources.size() + (sources.size() == 1 ? " game is" : " games are")
                         + " still under the old app-private storage. Copy "
                         + (sources.size() == 1 ? "it" : "them")
@@ -1657,7 +1657,7 @@ public final class Launcher extends Activity {
     private void migrateLegacyGames(File targetRoot, List<File> sources) {
         if (!folderChangesAllowed()) return;
         storageMoveActive = true;
-        AlertDialog wait = new AlertDialog.Builder(this).setTitle("Copying games")
+        AlertDialog wait = PocketUi.dialog(this).setTitle("Copying games")
                 .setMessage("Copying from the old app storage into your chosen folder. Originals stay unchanged.")
                 .setCancelable(false).show();
         new Thread(() -> {
@@ -1712,7 +1712,7 @@ public final class Launcher extends Activity {
             return;
         }
         if (!Environment.isExternalStorageManager()) {
-            new AlertDialog.Builder(this).setTitle("Allow file access")
+            PocketUi.dialog(this).setTitle("Allow file access")
                     .setMessage("Pocket Native needs All files access to use selected folders as filesystem paths for the game, saves, and build data.")
                     .setPositiveButton("Open settings", (dialog, which) -> {
                         Intent settings = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
@@ -1792,7 +1792,7 @@ public final class Launcher extends Activity {
             } else {
                 note = "Existing per-game data is copied into empty folders where possible; its original files are kept. Per-game folder choices take precedence.";
             }
-            new AlertDialog.Builder(this).setTitle("Use this folder?")
+            PocketUi.dialog(this).setTitle("Use this folder?")
                     .setMessage(selected.getPath() + "\n\n" + note)
                     .setPositiveButton("Use folder", (dialog, which) -> {
                         applyGlobalFolder(kind, key, selected);
@@ -1836,7 +1836,7 @@ public final class Launcher extends Activity {
             return;
         }
         storageMoveActive = true;
-        AlertDialog wait = new AlertDialog.Builder(this).setTitle("Preparing storage folder")
+        AlertDialog wait = PocketUi.dialog(this).setTitle("Preparing storage folder")
                 .setMessage("Copying existing save data or shader lists where needed. Original files are kept.")
                 .setCancelable(false).show();
         new Thread(() -> {
@@ -1929,7 +1929,7 @@ public final class Launcher extends Activity {
             return;
         }
         if (entries.length == 0 && old.isDirectory()) {
-            new AlertDialog.Builder(this).setTitle("Copy this game's save?")
+            PocketUi.dialog(this).setTitle("Copy this game's save?")
                     .setMessage("The selected folder is empty. Copy the current save from " + old.getPath()
                             + " into it? The original save stays unchanged.")
                     .setPositiveButton("Copy and use", (dialog, which) ->
@@ -1961,7 +1961,7 @@ public final class Launcher extends Activity {
 
     private void copyFolderThenSelect(File source, File target, String preference) {
         storageMoveActive = true;
-        AlertDialog wait = new AlertDialog.Builder(this).setTitle("Copying save")
+        AlertDialog wait = PocketUi.dialog(this).setTitle("Copying save")
                 .setMessage("The current save is being copied. The original will stay unchanged.")
                 .setCancelable(false).show();
         new Thread(() -> {
@@ -2206,7 +2206,7 @@ public final class Launcher extends Activity {
             if (gameSettingsDialog != null && gameSettingsDialog.isShowing()) {
                 gameSettingsDialog.dismiss();
             }
-            gameSettingsDialog = new AlertDialog.Builder(this)
+            gameSettingsDialog = PocketUi.dialog(this)
                     .setTitle(name(folder) + " settings")
                     .setView(page)
                     .setPositiveButton("Done", null)
@@ -2353,7 +2353,7 @@ public final class Launcher extends Activity {
                 labels[i] = choice.getString("label");
                 values[i] = choice.getString("value");
             }
-            gameSettingsChoiceDialog = new AlertDialog.Builder(this)
+            gameSettingsChoiceDialog = PocketUi.dialog(this)
                     .setTitle(label)
                     .setItems(labels, (dialog, which) -> {
                         if (titleIsRunning(folder)) {
@@ -2381,7 +2381,7 @@ public final class Launcher extends Activity {
             Toast.makeText(this, "Close this game before resetting its settings", Toast.LENGTH_LONG).show();
             return;
         }
-        gameSettingsConfirmDialog = new AlertDialog.Builder(this)
+        gameSettingsConfirmDialog = PocketUi.dialog(this)
                 .setTitle("Reset all game settings?")
                 .setMessage("This removes this game's overrides and restores global and profile defaults. The game, saves, shader data, global settings and storage location are kept.")
                 .setPositiveButton("Reset all", (dialog, which) -> {
@@ -2406,7 +2406,7 @@ public final class Launcher extends Activity {
             Toast.makeText(this, "Close this game before resetting its settings", Toast.LENGTH_LONG).show();
             return;
         }
-        gameSettingsConfirmDialog = new AlertDialog.Builder(this)
+        gameSettingsConfirmDialog = PocketUi.dialog(this)
                 .setTitle("Reset advanced settings only?")
                 .setMessage("This restores this game's advanced switches to its profile or built-in defaults. Other game settings are unchanged.")
                 .setPositiveButton("Reset advanced", (dialog, which) -> {
@@ -2469,7 +2469,7 @@ public final class Launcher extends Activity {
                     Toast.LENGTH_LONG).show();
             return;
         }
-        new AlertDialog.Builder(this).setTitle("Copy " + name(folder))
+        PocketUi.dialog(this).setTitle("Copy " + name(folder))
                 .setMessage("Choose a destination folder. Pocket Native will copy this game into a title-ID subfolder there and keep the original unchanged.")
                 .setPositiveButton("Choose folder", (dialog, which) ->
                         requestFolderSelection("move_parent", folder))
@@ -2491,7 +2491,7 @@ public final class Launcher extends Activity {
         TextView message = text("Copying the whole game folder and verifying every file. The original will be kept.",
                 (int) PocketUi.TEXT_BODY, Color.WHITE);
         PocketUi.padDialog(message);
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Moving " + name(source))
+        AlertDialog dialog = PocketUi.dialog(this).setTitle("Moving " + name(source))
                 .setView(message).setCancelable(false).show();
         storageMoveActive = true;
         new Thread(() -> {
@@ -2511,13 +2511,13 @@ public final class Launcher extends Activity {
                 dialog.dismiss();
                 refresh();
                 if (result == null) {
-                    new AlertDialog.Builder(this).setTitle("Game copied and verified")
+                    PocketUi.dialog(this).setTitle("Game copied and verified")
                             .setMessage("The library now uses " + target.getPath()
                                     + ". The original folder remains unchanged at " + source.getPath()
                                     + "; remove it yourself only after confirming the game and its saves work.")
                             .setPositiveButton("OK", null).show();
                 } else {
-                    new AlertDialog.Builder(this).setTitle("Game was not moved")
+                    PocketUi.dialog(this).setTitle("Game was not moved")
                             .setMessage(result + "\n\nThe original game folder was not changed.")
                             .setPositiveButton("OK", null).show();
                 }
@@ -2532,7 +2532,7 @@ public final class Launcher extends Activity {
         summary.setPadding(dp(PocketUi.SPACE_6), dp(PocketUi.SPACE_3),
                 dp(PocketUi.SPACE_6), dp(PocketUi.SPACE_3));
         details.addView(summary);
-        new AlertDialog.Builder(this)
+        PocketUi.dialog(this)
                 .setTitle("Help & report: " + name(folder))
                 .setView(details)
                 .setPositiveButton("Copy report", (dialog, which) -> copyLogs(folder))
@@ -2615,11 +2615,11 @@ public final class Launcher extends Activity {
         buildJobs = Integer.parseInt(verdict[1]);
         if ("blocked".equals(verdict[0])) {
             pendingRebuild = null;
-            new AlertDialog.Builder(this).setTitle("This phone can't build games")
+            PocketUi.dialog(this).setTitle("This phone can't build games")
                     .setMessage(verdict[2] + ".\n\nBuild them on a PC with Pocket Native's kit, with \"Build games only\" ticked, then put the game folder under your configured games folder. Pocket Native discovers it automatically.")
                     .setPositiveButton("OK", null).show();
         } else if ("warned".equals(verdict[0])) {
-            new AlertDialog.Builder(this).setTitle("This phone may struggle to build games").setMessage(verdict[2] + ".")
+            PocketUi.dialog(this).setTitle("This phone may struggle to build games").setMessage(verdict[2] + ".")
                     .setPositiveButton("Build anyway", (dialog, which) -> proceed.run())
                     .setNegativeButton("Cancel", null).show();
         } else {
@@ -2697,7 +2697,7 @@ public final class Launcher extends Activity {
             String status = save.isDirectory() ? "Savedata is present at " + save.getPath() + "."
                     : "No savedata folder exists yet.";
             String recovery = latest == null ? "" : "\nA safety backup is available in Pocket Native.";
-            new AlertDialog.Builder(this)
+            PocketUi.dialog(this)
                     .setTitle("Manage save")
                     .setMessage(status + "\nOnly this game's selected savedata folder is managed; logs and other data are left alone."
                             + recovery + "\nExport a backup to keep a copy outside Pocket Native.")
@@ -2788,7 +2788,7 @@ public final class Launcher extends Activity {
     }
 
     private void confirmSaveImport(Uri uri, File folder) {
-        new AlertDialog.Builder(this)
+        PocketUi.dialog(this)
                 .setTitle("Restore save?")
                 .setMessage("Replace only data/user/savedata/" + folder.getName()
                         + " with this Pocket Native ZIP for the same game? The current save is backed up inside Pocket Native first. "
@@ -2817,7 +2817,7 @@ public final class Launcher extends Activity {
         }
         saveFlowGame = folder;
         saveFlowActive = true;
-        new AlertDialog.Builder(this)
+        PocketUi.dialog(this)
                 .setTitle("Restore safety backup?")
                 .setMessage("Replace this game's current savedata with the last safety backup? "
                         + "The current save will first be backed up too.")
@@ -2846,7 +2846,7 @@ public final class Launcher extends Activity {
             }
             saveFlowGame = folder;
             saveFlowActive = true;
-            new AlertDialog.Builder(this)
+            PocketUi.dialog(this)
                     .setTitle("Delete save?")
                     .setMessage("Delete only this game's selected savedata folder? "
                             + "A safety backup is made first and can be restored from Manage save. "
@@ -2928,7 +2928,7 @@ public final class Launcher extends Activity {
             start(folder, false);
         } else {
             String other = running == null ? "Another game" : name(new File(running));
-            new AlertDialog.Builder(this)
+            PocketUi.dialog(this)
                     .setMessage(other + " is still running. End it and play " + name(folder) + "? Anything not saved in it is lost.")
                     .setPositiveButton("End it", (dialog, which) -> {
                         android.os.Process.killProcess(pid);
@@ -3409,7 +3409,7 @@ public final class Launcher extends Activity {
             }
         }
         if (cia > 0 && !keysFile().isFile()) {
-            new AlertDialog.Builder(this).setTitle("Console keys needed")
+            PocketUi.dialog(this).setTitle("Console keys needed")
                     .setMessage(cia + (cia == 1 ? " of these is a .cia" : " of these are .cia files")
                             + ", which can't be built without your console's keys. Add them under Settings > 3DS system > Console keys, or untick those games.")
                     .setPositiveButton("OK", null).show();
@@ -3419,7 +3419,7 @@ public final class Launcher extends Activity {
         try {
             gameRoot = selectedGames();
         } catch (IOException error) {
-            new AlertDialog.Builder(this).setTitle("Game storage unavailable")
+            PocketUi.dialog(this).setTitle("Game storage unavailable")
                     .setMessage(error.getMessage()).setPositiveButton("OK", null).show();
             return;
         }
@@ -3843,7 +3843,7 @@ public final class Launcher extends Activity {
         bar.setMax(1000);
         box.addView(label);
         box.addView(bar);
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(title).setView(box).setCancelable(false).show();
+        AlertDialog dialog = PocketUi.dialog(this).setTitle(title).setView(box).setCancelable(false).show();
         new Thread(() -> {
             String outcome;
             try {
@@ -4279,7 +4279,7 @@ public final class Launcher extends Activity {
             labels[i] = choice.label;
             if (choice.value.equals(setting.value)) selected = i;
         }
-        deviceSettingChoiceDialog = new AlertDialog.Builder(this)
+        deviceSettingChoiceDialog = PocketUi.dialog(this)
                 .setTitle(setting.title)
                 .setSingleChoiceItems(labels, selected, (dialog, which) -> {
                     if (which >= 0 && which < setting.choices.size()) {
@@ -4465,7 +4465,7 @@ public final class Launcher extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setPadding(dp(PocketUi.SPACE_6), dp(PocketUi.SPACE_2), dp(PocketUi.SPACE_6), 0);
         box.addView(name, PocketUi.fill());
-        new AlertDialog.Builder(this)
+        PocketUi.dialog(this)
                 .setTitle("Console name")
                 .setView(box)
                 .setPositiveButton("Save", (dialog, which) -> {
@@ -4942,7 +4942,7 @@ public final class Launcher extends Activity {
     private void showStorageUsage() {
         StorageUsage.Report report = measureStorageUsage();
         if (report.games.isEmpty()) {
-            new AlertDialog.Builder(this).setTitle("Storage used")
+            PocketUi.dialog(this).setTitle("Storage used")
                     .setMessage("No game folders are in the library yet.")
                     .setPositiveButton("OK", null).show();
             return;
@@ -4955,7 +4955,7 @@ public final class Launcher extends Activity {
             message.append('\n').append(label).append(" (").append(game.id).append(")  ·  ")
                     .append(StorageUsage.format(game.bytes));
         }
-        new AlertDialog.Builder(this).setTitle("Storage used")
+        PocketUi.dialog(this).setTitle("Storage used")
                 .setMessage(message.toString())
                 .setPositiveButton("OK", null)
                 .show();
@@ -5424,32 +5424,47 @@ public final class Launcher extends Activity {
     }
 
     @Override
+    @SuppressWarnings("deprecation")
     public void onBackPressed() {
         if (!navigateUp()) {
             super.onBackPressed();
         }
     }
 
+    /**
+     * Peanuts-style controller Back: handle B / Back in {@code dispatchKeyEvent} on
+     * release so nested pages pop instead of finishing the activity. Dialogs built
+     * with {@link PocketUi#dialog} cancel themselves first via their OnKeyListener.
+     */
     @Override
-    public boolean onKeyDown(int keyCode, KeyEvent event) {
-        boolean overlayVisible = devicePage.getVisibility() == View.VISIBLE
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        int keyCode = event.getKeyCode();
+        boolean pageOverlay = devicePage.getVisibility() == View.VISIBLE
                 || buildPage.getVisibility() == View.VISIBLE
                 || gameSettingsPageVisible
-                || gameOverviewVisible
+                || gameOverviewVisible;
+        boolean trackedDialog = (deviceSettingChoiceDialog != null
+                && deviceSettingChoiceDialog.isShowing())
+                || (gameSettingsChoiceDialog != null && gameSettingsChoiceDialog.isShowing())
+                || (gameSettingsConfirmDialog != null && gameSettingsConfirmDialog.isShowing())
                 || (gameSettingsDialog != null && gameSettingsDialog.isShowing());
-        if (overlayVisible && event.getRepeatCount() == 0 && keyCode == KeyEvent.KEYCODE_BUTTON_A) {
+        if (pageOverlay && event.getAction() == KeyEvent.ACTION_DOWN
+                && event.getRepeatCount() == 0 && keyCode == KeyEvent.KEYCODE_BUTTON_A) {
             View focused = getCurrentFocus();
             if (focused != null && focused.isEnabled() && focused.isClickable()) {
-                return focused.performClick();
-            }
-        }
-        if (event.getRepeatCount() == 0
-                && (keyCode == KeyEvent.KEYCODE_BUTTON_B || keyCode == KeyEvent.KEYCODE_BACK)) {
-            if (navigateUp()) {
+                focused.performClick();
                 return true;
             }
         }
-        return super.onKeyDown(keyCode, event);
+        // Only consume B/Back here for page overlays. Tracked dialogs and
+        // PocketUi.dialog sheets install their own listener (ACTION_UP → cancel).
+        if (PocketUi.isBack(keyCode) && pageOverlay && !trackedDialog) {
+            if (event.getAction() == KeyEvent.ACTION_UP && event.getRepeatCount() == 0) {
+                navigateUp();
+            }
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
     }
 
     // ---- updating
@@ -5514,7 +5529,7 @@ public final class Launcher extends Activity {
                     message = "Pocket Native " + latest + " is out, but has no Android app yet";
                 } else {
                     String url = apk;
-                    runOnUiThread(() -> new AlertDialog.Builder(this)
+                    runOnUiThread(() -> PocketUi.dialog(this)
                             .setTitle("Pocket Native " + latest)
                             .setMessage("Download and install it? Your games and saves stay.")
                             .setPositiveButton("Update", (dialog, which) -> download(url))

@@ -616,13 +616,57 @@ final class PocketUi {
         return new Segmented(context, labels, selected, pick);
     }
 
+    /** Controller / system Back (Peanuts {@code PadFocus.isBack}). */
+    static boolean isBack(int keyCode) {
+        return keyCode == KeyEvent.KEYCODE_BUTTON_B || keyCode == KeyEvent.KEYCODE_BACK;
+    }
+
+    /**
+     * B / Back cancel a dialog on release, like peanuts {@code PadFocus.Builder}.
+     * Safe to call more than once; replaces any prior {@code OnKeyListener}.
+     */
+    static void bindControllerBack(AlertDialog dialog) {
+        if (dialog == null) return;
+        dialog.setOnKeyListener((d, keyCode, event) -> {
+            if (!isBack(keyCode)) return false;
+            if (event.getAction() == KeyEvent.ACTION_UP) d.cancel();
+            return true;
+        });
+    }
+
+    /**
+     * AlertDialog builder that always installs B / Back → cancel (peanuts PadFocus).
+     * Prefer this over {@code new AlertDialog.Builder} in the launcher and game UI.
+     */
+    static final class DialogBuilder extends AlertDialog.Builder {
+        DialogBuilder(Context context) {
+            super(context);
+        }
+
+        @Override public AlertDialog create() {
+            AlertDialog dialog = super.create();
+            bindControllerBack(dialog);
+            return dialog;
+        }
+
+        @Override public AlertDialog show() {
+            AlertDialog dialog = super.show();
+            bindControllerBack(dialog);
+            return dialog;
+        }
+    }
+
+    static DialogBuilder dialog(Context context) {
+        return new DialogBuilder(context);
+    }
+
     static AlertDialog.Builder sheet(Activity activity, CharSequence title, View content) {
         ScrollView scroll = new ScrollView(activity);
         scroll.setFillViewport(true);
         scroll.setClipToPadding(false);
         padDialog(content);
         scroll.addView(content);
-        return new AlertDialog.Builder(activity).setTitle(title).setView(scroll);
+        return dialog(activity).setTitle(title).setView(scroll);
     }
 
     /** Label with a middle-dot separator, matching peanuts {@code PUi.joined}. */
@@ -658,13 +702,7 @@ final class PocketUi {
 
     /** Soft keyboard visible and resized; B / Back dismisses like peanuts sheets. */
     static void prepareSearchSheet(AlertDialog dialog, EditText field) {
-        dialog.setOnKeyListener((d, keyCode, event) -> {
-            if (keyCode != KeyEvent.KEYCODE_BUTTON_B && keyCode != KeyEvent.KEYCODE_BACK) {
-                return false;
-            }
-            if (event.getAction() == KeyEvent.ACTION_UP) d.cancel();
-            return true;
-        });
+        bindControllerBack(dialog);
         dialog.setOnShowListener(ignored -> {
             Window window = dialog.getWindow();
             if (window != null) {
@@ -698,7 +736,7 @@ final class PocketUi {
 
     static void confirmDanger(Activity activity, String title, CharSequence message,
             String yes, Runnable action) {
-        AlertDialog dialog = new AlertDialog.Builder(activity)
+        AlertDialog dialog = dialog(activity)
                 .setTitle(title)
                 .setMessage(message)
                 .setPositiveButton(yes, (ignored, which) -> action.run())

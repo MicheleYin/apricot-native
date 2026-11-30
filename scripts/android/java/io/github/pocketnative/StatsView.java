@@ -29,7 +29,21 @@ final class StatsView {
         void onDismissed(boolean settingsChanged);
     }
 
+    private static AlertDialog openDialog;
+
     private StatsView() {}
+
+    static boolean isOpen() {
+        return openDialog != null && openDialog.isShowing();
+    }
+
+    /** Cancel the performance sheet (Back / B). True when one was showing. */
+    static boolean cancelOpen() {
+        AlertDialog dialog = openDialog;
+        if (dialog == null || !dialog.isShowing()) return false;
+        dialog.cancel();
+        return true;
+    }
 
     static void show(Activity activity, String title, Host host) {
         StatsConfig config = StatsConfig.load(activity);
@@ -110,13 +124,16 @@ final class StatsView {
         };
         handler.post(tick);
 
-        PocketUi.sheet(activity, "Performance monitor", root)
+        AlertDialog dialog = PocketUi.sheet(activity, "Performance monitor", root)
                 .setPositiveButton("Close", (d, which) -> {})
                 .setOnDismissListener(d -> {
+                    if (openDialog == d) openDialog = null;
                     handler.removeCallbacksAndMessages(null);
                     live.onDismissed(changed[0]);
                 })
-                .show();
+                .create();
+        openDialog = dialog;
+        dialog.show();
         refresh(activity, fpsLine, pace, graph, tiles, config);
     }
 
@@ -176,7 +193,7 @@ final class StatsView {
     private static void showFrameCapPicker(Activity activity, Host host) {
         final String[] labels = {"20 FPS", "30 FPS", "60 FPS"};
         final int[] values = {20, 30, 60};
-        new AlertDialog.Builder(activity)
+        PocketUi.dialog(activity)
                 .setTitle("Frame cap")
                 .setItems(labels, (dialog, which) -> {
                     if (host != null) host.setFrameCap(values[which]);
@@ -198,7 +215,7 @@ final class StatsView {
             labels[i] = StatsConfig.label(presets[i]);
             if (presets[i] == current) selected = i;
         }
-        new AlertDialog.Builder(activity)
+        PocketUi.dialog(activity)
                 .setTitle("Stats layout")
                 .setSingleChoiceItems(labels, selected, (dialog, which) -> {
                     if (pick != null) pick.onChosen(presets[which]);
