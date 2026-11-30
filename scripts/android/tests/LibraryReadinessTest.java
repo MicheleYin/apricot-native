@@ -29,14 +29,27 @@ public final class LibraryReadinessTest {
             check(LibraryReadiness.ready(gameFolder, codeFile),
                     "stale build metadata does not override the required artifacts");
 
-            check(LibraryReadiness.matches(0, true) && LibraryReadiness.matches(0, false),
+            check(LibraryReadiness.matches(LibraryReadiness.FILTER_ALL, true)
+                            && LibraryReadiness.matches(LibraryReadiness.FILTER_ALL, false),
                     "All filter matches both readiness states");
-            check(LibraryReadiness.matches(1, true) && !LibraryReadiness.matches(1, false),
+            check(LibraryReadiness.matches(LibraryReadiness.FILTER_READY, true)
+                            && !LibraryReadiness.matches(LibraryReadiness.FILTER_READY, false),
                     "Ready filter matches only ready libraries");
-            check(!LibraryReadiness.matches(2, true) && LibraryReadiness.matches(2, false),
+            check(!LibraryReadiness.matches(LibraryReadiness.FILTER_BUILD_NEEDED, true)
+                            && LibraryReadiness.matches(LibraryReadiness.FILTER_BUILD_NEEDED, false),
                     "Build needed filter matches only unready libraries");
-            check(!LibraryReadiness.matches(-1, true) && !LibraryReadiness.matches(3, false),
+            check(!LibraryReadiness.matches(-1, true)
+                            && !LibraryReadiness.matches(99, false),
                     "invalid filters do not match");
+
+            check(LibraryReadiness.matches(LibraryReadiness.FILTER_BUILDING, false, true)
+                            && !LibraryReadiness.matches(LibraryReadiness.FILTER_BUILDING, true, false),
+                    "Building filter matches only games that are building");
+            check(LibraryReadiness.matches(LibraryReadiness.FILTER_ALL, true, true),
+                    "All filter still includes a building game");
+            check(!LibraryReadiness.matches(LibraryReadiness.FILTER_READY, true, true)
+                            && !LibraryReadiness.matches(LibraryReadiness.FILTER_BUILD_NEEDED, false, true),
+                    "Ready and Build needed hide building games like peanuts");
         } finally {
             remove(work);
         }

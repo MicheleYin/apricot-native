@@ -188,11 +188,17 @@ final class BuildPage {
                     PocketUi.gapTop(context, PocketUi.SECTION_GAP));
             LinearLayout progress = PocketUi.card(context);
             if (!model.currentStatus.isEmpty()) {
-                progress.addView(PocketUi.body(context, model.currentStatus));
+                progress.addView(PocketUi.status(context, model.currentStatus,
+                        PocketUi.accentColor(context)));
                 ProgressBar current = Strip.card(context);
                 current.setMax(1000);
                 current.setProgress(clamp(model.currentProgress));
                 progress.addView(current, PocketUi.gapTop(context, PocketUi.SPACE_2));
+                if (!model.building || model.currentProgress > 0) {
+                    progress.addView(PocketUi.small(context,
+                                    percentLabel(model.currentProgress)),
+                            PocketUi.gapTop(context, PocketUi.SPACE_1));
+                }
             }
             if (!model.totalStatus.isEmpty()) {
                 progress.addView(PocketUi.body(context, model.totalStatus),
@@ -201,10 +207,13 @@ final class BuildPage {
                 total.setMax(1000);
                 total.setProgress(clamp(model.totalProgress));
                 progress.addView(total, PocketUi.gapTop(context, PocketUi.SPACE_2));
+                progress.addView(PocketUi.small(context, percentLabel(model.totalProgress)),
+                        PocketUi.gapTop(context, PocketUi.SPACE_1));
             }
             if (model.backgroundBuild) {
                 progress.addView(PocketUi.small(context,
-                        "Games are building in the background. Progress is in the notification."),
+                        "Games keep building in the background. Live progress is also on the "
+                                + "library Building card and notification."),
                         PocketUi.gapTop(context, PocketUi.SPACE_2));
             }
             if (!model.progressNote.isEmpty()) {
@@ -229,6 +238,10 @@ final class BuildPage {
 
     private static int clamp(int value) {
         return Math.max(0, Math.min(1000, value));
+    }
+
+    private static String percentLabel(int progressThousandths) {
+        return (clamp(progressThousandths) / 10) + " %";
     }
 
     private static String required(String value) {

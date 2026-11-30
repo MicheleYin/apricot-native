@@ -8,6 +8,7 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -44,6 +45,10 @@ final class GamePage {
         final String buildStatus;
         final String iconPath;
         final boolean ready;
+        final boolean building;
+        final int buildPercent;
+        final boolean buildIndeterminate;
+        final String buildDetail;
         final boolean settingsEnabled;
         final boolean foldersEnabled;
         final boolean moveEnabled;
@@ -51,13 +56,21 @@ final class GamePage {
         Model(String id, String title, String fileSize, String launchStatus, String location,
                 String buildStatus, boolean ready, boolean settingsEnabled, boolean foldersEnabled,
                 boolean moveEnabled) {
-            this(id, title, fileSize, launchStatus, location, buildStatus, ready, settingsEnabled,
-                    foldersEnabled, moveEnabled, null);
+            this(id, title, fileSize, launchStatus, location, buildStatus, ready, false, -1, false,
+                    "", settingsEnabled, foldersEnabled, moveEnabled, null);
         }
 
         Model(String id, String title, String fileSize, String launchStatus, String location,
                 String buildStatus, boolean ready, boolean settingsEnabled, boolean foldersEnabled,
                 boolean moveEnabled, String iconPath) {
+            this(id, title, fileSize, launchStatus, location, buildStatus, ready, false, -1, false,
+                    "", settingsEnabled, foldersEnabled, moveEnabled, iconPath);
+        }
+
+        Model(String id, String title, String fileSize, String launchStatus, String location,
+                String buildStatus, boolean ready, boolean building, int buildPercent,
+                boolean buildIndeterminate, String buildDetail, boolean settingsEnabled,
+                boolean foldersEnabled, boolean moveEnabled, String iconPath) {
             this.id = required(id);
             this.title = required(title);
             this.fileSize = or(fileSize, "Unknown");
@@ -65,6 +78,10 @@ final class GamePage {
             this.location = or(location, "Unknown");
             this.buildStatus = or(buildStatus, "Build version not recorded");
             this.ready = ready;
+            this.building = building;
+            this.buildPercent = buildPercent;
+            this.buildIndeterminate = buildIndeterminate;
+            this.buildDetail = or(buildDetail, "");
             this.settingsEnabled = settingsEnabled;
             this.foldersEnabled = foldersEnabled;
             this.moveEnabled = moveEnabled;
@@ -127,11 +144,14 @@ final class GamePage {
                 PocketUi.gapTop(context, PocketUi.SECTION_GAP));
         LinearLayout actions = new LinearLayout(context);
         actions.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
-        actions.addView(PocketUi.button(context, "Rebuild / retry", PocketUi.Kind.TONAL,
-                view -> callbacks.onRebuild(model.id)), actionParams(context, wide));
+        View rebuild = PocketUi.button(context,
+                model.building ? "Building…" : "Rebuild / retry", PocketUi.Kind.TONAL,
+                view -> callbacks.onRebuild(model.id));
+        rebuild.setEnabled(!model.building);
+        actions.addView(rebuild, actionParams(context, wide));
         View move = PocketUi.button(context, "Move game to another volume", PocketUi.Kind.TONAL,
                 view -> callbacks.onMoveGame(model.id));
-        move.setEnabled(model.moveEnabled);
+        move.setEnabled(model.moveEnabled && !model.building);
         actions.addView(move, actionParams(context, wide));
         page.addView(actions, PocketUi.gapTop(context, PocketUi.SPACE_2));
 
@@ -167,8 +187,28 @@ final class GamePage {
         details.setOrientation(LinearLayout.VERTICAL);
         // Game title is the Launcher bar heading; overview shows id + status only.
         details.addView(PocketUi.small(context, "Title ID  ·  " + model.id));
-        TextView readiness = PocketUi.status(context, model.launchStatus, model.ready);
+        int readinessColor = model.building
+                ? PocketUi.accentColor(context)
+                : (model.ready ? PocketUi.leafColor(context) : PocketUi.accentColor(context));
+        TextView readiness = PocketUi.status(context, model.launchStatus, readinessColor);
         details.addView(readiness, PocketUi.gapTop(context, PocketUi.SPACE_2));
+        if (model.building) {
+            ProgressBar strip = Strip.card(context);
+            strip.setMax(100);
+            strip.setIndeterminate(model.buildIndeterminate || model.buildPercent < 0);
+            if (!strip.isIndeterminate()) {
+                strip.setProgress(Math.max(0, Math.min(100, model.buildPercent)));
+            }
+            details.addView(strip, PocketUi.gapTop(context, PocketUi.SPACE_2));
+            if (!model.buildDetail.isEmpty()) {
+                details.addView(PocketUi.small(context, model.buildDetail),
+                        PocketUi.gapTop(context, PocketUi.SPACE_1));
+            }
+            if (!model.buildIndeterminate && model.buildPercent >= 0) {
+                details.addView(PocketUi.small(context, model.buildPercent + " %"),
+                        PocketUi.gapTop(context, PocketUi.SPACE_1));
+            }
+        }
         details.addView(PocketUi.chip(context, "Build · " + model.buildStatus),
                 PocketUi.gapTop(context, PocketUi.SPACE_2));
         details.addView(PocketUi.chip(context, "Storage · " + model.location),
@@ -181,10 +221,12 @@ final class GamePage {
         if (!wide) detailsParams.topMargin = PocketUi.dp(context, PocketUi.GAP);
         overview.addView(details, detailsParams);
 
-        PocketUi.Action primary = PocketUi.action(context,
-                model.ready ? "ic_play" : "ic_build",
-                model.ready ? "Play" : "Build",
+        String primaryLabel = model.building ? "Building…"
+                : model.ready ? "Play" : "Build";
+        String primaryIcon = model.ready && !model.building ? "ic_play" : "ic_build";
+        PocketUi.Action primary = PocketUi.action(context, primaryIcon, primaryLabel,
                 PocketUi.Kind.PRIMARY, view -> callbacks.onPrimaryAction(model.id));
+        primary.setEnabled(!model.building);
         details.addView(primary, PocketUi.gapTop(context, PocketUi.GAP));
         return overview;
     }
