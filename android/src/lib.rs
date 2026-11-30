@@ -27,7 +27,7 @@ use std::time::Duration;
 use android_activity::input::{Axis, InputEvent, KeyAction, Keycode, MotionAction};
 use android_activity::{AndroidApp, InputStatus, MainEvent, PollEvent};
 use jni::objects::{JClass, JFloatArray, JObject, JString, JValue};
-use jni::sys::{jboolean, jint, jstring, JNI_TRUE};
+use jni::sys::{jboolean, jfloat, jint, jstring, JNI_TRUE};
 use jni::{JNIEnv, JavaVM, NativeMethod};
 
 use pocket_native::input::{self, Pad, A, B, DOWN, FN, L1, L2, L3, LEFT, R1, R2, R3, RIGHT, SELECT, START, UP, X, Y};
@@ -65,7 +65,7 @@ pub extern "system" fn Java_io_github_pocketnative_GameSettingsBridge_resetNativ
 /// Peanuts-style Bridge.frameTimes: oldest→newest present intervals in ms.
 #[no_mangle]
 pub extern "system" fn Java_io_github_pocketnative_FrameBridge_frameTimes(
-    mut env: JNIEnv,
+    env: JNIEnv,
     _class: JClass,
     out: JFloatArray,
 ) -> jint {
