@@ -51,6 +51,7 @@ import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -2667,18 +2668,29 @@ public final class Launcher extends Activity {
     private void runBuildCapabilityCheck(Runnable proceed) {
         String[] verdict;
         try {
+            Builder.ensureNative();
             verdict = Builder.judge().split("\n", 3);
         } catch (LinkageError error) {
             Toast.makeText(this, "Building isn't in this version of the app", Toast.LENGTH_LONG).show();
             return;
         }
-        buildJobs = Integer.parseInt(verdict[1]);
+        if (verdict.length < 2) {
+            Toast.makeText(this, "Building isn't in this version of the app", Toast.LENGTH_LONG).show();
+            return;
+        }
+        try {
+            buildJobs = Integer.parseInt(verdict[1]);
+        } catch (NumberFormatException error) {
+            Toast.makeText(this, "Building isn't in this version of the app", Toast.LENGTH_LONG).show();
+            return;
+        }
+        String why = verdict.length > 2 ? verdict[2] : "building is unavailable";
         if ("blocked".equals(verdict[0])) {
             PocketUi.dialog(this).setTitle("This phone can't build games")
-                    .setMessage(verdict[2] + ".\n\nBuild them on a PC with Pocket Native's kit, with \"Build games only\" ticked, then put the game folder under your configured games folder. Pocket Native discovers it automatically.")
+                    .setMessage(why + ".\n\nBuild them on a PC with Pocket Native's kit, with \"Build games only\" ticked, then put the game folder under your configured games folder. Pocket Native discovers it automatically.")
                     .setPositiveButton("OK", null).show();
         } else if ("warned".equals(verdict[0])) {
-            PocketUi.dialog(this).setTitle("This phone may struggle to build games").setMessage(verdict[2] + ".")
+            PocketUi.dialog(this).setTitle("This phone may struggle to build games").setMessage(why + ".")
                     .setPositiveButton("Build anyway", (dialog, which) -> proceed.run())
                     .setNegativeButton("Cancel", null).show();
         } else {
@@ -4197,6 +4209,7 @@ public final class Launcher extends Activity {
             return false;
         }
         try {
+            Builder.ensureNative();
             return "fine".equals(Builder.judge().split("\n", 2)[0]);
         } catch (LinkageError | RuntimeException ignored) {
             return false;
@@ -5006,10 +5019,36 @@ public final class Launcher extends Activity {
     private void appendExitInfo(StringBuilder report) {
         for (android.app.ApplicationExitInfo exit : getSystemService(ActivityManager.class)
                 .getHistoricalProcessExitReasons(null, 0, 10)) {
+            String description = exit.getDescription();
+            if (description == null || description.isEmpty()) {
+                description = "no description";
+            }
             report.append(exit.getProcessName()).append(" ended ")
                     .append(new java.util.Date(exit.getTimestamp())).append(", reason ")
                     .append(exit.getReason()).append(", status ").append(exit.getStatus())
-                    .append(", ").append(exit.getDescription()).append('\n');
+                    .append(", ").append(description).append('\n');
+            try {
+                java.io.InputStream trace = exit.getTraceInputStream();
+                if (trace == null) {
+                    continue;
+                }
+                ByteArrayOutputStream sink = new ByteArrayOutputStream();
+                byte[] chunk = new byte[4096];
+                int n;
+                while ((n = trace.read(chunk)) > 0) {
+                    sink.write(chunk, 0, n);
+                    if (sink.size() > 4000) {
+                        break;
+                    }
+                }
+                trace.close();
+                String text = sink.toString(StandardCharsets.UTF_8.name()).trim();
+                if (text.isEmpty()) {
+                    continue;
+                }
+                report.append("--- exit trace ---\n").append(text).append('\n');
+            } catch (IOException ignored) {
+            }
         }
     }
 
