@@ -66,8 +66,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.zip.ZipInputStream;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -531,9 +532,11 @@ public final class Launcher extends Activity {
             // the user picks a folder; surface them so the library is not emptied overnight.
             gameRoots.addAll(legacyAppGameRoots());
         }
+        Set<String> hidden = LibraryExclusion.hidden(prefs());
         for (File root : gameRoots) {
             for (File folder : GameLibraryScan.findGameFolders(root)) {
                 String id = folder.getName();
+                if (hidden.contains(id.toUpperCase(Locale.ROOT))) continue;
                 discovered.putIfAbsent(id, folder);
                 String canonical = remembered.get(id);
                 try {
@@ -545,6 +548,7 @@ public final class Launcher extends Activity {
             }
         }
         for (java.util.Map.Entry<String, String> entry : remembered.entrySet()) {
+            if (hidden.contains(entry.getKey().toUpperCase(Locale.ROOT))) continue;
             File folder = new File(entry.getValue());
             if (entry.getKey().equals(folder.getName())
                     && (GameLibraryScan.looksLikeGameFolder(folder)
@@ -1221,6 +1225,14 @@ public final class Launcher extends Activity {
                         });
                     }), PocketUi.gapBottom(this, PocketUi.SPACE_2));
         }
+        if (!buildingGame) {
+            box.addView(PocketUi.button(this, "Clear build", PocketUi.Kind.QUIET, v -> {
+                runAfterManageSheet(() -> confirmClearBuild(folder));
+            }), PocketUi.gapBottom(this, PocketUi.SPACE_2));
+            box.addView(PocketUi.button(this, "Remove from list", PocketUi.Kind.DANGER, v -> {
+                runAfterManageSheet(() -> confirmRemoveFromLibrary(folder));
+            }), PocketUi.gapBottom(this, PocketUi.SPACE_2));
+        }
         box.addView(PocketUi.setting(this, "game", "Open game page", Feel.button(v -> {
             runAfterManageSheet(() -> showGameDetails(folder));
         })).chevron(this).view);
@@ -1311,6 +1323,12 @@ public final class Launcher extends Activity {
             }
             @Override public void onUpdate(String gameId) {
                 if (folder.getName().equals(gameId)) rebuildGame(folder);
+            }
+            @Override public void onClearBuild(String gameId) {
+                if (folder.getName().equals(gameId)) confirmClearBuild(folder);
+            }
+            @Override public void onRemoveFromLibrary(String gameId) {
+                if (folder.getName().equals(gameId)) confirmRemoveFromLibrary(folder);
             }
             @Override public void onGameSettings(String gameId) {
                 if (folder.getName().equals(gameId)) {
@@ -2789,6 +2807,116 @@ public final class Launcher extends Activity {
             play(folder);
         } else {
             rebuildGame(folder);
+        }
+    }
+
+    private void confirmClearBuild(File folder) {
+        if (folder == null) return;
+        if (isLibraryGameBuilding(folder.getName()) || building) {
+            Toast.makeText(this, "Wait for the build to finish", Toast.LENGTH_LONG).show();
+            return;
+        }
+        PocketUi.confirmDanger(this, "Clear build for " + name(folder) + "?",
+                "Removes the compiled game (title.so), the app's loadable copy, the build stamp, and leftover build staging. "
+                        + "The game file and saves stay. Use Build afterwards to compile again.",
+                "Clear build", () -> {
+                    File packs = configuredGameRoot();
+                    File scratch = new File(getNoBackupFilesDir(), "build");
+                    String summary = BuildCleanup.clear(folder, getFilesDir(), packs, scratch);
+                    Toast.makeText(this, summary, Toast.LENGTH_LONG).show();
+                    if (gameOverviewVisible && activeGamePageFolder != null
+                            && activeGamePageFolder.getName().equals(folder.getName())) {
+                        renderGameOverview();
+                    }
+                    updateGameList();
+                    updateLauncherSecondDisplay();
+                });
+    }
+
+    /**
+     * Hide from the library (files stay) or delete the pack folder and app code.
+     * Saves in a separate save folder stay; saves inside the pack go with Delete files.
+     */
+    private void confirmRemoveFromLibrary(File folder) {
+        if (folder == null) return;
+        if (isLibraryGameBuilding(folder.getName()) || building) {
+            Toast.makeText(this, "Wait for the build to finish", Toast.LENGTH_LONG).show();
+            return;
+        }
+        final File save;
+        try {
+            save = saveDirectory(folder);
+        } catch (IOException error) {
+            Toast.makeText(this, "Could not locate this game's save: " + error.getMessage(),
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        boolean saveInsidePack = isNestedPath(folder, save);
+        String saveNote = saveInsidePack
+                ? "Saves live inside this pack folder — Delete files removes them too (export a backup first if you need them)."
+                : (save != null
+                        ? "Your saves stay at " + save.getPath() + "."
+                        : "Your saves stay.");
+        PocketUi.dialog(this)
+                .setTitle("Remove " + name(folder) + "?")
+                .setMessage("Remove from list only hides this title; the pack folder stays and Settings › Library can show it again. "
+                        + "Delete files removes the pack folder and the app's compiled copy. " + saveNote)
+                .setPositiveButton("Remove from list", (d, w) -> removeFromLibrary(folder, false))
+                .setNeutralButton("Delete files", (d, w) -> {
+                    String warn = saveInsidePack
+                            ? "Deleted: " + folder.getPath() + " (including saves in this pack) and the app's compiled copy. This cannot be undone."
+                            : "Deleted: " + folder.getPath() + " and the app's compiled copy. Saves outside the pack stay. This cannot be undone.";
+                    PocketUi.confirmDanger(this, "Delete pack files?", warn, "Delete files",
+                            () -> removeFromLibrary(folder, true));
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void removeFromLibrary(File folder, boolean deleteFiles) {
+        String id = folder.getName();
+        String title = name(folder);
+        if (deleteFiles) {
+            File code = codeFor(id);
+            //noinspection ResultOfMethodCallIgnored
+            code.setWritable(true);
+            //noinspection ResultOfMethodCallIgnored
+            code.delete();
+            deleteAll(folder);
+            prefs().edit()
+                    .remove(locationKey(id))
+                    .remove(FolderLocations.saveKey(id))
+                    .remove(FolderLocations.buildKey(id))
+                    .apply();
+            LibraryExclusion.unhide(prefs(), id);
+        } else {
+            LibraryExclusion.hide(prefs(), id);
+        }
+        if (selectedGame != null && selectedGame.getName().equals(id)) {
+            selectedGame = null;
+        }
+        if (activeGamePageFolder != null && activeGamePageFolder.getName().equals(id)) {
+            activeGamePageFolder = null;
+            gameOverviewVisible = false;
+        }
+        refresh();
+        showLibrary();
+        Toast.makeText(this, deleteFiles
+                ? title + " removed and pack files deleted"
+                : title + " removed from the list", Toast.LENGTH_LONG).show();
+    }
+
+    /** True when {@code child} is the same as or under {@code parent}. */
+    private static boolean isNestedPath(File parent, File child) {
+        if (parent == null || child == null) return false;
+        try {
+            String root = parent.getCanonicalPath();
+            String path = child.getCanonicalPath();
+            return path.equals(root) || path.startsWith(root + File.separator);
+        } catch (IOException ignored) {
+            String root = parent.getAbsolutePath();
+            String path = child.getAbsolutePath();
+            return path.equals(root) || path.startsWith(root + File.separator);
         }
     }
 
@@ -4439,6 +4567,23 @@ public final class Launcher extends Activity {
             Toast.makeText(this, games.size() + " games in library", Toast.LENGTH_SHORT).show();
         });
         addSearchable(libraryGroup, rescanGames, "rescan refresh discover packs game folders");
+        int hiddenCount = LibraryExclusion.hidden(prefs()).size();
+        TextView hiddenSummary = PocketUi.body(this, hiddenCount == 0
+                ? "No games are hidden from the list."
+                : hiddenCount + " game" + (hiddenCount == 1 ? " is" : "s are")
+                + " hidden (Remove from list). Show them again to list their packs.");
+        hiddenSummary.setTextColor(PocketUi.mutedColor(this));
+        addSearchable(libraryGroup, hiddenSummary, "hidden remove from list restore packs");
+        if (hiddenCount > 0) {
+            Button restoreHidden = button("Show hidden games again", v -> {
+                int cleared = LibraryExclusion.clearAll(prefs());
+                refresh();
+                Toast.makeText(this, cleared + " game" + (cleared == 1 ? "" : "s")
+                        + " shown again", Toast.LENGTH_SHORT).show();
+                showDevice(true);
+            });
+            addSearchable(libraryGroup, restoreHidden, "show hidden restore remove from list");
+        }
 
         LinearLayout storageGroup = groups.get("Storage");
         TextView storageSummaryView = PocketUi.body(this, storageSummary());
