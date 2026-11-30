@@ -67,6 +67,7 @@ public final class PageModelsTest {
                 "1.0", "1.25", "1.5", "1.75", "2.0", "2.25", "2.5",
                 "2.75", "3.0", "3.25", "3.5");
         setting(sections, "display", "smooth", "false", "true", "false");
+        setting(sections, "display", "bottom-screen", "true", "true", "false");
         setting(sections, "display", "screens", "bottom-on-second",
                 "bottom-on-second", "both");
         setting(sections, "display", "paused-menu-screen", "bottom", "main", "bottom");
@@ -89,19 +90,23 @@ public final class PageModelsTest {
         setting(sections, "controls", "right_stick", "Cursor", "Cursor", "CStick");
         setting(sections, "controls", "reverse_tilt_x", "false", "false", "true");
         setting(sections, "controls", "reverse_tilt_y", "true", "false", "true");
-        check(!((PageModels.Setting) item(sections, "display", "screens")).enabled
+        check(!((PageModels.Setting) item(sections, "display", "bottom-screen")).enabled
+                && !((PageModels.Setting) item(sections, "display", "screens")).enabled
                 && !((PageModels.Setting) item(sections, "display", "paused-menu-screen")).enabled
                 && !((PageModels.Setting) item(sections, "performance", "show_performance")).enabled,
                 "second-display settings are disabled when no second display exists");
 
         List<PageModels.Section> withSecondDisplay = PageModels.deviceSettings(
                 new PageModels.DeviceValues("auto", "Original", "1.0", "true", "both", "main",
-                        "true", "Chosen folder", "Chosen folder discovery", true));
-        check(((PageModels.Setting) item(withSecondDisplay, "display", "screens")).enabled
+                        "true", "Chosen folder", "Chosen folder discovery", true, false));
+        check(((PageModels.Setting) item(withSecondDisplay, "display", "bottom-screen")).enabled
+                && "false".equals(((PageModels.Setting) item(withSecondDisplay, "display",
+                        "bottom-screen")).value)
+                && ((PageModels.Setting) item(withSecondDisplay, "display", "screens")).enabled
                 && ((PageModels.Setting) item(withSecondDisplay, "display", "paused-menu-screen")).enabled
                 && ((PageModels.Setting) item(withSecondDisplay, "performance",
                         "show_performance")).enabled,
-                "second-display settings enable when a second display exists");
+                "second-display settings enable when a second display exists; Bottom screen can be off");
         check(PageModels.ROM_EXTENSIONS.equals(Arrays.asList(
                 ".3ds", ".cci", ".cia", ".zcci", ".zcia")),
                 "build support retains all five 3DS file extensions");

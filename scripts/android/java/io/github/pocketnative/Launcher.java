@@ -3852,7 +3852,9 @@ public final class Launcher extends Activity {
                 gameRoot == null
                         ? "Choose a base game folder. Pocket Native scans it and lists games without building."
                         : "Scanning " + gameRoot.getPath() + ". Games are listed automatically; build from the queue when you want.",
-                secondDisplay, serializedSettings);
+                secondDisplay,
+                LauncherSecondDisplay.bottomScreenEnabled(this),
+                serializedSettings);
         SettingsPage.Model model = SettingsPage.Model.device(values,
                 deviceSectionId(), deviceSearchText, version());
         SettingsPage.Callbacks callbacks = new SettingsPage.Callbacks() {
@@ -4079,6 +4081,13 @@ public final class Launcher extends Activity {
                 || "left_stick".equals(id) || "dpad".equals(id)
                 || "right_stick".equals(id)) {
             putSetting(id, "\"" + value + "\"");
+        } else if ("bottom-screen".equals(id)) {
+            prefs().edit().putBoolean(LauncherSecondDisplay.PREF_BOTTOM_SCREEN,
+                    "true".equals(value)).apply();
+            ensureLauncherSecondDisplay();
+            if (launcherSecondDisplay != null) {
+                launcherSecondDisplay.settingChanged();
+            }
         } else if ("screens".equals(id)) {
             File flag = oneScreen();
             if ("bottom-on-second".equals(value)) {
@@ -4230,6 +4239,22 @@ public final class Launcher extends Activity {
                 which -> putSetting("smooth", which == 0 ? "true" : "false")),
                 "smooth scaling blends pixels sharp");
         boolean second = DisplayScreens.available(this);
+        boolean bottomOn = LauncherSecondDisplay.bottomScreenEnabled(this);
+        addSearchable(displayGroup, choice("Bottom screen",
+                second
+                        ? (bottomOn
+                                ? "On: a second screen shows the library game you are on, with Play and its page. Tap Off to leave that screen to Android."
+                                : "Off: a second screen shows Android's own launcher while you are here. Tap On to use it for Pocket Native.")
+                        : "For handhelds with a second display. This one has one.",
+                new String[] {"On", "Off"}, bottomOn ? 0 : 1, second,
+                which -> {
+                    prefs().edit().putBoolean(LauncherSecondDisplay.PREF_BOTTOM_SCREEN, which == 0)
+                            .apply();
+                    ensureLauncherSecondDisplay();
+                    if (launcherSecondDisplay != null) {
+                        launcherSecondDisplay.settingChanged();
+                    }
+                }), "bottom screen second display launcher companion android");
         addSearchable(displayGroup, choice("Screens", second ? "With a second display, the bottom screen can go on it by itself." : "For handhelds with a second display. This one has one.",
                 new String[] {"Bottom on the second", "Both on this one"}, oneScreen().exists() ? 1 : 0, second,
                 which -> {
