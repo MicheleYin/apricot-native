@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Orchard Mist — light &amp; dark</title>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@700&family=Outfit:wght@500;600&display=swap" rel="stylesheet" />
+<style>
+  body { margin: 0; font-family: Outfit, sans-serif; background: #dfe6e2; color: #14110f; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 36px 20px 64px; }
+  h1 { font-family: Fraunces, Georgia, serif; font-size: 2.2rem; margin: 0 0 8px; }
+  .lede { color: #5c6b63; margin: 0 0 28px; max-width: 36rem; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
+  .panel {
+    border-radius: 22px; padding: 20px; border: 1px solid transparent;
+    box-shadow: 0 14px 40px rgba(20,17,15,.08);
+  }
+  .light { background: #eef2f0; border-color: #d5ddd8; color: #14110f; }
+  .dark { background: #121614; border-color: #2a332e; color: #f5f1ea; }
+  .label { font-size: .75rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; opacity: .7; margin-bottom: 14px; }
+  .word { font-family: Fraunces, Georgia, serif; font-size: 1.6rem; margin-bottom: 16px; }
+  .word .a { color: #ff6b35; }
+  .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .btn { min-height: 44px; padding: 0 18px; border-radius: 14px; border: 0; font: 600 14px Outfit, sans-serif; }
+  .primary { background: #ff6b35; color: #1a100c; }
+  .tonal-l { background: #ffe0d0; color: #1a100c; }
+  .tonal-d { background: #3a2a22; color: #ffb08a; }
+  .quiet-l { background: transparent; color: #5c6b63; border: 1.5px solid #d5ddd8; }
+  .quiet-d { background: transparent; color: #a89a8c; border: 1.5px solid #2a332e; }
+  .row {
+    display: flex; align-items: center; gap: 12px; min-height: 52px;
+    padding: 10px 12px; border-radius: 14px; margin-top: 8px;
+  }
+  .row-l { background: #f7f9f8; border: 1px solid #d5ddd8; }
+  .row-d { background: #1c221f; border: 1px solid #2a332e; }
+  .focus { outline: 2.5px solid #ff6b35; background: rgba(255,107,53,.12); }
+  .tile { width: 34px; height: 34px; border-radius: 10px; background: #ffe0d0; display:grid; place-items:center; color:#1a100c; font-weight:700; }
+  .dark .tile { background: #3a2a22; color: #ffb08a; }
+  .meta { font-size: .78rem; opacity: .65; }
+  .swatches { display:flex; flex-wrap:wrap; gap:8px; margin-top: 18px; }
+  .sw { width: 56px; border-radius: 12px; overflow:hidden; background:#fff; border:1px solid rgba(0,0,0,.06); }
+  .sw i { display:block; height: 40px; }
+  .sw span { display:block; font-size: .58rem; padding: 4px 6px; color: #5c6b63; }
+  .dark .sw { background: #1c221f; border-color:#2a332e; }
+  .dark .sw span { color: #a89a8c; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Orchard Mist</h1>
+    <p class="lede">Apricot Native launcher chrome — same tokens, system light and dark. CTA apricot stays #FF6B35 in both modes.</p>
+    <div class="grid">
+      <div class="panel light">
+        <div class="label">Light · mist</div>
+        <div class="word"><span class="a">Apricot</span> Native</div>
+        <div class="btns">
+          <button class="btn primary">Play</button>
+          <button class="btn tonal-l">Rebuild</button>
+          <button class="btn quiet-l">Clear build</button>
+        </div>
+        <div class="row row-l"><div class="tile">▣</div><div><div>Zakuro engine</div><div class="meta">Ready</div></div></div>
+        <div class="row row-l focus"><div class="tile">▶</div><div><div>Frame cap</div><div class="meta">60 · focused</div></div></div>
+        <div class="swatches">
+          <div class="sw"><i style="background:#EEF2F0"></i><span>bg</span></div>
+          <div class="sw"><i style="background:#FF6B35"></i><span>apricot</span></div>
+          <div class="sw"><i style="background:#2F6B4F"></i><span>leaf</span></div>
+          <div class="sw"><i style="background:#14110F"></i><span>ink</span></div>
+        </div>
+      </div>
+      <div class="panel dark">
+        <div class="label">Dark · night</div>
+        <div class="word"><span class="a">Apricot</span> Native</div>
+        <div class="btns">
+          <button class="btn primary">Play</button>
+          <button class="btn tonal-d">Rebuild</button>
+          <button class="btn quiet-d">Clear build</button>
+        </div>
+        <div class="row row-d"><div class="tile">▣</div><div><div>Zakuro engine</div><div class="meta">Ready</div></div></div>
+        <div class="row row-d focus"><div class="tile">▶</div><div><div>Orientation</div><div class="meta">Auto · focused</div></div></div>
+        <div class="swatches">
+          <div class="sw"><i style="background:#121614"></i><span>bg</span></div>
+          <div class="sw"><i style="background:#FF6B35"></i><span>apricot</span></div>
+          <div class="sw"><i style="background:#7FC79A"></i><span>leaf</span></div>
+          <div class="sw"><i style="background:#F5F1EA"></i><span>text</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Pocket Native on Android: the launcher, a plain activity of its own,
-     and the game, a NativeActivity that loads libpocketnative.so in a
+<!-- Apricot Native on Android: the launcher, a plain activity of its own,
+     and the game, a NativeActivity that loads libapricotnative.so in a
      process of its own, so that quitting a game ends it. make_apk.sh fills
      in the package, version and label. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
@@ -21,6 +21,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Builder holds a partial wake lock so compile keeps going if the panel dims. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- The native host and game builder use filesystem paths rather than SAF streams. -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
 
     <application
         android:label="@LABEL@"
@@ -29,9 +33,9 @@
         android:extractNativeLibs="false"
         android:isGame="true"
         android:appCategory="game"
-        android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+        android:theme="@style/Theme.Pocket">
         <activity
-            android:name="io.github.pocketnative.Launcher"
+            android:name="com.micheleyin.apricotnative.Launcher"
             android:exported="true"
             android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation">
@@ -41,17 +45,17 @@
             </intent-filter>
         </activity>
         <activity
-            android:name="io.github.pocketnative.Game"
+            android:name="com.micheleyin.apricotnative.Game"
             android:exported="false"
             android:process=":game"
             android:taskAffinity="@PACKAGE@.game"
             android:resizeableActivity="false"
             android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density">
-            <meta-data android:name="android.app.lib_name" android:value="pocketnative" />
+            <meta-data android:name="android.app.lib_name" android:value="apricotnative" />
         </activity>
         <service
-            android:name="io.github.pocketnative.Builder"
+            android:name="com.micheleyin.apricotnative.Builder"
             android:exported="false"
             android:process=":builder"
             android:foregroundServiceType="dataSync" />

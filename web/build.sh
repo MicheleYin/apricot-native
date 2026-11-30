@@ -49,7 +49,7 @@ with open(out, "wb") as pack:
 (cd "$llvm/include" && pack "$out/include.pack" . $(for header in *.h; do echo "$header=$header"; done))
 kit=$(mktemp -d)
 git -C "$repo" archive HEAD titles scripts/device LICENSE CREDITS.md assets/fonts/OFL.txt | tar -x -C "$kit"
-mkdir -p "$kit/bin/aarch64" && cp "$engine/pocket-native" "$engine/THIRD_PARTY_LICENSES.txt" "$kit/bin/aarch64/"
+mkdir -p "$kit/bin/aarch64" && cp "$engine/pocket-native" "$engine/apricot-native" 2>/dev/null; cp "$engine/pocket-native" "$engine/THIRD_PARTY_LICENSES.txt" "$kit/bin/aarch64/"
 (cd "$kit" && pack "$out/kit.pack" . $(find . -type f | sed 's|^\./||' | sort | while read -r file; do echo "$file=$file"; done))
 rm -rf "$kit"
 # the big three gzipped, a quarter of the download, under the file size

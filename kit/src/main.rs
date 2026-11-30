@@ -1,5 +1,5 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
-//! Pocket Native's kit in a window: games dropped on it or picked, found in
+//! Apricot Native's kit in a window: games dropped on it or picked, found in
 //! folders, built into a folder of your choice with their progress shown,
 //! every game rebuilt, and the kit updated.
 
@@ -26,7 +26,7 @@ fn main() -> eframe::Result {
         Err(problem) => (PathBuf::new(), Some(problem)),
     };
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_title("Pocket Native").with_inner_size([900.0, 640.0]).with_min_inner_size([640.0, 420.0]).with_drag_and_drop(true).with_icon(egui::IconData { rgba: logo().1.to_vec(), width: logo().0[0] as u32, height: logo().0[1] as u32 }),
+        viewport: egui::ViewportBuilder::default().with_title("Apricot Native").with_inner_size([900.0, 640.0]).with_min_inner_size([640.0, 420.0]).with_drag_and_drop(true).with_icon(egui::IconData { rgba: logo().1.to_vec(), width: logo().0[0] as u32, height: logo().0[1] as u32 }),
         ..Default::default()
     };
     // winit takes no dropped files on Wayland: X11 where there is one
@@ -35,7 +35,7 @@ fn main() -> eframe::Result {
         Some(_) => eframe::NativeOptions { event_loop_builder: Some(Box::new(|builder| _ = winit::platform::x11::EventLoopBuilderExtX11::with_x11(builder))), ..options },
         None => options,
     };
-    eframe::run_native("Pocket Native", options, Box::new(move |cc| Ok(Box::new(App::new(cc, kit, problem)))))
+    eframe::run_native("Apricot Native", options, Box::new(move |cc| Ok(Box::new(App::new(cc, kit, problem)))))
 }
 
 /// what the kit remembers between runs, beside it in kit.txt.
@@ -126,7 +126,7 @@ impl App {
             picking: None,
         };
         if app.message.is_none() && !app.kit.join("scripts").join("build.sh").is_file() {
-            app.message = Some("No Pocket Native kit around this program: put it in the kit's folder, beside its scripts folder.".into());
+            app.message = Some("No Apricot Native kit around this program: put it in the kit's folder, beside its scripts folder.".into());
         }
         // games dropped on the program itself come as its arguments
         let given: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
@@ -248,7 +248,7 @@ impl eframe::App for App {
             ui.horizontal(|ui| {
                 let [width, height] = logo().0.map(|side| side as f32);
                 ui.image((self.logo.id(), egui::vec2(36.0 * width / height, 36.0)));
-                ui.heading("Pocket Native");
+                ui.heading("Apricot Native");
                 ui.label(egui::RichText::new(env!("CARGO_PKG_VERSION")).weak());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let version = match &self.update {
@@ -335,7 +335,7 @@ impl eframe::App for App {
                 self.saved.store(&self.kit);
             }
             let game_only = egui::Checkbox::new(&mut self.saved.game_only, "Build games only");
-            let hint = "For a handheld or the Android app that already has Pocket Native: the build has just the games, without Pocket Native itself. Copy the \"Pocket Native\" folder it makes over the one you have; the games go in beside the ones there.";
+            let hint = "For a handheld or the Android app that already has Apricot Native: the build has just the games, without the app itself. Copy the \"Apricot Native\" folder it makes over the one you have; the games go in beside the ones there.";
             if ui.add_enabled(idle, game_only).on_hover_text(hint).changed() {
                 self.saved.store(&self.kit);
             }
@@ -436,13 +436,13 @@ fn progress(ui: &mut egui::Ui, job: &Job, show_log: &mut bool) {
     let what = match job.kind {
         Kind::Build => "Building",
         Kind::Rebuild => "Rebuilding every game",
-        Kind::Update => "Updating Pocket Native",
+        Kind::Update => "Updating Apricot Native",
     };
     let state = match job.finished {
         None => what.to_owned(),
         Some(true) => match job.kind {
-            Kind::Update => "Updated. Copy the Pocket Native folder onto your card again.".into(),
-            _ => "Done. Copy the Pocket Native folder onto your handheld's card.".into(),
+            Kind::Update => "Updated. Copy the Apricot Native folder onto your card again.".into(),
+            _ => "Done. Copy the Apricot Native folder onto your handheld's card.".into(),
         },
         Some(false) => "Stopped with an error, the log below says where.".into(),
     };

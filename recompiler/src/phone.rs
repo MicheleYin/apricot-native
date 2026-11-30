@@ -118,7 +118,7 @@ pub fn judge(cpuinfo: &str, meminfo: &str) -> Verdict {
     } else if tier == Tier::Warned && memory == Tier::Warned {
         format!("with {gb:.1} GB of memory a big game may not build, and it takes long")
     } else if tier == Tier::Warned && unknown && known != Some(Tier::Fine) {
-        "this phone's processor isn't one Pocket Native knows, building may take very long".to_owned()
+        "this phone's processor isn't one Apricot Native knows, building may take very long".to_owned()
     } else if tier == Tier::Warned {
         "building a big game on this phone takes half an hour or more".to_owned()
     } else {

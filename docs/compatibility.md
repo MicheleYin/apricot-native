@@ -6,7 +6,7 @@ that isn't listed hasn't been tried by anyone yet.
 
 Tried a game? Please [open an issue](https://github.com/whovian64/pocket-native/issues)
 whether it works or not, with your handheld, its system, the game's
-region and the Pocket Native version from the top of the menu.
+region and the Apricot Native version from the top of the menu.
 
 ## How to read it
 

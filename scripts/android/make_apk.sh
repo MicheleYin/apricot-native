@@ -1,7 +1,7 @@
 #!/bin/bash
-# make_apk.sh <package> <label> <libpocketnative.so> <assets dir> <out.apk> <keystore>
+# make_apk.sh <package> <label> <libapricotnative.so> <assets dir> <out.apk> <keystore>
 #
-# Packages Pocket Native's app with the SDK's build tools, no Gradle: the
+# Packages Apricot Native's app with the SDK's build tools, no Gradle: the
 # manifest linked against the platform with the profiles as assets, the
 # launcher's and the game's Java classes as classes.dex, the engine in
 # lib/arm64-v8a, aligned and signed with the keystore, which is made the
@@ -29,12 +29,12 @@ sed -e "s|@PACKAGE@|$package|" -e "s|@VERSION_CODE@|$code|" -e "s|@VERSION@|$ver
 "$BUILD_TOOLS_BIN/aapt2" link -o "$work/unaligned.apk" --manifest "$work/AndroidManifest.xml" -I "$ANDROID_JAR" -A "$assets" "$work/res.zip"
 mkdir -p "$work/classes" "$work/dex"
 mapfile -t sources < <(find "$here/java" -name '*.java')
-javac -nowarn --release 11 -classpath "$ANDROID_JAR" -d "$work/classes" "${sources[@]}"
+javac -nowarn -encoding UTF-8 --release 11 -classpath "$ANDROID_JAR" -d "$work/classes" "${sources[@]}"
 mapfile -t classes < <(find "$work/classes" -name '*.class')
 "$BUILD_TOOLS_BIN/d8" --min-api 30 --lib "$ANDROID_JAR" --output "$work/dex" "${classes[@]}"
 (cd "$work/dex" && zip -q "$work/unaligned.apk" classes.dex)
 mkdir -p "$work/lib/arm64-v8a"
-cp "$engine" "$work/lib/arm64-v8a/libpocketnative.so"
+cp "$engine" "$work/lib/arm64-v8a/libapricotnative.so"
 # stored, not compressed, and page-aligned by zipalign -p, so that Android
 # loads it from the APK itself rather than unpacking a second copy
 (cd "$work" && zip -q -r -0 unaligned.apk lib)
@@ -42,8 +42,8 @@ cp "$engine" "$work/lib/arm64-v8a/libpocketnative.so"
 
 if [ ! -f "$keystore" ]; then
     echo "== making a signing key, $keystore"
-    keytool -genkeypair -keystore "$keystore" -storepass "$pass" -keypass "$pass" -alias pocketnative \
-        -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Pocket Native" >/dev/null 2>&1
+    keytool -genkeypair -keystore "$keystore" -storepass "$pass" -keypass "$pass" -alias apricotnative \
+        -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Apricot Native" >/dev/null 2>&1
 fi
-"$BUILD_TOOLS_BIN/apksigner" sign --ks "$keystore" --ks-pass "pass:$pass" --ks-key-alias pocketnative --out "$out" "$work/aligned.apk"
+"$BUILD_TOOLS_BIN/apksigner" sign --ks "$keystore" --ks-pass "pass:$pass" --ks-key-alias apricotnative --out "$out" "$work/aligned.apk"
 rm -f "$out.idsig"

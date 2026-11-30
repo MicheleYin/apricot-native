@@ -10,8 +10,8 @@ param(
 )
 
 $repo = Split-Path -Parent $PSScriptRoot
-$releases = if ($env:POCKET_NATIVE_RELEASES) { $env:POCKET_NATIVE_RELEASES } else { "https://api.github.com/repos/whovian64/pocket-native/releases/latest" }
-$headers = @{ "User-Agent" = "pocket-native" }
+$releases = if ($env:APRICOT_NATIVE_RELEASES) { $env:APRICOT_NATIVE_RELEASES } elseif ($env:POCKET_NATIVE_RELEASES) { $env:POCKET_NATIVE_RELEASES } else { "https://api.github.com/repos/MicheleYin/apricot-native/releases/latest" }
+$headers = @{ "User-Agent" = "apricot-native" }
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
 $current = [regex]::Match((Get-Content -Raw -LiteralPath (Join-Path $repo "Cargo.toml")), '(?m)^version = "(.+)"').Groups[1].Value
@@ -26,20 +26,20 @@ try {
 }
 
 if ($Check) {
-    if ($newer) { Write-Host "== Pocket Native $latest is out, you have $current. Update Pocket Native.bat updates this kit and builds your games again." }
+    if ($newer) { Write-Host "== Apricot Native $latest is out, you have $current. Update Apricot Native.bat updates this kit and builds your games again." }
     exit 0
 }
 if (-not $newer) {
-    Write-Host "this kit is up to date, Pocket Native $current"
+    Write-Host "this kit is up to date, Apricot Native $current"
     exit 0
 }
 
 if (Test-Path -LiteralPath (Join-Path $repo ".git")) {
-    Write-Host "== updating this git clone to Pocket Native $latest"
+    Write-Host "== updating this git clone to Apricot Native $latest"
     git -C $repo pull --ff-only
     if ($LASTEXITCODE -ne 0) { exit 1 }
 } else {
-    Write-Host "== downloading Pocket Native $latest"
+    Write-Host "== downloading Apricot Native $latest"
     $work = Join-Path $repo ".update\kit"
     Remove-Item -Recurse -Force -LiteralPath $work -ErrorAction SilentlyContinue
     New-Item -ItemType Directory -Force -Path $work | Out-Null
@@ -49,7 +49,7 @@ if (Test-Path -LiteralPath (Join-Path $repo ".git")) {
     Expand-Archive -LiteralPath $zip -DestinationPath $work
     $new = Get-ChildItem -LiteralPath $work -Directory | Select-Object -First 1
     if (-not $new -or -not (Test-Path -LiteralPath (Join-Path $new.FullName "Cargo.toml"))) {
-        Write-Host "the download is not a Pocket Native kit"
+        Write-Host "the download is not an Apricot Native kit"
         exit 1
     }
     Write-Host "== replacing this kit's files, the old ones go in .old"
@@ -73,7 +73,10 @@ if (Test-Path -LiteralPath $bin) {
     Remove-Item -Recurse -Force -LiteralPath (Join-Path $old "bin") -ErrorAction SilentlyContinue
     Move-Item -LiteralPath $bin -Destination $old
 }
-$asset = $release.assets | Where-Object { $_.name -like "pocket-native-bin-*-windows.zip" } | Select-Object -First 1
+$asset = $release.assets | Where-Object { $_.name -like "apricot-native-bin-*-windows.zip" } | Select-Object -First 1
+if (-not $asset) {
+    $asset = $release.assets | Where-Object { $_.name -like "pocket-native-bin-*-windows.zip" } | Select-Object -First 1
+}
 if ($asset) {
     Write-Host "== downloading the kit's programs"
     try {
