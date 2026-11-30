@@ -15,11 +15,16 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
+import android.view.Window;
+import android.view.WindowManager;
 import android.view.animation.AccelerateDecelerateInterpolator;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageView;
@@ -615,6 +620,75 @@ final class PocketUi {
         padDialog(content);
         scroll.addView(content);
         return new AlertDialog.Builder(activity).setTitle(title).setView(scroll);
+    }
+
+    /** Label with a middle-dot separator, matching peanuts {@code PUi.joined}. */
+    static String joined(String first, String second) {
+        if (second == null || second.isEmpty()) return first == null ? "" : first;
+        if (first == null || first.isEmpty()) return second;
+        return first + " · " + second;
+    }
+
+    /**
+     * Search field for sheet dialogs: search action, no landscape extract UI
+     * (keyboard stays beside content instead of going full-screen).
+     */
+    static EditText searchField(Context context, String hint, String initial) {
+        EditText field = new EditText(context);
+        field.setSingleLine(true);
+        field.setTextColor(textColor(context));
+        field.setHintTextColor(mutedColor(context));
+        field.setHint(hint);
+        field.setContentDescription(hint);
+        field.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        field.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        padField(field);
+        field.setBackground(round(context, tonalSurfaceColor(context),
+                RADIUS_CONTROL, outlineColor(context), 1));
+        field.setMinHeight(dp(context, CONTROL_MIN));
+        String text = initial == null ? "" : initial;
+        field.setText(text);
+        field.setSelection(text.length());
+        return field;
+    }
+
+    /** Soft keyboard visible and resized; B / Back dismisses like peanuts sheets. */
+    static void prepareSearchSheet(AlertDialog dialog, EditText field) {
+        dialog.setOnKeyListener((d, keyCode, event) -> {
+            if (keyCode != KeyEvent.KEYCODE_BUTTON_B) return false;
+            if (event.getAction() == KeyEvent.ACTION_UP) d.cancel();
+            return true;
+        });
+        dialog.setOnShowListener(ignored -> {
+            Window window = dialog.getWindow();
+            if (window != null) {
+                window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
+                        | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            }
+            field.requestFocus();
+            InputMethodManager input = (InputMethodManager) field.getContext()
+                    .getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (input != null) input.showSoftInput(field, InputMethodManager.SHOW_IMPLICIT);
+        });
+    }
+
+    /** Hide the IME when the search key / Enter is pressed so results stay visible. */
+    static void hideImeOnSearch(EditText field) {
+        field.setOnEditorActionListener((view, actionId, event) -> {
+            boolean enter = event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER
+                    && event.getAction() == KeyEvent.ACTION_DOWN;
+            if (actionId != EditorInfo.IME_ACTION_SEARCH && !enter) return false;
+            InputMethodManager input = (InputMethodManager) view.getContext()
+                    .getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (input != null) input.hideSoftInputFromWindow(view.getWindowToken(), 0);
+            return true;
+        });
+    }
+
+    static Activity activityOf(Context context) {
+        if (context instanceof Activity) return (Activity) context;
+        throw new IllegalArgumentException("expected Activity context");
     }
 
     static void confirmDanger(Activity activity, String title, CharSequence message,
