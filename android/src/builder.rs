@@ -14,7 +14,7 @@ use recomp3ds::phone::{self, Tier};
 /// whether the phone can build: its tier, how many files at once, and why
 /// not, a line each.
 #[no_mangle]
-extern "system" fn Java_io_github_pocketnative_Builder_judge(env: JNIEnv, _class: JClass) -> jstring {
+extern "system" fn Java_com_micheleyin_apricotnative_Builder_judge(env: JNIEnv, _class: JClass) -> jstring {
     let read = |path: &str| std::fs::read_to_string(path).unwrap_or_default();
     let verdict = phone::judge(&read("/proc/cpuinfo"), &read("/proc/meminfo"));
     let tier = match verdict.tier {
@@ -36,7 +36,7 @@ fn text(env: JNIEnv, text: &str) -> jstring {
 /// telling listener how it goes and asking it for downloads. Answers the
 /// error, or null when it built.
 #[no_mangle]
-extern "system" fn Java_io_github_pocketnative_Builder_build<'a>(mut env: JNIEnv<'a>, _class: JClass<'a>, paths: JObjectArray<'a>, jobs: jint, precache: jboolean, listener: JObject<'a>) -> jstring {
+extern "system" fn Java_com_micheleyin_apricotnative_Builder_build<'a>(mut env: JNIEnv<'a>, _class: JClass<'a>, paths: JObjectArray<'a>, jobs: jint, precache: jboolean, listener: JObject<'a>) -> jstring {
     let outcome = (|| -> Result<(), String> {
         let mut path = |i| -> Result<String, String> {
             let item = env.get_object_array_element(&paths, i).map_err(|e| e.to_string())?;
