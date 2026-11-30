@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="icon_background">#FF2F6B4F</color>
+    <!-- Matches the brand-board app icon plate (design/apricot-native/assets/apricot-native-icon.jpg). -->
+    <color name="icon_background">#FF18171C</color>
 
     <!-- Orchard Mist light (Apricot Native) — bn_* names kept for theme/icon attrs -->
     <color name="bn_bg">#FFEEF2F0</color>
