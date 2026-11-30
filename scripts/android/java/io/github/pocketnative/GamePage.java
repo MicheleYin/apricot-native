@@ -14,8 +14,12 @@ import android.widget.TextView;
 
 /** A responsive game overview and area hub; all routing and game policy remain host-owned. */
 final class GamePage {
-    static final String AREA_DISPLAY = "display";
-    static final String AREA_PERFORMANCE = "performance";
+    /** Peanuts Graphics: Picture + Speed (layout and frame-cap) in one area. */
+    static final String AREA_GRAPHICS = "graphics";
+    /** @deprecated Prefer {@link #AREA_GRAPHICS}; kept for older route callers. */
+    static final String AREA_DISPLAY = AREA_GRAPHICS;
+    /** @deprecated Prefer {@link #AREA_GRAPHICS}; kept for older route callers. */
+    static final String AREA_PERFORMANCE = AREA_GRAPHICS;
     static final String AREA_PROFILE_OPTIONS = "profile-options";
     static final String AREA_CONTROLS = "controls";
     static final String AREA_SAVES = "saves";
@@ -109,10 +113,8 @@ final class GamePage {
     }
 
     private static final Area[] AREAS = {
-        new Area(AREA_DISPLAY, "Display", "Screen layout for this game.", "🖥", true, false),
-        new Area(AREA_PERFORMANCE, "Performance", "Frame-rate cap override for this game.", "⏱",
-                true, false),
-        new Area(AREA_PROFILE_OPTIONS, "Profile / options", "This game's profile and overrides.",
+        new Area(AREA_GRAPHICS, "Graphics", "Picture and speed for this game.", "🖥", true, false),
+        new Area(AREA_PROFILE_OPTIONS, "Game options", "This game's profile and overrides.",
                 "📋", true, false),
         new Area(AREA_CONTROLS, "Controls", "Touch controls and game input options.", "🎮", true,
                 false),
@@ -247,14 +249,19 @@ final class GamePage {
             row.setGravity(Gravity.TOP);
             LinearLayout left = PocketUi.listCard(context);
             left.addView(areaRow(context, model, callbacks, AREAS[i]));
-            LinearLayout right = PocketUi.listCard(context);
-            right.addView(areaRow(context, model, callbacks, AREAS[i + 1]));
             LinearLayout.LayoutParams leftParams = new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
             leftParams.rightMargin = PocketUi.dp(context, PocketUi.SPACE_2);
             row.addView(left, leftParams);
-            row.addView(right, new LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            if (i + 1 < AREAS.length) {
+                LinearLayout right = PocketUi.listCard(context);
+                right.addView(areaRow(context, model, callbacks, AREAS[i + 1]));
+                row.addView(right, new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            } else {
+                row.addView(new View(context), new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            }
             hub.addView(row, PocketUi.gapBottom(context, PocketUi.SPACE_2));
         }
         return hub;
