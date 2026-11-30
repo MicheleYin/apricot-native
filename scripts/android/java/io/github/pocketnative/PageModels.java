@@ -94,6 +94,10 @@ final class PageModels {
         final boolean secondDisplayAvailable;
         /** Peanuts Bottom screen: launcher companion on the second display (false leaves it to Android). */
         final boolean bottomScreen;
+        /** Whether builds precache shaders before first play. */
+        final boolean buildPrecache;
+        /** Status line for aes_keys.txt (added / needed). */
+        final String consoleKeysStatus;
         /** Current values keyed by the serialized fields in frontend::settings::Settings. */
         final Map<String, String> serializedSettings;
 
@@ -102,7 +106,7 @@ final class PageModels {
                 String storageSummary, String gameRootSummary, boolean secondDisplayAvailable) {
             this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
                     storageSummary, "No game data measured yet", gameRootSummary, "",
-                    secondDisplayAvailable, true, Collections.emptyMap());
+                    secondDisplayAvailable, true, true, null, Collections.emptyMap());
         }
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
@@ -111,7 +115,7 @@ final class PageModels {
                 boolean bottomScreen) {
             this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
                     storageSummary, "No game data measured yet", gameRootSummary, "",
-                    secondDisplayAvailable, bottomScreen, Collections.emptyMap());
+                    secondDisplayAvailable, bottomScreen, true, null, Collections.emptyMap());
         }
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
@@ -120,7 +124,7 @@ final class PageModels {
                 boolean secondDisplayAvailable, Map<String, String> serializedSettings) {
             this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
                     storageSummary, storageUsageSummary, gameRootSummary, "",
-                    secondDisplayAvailable, true, serializedSettings);
+                    secondDisplayAvailable, true, true, null, serializedSettings);
         }
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
@@ -130,13 +134,24 @@ final class PageModels {
                 Map<String, String> serializedSettings) {
             this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
                     storageSummary, storageUsageSummary, gameRootSummary, "",
-                    secondDisplayAvailable, bottomScreen, serializedSettings);
+                    secondDisplayAvailable, bottomScreen, true, null, serializedSettings);
         }
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
                 String screens, String pausedMenuScreen, String touchControls,
                 String storageSummary, String storageUsageSummary, String gameRootSummary,
                 String originalsSummary, boolean secondDisplayAvailable, boolean bottomScreen,
+                Map<String, String> serializedSettings) {
+            this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
+                    storageSummary, storageUsageSummary, gameRootSummary, originalsSummary,
+                    secondDisplayAvailable, bottomScreen, true, null, serializedSettings);
+        }
+
+        DeviceValues(String orientation, String aspect, String resolution, String smooth,
+                String screens, String pausedMenuScreen, String touchControls,
+                String storageSummary, String storageUsageSummary, String gameRootSummary,
+                String originalsSummary, boolean secondDisplayAvailable, boolean bottomScreen,
+                boolean buildPrecache, String consoleKeysStatus,
                 Map<String, String> serializedSettings) {
             this.orientation = or(orientation, "auto");
             this.aspect = or(aspect, "Original");
@@ -153,6 +168,9 @@ final class PageModels {
                     "Choose an originals folder for loose dumps, or leave it to match packs.");
             this.secondDisplayAvailable = secondDisplayAvailable;
             this.bottomScreen = bottomScreen;
+            this.buildPrecache = buildPrecache;
+            this.consoleKeysStatus = or(consoleKeysStatus,
+                    "Console keys: none, needed for .cia files and encrypted games");
             this.serializedSettings = Collections.unmodifiableMap(new LinkedHashMap<>(
                     serializedSettings == null ? Collections.emptyMap() : serializedSettings));
         }
@@ -176,7 +194,12 @@ final class PageModels {
                         "rescan refresh discover packs game folders", true),
                 new Action("build-games", "Build games",
                         "Open the build queue from original dumps and packs that need a build.",
-                        "build prepare compile games queue originals", true)));
+                        "build prepare compile games queue originals", true),
+                setting("build_precache", "Precache shaders",
+                        "Works out the shaders a game's 3D models need so the first start builds them ahead of time instead of while you play. That first start takes longer.",
+                        values.buildPrecache ? "true" : "false",
+                        choices("On", "true", "Off", "false"),
+                        "precache shaders build first start", true)));
         sections.add(section("storage", "Storage",
                 new Info("packs-summary", "Game packs", values.storageSummary,
                         "packs settled title folders game.3ds library"),
@@ -330,7 +353,10 @@ final class PageModels {
                         values.settingValue("name").isEmpty()
                                 ? "Set the name games see for this console."
                                 : "Current name: " + values.settingValue("name"),
-                        "3ds console owner name system", true)));
+                        "3ds console owner name system", true),
+                new Action("add-console-keys", "Console keys",
+                        values.consoleKeysStatus,
+                        "aes_keys.txt console keys cia encrypted games", true)));
         sections.add(section("diagnostics", "Diagnostics",
                 new Action("copy-logs", "Copy game logs to Downloads",
                         "Copy the latest game logs and Android exit details.",

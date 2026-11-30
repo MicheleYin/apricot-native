@@ -165,6 +165,8 @@ public final class Launcher extends Activity {
     private boolean gameOverviewVisible;
     private boolean gameSettingsPageVisible;
     private boolean buildFromGamePage;
+    /** True while showing progress for a one-tap per-game Build (no folder tools). */
+    private boolean buildImmediate;
     private AlertDialog deviceSettingChoiceDialog;
     private boolean launcherResumed;
     private LauncherSecondDisplay launcherSecondDisplay;
@@ -873,22 +875,25 @@ public final class Launcher extends Activity {
                 } else {
                     progress = Math.max(0, Math.min(100, buildCurrentProgress / 10));
                 }
+            } else if (buildImmediate) {
+                status = "Ready to build";
+                body = buildListHelp.isEmpty() ? buildFolderLabel : buildListHelp;
             } else {
-                status = keysFile().isFile() ? "Console keys added" : "Console keys not added";
-                if (updating) {
-                    body = "Updating existing builds";
-                } else if (buildGameCount() > 0) {
+                status = updating ? "Update existing builds" : "New games from dumps";
+                if (buildGameCount() > 0) {
                     body = selectedBuildCount() + " of " + buildGameCount() + " games selected";
                 } else {
                     body = buildFolderLabel;
                 }
             }
-            return LauncherSecondDisplay.State.build("Build games", status, body, null,
-                    progress, indeterminate,
-                    canStartBuild() ? "Start"
-                            : updating && buildGameCount() > 1 ? "Select all" : "Choose folders",
-                    "ic_build",
-                    buildFromSettings ? "Back to settings" : "Back to library",
+            String primary = canStartBuild() ? "Start"
+                    : buildImmediate ? "Building"
+                    : updating && buildGameCount() > 1 ? "Select all" : "Choose folders";
+            return LauncherSecondDisplay.State.build(
+                    buildImmediate ? "Building" : "Build games", status, body, null,
+                    progress, indeterminate, primary, "ic_build",
+                    buildFromSettings ? "Back to settings"
+                            : buildFromGamePage ? "Back to game" : "Back to library",
                     dimmed);
         }
         if (devicePage.getVisibility() == View.VISIBLE) {
@@ -2500,7 +2505,7 @@ public final class Launcher extends Activity {
         copyLogs(folder, true);
     }
 
-    /** Open the existing Update games workflow with just this game selected. */
+    /** Start building this library game immediately — no Build queue or folder pickers. */
     private void rebuildGame(File folder) {
         if (!isCanonicalLocation(folder)) {
             Toast.makeText(this, "This is an older copy. Make the game's remembered folder available before rebuilding it.",
@@ -2513,11 +2518,68 @@ public final class Launcher extends Activity {
         }
         if (building || busyBuilding()) {
             Toast.makeText(this, "A game build is already running", Toast.LENGTH_LONG).show();
+            showBuild(true);
             return;
         }
-        pendingRebuild = folder;
+        runBuildCapabilityCheck(() -> startImmediateGameBuild(folder));
+    }
+
+    /** Phone capability gate shared by the Build queue and one-tap per-game Build. */
+    private void runBuildCapabilityCheck(Runnable proceed) {
+        String[] verdict;
+        try {
+            verdict = Builder.judge().split("\n", 3);
+        } catch (LinkageError error) {
+            pendingRebuild = null;
+            Toast.makeText(this, "Building isn't in this version of the app", Toast.LENGTH_LONG).show();
+            return;
+        }
+        buildJobs = Integer.parseInt(verdict[1]);
+        if ("blocked".equals(verdict[0])) {
+            pendingRebuild = null;
+            new AlertDialog.Builder(this).setTitle("This phone can't build games")
+                    .setMessage(verdict[2] + ".\n\nBuild them on a PC with Pocket Native's kit, with \"Build games only\" ticked, then put the game folder under your configured games folder. Pocket Native discovers it automatically.")
+                    .setPositiveButton("OK", null).show();
+        } else if ("warned".equals(verdict[0])) {
+            new AlertDialog.Builder(this).setTitle("This phone may struggle to build games").setMessage(verdict[2] + ".")
+                    .setPositiveButton("Build anyway", (dialog, which) -> proceed.run())
+                    .setNegativeButton("Cancel", null).show();
+        } else {
+            proceed.run();
+        }
+    }
+
+    /** Queue only this pack and start Builder without the multi-game folder UI. */
+    private void startImmediateGameBuild(File folder) {
+        if (folder == null || !new File(folder, "game.3ds").isFile()) {
+            Toast.makeText(this, "This game has no game.3ds to build", Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (configuredGameRoot() == null) {
+            Toast.makeText(this, "Choose a packs folder in Settings > Storage first", Toast.LENGTH_LONG).show();
+            return;
+        }
+        pendingRebuild = null;
         updating = true;
-        buildGames();
+        buildImmediate = true;
+        buildQueue.clear();
+        selectedRoms.clear();
+        buildQueue.add(folder);
+        selectedRoms.add(true);
+        buildListHelp = "Building " + name(folder) + ".";
+        buildFolderLabel = folder.getPath();
+        buildFolderStatus = "";
+        buildScanning = false;
+        buildCurrentStatus = "Starting...";
+        buildCurrentProgress = 0;
+        buildCurrentIndeterminate = true;
+        buildTotalStatus = "";
+        buildTotalProgress = 0;
+        buildProgressNote = "";
+        buildFailures = "";
+        buildPageCreated = true;
+        showBuild(true);
+        startBuilds();
     }
 
     private void playOrBuild(File folder) {
@@ -2930,41 +2992,26 @@ public final class Launcher extends Activity {
 
     /** the phone check, then the build page: refused on a phone too weak, warned on one that may struggle. */
     private void buildGames() {
+        buildImmediate = false;
         if (building || busyBuilding()) {
             showBuild(true);
             return;
         }
-        String[] verdict;
-        try {
-            verdict = Builder.judge().split("\n", 3);
-        } catch (LinkageError error) {
-            pendingRebuild = null;
-            Toast.makeText(this, "Building isn't in this version of the app", Toast.LENGTH_LONG).show();
-            return;
-        }
-        buildJobs = Integer.parseInt(verdict[1]);
-        if ("blocked".equals(verdict[0])) {
-            pendingRebuild = null;
-            new AlertDialog.Builder(this).setTitle("This phone can't build games")
-                    .setMessage(verdict[2] + ".\n\nBuild them on a PC with Pocket Native's kit, with \"Build games only\" ticked, then put the game folder under your configured games folder. Pocket Native discovers it automatically.")
-                    .setPositiveButton("OK", null).show();
-        } else if ("warned".equals(verdict[0])) {
-            new AlertDialog.Builder(this).setTitle("This phone may struggle to build games").setMessage(verdict[2] + ".")
-                    .setPositiveButton("Build anyway", (dialog, which) -> showBuild(true))
-                    .setNegativeButton("Cancel", null).show();
-        } else {
-            showBuild(true);
-        }
+        runBuildCapabilityCheck(() -> showBuild(true));
     }
 
     private void showBuild(boolean shown) {
         if (!shown) {
             refresh();
-            if (buildFromGamePage && activeGamePageFolder != null) {
-                buildFromGamePage = false;
-                showGameDetails(activeGamePageFolder);
-            } else if (buildFromSettings) {
-                buildFromSettings = false;
+            boolean fromGame = buildFromGamePage;
+            boolean fromSettings = buildFromSettings;
+            File gameFolder = activeGamePageFolder;
+            buildFromGamePage = false;
+            buildFromSettings = false;
+            buildImmediate = false;
+            if (fromGame && gameFolder != null) {
+                showGameDetails(gameFolder);
+            } else if (fromSettings) {
                 deviceSection = sectionIndex("Library");
                 showDevice(true);
             } else {
@@ -2973,19 +3020,23 @@ public final class Launcher extends Activity {
             return;
         }
         if (buildPage.getVisibility() != View.VISIBLE) {
-            buildFromGamePage = gameOverviewVisible;
-            buildFromSettings = devicePage.getVisibility() == View.VISIBLE && !gameOverviewVisible;
+            buildFromGamePage = gameOverviewVisible || buildImmediate;
+            buildFromSettings = !buildImmediate
+                    && devicePage.getVisibility() == View.VISIBLE && !gameOverviewVisible;
         }
         devicePage.setVisibility(View.GONE);
         buildPage.setVisibility(View.VISIBLE);
         gamesPage.setVisibility(View.GONE);
-        showBackChrome("Build games", () -> showBuild(false));
-        if (!buildPageCreated) {
+        showBackChrome(buildImmediate ? "Building" : "Build games", () -> showBuild(false));
+        if (buildImmediate) {
+            renderBuildPage();
+        } else if (!buildPageCreated) {
             makeBuildPage();
         } else if (pendingRebuild != null) {
             showList();
         } else {
-            renderBuildPage();
+            // Re-scan so a prior one-tap Build doesn't leave a single-game queue.
+            refreshBuildQueueFromGameRoot();
         }
         if (!building && busyBuilding() && buildCurrentStatus.isEmpty()) {
             buildCurrentStatus = "Games are building in the background, their progress is in the notification";
@@ -3194,11 +3245,8 @@ public final class Launcher extends Activity {
                     i < selectedRoms.size() && selectedRoms.get(i)));
         }
         BuildPage.Model model = new BuildPage.Model(updating, building,
-                !building && busyBuilding(), prefs().getBoolean("build_precache", true),
-                keysFile().isFile(), configuredGameRoot() != null, buildScanning, canStartBuild(),
-                buildFolderLabel, buildFolderStatus,
-                keysFile().isFile() ? "Console keys: added"
-                        : "Console keys: none, needed for .cia files and encrypted games",
+                !building && busyBuilding(), configuredGameRoot() != null, buildScanning,
+                canStartBuild(), !buildImmediate, buildFolderLabel, buildFolderStatus,
                 buildListHelp, buildCurrentStatus, buildCurrentProgress, buildTotalStatus,
                 buildTotalProgress, buildProgressNote, buildFailures, items);
         View page = BuildPage.create(this, model, new BuildPage.Callbacks() {
@@ -3208,16 +3256,11 @@ public final class Launcher extends Activity {
             @Override public void onModeChanged(boolean updateExistingGames) {
                 updating = updateExistingGames;
                 pendingRebuild = null;
+                buildImmediate = false;
                 showList();
             }
             @Override public void onChooseFolder() {
                 chooseBuildFolder();
-            }
-            @Override public void onPrecacheChanged(boolean enabled) {
-                prefs().edit().putBoolean("build_precache", enabled).apply();
-            }
-            @Override public void onAddConsoleKeys() {
-                startActivityForResult(openable(), PICK_KEYS);
             }
             @Override public void onSelectAll(boolean selected) {
                 for (int i = 0; i < selectedRoms.size(); i++) selectedRoms.set(i, selected);
@@ -3279,7 +3322,8 @@ public final class Launcher extends Activity {
         }
         if (cia > 0 && !keysFile().isFile()) {
             new AlertDialog.Builder(this).setTitle("Console keys needed")
-                    .setMessage(cia + (cia == 1 ? " of these is a .cia" : " of these are .cia files") + ", which can't be built without your console's keys. Add them with \"Add console keys\", or untick those games.")
+                    .setMessage(cia + (cia == 1 ? " of these is a .cia" : " of these are .cia files")
+                            + ", which can't be built without your console's keys. Add them under Settings > 3DS system > Console keys, or untick those games.")
                     .setPositiveButton("OK", null).show();
             return;
         }
@@ -3536,6 +3580,14 @@ public final class Launcher extends Activity {
                 }
                 copy(in, keysFile(), "the keys", -1, null);
                 return "Added your console's keys";
+            }, () -> {
+                if (devicePage.getVisibility() == View.VISIBLE && !gameOverviewVisible
+                        && !gameSettingsPageVisible) {
+                    deviceSection = deviceSectionIndex("system");
+                    showDevice(true);
+                } else if (buildPage.getVisibility() == View.VISIBLE) {
+                    renderBuildPage();
+                }
             });
         }
     }
@@ -3551,6 +3603,10 @@ public final class Launcher extends Activity {
 
     /** runs work off the main thread with a progress bar, then says how it went. */
     private void inBackground(String title, Work work) {
+        inBackground(title, work, null);
+    }
+
+    private void inBackground(String title, Work work, Runnable after) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         PocketUi.padDialog(box);
@@ -3575,9 +3631,10 @@ public final class Launcher extends Activity {
             runOnUiThread(() -> {
                 dialog.dismiss();
                 if (shown != null) {
-                Toast.makeText(this, shown, Toast.LENGTH_LONG).show();
-            }
+                    Toast.makeText(this, shown, Toast.LENGTH_LONG).show();
+                }
                 refresh();
+                if (after != null) after.run();
             });
         }).start();
     }
@@ -3828,6 +3885,7 @@ public final class Launcher extends Activity {
     private void showLibrary() {
         buildFromSettings = false;
         buildFromGamePage = false;
+        buildImmediate = false;
         gameOverviewVisible = false;
         gameSettingsPageVisible = false;
         activeGamePageFolder = null;
@@ -3903,6 +3961,10 @@ public final class Launcher extends Activity {
                 originalsSummaryText(),
                 secondDisplay,
                 LauncherSecondDisplay.bottomScreenEnabled(this),
+                prefs().getBoolean("build_precache", true),
+                keysFile().isFile()
+                        ? "Added — needed for .cia files and encrypted games"
+                        : "Not added — needed for .cia files and encrypted games. Tap to add aes_keys.txt.",
                 serializedSettings);
         SettingsPage.Model model = SettingsPage.Model.device(values,
                 deviceSectionId(), deviceSearchText, version());
@@ -3927,6 +3989,8 @@ public final class Launcher extends Activity {
                     copyLogs();
                 } else if ("edit-console-name".equals(actionId)) {
                     editConsoleName();
+                } else if ("add-console-keys".equals(actionId)) {
+                    startActivityForResult(openable(), PICK_KEYS);
                 }
             }
 
@@ -4120,6 +4184,8 @@ public final class Launcher extends Activity {
     private void applyDeviceSetting(String id, String value) {
         if ("orientation".equals(id)) {
             prefs().edit().putString("orientation", value).apply();
+        } else if ("build_precache".equals(id)) {
+            prefs().edit().putBoolean("build_precache", "true".equals(value)).apply();
         } else if ("aspect".equals(id)) {
             putSetting("aspect", "\"" + value + "\"");
         } else if ("smooth".equals(id) || "resolution".equals(id)
@@ -5090,51 +5156,71 @@ public final class Launcher extends Activity {
         }
     }
 
-    @Override
-    public void onBackPressed() {
+    /**
+     * Pop one launcher screen (dialogs → game settings → game page → Build → Settings).
+     * @return true when Back/B was consumed instead of leaving the app.
+     */
+    private boolean navigateUp() {
+        if (deviceSettingChoiceDialog != null && deviceSettingChoiceDialog.isShowing()) {
+            deviceSettingChoiceDialog.cancel();
+            return true;
+        }
+        if (gameSettingsChoiceDialog != null && gameSettingsChoiceDialog.isShowing()) {
+            gameSettingsChoiceDialog.cancel();
+            return true;
+        }
+        if (gameSettingsConfirmDialog != null && gameSettingsConfirmDialog.isShowing()) {
+            gameSettingsConfirmDialog.cancel();
+            return true;
+        }
+        if (gameSettingsDialog != null && gameSettingsDialog.isShowing()) {
+            gameSettingsDialog.cancel();
+            return true;
+        }
         if (gameSettingsPageVisible && activeGamePageFolder != null) {
             showGameDetails(activeGamePageFolder);
-        } else if (gameOverviewVisible) {
+            return true;
+        }
+        if (gameOverviewVisible) {
             returnToGameLibrary();
-        } else if (devicePage.getVisibility() == View.VISIBLE) {
-            showDevice(false);
-        } else if (buildPage.getVisibility() == View.VISIBLE) {
+            return true;
+        }
+        if (buildPage.getVisibility() == View.VISIBLE) {
             showBuild(false);
-        } else {
+            return true;
+        }
+        if (devicePage.getVisibility() == View.VISIBLE) {
+            showDevice(false);
+            return true;
+        }
+        return false;
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (!navigateUp()) {
             super.onBackPressed();
         }
     }
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
-        boolean settingsVisible = devicePage.getVisibility() == View.VISIBLE
+        boolean overlayVisible = devicePage.getVisibility() == View.VISIBLE
+                || buildPage.getVisibility() == View.VISIBLE
                 || gameSettingsPageVisible
+                || gameOverviewVisible
                 || (gameSettingsDialog != null && gameSettingsDialog.isShowing());
-        if (settingsVisible && event.getRepeatCount() == 0 && keyCode == KeyEvent.KEYCODE_BUTTON_A) {
+        if (overlayVisible && event.getRepeatCount() == 0 && keyCode == KeyEvent.KEYCODE_BUTTON_A) {
             View focused = getCurrentFocus();
             if (focused != null && focused.isEnabled() && focused.isClickable()) {
                 return focused.performClick();
             }
         }
-        if (settingsVisible && event.getRepeatCount() == 0 && keyCode == KeyEvent.KEYCODE_BUTTON_B) {
-            if (deviceSettingChoiceDialog != null && deviceSettingChoiceDialog.isShowing()) {
-                deviceSettingChoiceDialog.cancel();
-            } else if (gameSettingsChoiceDialog != null && gameSettingsChoiceDialog.isShowing()) {
-                gameSettingsChoiceDialog.cancel();
-            } else if (gameSettingsConfirmDialog != null && gameSettingsConfirmDialog.isShowing()) {
-                gameSettingsConfirmDialog.cancel();
-            } else if (gameSettingsDialog != null && gameSettingsDialog.isShowing()) {
-                gameSettingsDialog.cancel();
-            } else if (gameSettingsPageVisible && activeGamePageFolder != null) {
-                showGameDetails(activeGamePageFolder);
-            } else if (gameOverviewVisible) {
-                returnToGameLibrary();
-            } else if (devicePage.getVisibility() == View.VISIBLE) {
-                showDevice(false);
-            } else {
-                return super.onKeyDown(keyCode, event);
+        if (event.getRepeatCount() == 0
+                && (keyCode == KeyEvent.KEYCODE_BUTTON_B || keyCode == KeyEvent.KEYCODE_BACK)) {
+            if (navigateUp()) {
+                return true;
             }
-            return true;
         }
         return super.onKeyDown(keyCode, event);
     }
