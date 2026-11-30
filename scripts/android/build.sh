@@ -22,7 +22,17 @@ engine=$(command -v podman || command -v docker) || { echo "the build needs podm
 image=pocket-native-android:$(sha256sum "$repo/scripts/android/Containerfile" | cut -c1-12)
 if ! "$engine" image inspect "$image" >/dev/null 2>&1; then
     echo "== making the Android build container, once (the NDK is about 1 GB)"
-    "$engine" build -f "$repo/scripts/android/Containerfile" -t "$image" "$repo/scripts/android"
+    # Apt mirrors on CI can flake while the image is built; retry a few times.
+    built=0
+    for attempt in 1 2 3; do
+        if "$engine" build -f "$repo/scripts/android/Containerfile" -t "$image" "$repo/scripts/android"; then
+            built=1
+            break
+        fi
+        echo "== container build failed (attempt $attempt), retrying..."
+        sleep $((attempt * 15))
+    done
+    [ "$built" = 1 ] || { echo "Android build container failed after retries"; exit 1; }
 fi
 mkdir -p "$out/.work-android"
 llvm=$(sed -n 's/.*String LLVM = "\(.*\)";/\1/p' "$repo/scripts/android/java/io/github/pocketnative/Builder.java")
