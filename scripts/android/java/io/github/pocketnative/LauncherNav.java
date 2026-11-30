@@ -10,16 +10,16 @@ final class LauncherNav {
 
     /**
      * True when the library covers are the active page (no Settings, game page,
-     * Build page, or nested game settings).
+     * or nested game settings).
      */
     static boolean onLibrary(boolean gameSettingsPage, boolean gameOverview,
-            boolean buildVisible, boolean deviceVisible) {
-        return !gameSettingsPage && !gameOverview && !buildVisible && !deviceVisible;
+            boolean deviceVisible) {
+        return !gameSettingsPage && !gameOverview && !deviceVisible;
     }
 
     /** True when Back/B should pop one launcher level instead of leaving the app. */
     static boolean hasOverlay(boolean gameSettingsPage, boolean gameOverview,
-            boolean buildVisible, boolean deviceVisible) {
-        return !onLibrary(gameSettingsPage, gameOverview, buildVisible, deviceVisible);
+            boolean deviceVisible) {
+        return !onLibrary(gameSettingsPage, gameOverview, deviceVisible);
     }
 }

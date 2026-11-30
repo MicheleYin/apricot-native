@@ -16,9 +16,9 @@ instead of emulated.
 
 - **No Docker or Podman any more.** The kit builds games on your PC by
   itself, on Windows or Linux, and on Windows on Arm laptops in my testing.
-- **Build games on your phone.** The Android app has a Build games page:
-  pick a folder with your games and it builds them right there (hardware
-  limitations may prevent your device from recompiling).
+- **Build games on your phone.** Manage a cover or open the game page to
+  **Build** or **Update** that title (hardware limitations may prevent your
+  device from recompiling).
 - **Minecraft: New Nintendo 3DS Edition** has improved a lot.
 - Faster on Mali handhelds like the R36S, a few percent up to around 10 in
   my testing, depending on the game.
@@ -153,7 +153,7 @@ The library discovers game folders automatically at launch and when the app
 returns to the foreground; there is no **Add game** button. Tap a ready tile
 to play; a tile needing a build opens its options. Hold a tile or press **Y**
 to open options for any game, including **Pin shortcut** for the Android home
-screen. **Settings > Library** has **Rescan game folders** and **Build games**.
+screen. **Settings > Library** has **Rescan game packs**.
 
 ## Controls
 
