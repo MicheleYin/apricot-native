@@ -4,10 +4,12 @@
 //! Quitting ends the process, which leaves the launcher showing again.
 //!
 //! The launcher names the game's folder in the intent's "game" extra: its
-//! game.3ds, sysdata/ and data/ (saves, the log), in the app's folder on
-//! shared storage. The game's code is code/<title id>.so in the app's own
-//! storage, the one place Android loads code from, and the profiles,
-//! settings and the shader cache are beside it.
+//! game.3ds, sysdata/, data/ (saves, the log) and title.so, in the
+//! user-chosen packs folder on shared storage. For play, the loadable copy
+//! is code/<title id>.so in the app's own storage (Android loads code from
+//! there); the pack keeps title.so so a reinstall can restore it without a
+//! rebuild. Profiles, settings and the default shader cache sit beside the
+//! app copy.
 //!
 //! On a handheld with a second display, the RG DS's bottom panel, one of
 //! the screens goes there by itself: SecondScreen.java shows a Presentation
