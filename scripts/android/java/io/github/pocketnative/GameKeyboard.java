@@ -45,6 +45,24 @@ final class GameKeyboard {
 
     private GameKeyboard() {}
 
+    static boolean isOpen() {
+        synchronized (GameKeyboard.class) {
+            return pending != null && pending.dialog != null;
+        }
+    }
+
+    /** Cancel the open text dialog (Back / B). True when there was one. */
+    static boolean cancelOpen() {
+        final Request request;
+        synchronized (GameKeyboard.class) {
+            request = pending;
+        }
+        if (request == null || request.dialog == null) return false;
+        finish(request, result(request.field != null
+                ? request.field.getText().toString() : request.initial, 0, true));
+        return true;
+    }
+
     static Bundle ask(Game activity, String hint, String initial, int maxLength, String[] buttons,
                       boolean password, boolean numeric, String warning) {
         Request request = new Request(hint, initial, maxLength, buttons,
@@ -153,7 +171,7 @@ final class GameKeyboard {
                 PocketUi.dp(activity, PocketUi.SPACE_5), 0);
         box.addView(field);
 
-        AlertDialog.Builder builder = new AlertDialog.Builder(activity)
+        AlertDialog.Builder builder = PocketUi.dialog(activity)
                 .setTitle("Enter text")
                 .setView(box)
                 .setCancelable(request.buttons.length > 1);
@@ -177,6 +195,7 @@ final class GameKeyboard {
 
         AlertDialog dialog = builder.create();
         dialog.setCanceledOnTouchOutside(false);
+        PocketUi.bindControllerBack(dialog);
         dialog.setOnCancelListener(ignored -> finish(request,
                 result(field.getText().toString(), 0, true)));
         dialog.setOnShowListener(ignored -> {

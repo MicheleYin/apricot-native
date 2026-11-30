@@ -337,7 +337,7 @@ final class SettingsPage {
             labels[i] = choice.label;
             if (choice.value.equals(setting.value)) selected = i;
         }
-        new AlertDialog.Builder(context)
+        PocketUi.dialog(context)
                 .setTitle(setting.title)
                 .setSingleChoiceItems(labels, selected, (dialog, which) -> {
                     if (which >= 0 && which < setting.choices.size()) {
