@@ -1,0 +1,485 @@
+package com.micheleyin.apricotnative;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/** Immutable, Android-independent models shared by the launcher page components. */
+final class PageModels {
+    static final List<String> ROM_EXTENSIONS = Collections.unmodifiableList(
+            Arrays.asList(".3ds", ".cci", ".cia", ".zcci", ".zcia"));
+
+    abstract static class Item {
+        final String id;
+        final String title;
+        final String description;
+        final String searchTerms;
+        final boolean enabled;
+
+        Item(String id, String title, String description, String searchTerms, boolean enabled) {
+            this.id = required(id, "id");
+            this.title = required(title, "title");
+            this.description = description == null ? "" : description;
+            this.searchTerms = searchTerms == null ? "" : searchTerms;
+            this.enabled = enabled;
+        }
+    }
+
+    static final class Choice {
+        final String label;
+        final String value;
+
+        Choice(String label, String value) {
+            this.label = required(label, "choice label");
+            this.value = required(value, "choice value");
+        }
+    }
+
+    static final class Setting extends Item {
+        final String value;
+        final List<Choice> choices;
+        final boolean followsDefault;
+
+        Setting(String id, String title, String description, String searchTerms,
+                String value, List<Choice> choices, boolean enabled, boolean followsDefault) {
+            super(id, title, description, searchTerms, enabled);
+            this.value = value == null ? "" : value;
+            this.choices = immutable(choices);
+            this.followsDefault = followsDefault;
+            if (this.choices.isEmpty()) {
+                throw new IllegalArgumentException("a setting needs at least one choice");
+            }
+        }
+    }
+
+    static final class Action extends Item {
+        Action(String id, String title, String description, String searchTerms, boolean enabled) {
+            super(id, title, description, searchTerms, enabled);
+        }
+    }
+
+    static final class Info extends Item {
+        Info(String id, String title, String description, String searchTerms) {
+            super(id, title, description, searchTerms, true);
+        }
+    }
+
+    static final class Section {
+        final String id;
+        final String title;
+        /** Peanuts {@code pi_*} name for hub tiles and nav. */
+        final String icon;
+        /** Short line under the hub tile title. */
+        final String summary;
+        final List<Item> items;
+
+        Section(String id, String title, List<Item> items) {
+            this(id, title, "settings", "", items);
+        }
+
+        Section(String id, String title, String icon, String summary, List<Item> items) {
+            this.id = required(id, "section id");
+            this.title = required(title, "section title");
+            this.icon = icon == null || icon.isEmpty() ? "settings" : icon;
+            this.summary = summary == null ? "" : summary;
+            this.items = immutable(items);
+        }
+    }
+
+    static final class DeviceValues {
+        final String orientation;
+        final String aspect;
+        final String resolution;
+        final String smooth;
+        final String screens;
+        final String pausedMenuScreen;
+        final String touchControls;
+        final String storageSummary;
+        final String storageUsageSummary;
+        final String gameRootSummary;
+        final String originalsSummary;
+        final boolean secondDisplayAvailable;
+        /** Peanuts Bottom screen: launcher companion on the second display (false leaves it to Android). */
+        final boolean bottomScreen;
+        /** Whether builds precache shaders before first play. */
+        final boolean buildPrecache;
+        /** Status line for aes_keys.txt (added / needed). */
+        final String consoleKeysStatus;
+        /** Current values keyed by the serialized fields in frontend::settings::Settings. */
+        final Map<String, String> serializedSettings;
+
+        DeviceValues(String orientation, String aspect, String resolution, String smooth,
+                String screens, String pausedMenuScreen, String touchControls,
+                String storageSummary, String gameRootSummary, boolean secondDisplayAvailable) {
+            this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
+                    storageSummary, "No game data measured yet", gameRootSummary, "",
+                    secondDisplayAvailable, true, true, null, Collections.emptyMap());
+        }
+
+        DeviceValues(String orientation, String aspect, String resolution, String smooth,
+                String screens, String pausedMenuScreen, String touchControls,
+                String storageSummary, String gameRootSummary, boolean secondDisplayAvailable,
+                boolean bottomScreen) {
+            this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
+                    storageSummary, "No game data measured yet", gameRootSummary, "",
+                    secondDisplayAvailable, bottomScreen, true, null, Collections.emptyMap());
+        }
+
+        DeviceValues(String orientation, String aspect, String resolution, String smooth,
+                String screens, String pausedMenuScreen, String touchControls,
+                String storageSummary, String storageUsageSummary, String gameRootSummary,
+                boolean secondDisplayAvailable, Map<String, String> serializedSettings) {
+            this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
+                    storageSummary, storageUsageSummary, gameRootSummary, "",
+                    secondDisplayAvailable, true, true, null, serializedSettings);
+        }
+
+        DeviceValues(String orientation, String aspect, String resolution, String smooth,
+                String screens, String pausedMenuScreen, String touchControls,
+                String storageSummary, String storageUsageSummary, String gameRootSummary,
+                boolean secondDisplayAvailable, boolean bottomScreen,
+                Map<String, String> serializedSettings) {
+            this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
+                    storageSummary, storageUsageSummary, gameRootSummary, "",
+                    secondDisplayAvailable, bottomScreen, true, null, serializedSettings);
+        }
+
+        DeviceValues(String orientation, String aspect, String resolution, String smooth,
+                String screens, String pausedMenuScreen, String touchControls,
+                String storageSummary, String storageUsageSummary, String gameRootSummary,
+                String originalsSummary, boolean secondDisplayAvailable, boolean bottomScreen,
+                Map<String, String> serializedSettings) {
+            this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
+                    storageSummary, storageUsageSummary, gameRootSummary, originalsSummary,
+                    secondDisplayAvailable, bottomScreen, true, null, serializedSettings);
+        }
+
+        DeviceValues(String orientation, String aspect, String resolution, String smooth,
+                String screens, String pausedMenuScreen, String touchControls,
+                String storageSummary, String storageUsageSummary, String gameRootSummary,
+                String originalsSummary, boolean secondDisplayAvailable, boolean bottomScreen,
+                boolean buildPrecache, String consoleKeysStatus,
+                Map<String, String> serializedSettings) {
+            this.orientation = or(orientation, "auto");
+            this.aspect = or(aspect, "Original");
+            this.resolution = or(resolution, "1.0");
+            this.smooth = or(smooth, "true");
+            this.screens = or(screens, "both");
+            this.pausedMenuScreen = or(pausedMenuScreen, "main");
+            this.touchControls = or(touchControls, "true");
+            this.storageSummary = or(storageSummary, "No packs folder chosen yet");
+            this.storageUsageSummary = or(storageUsageSummary, "No game data measured yet");
+            this.gameRootSummary = or(gameRootSummary,
+                    "Choose a packs folder. Apricot Native lists settled games there without building.");
+            this.originalsSummary = or(originalsSummary,
+                    "Choose an originals folder for loose dumps, or leave it to match packs.");
+            this.secondDisplayAvailable = secondDisplayAvailable;
+            this.bottomScreen = bottomScreen;
+            this.buildPrecache = buildPrecache;
+            this.consoleKeysStatus = or(consoleKeysStatus,
+                    "Console keys: none, needed for .cia files and encrypted games");
+            this.serializedSettings = Collections.unmodifiableMap(new LinkedHashMap<>(
+                    serializedSettings == null ? Collections.emptyMap() : serializedSettings));
+        }
+
+        String settingValue(String serializedKey) {
+            return or(serializedSettings.get(serializedKey), "");
+        }
+    }
+
+    private PageModels() {
+    }
+
+    /** The global settings shipped by Apricot Native, with current values supplied by the host. */
+    static List<Section> deviceSettings(DeviceValues values) {
+        return deviceSettings(values, BuildInfo.CARGO);
+    }
+
+    /**
+     * @param appVersion Apricot Native version shown in About (usually the APK
+     *                   {@code versionName}); Zakuro engine / recompiler lines
+     *                   use {@link BuildInfo}.
+     */
+    static List<Section> deviceSettings(DeviceValues values, String appVersion) {
+        String pocket = appVersion == null || appVersion.isEmpty() ? BuildInfo.CARGO : appVersion;
+        List<Section> sections = new ArrayList<>();
+        sections.add(section("library", "Library", "library",
+                "Where packs live, rescan, and build",
+                new Info("game-discovery", "Game packs", values.gameRootSummary,
+                        "automatic discover scan packs title folders game.3ds"),
+                new Action("rescan-games", "Rescan game packs",
+                        "Scan the packs folder again. Games are listed without building.",
+                        "rescan refresh discover packs game folders", true),
+                setting("build_precache", "Precache shaders",
+                        "Works out the shaders a game's 3D models need so the first start builds them ahead of time instead of while you play. That first start takes longer.",
+                        values.buildPrecache ? "true" : "false",
+                        choices("On", "true", "Off", "false"),
+                        "precache shaders build first start", true)));
+        sections.add(section("storage", "Storage", "storage",
+                "Packs, originals, and space used",
+                new Info("packs-summary", "Game packs", values.storageSummary,
+                        "packs settled title folders game.3ds library"),
+                new Info("originals-summary", "Original dumps", values.originalsSummary,
+                        "loose originals dumps roms 3ds cia build queue"),
+                new Info("storage-usage", "Storage used", values.storageUsageSummary,
+                        "storage utilization total per game breakdown size"),
+                new Action("choose-packs-folder", "Choose packs folder",
+                        "Where Apricot Native stores built game packs (title folders with game.3ds) for the library.",
+                        "packs folder settled games library game.3ds", true),
+                new Action("choose-originals-folder", "Choose originals folder",
+                        "Where your loose original dumps live (.3ds, .cia, …). Build reads them from here.",
+                        "original dumps loose roms 3ds cia folder", true),
+                new Action("show-storage-usage", "Storage breakdown",
+                        "Show total storage use and a per-game breakdown.",
+                        "storage utilization total per game breakdown", true)));
+
+        List<Item> display = new ArrayList<>();
+        display.add(setting("orientation", "Orientation",
+                "How games are held. Auto turns with the device.", values.orientation,
+                choices("Auto", "auto", "Landscape", "landscape", "Portrait", "portrait"),
+                "device turns auto landscape portrait", true));
+        display.add(setting("aspect", "Aspect ratio",
+                "The screens' shape: as on the 3DS, scaled by whole pixels, the top one wider or narrower, or both stretched to fill.",
+                values.aspect, choices("Original", "Original", "Integer scale", "Integer",
+                        "4:3", "FourThree", "16:10", "SixteenTen", "16:9", "SixteenNine",
+                        "Stretch", "Stretch"),
+                "screen shape original integer 4:3 16:10 16:9 stretch", true));
+        display.add(setting("resolution", "Resolution",
+                "How sharp the 3D is drawn, times the 3DS's own. Higher takes more of the GPU.",
+                values.resolution, choices("Native", "1.0", "1.25x", "1.25", "1.5x", "1.5",
+                        "1.75x", "1.75", "2x", "2.0", "2.25x", "2.25", "2.5x", "2.5",
+                        "2.75x", "2.75", "3x", "3.0", "3.25x", "3.25", "3.5x", "3.5"),
+                "sharp 3d gpu native scale", true));
+        display.add(setting("smooth", "Smooth scaling",
+                "Blends the pixels as the screens are scaled to fit. Off is sharper, with uneven pixels.",
+                values.smooth, choices("On", "true", "Off", "false"),
+                "blends pixels sharp scaling", true));
+        display.add(setting("bottom-screen", "Bottom screen",
+                values.secondDisplayAvailable
+                        ? (values.bottomScreen
+                                ? "On: a second screen shows the library game you are on, with Play and its page. Tap Off to leave that screen to Android."
+                                : "Off: a second screen shows Android's own launcher while you are here. Tap On to use it for Apricot Native.")
+                        : "For handhelds with a second display. This one has one.",
+                values.bottomScreen ? "true" : "false",
+                choices("On", "true", "Off", "false"),
+                "bottom screen second display launcher companion android",
+                values.secondDisplayAvailable));
+        display.add(setting("screens", "Screens",
+                values.secondDisplayAvailable
+                        ? "With a second display, the bottom screen can go on it by itself."
+                        : "For handhelds with a second display. This one has one.",
+                values.screens, choices("Bottom on the second", "bottom-on-second",
+                        "Both on this one", "both"),
+                "second display bottom both screens", values.secondDisplayAvailable));
+        display.add(setting("paused-menu-screen", "Paused menu screen",
+                values.secondDisplayAvailable
+                        ? "Show the in-game menu over the bottom screen while paused. Both game screens stay in place; B, Back or Menu resumes the game."
+                        : "Needs an active second display. Without one, the menu stays on the main screen.",
+                values.pausedMenuScreen, choices("Main screen", "main",
+                        "Bottom screen", "bottom"),
+                "paused menu overlay second display bottom screen", values.secondDisplayAvailable));
+        String screensIcon = values.secondDisplayAvailable ? "companion" : "screen-landscape";
+        String screensSummary = values.secondDisplayAvailable
+                ? "Both screens, orientation, and the companion"
+                : "Orientation, shape, and sharpness";
+        sections.add(new Section("display", "Screen & display", screensIcon, screensSummary, display));
+
+        sections.add(section("performance", "Performance", "gauge",
+                "Frame cap, power, and on-screen meters",
+                setting("frame_cap", "Frame cap",
+                        "The most pictures shown a second. Lower lasts longer and runs cooler.",
+                        values.settingValue("frame_cap"),
+                        choices("20 fps", "20", "30 fps", "30", "60 fps", "60"),
+                        "frame rate pictures per second", true),
+                setting("power", "Power",
+                        "How fast the CPU and GPU run. Performance is fastest and warmest, Saver lasts longest.",
+                        values.settingValue("power"),
+                        choices("Saver", "Saver", "Balanced", "Balanced",
+                                "Performance", "Performance"),
+                        "cpu gpu speed saver balanced performance", true),
+                setting("interpolate_to", "Frame interpolation",
+                        "Fills in pictures halfway between a game's, up to 30 or 60 a second.",
+                        values.settingValue("interpolate_to"),
+                        choices("Off", "0", "Up to 30 fps", "30", "Up to 60 fps", "60"),
+                        "frame interpolation fps", true),
+                setting("show_fps", "Show FPS",
+                        "Displays FPS and temperature in the corner of the main screen.",
+                        values.settingValue("show_fps"), choices("Off", "false", "On", "true"),
+                        "fps temperature", true),
+                setting("show_performance", "Performance HUD",
+                        "Shows live performance information on a second display, when one is available.",
+                        values.settingValue("show_performance"),
+                        choices("Off", "false", "On", "true"), "performance hud",
+                        values.secondDisplayAvailable),
+                setting("show_clock", "Clock and battery",
+                        "Shows the battery and the time under the screens.",
+                        values.settingValue("show_clock"), choices("Off", "false", "On", "true"),
+                        "clock battery", true),
+                setting("show_building", "Shader popup",
+                        "Shows a popup while new shaders build.",
+                        values.settingValue("show_building"),
+                        choices("Off", "false", "On", "true"), "shader building popup", true),
+                setting("show_saving", "Saving popup",
+                        "Shows a notice while the game saves.",
+                        values.settingValue("show_saving"),
+                        choices("Off", "false", "On", "true"), "saving popup", true)));
+
+        sections.add(section("controls", "Controls", "controller",
+                "Touch, sticks, and face-button labels",
+                setting("touch_speed", "Touch cursor speed",
+                        "How fast the right stick moves the touch cursor.",
+                        values.settingValue("touch_speed"),
+                        choices("Slow", "Slow", "Normal", "Normal", "Fast", "Fast"),
+                        "touch cursor speed", true),
+                setting("cursor", "Touch cursor",
+                        "Whether the touch cursor is drawn over the bottom screen.",
+                        values.settingValue("cursor"),
+                        choices("Auto", "Auto", "Shown", "Shown", "Hidden", "Hidden"),
+                        "touch cursor visibility", true),
+                setting("buttons", "A/B layout",
+                        "Choose Nintendo or Xbox face-button labels.",
+                        values.settingValue("buttons"),
+                        choices("Nintendo", "Nintendo", "Xbox", "Xbox"),
+                        "a b button layout nintendo xbox", true),
+                setting("left_stick", "Left stick",
+                        "Choose what the left stick controls.",
+                        values.settingValue("left_stick"),
+                        choices("Circle pad", "CirclePad", "D-pad", "Dpad",
+                                "Touch cursor", "Touch"),
+                        "left stick circle pad dpad touch cursor", true),
+                setting("dpad", "D-pad",
+                        "Choose what the D-pad controls.",
+                        values.settingValue("dpad"),
+                        choices("D-pad", "Dpad", "Circle pad", "CirclePad",
+                                "Touch cursor", "Touch"),
+                        "dpad circle pad touch cursor", true),
+                setting("right_stick", "Right stick",
+                        "Use the right stick as the touch cursor or the C-stick.",
+                        values.settingValue("right_stick"),
+                        choices("Touch cursor", "Cursor", "C-stick", "CStick"),
+                        "right stick touch cursor c-stick", true),
+                setting("reverse_tilt_x", "Reverse tilt X",
+                        "Reverses the horizontal direction while tilting.",
+                        values.settingValue("reverse_tilt_x"),
+                        choices("Off", "false", "On", "true"), "reverse tilt horizontal", true),
+                setting("reverse_tilt_y", "Reverse tilt Y",
+                        "Reverses the vertical direction while tilting.",
+                        values.settingValue("reverse_tilt_y"),
+                        choices("Off", "false", "On", "true"), "reverse tilt vertical", true),
+                setting("touch-controls", "Touch controls",
+                        "Buttons and a circle pad on the screen. They hide while a gamepad is used.",
+                        values.touchControls, choices("On", "true", "Off", "false"),
+                        "buttons circle pad gamepad", true)));
+        sections.add(section("system", "3DS system", "console",
+                "Console name and aes_keys for .cia",
+                new Action("edit-console-name", "Console name",
+                        values.settingValue("name").isEmpty()
+                                ? "Set the name games see for this console."
+                                : "Current name: " + values.settingValue("name"),
+                        "3ds console owner name system", true),
+                new Action("add-console-keys", "Console keys",
+                        values.consoleKeysStatus,
+                        "aes_keys.txt console keys cia encrypted games", true)));
+        boolean hapticsOn = !"false".equalsIgnoreCase(values.settingValue("haptics"));
+        boolean motionOn = !"false".equalsIgnoreCase(values.settingValue("motion"));
+        sections.add(section("app", "App", "settings",
+                "Haptics, motion, and how the launcher feels",
+                setting("haptics", "Haptics",
+                        "A light tap when you move or choose in the launcher.",
+                        hapticsOn ? "true" : "false",
+                        choices("On", "true", "Off", "false"),
+                        "haptics vibrate feel touch feedback", true),
+                setting("motion", "Motion",
+                        "Soft motion when pages open and when focus moves.",
+                        motionOn ? "true" : "false",
+                        choices("On", "true", "Off", "false"),
+                        "motion animation reduced feel", true)));
+        sections.add(section("help", "Help", "info",
+                "Readiness tips, Back behaviour, and logs",
+                new Info("help-ready", "Ready vs build needed",
+                        "Ready games already have a pack. Build needed means open Manage on that cover and tap Build.",
+                        "ready build needed packs originals help"),
+                new Info("help-back", "Back and B",
+                        "Back or controller B pops one sheet or page. Leave a running game from the pause menu Quit row.",
+                        "back button b navigate up quit help"),
+                new Action("copy-logs", "Copy game logs to Downloads",
+                        "Copy the latest game logs and Android exit details.",
+                        "copy game logs downloads diagnostics report help", true)));
+        sections.add(section("about", "About", "apricot",
+                "Versions, credits, and what this app is built on",
+                new Info("about-app", "Apricot Native " + pocket,
+                        "A 3DS emulator for Android handhelds. Packs, originals, and keys stay on this device.",
+                        "about apricot native 3ds emulator version"),
+                new Info("about-zakuro", "Zakuro engine " + BuildInfo.ZAKURO_ENGINE,
+                        "Emulator core in engine/ (CPU, GPU, services, filesystems). Fork of "
+                                + BuildInfo.ZAKURO_UPSTREAM
+                                + " by fearkov. This is the engine version the APK runs — name it when sharing packs or comparing builds.",
+                        "about zakuro engine fearkov version fork credits"),
+                new Info("about-recompiler", "3dsrecomp " + BuildInfo.RECOMPILER,
+                        "Ahead-of-time recompiler in recompiler/. Fork of "
+                                + BuildInfo.RECOMPILER_UPSTREAM
+                                + " by fearkov. Same workspace version as the Zakuro engine crates in this tree.",
+                        "about 3dsrecomp recompiler fearkov version credits"),
+                new Info("about-origins", "Fork origins",
+                        "Started from WINDROID-EMU/3dsrecomp (genrogamer), which put Zakuro and 3dsrecomp together. Android port began with gopnikcosmoslav2077 (#8).",
+                        "about windroid genrogamer android port credits"),
+                new Info("about-ui", "Apricot UI",
+                        "Orchard Mist launcher chrome: apricot accent, mist surfaces, Peanuts-style hub and feel.",
+                        "about apricot orchard mist ui peanuts credits"),
+                new Info("about-font", "Menu font",
+                        "M PLUS Rounded 1c (SIL Open Font License). System font replacement for games from citra_system_archives / Azahar (Montserrat + GNU Unifont).",
+                        "about font mplus ofl citra system archives credits"),
+                new Info("about-crates", "Rust crates",
+                        "About seventy crates.io dependencies (mostly MIT/Apache-2.0). AAC via Symphonia (MPL-2.0). Release builds ship THIRD_PARTY_LICENSES.txt.",
+                        "about rust crates symphonia licenses third party credits"),
+                new Info("about-credits", "Full credits",
+                        "People and projects are listed in CREDITS.md in the Apricot Native repository and beside each build.",
+                        "about credits contributors license")));
+        return Collections.unmodifiableList(sections);
+    }
+
+    static List<Choice> choices(String... labelValuePairs) {
+        if (labelValuePairs == null || labelValuePairs.length == 0
+                || labelValuePairs.length % 2 != 0) {
+            throw new IllegalArgumentException("choices must be label/value pairs");
+        }
+        List<Choice> result = new ArrayList<>();
+        for (int i = 0; i < labelValuePairs.length; i += 2) {
+            result.add(new Choice(labelValuePairs[i], labelValuePairs[i + 1]));
+        }
+        return Collections.unmodifiableList(result);
+    }
+
+    private static Section section(String id, String title, Item... items) {
+        return new Section(id, title, Arrays.asList(items));
+    }
+
+    private static Section section(String id, String title, String icon, String summary,
+            Item... items) {
+        return new Section(id, title, icon, summary, Arrays.asList(items));
+    }
+
+    private static Setting setting(String id, String title, String description, String value,
+            List<Choice> choices, String terms, boolean enabled) {
+        return new Setting(id, title, description, terms, value, choices, enabled, false);
+    }
+
+    private static <T> List<T> immutable(List<T> values) {
+        return Collections.unmodifiableList(new ArrayList<>(values == null
+                ? Collections.emptyList() : values));
+    }
+
+    private static String required(String value, String field) {
+        if (value == null || value.trim().isEmpty()) {
+            throw new IllegalArgumentException(field + " must not be empty");
+        }
+        return value;
+    }
+
+    private static String or(String value, String fallback) {
+        return value == null || value.isEmpty() ? fallback : value;
+    }
+}

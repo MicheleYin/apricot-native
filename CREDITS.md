@@ -2,13 +2,13 @@
 
 ## Engine versions (this tree)
 
-Pocket Native stamps one workspace version from the root `Cargo.toml`
+Apricot Native stamps one workspace version from the root `Cargo.toml`
 (`workspace.package.version`). The Android About screen and
 `BuildInfo.java` show it as:
 
 | What | Version in this tree | Upstream |
 |---|---|---|
-| Pocket Native (app) | same as Cargo.toml | this repository |
+| Apricot Native (app) | same as Cargo.toml | this repository |
 | **Zakuro engine** (`engine/` crates `zakuro-*`) | **same as Cargo.toml** | [fearkov/zakuro](https://github.com/fearkov/zakuro) |
 | **3dsrecomp** (`recompiler/`) | **same as Cargo.toml** | [fearkov/3dsrecomp](https://github.com/fearkov/3dsrecomp) |
 
@@ -17,7 +17,7 @@ from Settings › About — that is the emulator core the APK actually runs.
 
 ## Zakuro and 3dsrecomp
 
-Pocket Native is a fork of [Zakuro](https://github.com/fearkov/zakuro), the
+Apricot Native is a fork of [Zakuro](https://github.com/fearkov/zakuro), the
 3DS emulator, and [3dsrecomp](https://github.com/fearkov/3dsrecomp), its
 ahead-of-time recompiler, both by **fearkov** under the MIT license. The
 emulator in `engine/` and the recompiler in `recompiler/` are their work.
@@ -38,7 +38,7 @@ first APK build.
 
 ## Contributors
 
-Code from these people is in Pocket Native, through their commits and
+Code from these people is in Apricot Native, through their commits and
 pull requests:
 
 - **gopnikcosmoslav2077**: the Android port ([#8](https://github.com/whovian64/pocket-native/pull/8)),

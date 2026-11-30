@@ -1,5 +1,5 @@
 #!/bin/bash
-# run.sh <title id> [rom]: plays a game Pocket Native was built with, from the
+# run.sh <title id> [rom]: plays a game Apricot Native was built with, from the
 # launcher scripts/build.sh puts beside this folder, or from 3ds.sh with the
 # ROM it was given. EmulationStation waits, stopped, while the game runs, and
 # the game starts again when its menu's Reset asks for it.
@@ -38,7 +38,7 @@ done
 if [ "$(id -u)" = 0 ]; then echo 1 > /proc/sys/debug/exception-trace 2>/dev/null; else sudo -n sh -c "echo 1 > /proc/sys/debug/exception-trace" 2>/dev/null; fi
 cd "$game"
 while true; do
-    "$dir/pocket-native" "$rom" > "$data/log.txt" 2>&1
+    "$dir/apricot-native" "$rom" > "$data/log.txt" 2>&1
     status=$?
     [ $status -eq 3 ] || break
 done

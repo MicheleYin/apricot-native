@@ -1,4 +1,4 @@
-//! what Pocket Native knows about a game, titles/<title id>/profile.toml:
+//! what Apricot Native knows about a game, titles/<title id>/profile.toml:
 //! its name and the options the menu lists under "This game". a game without
 //! a profile runs with none.
 

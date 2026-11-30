@@ -20,7 +20,7 @@ done
 # while the build copies it back, and put back if it did not, also when a
 # build stopped halfway left it there
 shopt -s nullglob
-games="$out/Pocket Native/pocket-native/games"
+games="$out/Apricot Native/apricot-native/games"
 staging="$repo/.update/games"
 restore() {
     for copy in "$staging"/*.3ds; do
@@ -57,5 +57,5 @@ status=0
 bash "$repo/scripts/build.sh" "$staging"/*.3ds --out "$out" || status=$?
 restore
 rmdir "$staging" "$repo/.update" 2>/dev/null || true
-[ $status -eq 0 ] && echo "== done: copy \"Pocket Native\" onto the card again, over the old one"
+[ $status -eq 0 ] && echo "== done: copy \"Apricot Native\" onto the card again, over the old one"
 exit $status

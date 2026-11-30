@@ -52,12 +52,12 @@ impl FrameHistory {
         let top = 6.0;
         let right = left + width;
         let bottom = top + height;
-        let cream = rgba([255, 246, 224], 226);
-        let gold = rgba([190, 133, 48], 245);
-        let ink = rgba([59, 43, 28], 255);
-        let muted = rgba([117, 86, 48], 255);
-        let bar_color = rgba([205, 137, 48], 235);
-        let target_color = rgba([112, 78, 40], 235);
+        let cream = rgba([238, 242, 240], 226);
+        let gold = rgba([224, 78, 28], 245);
+        let ink = rgba([20, 17, 15], 255);
+        let muted = rgba([92, 107, 99], 255);
+        let bar_color = rgba([255, 107, 53], 235);
+        let target_color = rgba([47, 107, 79], 235);
 
         canvas.fill([left, top, right, bottom], cream);
         canvas.outline([left, top, right, bottom], 1.0, gold);
