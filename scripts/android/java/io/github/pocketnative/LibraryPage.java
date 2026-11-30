@@ -34,8 +34,6 @@ final class LibraryPage {
         void onOpenDetails(String gameId);
         void onOpenBuildProgress(String gameId);
         void onLibraryFolderAction();
-        /** Peanuts Home "Build all…" — open the multi-game queue. */
-        void onBuildAll();
         /** First-run empty card: choose packs folder. */
         void onSetupChoosePacks();
         /** First-run empty card: choose originals folder. */
@@ -180,20 +178,6 @@ final class LibraryPage {
         LinearLayout tools = PocketUi.row(context);
         tools.setGravity(Gravity.CENTER_VERTICAL);
         tools.addView(folderButton, PocketUi.wrap());
-        View buildAll = PocketUi.button(context, "Build all…", PocketUi.Kind.QUIET, view -> {
-            if (callbacks != null) callbacks.onBuildAll();
-        });
-        buildAll.setContentDescription("Build all games that need a build");
-        Drawable buildIcon = PocketUi.icon(context, "ic_build", PocketUi.accentColor(context));
-        if (buildAll instanceof TextView) {
-            TextView buildAllText = (TextView) buildAll;
-            buildAllText.setCompoundDrawablesRelativeWithIntrinsicBounds(
-                    buildIcon, null, null, null);
-            buildAllText.setCompoundDrawablePadding(PocketUi.dp(context, 6));
-        }
-        LinearLayout.LayoutParams buildAllParams = PocketUi.wrap();
-        buildAllParams.leftMargin = PocketUi.dp(context, PocketUi.SPACE_2);
-        tools.addView(buildAll, buildAllParams);
         findButton = PocketUi.button(context, "Find", PocketUi.Kind.QUIET, view -> findDialog());
         findButton.setContentDescription("Find games");
         styleFindButton("");
@@ -451,7 +435,7 @@ final class LibraryPage {
                 Feel.button(v -> {
                     if (callbacks != null) callbacks.onSetupChooseOriginals();
                 })).chevron(context)
-                .value("Optional. Loose dumps for Build all…. Can be the same as packs.");
+                .value("Optional. Loose dumps stay here until you settle a pack. Can be the same as packs.");
         card.addView(originals.view);
         return card;
     }
