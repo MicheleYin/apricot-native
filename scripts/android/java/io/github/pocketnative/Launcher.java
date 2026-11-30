@@ -982,7 +982,7 @@ public final class Launcher extends Activity {
             File root = configuredGameRoot();
             String subtitle;
             if (root == null) {
-                subtitle = "Choose a base game folder";
+                subtitle = "Choose a packs folder in Settings";
             } else if (games.isEmpty()) {
                 subtitle = "No games yet · Rescan from Settings";
             } else if (displayedGames.isEmpty()) {
@@ -2700,7 +2700,8 @@ public final class Launcher extends Activity {
 
     /**
      * Start Builder for this one pack. Peanuts-style: keep progress on the Home
-     * cover / pinned card / notification — no Build page.
+     * cover / pinned card / notification — no Build page and no originals-folder
+     * pick: the pack's own {@code game.3ds} is the input (settled rebuild).
      */
     private void startImmediateGameBuild(File folder) {
         if (folder == null || !new File(folder, "game.3ds").isFile()) {
@@ -2708,7 +2709,13 @@ public final class Launcher extends Activity {
             return;
         }
         if (configuredGameRoot() == null) {
-            Toast.makeText(this, "Choose a packs folder in Settings > Storage first", Toast.LENGTH_LONG).show();
+            PocketUi.dialog(this).setTitle("Packs folder needed")
+                    .setMessage("Build uses this title's pack folder (game.3ds). Choose a packs folder under Settings > Storage first. An originals folder is only for loose dumps you have not settled yet.")
+                    .setPositiveButton("Open Storage", (d, w) -> {
+                        deviceSection = sectionIndex("Storage");
+                        showDevice(true);
+                    })
+                    .setNegativeButton("Cancel", null).show();
             return;
         }
         buildQueue.clear();
