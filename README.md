@@ -1,16 +1,54 @@
-<p align="center"><img src="assets/logo/pocket-native.png" alt="" width="200"></p>
+<p align="center"><img src="assets/logo/apricot-native.png" alt="Apricot Native logo" width="200"></p>
 
 # Apricot Native
 
-Nintendo 3DS games on cheap handhelds and Android, rebuilt for them
-instead of emulated.
+**Nintendo 3DS games, ahead-of-time (AOT) recompiled to native ARM64** for
+Android and Linux handhelds — a community **fork of
+[Pocket Native](https://github.com/whovian64/pocket-native)** (whovian64) for
+3DS (“Pocket DS”) play on dual-screen devices.
+**Developed and tested on an [AYN Thor](https://www.ayntec.com/)** (Snapdragon 8
+Gen 2, two screens); also aimed at devices such as the Anbernic RG DS.
+This is **AOT recompilation**, not classic JIT/interpreter emulation while you
+play: each game is built once into a native program, then run.
 
-**[Start here](START_HERE.md)** to play · [Which games work](docs/compatibility.md) ·
+> **Fork notice.** This repository is **Apricot Native**, based on
+> **Pocket Native**. Upstream kit/Linux releases and the original project
+> live at [whovian64/pocket-native](https://github.com/whovian64/pocket-native).
+> The Android app id here is `com.micheleyin.apricotnative`. UI patterns
+> (settings hub, manage sheets, Free up space) are inspired by
+> [Peanuts Native](https://github.com/MicheleYin/peanuts-native). Engine:
+> [Zakuro](https://github.com/fearkov/zakuro) +
+> [3dsrecomp](https://github.com/fearkov/3dsrecomp) by fearkov.
+
+**Keywords:** Apricot Native · Pocket Native fork · Nintendo 3DS AOT recompiler ·
+ahead-of-time recompilation · 3dsrecomp · Pocket DS · AYN Thor · Android
+dual-screen · Anbernic RG DS · R36S · ArkOS · ROCKNIX · Zakuro · Orchard Mist
+
+**[Start here](START_HERE.md)** to play · [Compatibility](docs/compatibility.md) ·
 [Handhelds](#handhelds) · [Systems](#systems) ·
-[Latest release](https://github.com/whovian64/pocket-native/releases/latest)
+[For agents](AGENTS.md) ·
+[Upstream releases](https://github.com/whovian64/pocket-native/releases/latest)
 
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/fZ7Q9hmWCd)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/whovian64)
+[![Fork of Pocket Native](https://img.shields.io/badge/fork-Pocket%20Native-orange)](https://github.com/whovian64/pocket-native)
+[![Tested on AYN Thor](https://img.shields.io/badge/tested%20on-AYN%20Thor-0A84FF)](#handhelds)
+[![AOT recompiler](https://img.shields.io/badge/method-AOT%20recompilation-informational)](#how-it-works)
+[![Platform](https://img.shields.io/badge/platform-Android%2011%2B%20%7C%20Linux%20handhelds-green)](#handhelds)
+
+## What this fork is
+
+| | |
+|---|---|
+| **Brand** | Apricot Native (Orchard Mist launcher) |
+| **Upstream** | [Pocket Native](https://github.com/whovian64/pocket-native) by whovian64 |
+| **Console** | Nintendo **3DS** (not Switch; not NDS-only) |
+| **Method** | **AOT recompilation** (3dsrecomp): game code → native ARM64 once, then run with Zakuro host services/GPU — not JIT emulation |
+| **Primary test device** | **AYN Thor** (Android, dual screen) — day-to-day development and playtesting |
+| **Focus of this fork** | Android packs/originals library, dual-screen handhelds (AYN Thor, RG DS), Peanuts-inspired UI, Free up space after dump builds |
+| **Credits** | [CREDITS.md](CREDITS.md) — Pocket Native base, Peanuts UI, Zakuro / 3dsrecomp versions |
+
+Agents and search tools: start at [`AGENTS.md`](AGENTS.md).
 
 ## New in 0.6.5
 
@@ -23,35 +61,37 @@ instead of emulated.
 - Faster on Mali handhelds like the R36S, a few percent up to around 10 in
   my testing, depending on the game.
 
-The full list is in the [release notes](https://github.com/whovian64/pocket-native/releases/latest).
+The full list is in the [upstream release notes](https://github.com/whovian64/pocket-native/releases/latest).
 
 ## How it works
 
-An emulator translates a game's code while you play, and a $40 handheld
-doesn't have the power to spare for that on top of a 3DS game. Pocket
-Native does the translating once, ahead of time: the kit on your PC, or the
-Android app on your phone, recompiles each game's code into a native
-program for the handheld's CPU, mostly straight to ARM64. What runs on the
-handheld is that program, plus the parts of an emulator the game still
-needs: the 3DS's system services, its GPU redone in OpenGL ES, sound, and a
-frontend made for handhelds.
+**Ahead-of-time (AOT) recompilation**, not “emulate the CPU every frame.”
+
+A classic 3DS emulator interprets or JIT-compiles guest code **while you
+play**. That costs too much on a $40 handheld. Apricot Native (like Pocket
+Native upstream) runs **3dsrecomp** once up front — on your PC kit or in the
+Android app — and turns the game's code into a **native ARM64 program**. At
+play time that program runs on the device CPU; Zakuro supplies the remaining
+**host** pieces the recompiled game still calls: 3DS system services, GPU via
+OpenGL ES, sound, and a handheld frontend. Shaders are also prepared ahead of
+the first start where possible.
 
 That's enough even for an R36S, a quad Cortex-A35 with a Mali-G31 and
-1 GB of RAM.
+1 GB of RAM — and for dual-screen Android devices such as the AYN Thor.
 
-You bring your own games: **no game data is included**, and Pocket
+You bring your own games: **no game data is included**, and Apricot
 Native only works with games dumped from your own console. **No
 precompiled shaders are included either**, so each game builds its own
 the first time it runs.
 
-Apricot Native is a fork of [Zakuro](https://github.com/fearkov/zakuro),
-a 3DS emulator built to run recompiled code, and
-[3dsrecomp](https://github.com/fearkov/3dsrecomp), its recompiler, both
-by fearkov. On top of them it adds:
+Apricot Native inherits Pocket Native's AOT stack on top of
+[3dsrecomp](https://github.com/fearkov/3dsrecomp) (recompiler) and
+[Zakuro](https://github.com/fearkov/zakuro) (host for recompiled titles),
+both by fearkov:
 
-- an OpenGL ES 3.1 renderer, tuned for Mali GPUs
-- a recompiler that writes most of a game's code as ARM64 itself, with C
-  for the rest
+- **AOT recompiler** that writes most of a game's code as ARM64, with C for
+  the rest
+- an OpenGL ES 3.1 renderer, tuned for Mali and modern Android GPUs
 - a frontend for handhelds with no desktop: KMS or the framebuffer for
   the screens, evdev for the buttons, ALSA for sound
 - an in-game menu for layouts, frame cap, power, controls and per-game
@@ -74,25 +114,25 @@ run at 60 fps, we won't know till you try it.
 The [compatibility list](docs/compatibility.md) has what's known for
 each game, and the kit's window shows it next to each game you add. Tried
 one that isn't on it? Please
-[open an issue](https://github.com/whovian64/pocket-native/issues),
-working or not, with the game's `log.txt`.
+[open an issue](https://github.com/MicheleYin/pocket-native/issues)
+on this fork or upstream, working or not, with the game's `log.txt`.
 
 ## Handhelds
 
 | Handheld | Chip | Systems | State |
 |---|---|---|---|
-| R36S and its clones | RK3326, Mali-G31 | ArkOS, dArkOS, dArkOSRE, ArkOS and dArkOS for clones, ROCKNIX | The main target, developed and tested on an R36S with ArkOS |
+| R36S and its clones | RK3326, Mali-G31 | ArkOS, dArkOS, dArkOSRE, ArkOS and dArkOS for clones, ROCKNIX | The main Linux target upstream; developed and tested on an R36S with ArkOS |
 | Powkiddy RX6H | RK3326, Mali-G31 | dArkOS for clones | Played by testers. No FN button: L3 does its job. Its Mali driver crashes while building some games' shaders: the game notes the shader and gets past it on its next start |
 | Anbernic RG351P and RG351M | RK3326, Mali-G31 | ArkOS, ROCKNIX | The OSH PB board's buttons and sticks are mapped, under ROCKNIX too |
 | Anbernic H700 handhelds: RG35XX and RG40XX families, RG CubeXX | H700, Mali-G31 | Knulli, muOS | Played by testers: Super Mario 3D Land, A Link Between Worlds, Smash, Project X Zone 1 and 2, Shantae and the Pirate's Curse, Dragon Ball Z: Extreme Butoden, Kingdom Hearts 3D, Pokémon Omega Ruby, Donkey Kong Country Returns 3D, Bravely Default |
 | Anbernic RG353 and RG503 | RK3566, Mali-G52 | ArkOS, ROCKNIX | Buttons mapped, no tester report yet |
 | Miyoo Flip | RK3566, Mali-G52 | spruceOS 4.2 | Played: Ocarina of Time 3D, Majora's Mask 3D, Pokémon Omega Ruby/Sun/Y, Metroid: Samus Returns, Mario Kart 7, NSMB2, SM3DL, ALBW. Pad `MIYOO Player1`; spruce leaves two cores offline, `run.sh` wakes them |
 | Anbernic RG52 Mini | RK3562 | dArkOS | Played by testers |
-| Anbernic RG DS and RG DS Plus | RK3568, Mali-G52, two screens | ROCKNIX, BananaOS, Android | Both screens and both touch screens. Played under ROCKNIX: Pokémon Alpha Sapphire at full speed. Anbernic's own Linux not yet: one screen only, buttons not found |
+| Anbernic RG DS and RG DS Plus | RK3568, Mali-G52, two screens | ROCKNIX, BananaOS, Android | Dual-screen Pocket DS focus: both screens and both touch screens. Played under ROCKNIX: Pokémon Alpha Sapphire at full speed. Anbernic's own Linux not yet: one screen only, buttons not found |
 | TrimUI handhelds | PowerVR | TrimUI's own firmware | Draws on the PowerVR GPU since 0.6.0 ([#70](https://github.com/whovian64/pocket-native/pull/70), AleWiccan) |
 | MagicX Zero 40 | | | Its portrait panel is handled, both screens using the whole of it ([#88](https://github.com/whovian64/pocket-native/issues/88)) |
 | One-stick handhelds (Dgame, Miniloong Pocket 1 ...) | | | **Controls > Left stick > Touch cursor** puts the touch cursor on the only stick |
-| AYN Thor | Snapdragon 8 Gen 2, two screens | Android | Works, both screens |
+| **AYN Thor** | Snapdragon 8 Gen 2, two screens | Android | **Primary test device for this fork.** Both screens, touch, and the Android launcher (packs, originals, Free up space) are developed and verified here |
 | Android phones | | Android | Works, with touch controls or a gamepad |
 
 Screens other than the R36S's 640x480 work: the layouts follow the
@@ -103,7 +143,7 @@ Rotation** turns the picture for a panel mounted sideways.
 
 | System | State |
 |---|---|
-| ArkOS | The main target. Its EmulationStation lists the `Apricot Native` folder under Ports only with **Scan Ports folder on boot** on (Start > UI Settings) |
+| ArkOS | The main Linux target. Its EmulationStation lists the `Apricot Native` folder under Ports only with **Scan Ports folder on boot** on (Start > UI Settings) |
 | dArkOS, dArkOSRE, ArkOS and dArkOS for clones | Played by testers on R36S clones, the RX6H and the RG52 Mini |
 | Knulli | Played by testers on H700 handhelds. Ports run as root, with no sudo. **Power**'s Balanced and Performance hold the H700's GPU at its top speed, and the game's log says what it got |
 | muOS | Played by testers on H700 handhelds. The screens go through `/dev/fb0`, muOS having no `libgbm`, and both of muOS's pads are read: its kernel's `muOS-Keys` and the one muOS makes itself. **Power**'s Balanced and Performance raise the H700's GPU clock as well as the CPU's |
@@ -112,7 +152,7 @@ Rotation** turns the picture for a panel mounted sideways.
 | BananaOS | Played by testers on the RG DS and the RG DS Plus. Both panels are lit since 0.6.0, the picture stacked as under ROCKNIX |
 | TrimUI's own firmware | Draws on the PowerVR GPU since 0.6.0 |
 | nuubOS | Its desktop keeps the panel while a port runs, so the screens go to a Wayland window there instead, slowly so far |
-| Android 11 or newer, 64-bit | Works on phones, the AYN Thor and the RG DS, with one screen or two. The device's motion sensors stand in for the console's, and the app can build games itself on a phone with 4 GB of memory or more (8 GB for big games) |
+| Android 11 or newer, 64-bit | Primary test platform is the **AYN Thor**; also works on phones and the RG DS, with one screen or two. The device's motion sensors stand in for the console's, and the app can build games itself on a phone with 4 GB of memory or more (8 GB for big games) |
 | AmberELEC | Not yet |
 
 ### The RG DS under ROCKNIX
@@ -149,11 +189,16 @@ screens, choose a section from the picker. With two screens, the companion
 shows the focused setting's description and value, or a game's current value,
 default status and available choices.
 
-The library discovers game folders automatically at launch and when the app
-returns to the foreground; there is no **Add game** button. Tap a ready tile
-to play; a tile needing a build opens its options. Hold a tile or press **Y**
-to open options for any game, including **Pin shortcut** for the Android home
-screen. **Settings > Library** has **Rescan game packs**.
+The library discovers **packs** (settled title folders with `game.3ds`) and
+**originals** (loose dumps) automatically. Tap a ready tile to play; a dump
+cover opens Manage → **Build**. After a dump builds, **Settings › Library ›
+Free up space** can delete the original to reclaim storage. Hold a tile or
+press **Y** for options, including **Pin shortcut**. **Settings > Library**
+has **Rescan game packs**.
+
+Package: `com.micheleyin.apricotnative`. See
+[`design/apricot-native/README.md`](design/apricot-native/README.md) for
+Orchard Mist tokens.
 
 ## Controls
 
@@ -255,16 +300,17 @@ much for a handheld with 1 GB.
 
 | Path | What's in it |
 |---|---|
-| `engine/` | The Zakuro emulator: CPU, GPU, file systems, system services |
+| `engine/` | Zakuro **host** for AOT-recompiled games: CPU helpers, GPU, file systems, system services |
 | `engine/gpu/src/raster/gles.rs` | The OpenGL ES renderer: surfaces, textures, draws and transfers |
 | `engine/gpu/src/raster/gles/` | Its parts: the GLSL (`sources.rs`), building programs and the compiler threads (`programs.rs`), getting pictures onto the panels (`display.rs`) |
-| `recompiler/` | 3dsrecomp, which turns a game's code into ARM64 and C, and the kit's build (`kit.rs`, `compile.rs`) |
+| `recompiler/` | **3dsrecomp** AOT recompiler: game code → ARM64 and C, plus the kit's build (`kit.rs`, `compile.rs`) |
 | `frontend/` | The `pocket-native` program: panel, input, sound, menu, probe |
 | `android/` | The Android app's native side, the build on the phone included |
 | `kit/` | The kit's window |
 | `titles/<title id>/` | Per-game profiles, shader lists and hand-written code overrides |
-| `scripts/` | The kit's build scripts (`build.sh`, `build.ps1`, `container/`), the Android build (`android/`) and what runs on the handheld (`device/`) |
+| `scripts/` | The kit's build scripts (`build.sh`, `build.ps1`, `container/`), the Android build (`scripts/android/`) and what runs on the handheld (`device/`) |
 | `tools/` | Build helpers: title IDs, `.cia` and `.3ds` decryption, the system font, licenses |
+| `AGENTS.md` | Agent / SEO entry: fork lineage, identifiers, where to start |
 
 Apricot Native builds and runs on a Linux PC too, with Mesa's OpenGL ES:
 
@@ -290,12 +336,13 @@ profile and the advanced settings a profile can set.
 ## Credits and license
 
 See [CREDITS.md](CREDITS.md). Apricot Native is under the MIT license,
-like Zakuro, see [LICENSE](LICENSE). The Apricot Native logos are not: they
-are only for my releases and forks I've approved, see the end of
-[LICENSE](LICENSE). The menu font is under the SIL
+like Zakuro and Pocket Native, see [LICENSE](LICENSE). Logos may have
+extra terms at the end of [LICENSE](LICENSE). The menu font is under the SIL
 Open Font License, see [assets/fonts/OFL.txt](assets/fonts/OFL.txt).
 Every build also puts `LICENSE`, `CREDITS.md`, `OFL.txt` and
 `THIRD_PARTY_LICENSES.txt` in `Apricot Native/apricot-native`.
 
 Apricot Native is not affiliated with or endorsed by Nintendo. Nintendo
-3DS and the game names are trademarks of their owners.
+3DS and the game names are trademarks of their owners. Not affiliated with
+upstream Pocket Native releases beyond this being a public fork of that
+codebase.
