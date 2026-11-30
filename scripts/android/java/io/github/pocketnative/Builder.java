@@ -78,23 +78,47 @@ public final class Builder extends Service {
     }
 
     @Override
+    public void onCreate() {
+        super.onCreate();
+        BuildTrace.installCrashHook(this);
+        BuildTrace.mark(this, "builder onCreate");
+    }
+
+    @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        BuildTrace.mark(this, "builder onStartCommand begin startId=" + startId
+                + " busy=" + busy + " intent=" + (intent == null ? "null" : "ok"));
         ArrayList<String> roms = intent == null ? null : intent.getStringArrayListExtra("roms");
         // Answer startForegroundService before any native load or other work —
         // otherwise Android kills the launcher process (reason 4).
-        ensureForeground("Building games", "Starting…");
+        try {
+            ensureForeground("Building games", "Starting…");
+            BuildTrace.mark(this, "builder ensureForeground ok");
+        } catch (RuntimeException error) {
+            BuildTrace.mark(this, "builder ensureForeground threw", error);
+            throw error;
+        }
         if (busy) {
+            BuildTrace.mark(this, "builder already busy; handshake only");
             // Handshake answered; leave the in-progress build's FGS alone.
             return START_NOT_STICKY;
         }
         String gamesPath = intent == null ? null : intent.getStringExtra("games");
         if (roms == null || roms.isEmpty() || gamesPath == null || gamesPath.isEmpty()) {
+            BuildTrace.mark(this, "builder idle empty roms="
+                    + (roms == null ? "null" : Integer.toString(roms.size()))
+                    + " gamesPath=" + gamesPath);
             failIdle(startId, "Nothing to build", "The build request had no game to compile.");
             return START_NOT_STICKY;
         }
+        BuildTrace.mark(this, "builder ensureNative begin");
+        long nativeAt = android.os.SystemClock.elapsedRealtime();
         try {
             ensureNative();
+            BuildTrace.mark(this, "builder ensureNative ok in "
+                    + (android.os.SystemClock.elapsedRealtime() - nativeAt) + "ms");
         } catch (UnsatisfiedLinkError | ExceptionInInitializerError error) {
+            BuildTrace.mark(this, "builder ensureNative failed", error);
             failIdle(startId, "Builder failed to start",
                     error.getMessage() == null ? error.toString() : error.getMessage());
             return START_NOT_STICKY;
@@ -105,6 +129,10 @@ public final class Builder extends Service {
         String buildRoot = intent.getStringExtra("build_root");
         receiver = intent.getParcelableExtra("receiver");
         count = roms.size();
+        BuildTrace.mark(this, "builder work start count=" + count
+                + " games=" + gamesPath
+                + " first=" + roms.get(0)
+                + " receiver=" + (receiver == null ? "null" : "ok"));
         shown.setContentTitle("Building games").setContentText("Starting…").setOngoing(true);
         getSystemService(NotificationManager.class).notify(SHOWN, shown.build());
         String keys = intent.getStringExtra("keys");
@@ -112,6 +140,7 @@ public final class Builder extends Service {
         precache = intent.getBooleanExtra("precache", true);
         File games = new File(gamesPath);
         new Thread(() -> {
+            BuildTrace.mark(Builder.this, "builder worker thread running");
             int built = 0;
             StringBuilder failed = new StringBuilder();
             try {
@@ -162,8 +191,11 @@ public final class Builder extends Service {
             finished.putInt("built", built);
             tell(FINISHED, finished);
             busy = false;
+            BuildTrace.mark(Builder.this, "builder worker finished built=" + built
+                    + " of " + count);
             stopSelf();
         }).start();
+        BuildTrace.mark(this, "builder onStartCommand handed off to worker");
         return START_NOT_STICKY;
     }
 
@@ -176,9 +208,11 @@ public final class Builder extends Service {
      * and can burn the FGS handshake window (reason-4 kill of the UI).
      */
     private void ensureForeground(String title, String text) {
+        BuildTrace.mark(this, "ensureForeground begin");
         NotificationManager manager = getSystemService(NotificationManager.class);
         manager.createNotificationChannel(new NotificationChannel(CHANNEL, "Building games",
                 NotificationManager.IMPORTANCE_LOW));
+        BuildTrace.mark(this, "ensureForeground channel ready");
         if (shown == null) {
             shown = new Notification.Builder(this, CHANNEL)
                     .setSmallIcon(android.R.drawable.stat_sys_download)
@@ -190,13 +224,16 @@ public final class Builder extends Service {
             shown.setContentTitle(title).setContentText(text).setOngoing(true);
         }
         // Promote first with a bare notification — attach the tap target after.
+        BuildTrace.mark(this, "ensureForeground startForeground call");
         startForeground(SHOWN, shown.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+        BuildTrace.mark(this, "ensureForeground startForeground returned");
         Intent openApp = new Intent().setClassName(getPackageName(),
                 "io.github.pocketnative.Launcher");
         openApp.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         shown.setContentIntent(PendingIntent.getActivity(this, 0, openApp,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
         manager.notify(SHOWN, shown.build());
+        BuildTrace.mark(this, "ensureForeground content intent attached");
     }
 
     /** Tear down an idle FGS start that has nothing left to do. */
