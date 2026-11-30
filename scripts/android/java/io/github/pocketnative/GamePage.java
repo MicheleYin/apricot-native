@@ -116,10 +116,8 @@ final class GamePage {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         boolean wide = context.getResources().getConfiguration().screenWidthDp >= 600;
-        page.addView(PocketUi.header(context, PocketUi.back(context, view -> callbacks.onClose()),
-                model.title, null), PocketUi.fill());
-        page.addView(overview(context, model, callbacks, wide),
-                PocketUi.gapTop(context, PocketUi.GAP));
+        // Back + title live in the Launcher bar; overview keeps the cover/name (no second header/Close).
+        page.addView(overview(context, model, callbacks, wide));
         page.addView(PocketUi.section(context, "Game areas"),
                 PocketUi.gapTop(context, PocketUi.SECTION_GAP));
         page.addView(areaHub(context, model, callbacks, wide),
@@ -137,12 +135,9 @@ final class GamePage {
         actions.addView(move, actionParams(context, wide));
         page.addView(actions, PocketUi.gapTop(context, PocketUi.SPACE_2));
 
-        LinearLayout secondary = PocketUi.pair(context,
-                PocketUi.button(context, "Pin shortcut", PocketUi.Kind.QUIET,
-                        view -> callbacks.onPinShortcut(model.id)),
-                PocketUi.button(context, "Close", PocketUi.Kind.QUIET,
-                        view -> callbacks.onClose()));
-        page.addView(secondary, PocketUi.gapTop(context, PocketUi.GAP));
+        page.addView(PocketUi.button(context, "Pin shortcut", PocketUi.Kind.QUIET,
+                view -> callbacks.onPinShortcut(model.id)),
+                PocketUi.gapTop(context, PocketUi.GAP));
         scroll.addView(page);
         return scroll;
     }
@@ -170,7 +165,7 @@ final class GamePage {
 
         LinearLayout details = new LinearLayout(context);
         details.setOrientation(LinearLayout.VERTICAL);
-        details.addView(PocketUi.heading(context, model.title));
+        // Game title is the Launcher bar heading; overview shows id + status only.
         details.addView(PocketUi.small(context, "Title ID  ·  " + model.id));
         TextView readiness = PocketUi.status(context, model.launchStatus, model.ready);
         details.addView(readiness, PocketUi.gapTop(context, PocketUi.SPACE_2));

@@ -89,22 +89,25 @@ final class LibraryPage {
         root.setLayoutParams(new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
+        // App title lives in the Launcher bar (peanuts Home: brand only, no "Library" page header).
         folderButton = PocketUi.button(context, model.folderActionLabel, PocketUi.Kind.PRIMARY,
                 view -> {
                     if (callbacks != null) callbacks.onLibraryFolderAction();
                 });
-        root.addView(PocketUi.header(context, null, "Library", folderButton));
 
         TextView hint = PocketUi.small(context,
                 "Games come from your base game folder. They are listed automatically; build one later when you want to play.");
-        root.addView(hint, PocketUi.gapTop(context, PocketUi.SPACE_1));
+        root.addView(hint);
 
         LinearLayout tools = PocketUi.row(context);
         tools.setGravity(Gravity.CENTER_VERTICAL);
+        tools.addView(folderButton, PocketUi.wrap());
         findButton = PocketUi.button(context, "Find", PocketUi.Kind.QUIET, view -> findDialog());
         findButton.setContentDescription("Find games");
         styleFindButton("");
-        tools.addView(findButton, PocketUi.wrap());
+        LinearLayout.LayoutParams findParams = PocketUi.wrap();
+        findParams.leftMargin = PocketUi.dp(context, PocketUi.SPACE_2);
+        tools.addView(findButton, findParams);
         filters = PocketUi.row(context);
         filters.setGravity(Gravity.CENTER_VERTICAL);
         filters.setTag("library-filters");
