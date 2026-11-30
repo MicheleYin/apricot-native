@@ -181,6 +181,9 @@ public final class Launcher extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        BuildTrace.installCrashHook(this);
+        BuildTrace.mark(this, "launcher onCreate sdk=" + Build.VERSION.SDK_INT
+                + " app=" + version());
         unpackProfiles();
         Haptics.refresh(this);
         Motion.refresh(this);
@@ -2644,16 +2647,21 @@ public final class Launcher extends Activity {
 
     /** Start building this library game immediately — no Build queue or folder pickers. */
     private void rebuildGame(File folder) {
+        BuildTrace.mark(this, "rebuildGame path=" + (folder == null ? "null" : folder.getPath()));
         if (!isCanonicalLocation(folder)) {
+            BuildTrace.mark(this, "rebuildGame abort: not canonical");
             Toast.makeText(this, "This is an older copy. Make the game's remembered folder available before rebuilding it.",
                     Toast.LENGTH_LONG).show();
             return;
         }
         if (saveFlowActive) {
+            BuildTrace.mark(this, "rebuildGame abort: save flow active");
             Toast.makeText(this, "Finish managing the save first", Toast.LENGTH_LONG).show();
             return;
         }
         if (building || busyBuilding()) {
+            BuildTrace.mark(this, "rebuildGame abort: already building=" + building
+                    + " busyBuilding=" + busyBuilding());
             Toast.makeText(this,
                     "Building now: progress is on the cover.",
                     Toast.LENGTH_LONG).show();
@@ -2666,11 +2674,16 @@ public final class Launcher extends Activity {
 
     /** Phone capability gate shared by the Build queue and one-tap per-game Build. */
     private void runBuildCapabilityCheck(Runnable proceed) {
+        BuildTrace.mark(this, "capability check: ensureNative begin");
         String[] verdict;
         try {
             Builder.ensureNative();
+            BuildTrace.mark(this, "capability check: ensureNative ok, judge begin");
             verdict = Builder.judge().split("\n", 3);
+            BuildTrace.mark(this, "capability check: judge=" + verdict[0]
+                    + (verdict.length > 1 ? " jobs=" + verdict[1] : ""));
         } catch (LinkageError error) {
+            BuildTrace.mark(this, "capability check: native missing", error);
             Toast.makeText(this, "Building isn't in this version of the app", Toast.LENGTH_LONG).show();
             return;
         }
@@ -2704,11 +2717,15 @@ public final class Launcher extends Activity {
      * pick: the pack's own {@code game.3ds} is the input (settled rebuild).
      */
     private void startImmediateGameBuild(File folder) {
+        BuildTrace.mark(this, "startImmediateGameBuild path="
+                + (folder == null ? "null" : folder.getPath()));
         if (folder == null || !new File(folder, "game.3ds").isFile()) {
+            BuildTrace.mark(this, "startImmediateGameBuild abort: no game.3ds");
             Toast.makeText(this, "This game has no game.3ds to build", Toast.LENGTH_LONG).show();
             return;
         }
         if (configuredGameRoot() == null) {
+            BuildTrace.mark(this, "startImmediateGameBuild abort: no packs root");
             PocketUi.dialog(this).setTitle("Packs folder needed")
                     .setMessage("Build uses this title's pack folder (game.3ds). Choose a packs folder under Settings > Storage first. An originals folder is only for loose dumps you have not settled yet.")
                     .setPositiveButton("Open Storage", (d, w) -> {
@@ -3173,7 +3190,12 @@ public final class Launcher extends Activity {
 
     /** the ticked games built one after another by Builder, in its own process, its progress coming back here. */
     private void startBuilds() {
+        BuildTrace.mark(this, "startBuilds queue=" + buildQueue.size()
+                + " notifyPerm=" + (Build.VERSION.SDK_INT < 33 ? "n/a"
+                : (checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+                        == android.content.pm.PackageManager.PERMISSION_GRANTED ? "granted" : "denied")));
         if (storageMoveActive) {
+            BuildTrace.mark(this, "startBuilds abort: storage move");
             Toast.makeText(this, "Wait for the game storage copy to finish", Toast.LENGTH_LONG).show();
             return;
         }
@@ -3196,10 +3218,12 @@ public final class Launcher extends Activity {
             }
         }
         if (uris.isEmpty()) {
+            BuildTrace.mark(this, "startBuilds abort: empty uris");
             Toast.makeText(this, "Nothing to build", Toast.LENGTH_LONG).show();
             return;
         }
         if (cia > 0 && !keysFile().isFile()) {
+            BuildTrace.mark(this, "startBuilds abort: cia without keys");
             PocketUi.dialog(this).setTitle("Console keys needed")
                     .setMessage(cia + (cia == 1 ? " of these is a .cia" : " of these are .cia files")
                             + ", which can't be built without your console's keys. Add them under Settings > 3DS system > Console keys.")
@@ -3210,11 +3234,13 @@ public final class Launcher extends Activity {
         try {
             gameRoot = selectedGames();
         } catch (IOException error) {
+            BuildTrace.mark(this, "startBuilds abort: games unavailable", error);
             PocketUi.dialog(this).setTitle("Game storage unavailable")
                     .setMessage(error.getMessage()).setPositiveButton("OK", null).show();
             return;
         }
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            BuildTrace.mark(this, "startBuilds requesting POST_NOTIFICATIONS");
             requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 0);
         }
         Intent build = new Intent(this, Builder.class)
@@ -3228,9 +3254,14 @@ public final class Launcher extends Activity {
                 .putExtra("games", gameRoot.getPath())
                 .putExtra("receiver", progress)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        BuildTrace.mark(this, "startForegroundService begin roms=" + uris.size()
+                + " games=" + gameRoot.getPath()
+                + " first=" + (uris.isEmpty() ? "-" : uris.get(0)));
         try {
             startForegroundService(build);
+            BuildTrace.mark(this, "startForegroundService returned");
         } catch (RuntimeException error) {
+            BuildTrace.mark(this, "startForegroundService threw", error);
             Toast.makeText(this, "Could not start the builder: " + error.getMessage(),
                     Toast.LENGTH_LONG).show();
             return;
@@ -3277,6 +3308,8 @@ public final class Launcher extends Activity {
                 publishLiveBuildProgress(false);
             } else if (code == GAME_DONE) {
                 String error = data.getString("error");
+                BuildTrace.mark(Launcher.this, "progress GAME_DONE name=" + name
+                        + " error=" + (error == null ? "none" : error));
                 if (error != null) {
                     buildFailures += name + ": " + error + "\n";
                 }
@@ -3284,6 +3317,8 @@ public final class Launcher extends Activity {
                 takeBuiltQuietly();
                 publishLiveBuildProgress(true);
             } else if (code == FINISHED) {
+                BuildTrace.mark(Launcher.this, "progress FINISHED built=" + data.getInt("built")
+                        + " of " + count);
                 building = false;
                 int built = data.getInt("built");
                 buildCurrentIndeterminate = false;
@@ -5011,6 +5046,7 @@ public final class Launcher extends Activity {
         StringBuilder report = new StringBuilder("Pocket Native " + version() + ", "
                 + Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE + "\n");
         appendExitInfo(report);
+        appendBuildTrace(report);
         appendGameLogs(report, game);
         return report.toString();
     }
@@ -5019,20 +5055,48 @@ public final class Launcher extends Activity {
         StringBuilder report = new StringBuilder("Pocket Native game report\n")
                 .append(gameDiagnosticSummary(game)).append("\n\nRecent Android process exits:\n");
         appendExitInfo(report);
+        appendBuildTrace(report);
         appendGameLogs(report, game);
         return report.toString();
     }
 
+    private void appendBuildTrace(StringBuilder report) {
+        report.append("\n== build-start.log ==\n");
+        report.append(BuildTrace.readForReport(this));
+    }
+
+    private static String exitReasonName(int reason) {
+        switch (reason) {
+            case 1: return "EXIT_SELF";
+            case 2: return "SIGNALED";
+            case 3: return "LOW_MEMORY";
+            case 4: return "CRASH";
+            case 5: return "CRASH_NATIVE";
+            case 6: return "ANR";
+            case 7: return "INITIALIZATION";
+            case 8: return "PERMISSION_CHANGE";
+            case 9: return "EXCESSIVE_RESOURCE_USAGE";
+            case 10: return "USER_REQUESTED";
+            case 11: return "USER_STOPPED";
+            case 12: return "DEPENDENCY_DIED";
+            case 13: return "OTHER";
+            case 14: return "FREEZER";
+            default: return "UNKNOWN";
+        }
+    }
+
     private void appendExitInfo(StringBuilder report) {
         for (android.app.ApplicationExitInfo exit : getSystemService(ActivityManager.class)
-                .getHistoricalProcessExitReasons(null, 0, 10)) {
+                .getHistoricalProcessExitReasons(null, 0, 20)) {
             String description = exit.getDescription();
             if (description == null || description.isEmpty()) {
                 description = "no description";
             }
             report.append(exit.getProcessName()).append(" ended ")
                     .append(new java.util.Date(exit.getTimestamp())).append(", reason ")
-                    .append(exit.getReason()).append(", status ").append(exit.getStatus())
+                    .append(exit.getReason()).append('(').append(exitReasonName(exit.getReason()))
+                    .append("), status ").append(exit.getStatus())
+                    .append(", importance ").append(exit.getImportance())
                     .append(", ").append(description).append('\n');
             try {
                 java.io.InputStream trace = exit.getTraceInputStream();
@@ -5044,7 +5108,7 @@ public final class Launcher extends Activity {
                 int n;
                 while ((n = trace.read(chunk)) > 0) {
                     sink.write(chunk, 0, n);
-                    if (sink.size() > 4000) {
+                    if (sink.size() > 8000) {
                         break;
                     }
                 }
