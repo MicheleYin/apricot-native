@@ -1357,26 +1357,13 @@ public final class Launcher extends Activity {
     }
 
     private boolean requestLibraryGameFocus(View view, String gameId) {
+        if (LibraryCovers.isCardTag(view.getTag(), gameId) && view.isFocusable()) {
+            return view.requestFocus();
+        }
         if (!(view instanceof ViewGroup)) return false;
         ViewGroup group = (ViewGroup) view;
-        if (containsGameId(group, gameId) && group.isFocusable()) {
-            return group.requestFocus();
-        }
         for (int i = 0; i < group.getChildCount(); i++) {
             if (requestLibraryGameFocus(group.getChildAt(i), gameId)) return true;
-        }
-        return false;
-    }
-
-    private boolean containsGameId(View view, String gameId) {
-        if (view instanceof TextView && gameId.contentEquals(((TextView) view).getText())) {
-            return true;
-        }
-        if (view instanceof ViewGroup) {
-            ViewGroup group = (ViewGroup) view;
-            for (int i = 0; i < group.getChildCount(); i++) {
-                if (containsGameId(group.getChildAt(i), gameId)) return true;
-            }
         }
         return false;
     }

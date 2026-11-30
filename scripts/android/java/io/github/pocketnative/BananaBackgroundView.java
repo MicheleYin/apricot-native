@@ -40,7 +40,10 @@ final class BananaBackgroundView extends View implements Choreographer.FrameCall
         paint.setAlpha(baseAlpha);
         shard.setColor(PocketUi.bananaDeepColor());
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        // Tap pops a banana; never take D-pad / keyboard focus from the library grid.
         setClickable(true);
+        setFocusable(false);
+        setFocusableInTouchMode(false);
     }
 
     void setRunning(boolean on) {
