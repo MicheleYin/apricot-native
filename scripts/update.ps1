@@ -10,8 +10,8 @@ param(
 )
 
 $repo = Split-Path -Parent $PSScriptRoot
-$releases = if ($env:POCKET_NATIVE_RELEASES) { $env:POCKET_NATIVE_RELEASES } else { "https://api.github.com/repos/whovian64/pocket-native/releases/latest" }
-$headers = @{ "User-Agent" = "pocket-native" }
+$releases = if ($env:APRICOT_NATIVE_RELEASES) { $env:APRICOT_NATIVE_RELEASES } elseif ($env:POCKET_NATIVE_RELEASES) { $env:POCKET_NATIVE_RELEASES } else { "https://api.github.com/repos/MicheleYin/apricot-native/releases/latest" }
+$headers = @{ "User-Agent" = "apricot-native" }
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
 $current = [regex]::Match((Get-Content -Raw -LiteralPath (Join-Path $repo "Cargo.toml")), '(?m)^version = "(.+)"').Groups[1].Value
@@ -73,7 +73,10 @@ if (Test-Path -LiteralPath $bin) {
     Remove-Item -Recurse -Force -LiteralPath (Join-Path $old "bin") -ErrorAction SilentlyContinue
     Move-Item -LiteralPath $bin -Destination $old
 }
-$asset = $release.assets | Where-Object { $_.name -like "pocket-native-bin-*-windows.zip" } | Select-Object -First 1
+$asset = $release.assets | Where-Object { $_.name -like "apricot-native-bin-*-windows.zip" } | Select-Object -First 1
+if (-not $asset) {
+    $asset = $release.assets | Where-Object { $_.name -like "pocket-native-bin-*-windows.zip" } | Select-Object -First 1
+}
 if ($asset) {
     Write-Host "== downloading the kit's programs"
     try {

@@ -31,5 +31,16 @@ final class BuildInfo {
     static final String ZAKURO_UPSTREAM = "fearkov/zakuro";
     static final String RECOMPILER_UPSTREAM = "fearkov/3dsrecomp";
 
+    /** GitHub owner/repo that publishes Apricot Native releases. */
+    static final String RELEASES_REPO = "MicheleYin/apricot-native";
+    /** Latest-release API used by Settings › App › Check for update. */
+    static final String RELEASES_API =
+            "https://api.github.com/repos/" + RELEASES_REPO + "/releases/latest";
+    /** Human-facing releases page. */
+    static final String RELEASES_PAGE =
+            "https://github.com/" + RELEASES_REPO + "/releases/latest";
+    /** Preferred play APK asset name on each GitHub Release. */
+    static final String RELEASE_APK_NAME = "apricot-native.apk";
+
     private BuildInfo() {}
 }

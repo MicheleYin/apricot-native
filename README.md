@@ -27,7 +27,8 @@ dual-screen · Anbernic RG DS · R36S · ArkOS · ROCKNIX · Zakuro · Orchard M
 **[Start here](START_HERE.md)** to play · [Compatibility](docs/compatibility.md) ·
 [Handhelds](#handhelds) · [Systems](#systems) ·
 [For agents](AGENTS.md) ·
-[Upstream releases](https://github.com/whovian64/pocket-native/releases/latest)
+[Apricot releases](https://github.com/MicheleYin/apricot-native/releases/latest) ·
+[Upstream Pocket Native](https://github.com/whovian64/pocket-native/releases/latest)
 
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/fZ7Q9hmWCd)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/whovian64)
@@ -131,7 +132,7 @@ run at 60 fps, we won't know till you try it.
 The [compatibility list](docs/compatibility.md) has what's known for
 each game, and the kit's window shows it next to each game you add. Tried
 one that isn't on it? Please
-[open an issue](https://github.com/MicheleYin/pocket-native/issues)
+[open an issue](https://github.com/MicheleYin/apricot-native/issues)
 on this fork or upstream, working or not, with the game's `log.txt`.
 
 ## Handhelds
