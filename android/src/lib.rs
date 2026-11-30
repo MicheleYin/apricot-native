@@ -88,6 +88,9 @@ fn android_main(app: AndroidApp) {
     }
     ACTIVITY.store(app.activity_as_ptr(), Ordering::Relaxed);
     VM.store(app.vm_as_ptr(), Ordering::Relaxed);
+    if let Err(error) = register_menu_back(&app) {
+        log::warn!("could not register Game.menuBack: {error}");
+    }
     let _ = pocket_native::BEFORE_EXIT.set(finish);
     {
         let pad = pad.clone();
@@ -203,10 +206,19 @@ fn set_up(own: &Path, folder: &Path, data: &Path) {
 fn handle(event: &InputEvent, pad: &std::sync::Mutex<Pad>, size: (i32, i32)) -> InputStatus {
     match event {
         InputEvent::KeyEvent(key) => {
+            // system Back: consume so Android does not finish the activity, and
+            // pulse MENU_BACK (same as Game.onBackPressed) — not FN, so a KeyEvent
+            // plus onBackPressed for one press cannot open and immediately close
+            if key.key_code() == Keycode::Back {
+                if key.action() == KeyAction::Up {
+                    input::MENU_BACK.store(true, Ordering::Relaxed);
+                }
+                return InputStatus::Handled;
+            }
             let Some(code) = button(key.key_code()) else { return InputStatus::Unhandled };
             let mut pad = pad.lock().unwrap();
-            // a phone's own back and menu keys leave the touch controls up
-            pad.pad_used |= !matches!(key.key_code(), Keycode::Back | Keycode::Menu);
+            // a phone's own menu key leaves the touch controls up
+            pad.pad_used |= key.key_code() != Keycode::Menu;
             match key.action() {
                 KeyAction::Down => {
                     pad.keys.insert(code);
@@ -300,8 +312,8 @@ fn button(key: Keycode) -> Option<u16> {
         Keycode::ButtonThumbr => R3,
         Keycode::ButtonSelect => SELECT,
         Keycode::ButtonStart => START,
-        // Back too, which a phone has in place of FN
-        Keycode::ButtonMode | Keycode::Menu | Keycode::Back => FN,
+        // Menu / mode open the menu like FN; system Back is MENU_BACK in handle()
+        Keycode::ButtonMode | Keycode::Menu => FN,
         Keycode::DpadUp | Keycode::DpadDown | Keycode::DpadLeft | Keycode::DpadRight => {
             HATS_AS_KEYS.store(true, Ordering::Relaxed);
             match key {
@@ -397,6 +409,34 @@ fn show_second_screen(app: &AndroidApp) -> Result<bool, String> {
         let _ = env.exception_clear();
     }
     found.map_err(|e| e.to_string())
+}
+
+/// registers Game.menuBack so Java's onBackPressed can step the menu without
+/// finishing the activity (gesture Back often never reaches the native queue).
+fn register_menu_back(app: &AndroidApp) -> Result<(), String> {
+    // SAFETY: the activity's VM and activity, which live as long as the app
+    let (vm, activity) = unsafe { (JavaVM::from_raw(app.vm_as_ptr().cast()).map_err(|e| e.to_string())?, JObject::from_raw(app.activity_as_ptr().cast())) };
+    let mut env = vm.attach_current_thread_permanently().map_err(|e| e.to_string())?;
+    let found = (|| -> jni::errors::Result<()> {
+        let loader = env.call_method(&activity, "getClassLoader", "()Ljava/lang/ClassLoader;", &[])?.l()?;
+        let name = env.new_string("io.github.pocketnative.Game")?;
+        let class: JClass = env.call_method(&loader, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;", &[JValue::Object(&name)])?.l()?.into();
+        let methods = [NativeMethod { name: "menuBack".into(), sig: "()V".into(), fn_ptr: menu_back as *mut c_void }];
+        env.register_native_methods(&class, &methods)?;
+        // tell the activity the native entry is live (Game.menuBackRegistered)
+        env.call_static_method(&class, "menuBackRegistered", "()V", &[])?;
+        Ok(())
+    })();
+    if env.exception_check().unwrap_or(false) {
+        let _ = env.exception_describe();
+        let _ = env.exception_clear();
+    }
+    found.map_err(|e| e.to_string())
+}
+
+/// Game.onBackPressed: one level of menu / keyboard back, not finish().
+extern "system" fn menu_back(_env: JNIEnv, _class: JClass) {
+    input::MENU_BACK.store(true, Ordering::Relaxed);
 }
 
 /// SecondScreen's surface, new or changed: its window goes to the renderer.

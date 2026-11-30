@@ -32,6 +32,7 @@ import android.provider.OpenableColumns;
 import android.util.TypedValue;
 import android.view.Display;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
@@ -1561,7 +1562,25 @@ public final class Launcher extends Activity {
         }
     }
 
+    /**
+     * Controller B is Back in the launcher (Peanuts PadFocus.isBack): step out
+     * of Device / Build instead of finishing the activity.
+     */
     @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        int code = event.getKeyCode();
+        if (code == KeyEvent.KEYCODE_BUTTON_B
+                && (devicePage.getVisibility() == View.VISIBLE || buildPage.getVisibility() == View.VISIBLE)) {
+            if (event.getAction() == KeyEvent.ACTION_UP) {
+                onBackPressed();
+            }
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
     public void onBackPressed() {
         if (devicePage.getVisibility() == View.VISIBLE) {
             showDevice(false);

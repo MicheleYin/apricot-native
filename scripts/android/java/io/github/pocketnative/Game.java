@@ -20,6 +20,16 @@ import java.util.concurrent.TimeUnit;
  * comes in the "game" extra, which android_main reads.
  */
 public final class Game extends NativeActivity {
+    /** set from native once android_main has registered {@link #menuBack}. */
+    private static volatile boolean menuBackReady;
+
+    /** native: pulse system-Back into the frontend (open / step out of the menu). */
+    private static native void menuBack();
+
+    static void menuBackRegistered() {
+        menuBackReady = true;
+    }
+
     @Override
     protected void onCreate(Bundle state) {
         String orientation = getIntent().getStringExtra("orientation");
@@ -56,6 +66,26 @@ public final class Game extends NativeActivity {
             bars.hide(WindowInsets.Type.systemBars());
             bars.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
         }
+    }
+
+    /**
+     * System Back / gesture: open or step out of the in-game menu (Peanuts
+     * behaviour), never finish the activity. Gesture Back often never reaches
+     * the native input queue as KEYCODE_BACK, so this path is required.
+     * Controller B still goes to native as the game's B (and the menu's Back).
+     */
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        if (menuBackReady) {
+            try {
+                menuBack();
+                return;
+            } catch (UnsatisfiedLinkError ignored) {
+                // native not registered yet; fall through
+            }
+        }
+        // before native is up, still do not finish — the game is starting
     }
 
     /**

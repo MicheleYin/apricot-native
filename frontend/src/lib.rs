@@ -9,8 +9,9 @@
 //! turns the d-pad into the circle pad or the touch cursor, L3 doing for FN
 //! in these, the right stick moves the touch cursor and R2 touches, or tilts
 //! the console with L2 held, and R3 makes it the C-stick with L2 and R2 as
-//! ZL and ZR, and back. Reset in the menu exits with 3, for the
-//! launcher to start the game again.
+//! ZL and ZR, and back. On Android, system Back / gesture opens the menu or
+//! steps out a page (never finishes the activity). Reset in the menu exits
+//! with 3, for the launcher to start the game again.
 //!
 //! pocket-native --probe <rom> [frames] tries a game as fast as it runs and
 //! writes a report of how it went, see probe.rs.
@@ -331,10 +332,14 @@ pub fn run(mut args: Vec<String>) {
         if let Some((_, scripted)) = keys_script.iter().rev().find(|(from, _)| *from <= tick) {
             keys = scripted.clone();
         }
+        // Android's system Back / gesture (MENU_BACK): one level out of the
+        // menu or keyboard, or open the menu, instead of finishing the activity
+        let menu_back = input::MENU_BACK.swap(false, std::sync::atomic::Ordering::Relaxed);
+
         // the touch controls moved and sized with the game paused under them,
         // until Done or FN
         if controls.editing() {
-            let fn_pressed = keys.contains(&FN) && !held.contains(&FN);
+            let fn_pressed = (keys.contains(&FN) && !held.contains(&FN)) || menu_back;
             if controls.edit(&font, zakuro_gpu::layout_size(), layout::shown(&settings), &fingers, fn_pressed) {
                 next = Instant::now();
             } else {
@@ -378,6 +383,12 @@ pub fn run(mut args: Vec<String>) {
         fn_alone &= !tapped;
         // L3 and R2 together do the same, for handhelds with no FN
         let tapped = tapped || [L3, R2].iter().all(|key| keys.contains(key)) && ![L3, R2].iter().all(|key| held.contains(key));
+        // system Back while the menu is closed opens it; while open, B below
+        // steps out a page (Peanuts: Back never finishes the game activity)
+        let tapped = tapped || (menu_back && !menu.open && typing.is_none());
+        if menu_back && menu.open {
+            keys.insert(B);
+        }
 
         if let Some(open) = typing.as_mut() {
             // a finger in the keyboard's pixels, over the bottom screen
@@ -390,7 +401,13 @@ pub fn run(mut args: Vec<String>) {
                 }
                 _ => None,
             };
-            match open.input(&keys, finger) {
+            // system Back cancels the keyboard (leftmost button, usually Cancel)
+            let outcome = if menu_back {
+                keyboard::Outcome::Answer(open.text().to_owned(), 0)
+            } else {
+                open.input(&keys, finger)
+            };
+            match outcome {
                 keyboard::Outcome::None => {}
                 keyboard::Outcome::Redraw => typing_drawn = false,
                 keyboard::Outcome::Answer(text, button) => {

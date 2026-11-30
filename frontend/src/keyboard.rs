@@ -73,6 +73,11 @@ impl Keyboard {
         Keyboard { request, text, page: 0, row, column: 0, last: keys.clone(), held: 0, touching, note: None }
     }
 
+    /// the text typed so far, for cancelling from Android's system Back.
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
     /// the rows of keys showing, a number pad's or the page's letters.
     fn rows(&self) -> Vec<Vec<char>> {
         match self.request.numpad {

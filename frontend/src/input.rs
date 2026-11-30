@@ -102,6 +102,11 @@ static SHARED: std::sync::OnceLock<Arc<Mutex<Pad>>> = std::sync::OnceLock::new()
 /// saves the settings and ends it, as quitting from the menu does.
 pub static QUIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// set once when Android's system Back / gesture should go back a screen:
+/// open or step out of the menu (or cancel the software keyboard) instead of
+/// finishing the activity. Cleared when the frontend takes it.
+pub static MENU_BACK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// the pad for the program around the frontend to fill, the same one each
 /// call, which the frontend then reads in place of evdev.
 pub fn share() -> Arc<Mutex<Pad>> {
