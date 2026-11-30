@@ -24,8 +24,8 @@ Branch `feature/android-app-feature-parity` already landed banana chrome, search
 
 | Peanuts screen | Pocket equivalent | Status |
 | --- | --- | --- |
-| Home / library grid (`Library.java`) | `LibraryPage` + `Launcher` | **Closer** — cover grid (3/4 cols) + focus scale/launch feel; still missing banana background art, Manage sheet parity, hidden-games toggle, Not Supported filter semantics |
-| Settings hub (10 section tiles, `SettingsSections`) | `SettingsPage` + `PageModels.deviceSettings` | **Partial** — `pi_*` icons + App Feel toggles; still one data-driven list / rail, not hub-of-tiles → section pages |
+| Home / library grid (`Library.java`) | `LibraryPage` + `Launcher` | **Closer** — cover grid, banana background, Y/long-press Manage sheet, first-run setup card; still missing hidden-games toggle / Not Supported filter |
+| Settings hub (10 section tiles, `SettingsSections`) | `SettingsPage` + `PageModels.deviceSettings` | **Closer** — hub tiles → section pages + Help/About; value-dependent icons / Smooth Experience still thin |
 | Settings search sheet | `SettingsPage.openSearch` + `PocketUi.prepareSearchSheet` | **Close** — IME / B handling present |
 | Game page areas (`GamePage` + `GameAreas`) | `GamePage` areas | **Partial** — areas use `pi_*` names; missing Mods & Cheats chrome, Companion area, L1/R1 area step, Y-to-Play, second-screen explain panel |
 | Per-game settings rows | Host-driven `SettingsPage` from game settings | **Closer** — `Icons.tile` on rows; help/grouping still thinner |
@@ -205,17 +205,17 @@ Back gesture / `KEYCODE_BACK` / controller **B** sometimes leave the app (or fin
 - Focus ring for controller ✅
 - Settings toggles for haptics/motion ✅ (menu sounds still open)
 
-### Phase 3 — Settings IA
+### Phase 3 — Settings IA — **mostly done**
 
-- Hub sections data model (Pocket-flavoured `SettingsSections`)
-- Section pages + hub Back behaviour
-- Help/About parity as applicable to 3DS
+- Hub tiles → section pages + Back to hub ✅
+- Help/About sections ✅
+- Still open: value-dependent icons, Smooth Experience / menu sounds
 
 ### Phase 4 — Library + game page structure — **partial**
 
-- Cover grid ✅; Manage sheet + empty state still open
+- Cover grid ✅; Manage sheet ✅; empty/setup + banana background ✅
 - Game page area tiles, L1/R1, Y-to-Play, Back-to-tiles
-- Second-screen focus explain
+- Second-screen focus explain (hub explain landed; row explain still thinner)
 
 ### Phase 5 — In-game chrome — **partial**
 
@@ -255,10 +255,10 @@ Back gesture / `KEYCODE_BACK` / controller **B** sometimes leave the app (or fin
 
 ## 12. Immediate next implementation PR (recommended)
 
-Done: Phase 0 Back/B; Phase 1 icons; Phase 2 Feel (+ App toggles); library cover grid; in-game Look + `step_back`.
+Done: Phase 0–3 (Back/B, icons, Feel, settings hub); library cover grid + Manage + empty/banana; in-game Look + `step_back`.
 
 Next:
 
-1. Settings hub IA (tiles → section pages) + Help/About.
-2. Library Manage sheet / empty state / banana background.
-3. Game-page L1/R1 / Y-to-Play; in-game `pis_*` + MenuFeel; keyboard sheet parity.
+1. Game-page L1/R1 / Y-to-Play / Mods·Cheats·Companion chrome.
+2. In-game `pis_*` + MenuFeel; keyboard sheet parity.
+3. Hidden/missing games; value-dependent settings icons; Smooth Experience.
