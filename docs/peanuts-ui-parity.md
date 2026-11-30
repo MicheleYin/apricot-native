@@ -1,22 +1,22 @@
 # Peanuts UI → Pocket UI parity
 
-Reference clone used for this plan: [igawa6/peanuts-native](https://github.com/igawa6/peanuts-native) (public). Platform differences (Switch vs 3DS) are ignored; the goal is for Pocket’s Android launcher and in-game chrome to *feel* like Peanuts: same icons, type, spacing, interactions, pages, and Back/B behaviour.
+Reference: [igawa6/peanuts-native](https://github.com/igawa6/peanuts-native) @ `c10d5fea` (same tip as MicheleYin/peanuts-native). Platform differences (Switch vs 3DS) are ignored; the goal is for Pocket’s Android launcher and in-game chrome to *feel* like Peanuts: same icons, type, spacing, interactions, pages, and Back/B behaviour.
 
-Branch `feature/android-app-feature-parity` already landed banana chrome, search IME sheets, second-display selection, build progress, and some Back fixes. This document lists what is still visibly or behaviourally different, and how to close the gaps.
+Branch `feature/android-app-feature-parity` already landed banana chrome, cover grid, Manage sheet, Feel/Haptics/Motion, settings hub, Back/B reliability, and in-game Look colours. This document is the **current** gap list (verified against both trees) plus how to close it — including a Peanuts-like **build/import** simplification.
 
 ---
 
-## Architecture (what to compare)
+## Architecture
 
 | Layer | Peanuts | Pocket today |
 | --- | --- | --- |
 | Launcher UI | Java Views in `android/app/.../dev/peanuts/ui` + `dev/nxnative/android` | Java Views in `scripts/android/java/io/github/pocketnative` |
-| Design system | `PUi.java` (copy of upstream `Ui.java`) + banana `colors.xml` / `themes.xml` | `PocketUi.java` (intentionally aligned with `PUi`) + matching `bn_*` colours |
-| Icons | `pi_*` / `pis_*` vector set (~120) via `Icons.java` / in-game `Look.java` | **Vendored `pi_*`/`pis_*` + `Icons.tile`** (emoji fallback only) |
-| Interactions | `Feel`, `Haptics`, `Motion`, `MenuFeel`, `FocusFrame`, `PadFocus` | **`Feel`/`Haptics`/`Motion`/`PadFocus`/`FocusFrame` ported**; MenuFeel still pending |
-| In-game menu | Android overlay: `ingame/GameMenu`, `Rail`, `BottomMenu`, `Look` | Rust `menu.rs` restyled to Peanuts Look greys + banana focus |
-| Software keyboard | Android sheets / in-game paths | `GameKeyboard.java` + Rust `keyboard.rs` fallback |
-| Back / B | `dispatchKeyEvent` + `PadFocus` + layered `onBackPressed` hooks | `onKeyDown` + partial `navigateUp()` |
+| Design system | `PUi.java` + banana `colors.xml` / `themes.xml` | `PocketUi.java` (aligned with `PUi`) + matching `bn_*` colours |
+| Icons | `pi_*` / `pis_*` (~94 / ~17) via `Icons` / in-game `Look` | Same counts vendored; `Icons.tile` on launcher rows |
+| Interactions | `Feel`, `Haptics`, `Motion`, `MenuFeel`, `FocusFrame`, `PadFocus` | Feel/Haptics/Motion/PadFocus/FocusFrame ported; **MenuFeel missing** |
+| In-game menu | Android overlay: `GameMenu`, `Rail`, `BottomMenu`, `Look` | Rust `menu.rs` Look greys + banana focus; no `pis_*` bitmaps |
+| Software keyboard | Host `TextInput` dialog | `GameKeyboard` (Material) + Rust `keyboard.rs` fallback |
+| Build / import | **No Build page** — `GameSheet` → cover strip + notification | `BuildPage` multi-select queue still exists; one-game path now sheet → cover |
 
 ---
 
@@ -24,102 +24,86 @@ Branch `feature/android-app-feature-parity` already landed banana chrome, search
 
 | Peanuts screen | Pocket equivalent | Status |
 | --- | --- | --- |
-| Home / library grid (`Library.java`) | `LibraryPage` + `Launcher` | **Closer** — cover grid, banana background, Y/long-press Manage sheet, first-run setup card; still missing hidden-games toggle / Not Supported filter |
-| Settings hub (10 section tiles, `SettingsSections`) | `SettingsPage` + `PageModels.deviceSettings` | **Closer** — hub tiles → section pages + Help/About; value-dependent icons / Smooth Experience still thin |
-| Settings search sheet | `SettingsPage.openSearch` + `PocketUi.prepareSearchSheet` | **Close** — IME / B handling present |
-| Game page areas (`GamePage` + `GameAreas`) | `GamePage` areas | **Partial** — areas use `pi_*` names; missing Mods & Cheats chrome, Companion area, L1/R1 area step, Y-to-Play, second-screen explain panel |
-| Per-game settings rows | Host-driven `SettingsPage` from game settings | **Closer** — `Icons.tile` on rows; help/grouping still thinner |
-| Build queue / progress | `BuildPage`, `Strip`, library pinned card | **Close** — banana strip already Peanuts-like |
-| Second / bottom screen companion | `LauncherSecondDisplay` | **Partial** — selection + chrome matched earlier; explain-what-focus-is-on still thinner |
-| In-game quick / game menu | Rust `menu.rs` | **Closer** — Look greys + banana focus + `step_back`; still no `pis_*` bitmaps / MenuFeel sounds |
-| Users / Miis | — | **Missing** (3DS-appropriate subset may differ; still need Users-equivalent if Peanuts UX is the bar) |
-| About / credits / cracked peanut art | — | **Missing / thin** |
-| Driver / readiness / self-test pages | library readiness helpers | **Partial** |
-| Font / keyboard overlays | `GameKeyboard` + Rust keyboard | **Partial** — Android dialog is plain Material; no B capture; drawn keyboard style ≠ Peanuts |
+| Home / library grid (`Library.java`) | `LibraryPage` + `Launcher` | **Closer** — cover grid, banana bg, Y/long-press Manage, Build all…, empty setup; missing Not Supported / hidden filters, sort |
+| Settings hub (10 section tiles) | `SettingsPage` hub + `PageModels.deviceSettings` | **Closer** — hub → section; Pocket maps 3DS sections (no Users/Miis/Console Switch keys as-is) |
+| Settings search sheet | `SettingsPage.openSearch` | **Close** |
+| Game page (`GamePage` + `GameAreas`) | `GamePage` | **Partial** — missing Mods & Cheats, Companion area, L1/R1 step, Y-to-Play, Back-to-tiles nesting |
+| Per-game settings | Host-driven `SettingsPage` | **Closer** — icons on rows; value-dependent icons thin |
+| Build progress | Cover strip + pinned card + notification | **Closer** — one-game Build stays on Home; **Build all…** still uses `BuildPage` |
+| GameSheet / Manage | `showGameManageSheet` | **Closer** — Base + Play/Build/Rebuild actions; missing Update/DLC/companion/import-pack rows (3DS remap) |
+| Second / bottom screen | `LauncherSecondDisplay` | **Partial** — chrome present; row explain thinner |
+| In-game quick / game menu | Rust `menu.rs` | **Partial** — Look colours; no rail/`pis_*`/MenuFeel |
+| About / credits / cracked peanut | About section text | **Missing / thin** |
+| Keyboard | `GameKeyboard` + Rust | **Partial** — B cancel; Material chrome ≠ Peanuts sheet |
 
 ---
 
-## 2. Design tokens (mostly done)
+## 2. Design tokens
 
-`PocketUi` already mirrors Peanuts type and shape:
+Mostly matched (Title 24 / Heading 18 / Body 15 / Small 13 / Section 12; radii 20/14/16; gutter 20; banana palette).
 
-- Title 24 / heading 18 / body 15 / small 13 / section 12 caps
-- Card radius 20, control 14, action 16, chip pill
-- Gutter 20 (16 narrow), header 56, card pad 18, gap 12, section gap 24
-- Banana palette `bn_*` matches Peanuts light + night
+Still open:
 
-Remaining micro-diffs:
-
-1. **`joined` separator** — Peanuts draws a hairline `Bar` span (`PUi.joined`); Pocket uses a middle-dot string (`" · "`).
-2. **Status chips** — Peanuts `PUi.status` uses `●` + live region; Pocket status lines are plain small text in several places.
-3. **Happy-banana / banana background** — Peanuts `BananaBackgroundView`, `ic_banana_happy*`; Pocket has neither drawable nor animated peel background.
-4. **Dialog chrome** — Peanuts `bn_dialog_bg`; Pocket relies on default AlertDialog theming more often.
+1. **`joined` separator** — Peanuts hairline `Bar`; Pocket middle-dot `" · "`.
+2. **Dialog chrome** — Peanuts `bn_dialog_bg` more often; Pocket still leans on default AlertDialog theming in places.
+3. **In-game / keyboard type** — Rust keyboard uses its own BIG/SMALL faces and non-banana palette.
 
 ---
 
-## 3. Icon system (largest visual gap)
+## 3. Icons & “doesn’t feel like Peanuts”
 
-**Peanuts**
+Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and chrome**, not missing files:
 
-- Launcher rows: emoji placeholder replaced by `Icons.tile(...)` → `pi_<name>` with shell/kernel theme (`peanuts_icons.xml`).
-- In-game: solid `pis_*` via `Look.Ink`.
-- Settings / game areas declare icon names in `SettingsSections` / `GameAreas` tables; some icons follow live values (`BY_VALUE`).
-
-**Pocket (follow-up PR)**
-
-- Vendored `pi_*` / `pis_*` + banana drawables, `Icons.tile`, `peanuts_icons.xml` themes.
-- Settings / game areas pass icon **names**; emoji only if the drawable is missing.
-- In-game Rust menu still uses text (no `pis_*` bitmaps yet).
-
----
-
-## 4. Interactions / “feel” (haptics, motion, sounds)
-
-Peanuts treats feedback as first-class:
-
-| Piece | Role |
-| --- | --- |
-| `Feel` | Wraps row/button/launch/switch/dialog listeners with haptic words + motion dips |
-| `Haptics` | TICK / CLICK / HEAVY / EDGE / REJECT / DONE |
-| `Motion` | Page enter, press dip, launch fade |
-| `MenuFeel` | In-game focus tick + optional sine menu tones |
-| `FocusFrame` + `PadFocus` | Controller focus ring; B cancels dialogs; L1/R1 tabs |
-
-**Pocket (follow-up PR):** `Feel` / `Haptics` / `Motion` / `FocusFrame` / `PadFocus` ported; wired through settings rows + library launch; App toggles for Haptics / Motion. Still missing MenuFeel tones and full dialog Feel wrapping everywhere.
+| Gap | Why it feels off | Fix |
+| --- | --- | --- |
+| In-game menu text-only | Rust menu never loads `pis_*` | Port `Look.icon` path or Android overlay menu |
+| MenuFeel missing | No focus tick / optional sine tones in-game | Port `MenuFeel` + App toggle |
+| Value-dependent settings icons | Peanuts `BY_VALUE` swaps icons with live state | Port `SettingsSections.icon(Place, value, on)` |
+| Game areas incomplete | No Mods/Cheats/Companion tiles | Add 3DS-appropriate areas + `pi_mods` / companion |
+| Keyboard Material | Plain EditText dialog | Sheet padding, banana buttons, PadFocus like Peanuts `TextInput` + PocketUi |
+| Stats overlay | Still has `⚙` emoji row | Swap to `pi_*` / `pis_*` |
+| Emoji fallback path | `Icons.tile` returns false → emoji text | Audit rows that still pass emoji strings |
 
 ---
 
-## 5. Library UX gaps
+## 4. Interactions / feel
 
-Already present: filters, search sheet, build pin, readiness, folder actions.
-
-**Landed:** cover **grid** (3 phone / 4 wide) with focus scale + launch haptics/`PadFocus.frame`.
-
-Still unlike Peanuts Home:
-
-1. State chips on covers (Building · N %, Ready) vs simpler tiles.
-2. Long-press / **Y → Manage** sheet pattern.
-3. Empty-state first-run card with three Setting rows + happy banana.
-4. Animated / tappable **banana background**.
-5. Sort / hidden missing games affordances.
+| Piece | Peanuts | Pocket |
+| --- | --- | --- |
+| Feel / Haptics / Motion | Full | Ported + App toggles |
+| FocusFrame / PadFocus | Dialogs + pages | Ported; not every surface uses tab step |
+| MenuFeel | In-game | **Missing** |
+| Smooth Experience | Nested App extras | **Missing** |
+| L1/R1 on game page | Area step | `PadFocus.tabStep` unused |
+| Y on game page | Play | Library Manage only |
 
 ---
 
-## 6. Settings UX gaps
+## 5. Library UX
+
+**Landed:** cover grid (3/4), filters, Find, banana background, setup card, Manage sheet, Build all…, status dots, pinned build card.
+
+**Still unlike Peanuts Home:**
+
+1. No **Not Supported Yet** / hidden-games chips.
+2. No **Sort** control.
+3. Loose dumps under originals still **do not appear as covers** (only via Build all…). Peanuts shows NSP/XCI as Build needed covers from the game folder scan.
+4. Ready cover green ✓ leaf badge is weaker / absent vs Peanuts.
+5. Filter-row density (Build all + Find + chips) still a bit busier than Peanuts’ chip row.
+
+---
+
+## 6. Settings UX
 
 | Peanuts | Pocket |
 | --- | --- |
-| Hub of 10 section tiles → one section page | Flat sections in one page (rail on wide, spinner on phone) |
-| Per-row `pi_*` icons, some value-dependent | **`Icons.tile` names**; value-dependent icons still thin |
-| `SettingsHelp` copy on second screen / sheets | Descriptions in models; less companion explain |
-| App Feel / Smooth Experience / notices | **Haptics / Motion toggles**; menu sounds / Smooth Experience still missing |
-| About section | Version note only |
+| Hub of 10 tiles (Library…About) | Hub of 9 3DS-mapped tiles |
+| Feel + Smooth Experience under App | Haptics / Motion only |
+| About with cracked peanut art + tabs | Version / short blurb |
+| Value-dependent row icons | Mostly static `pi_*` names |
+| Help self-test / Q&A | Help copy thinner |
 
-**Plan**
-
-1. Introduce Pocket `SettingsSections` data (Library, Storage/Console-analogue, Graphics, Controls, Screens, App, Help, About — drop Switch-only Console/Users/Miis or remap to 3DS system + keys).
-2. Phone: hub tiles → section page (Back returns to hub). Tablet: keep/enhance rail but style nav items like Peanuts (`pi_*` + quiet/on-banana ink).
-3. Wire help lines into second-display explain when a row is focused.
+**Plan:** keep 3DS section set; add Smooth Experience block; thicken About (badge, tabs if content exists); wire `BY_VALUE` icons; second-screen explain on focused rows.
 
 ---
 
@@ -127,138 +111,102 @@ Still unlike Peanuts Home:
 
 **Game page**
 
-- Match area set and tile summaries (`GameAreas`).
-- Wide: left game panel + right area; phone: tiles then full area page.
-- B: area → tiles → library (Peanuts `GamePage.onBack`); Pocket `navigateUp` already does settings → details → library when those flags are set — extend to area-within-game-page state.
-- Y plays; L1/R1 step areas.
+- Match area set where 3DS makes sense: Graphics, Mods & Cheats (if Pocket gains cheats UI), Saves, Game options, Controls, Companion (second screen), Files, Help, Advanced.
+- Wide: left game panel + right area; phone: tiles → full area; **B** area→tiles→library; **Y** Play; **L1/R1** step areas.
 
-**In-game menu**
+**In-game**
 
-- **Landed (short term colors):** Rust `menu.rs` uses Peanuts Look greys + banana focus; `Menu::step_back` + FN/Android Back pops one level.
-- Still todo: `pis_*` bitmaps, MenuFeel.
-- Medium term: optional Android overlay menu (closer to Peanuts `GameMenu`/`Rail`) for identical interactions.
+- Short term: `pis_*` in Rust or Android overlay; MenuFeel.
+- Medium: optional Android `GameMenu`/`Rail` for identical interactions.
 
 **Keyboard**
 
-- Style `GameKeyboard` with `PocketUi` sheet padding, banana buttons, `PadFocus.Builder`, B/Back cancel.
-- Align drawn Rust keyboard typography with launcher type scale where it still shows.
+- Style `GameKeyboard` with PocketUi sheet padding, banana actions, PadFocus; align Rust drawn keyboard with Look greys if it still shows.
 
 ---
 
-## 8. Back / B button gaps (bug)
+## 8. Build / import — differences & simplification plan
 
-### Symptoms
+### Peanuts flow (simplified)
 
-Back gesture / `KEYCODE_BACK` / controller **B** sometimes leave the app (or finish the game activity) instead of popping one UI level.
+1. One-time setup: keys → game folder (+ optional updates/DLC, firmware, build dir).
+2. Home scans folders → covers: Ready / Build needed / Building / Not Supported.
+3. Tap **Build needed** → **`GameSheet`**: Base / Update / DLC / companion / Build.
+4. Sheet closes; **progress on cover strip + Building filter card + notification**. No dedicated Build page.
+5. Optional **Import pack…** on the sheet (zip/folder) before first build.
+6. **Build all…** bulk-queues from Home.
 
-### Root causes
+### Pocket flow (before this pass)
 
-1. **Launcher uses `onKeyDown` only** (`Launcher.java`), not `dispatchKeyEvent`. Peanuts handles B in `MainActivity.dispatchKeyEvent` on **ACTION_UP** via `PadFocus.isBack`, and layers `onBackPressed` with page hooks. Some pads synthesize `KEYCODE_BACK` from B (`FLAG_FALLBACK`); if that reaches `onBackPressed` while nested UI is not recognized, the activity finishes.
+1. Setup: keys → **packs** folder + **originals** folder (two roots).
+2. Library lists only settled packs (`…/<titleId>/game.3ds`); loose dumps only in Build queue.
+3. Tap Build needed → **game details page**; Build opens **`BuildPage`** (New/Update modes, checkboxes, dual bars).
+4. Compile is required (recompiler) — cannot be “copy import” like a finished Peanuts pack.
 
-2. **`navigateUp()` is incomplete.** It knows:
-   - device/game settings choice + confirm dialogs
-   - game settings dialog / page
-   - game overview
-   - Build page
-   - Device settings page  
-   It does **not** own: library/settings search sheets (mitigated only if the dialog’s own `OnKeyListener` wins), folder/storage/copy/confirm `AlertDialog`s created with bare `new AlertDialog.Builder`, `GameKeyboard`, stats dialogs, etc.
+### Pocket flow (this pass — first slice)
 
-3. **Most dialogs lack B handlers.** Only a handful call `setOnKeyListener` / `PocketUi.prepareSearchSheet`. Peanuts’ `PadFocus.Builder` installs B→cancel on every dialog.
+1. Tap **Build needed** → **Manage/GameSheet** (Base path + Build primary).
+2. One-game **Build/Rebuild** starts Builder and returns to Home **Building** filter; progress on cover + pin + notification.
+3. Home **Build all…** opens the existing multi-game `BuildPage` (queue / originals scan).
+4. Building cover tap stays on library progress (does not force Build page).
 
-4. **Game activity** (`Game extends NativeActivity`) does not override `onBackPressed`. In-process Rust maps `Back`→FN and `ButtonB`→B (`android/src/lib.rs`), which is correct **while the native window owns input**. When an Android dialog (`GameKeyboard`, `InGameStats`) has focus, Back/B can miss Rust and finish or dismiss incorrectly.
+### Remaining simplification (do next)
 
-5. **No central “overlay stack”.** Peanuts pages register `onBack` hooks (`SettingsPage.onBack`, `GamePage.onBack`, `InGamePanel.back`, `ReleasePage.back`). Pocket relies on boolean flags + dialog field references.
-
-### Fix plan (do this first — user-facing bug)
-
-1. Add `PadFocus` + make **all** launcher dialogs go through `PocketUi.dialogBuilder` that sets B/Back → `cancel()` on ACTION_UP.
-2. Replace `onKeyDown` Back/B handling with `dispatchKeyEvent` mirroring Peanuts (consume B when any overlay/page is up; call the same `navigateUp()`).
-3. Expand `navigateUp()` (or a small back-stack) to include: search dialogs, folder prompts, storage sheets, game Manage sheets, area-within-game-page, build confirmations.
-4. On `Game`: override `onBackPressed` / `dispatchKeyEvent` so that:
-   - open Android overlays (keyboard, stats) consume Back/B;
-   - otherwise deliver to native (already maps Back→FN);
-   - never `finish()` unless the pause menu Quit path asked for it.
-5. Add JVM tests for back stack ordering (Peanuts has `ScreenKeysJvmTest`-style coverage).
-
----
-
-## 9. Phased migration plan
-
-### Phase 0 — Back/B reliability (unblock feel of “same app”)
-
-- `PadFocus` + dialog builder
-- `dispatchKeyEvent` on `Launcher` and `Game`
-- Complete `navigateUp` / overlay stack
-- Tests for nested dismiss vs exit
-
-**Started in this PR:** `PocketUi.DialogBuilder` / `bindControllerBack` / `isBack` (peanuts PadFocus), all launcher `AlertDialog.Builder` call sites switched to `PocketUi.dialog`, `Launcher.dispatchKeyEvent` pops page overlays on B/Back release, `Game` no longer finishes on Back (overlays cancel; Quit stays in the pause menu), `GameKeyboard` / `StatsView` cancel helpers, `ControllerBackTest`.
-
-### Phase 1 — Icons + tokens polish — **mostly done**
-
-- Import `pi_*` / `pis_*` (+ banana art) ✅
-- `Icons.tile` on Setting / area / settings-section rows ✅
-- Still open: `joined` hairline; status dots; dialog background
-
-### Phase 2 — Feel — **mostly done**
-
-- Port `Haptics` / `Motion` / `Feel` ✅
-- Focus ring for controller ✅
-- Settings toggles for haptics/motion ✅ (menu sounds still open)
-
-### Phase 3 — Settings IA — **mostly done**
-
-- Hub tiles → section pages + Back to hub ✅
-- Help/About sections ✅
-- Still open: value-dependent icons, Smooth Experience / menu sounds
-
-### Phase 4 — Library + game page structure — **partial**
-
-- Cover grid ✅; Manage sheet ✅; empty/setup + banana background ✅
-- Game page area tiles, L1/R1, Y-to-Play, Back-to-tiles
-- Second-screen focus explain (hub explain landed; row explain still thinner)
-
-### Phase 5 — In-game chrome — **partial**
-
-- Restyle Rust menu to Peanuts `Look` ✅ (colors + step_back); Android overlay / `pis_*` still open
-- `MenuFeel` haptics/sounds
-- Keyboard sheet parity
-
-### Phase 6 — Sweep
-
-- Side-by-side checklist against Peanuts screenshots (library, settings hub, section, game tiles, area, pause menu, search sheet)
-- Remove leftover emoji once icons cover all rows
-- Document intentional 3DS-only differences (dual screens, CIA keys, etc.) so they are not “fixed” away
-
----
-
-## 10. Suggested ownership / files to touch
-
-| Workstream | Pocket files | Peanuts references |
+| Step | Change | Why |
 | --- | --- | --- |
-| Back/B | `Launcher.java`, `Game.java`, `PocketUi.java`, `GameKeyboard.java` | `MainActivity`, `PadFocus`, `ScreenKeys`, `InGamePanel` |
-| Icons | `res/drawable/pi_*.xml`, `Icons` helper, `SettingsPage`, `GamePage` | `Icons.java`, `peanuts/scripts/icons.py`, `SettingsSections`, `GameAreas` |
-| Feel | new `Feel`/`Haptics`/`Motion` | `dev.peanuts.ui.Feel` et al. |
-| Settings IA | `PageModels.java`, `SettingsPage.java` | `SettingsPage.java`, `SettingsSections.java` |
-| Library | `LibraryPage.java`, `Launcher.java` | `Library.java`, `BananaBackgroundView` |
-| In-game | `frontend/src/menu.rs`, optional Android overlay | `ingame/Look.java`, `GameMenu.java`, `Rail.java` |
+| A | Scan **loose dumps as Build needed covers** (synthetic ids `dump:<path>`), Manage sheet Build starts that dump | Peanuts shows dumps as Home covers |
+| B | Collapse UX copy: “Game folder” primary; packs vs originals as advanced / same-folder default | Peanuts one game folder mental model |
+| C | Retarget `BuildPage` as **queue manager only** (Build all / Update all); never primary one-game path | Matches Peanuts |
+| D | Optional **Import pack** (prebuilt `Pocket Native/` folder from PC kit) as sheet action — copy/settle without recompile when `title.so` present | Closest to Peanuts Import pack |
+| E | Keep capability gate (`Builder.judge`) but surface it on the sheet like Peanuts keys/firmware warnings | Same refusal UX |
+| F | Update `START_HERE.md` / README Android section to match hub + sheet flow | Docs currently lag |
+
+**Non-goal:** replacing the recompiler. Peanuts “import” builds an `.nup` then prepares a pack; Pocket must still compile. The UX should hide the queue machinery for the common case.
 
 ---
 
-## 11. Non-goals / keep Pocket-specific
+## 9. Phased plan (updated)
 
-- 3DS dual-screen layout engine (`frontend/src/layout.rs`) stays.
-- Packs vs originals storage model stays.
-- Rust recompiler / zakuro core stays; do not rewrite the emulator in Peanuts’ host.
-- Switch-only concepts (NSP/XCI, Miis, docked Switch mode, MetalFX) are not ported; remap or omit in settings tables.
+### Done on `feature/android-app-feature-parity`
+
+- Phase 0 Back/B + PadFocus dialogs
+- Phase 1 Icons + banana tokens
+- Phase 2 Feel / Haptics / Motion / FocusFrame
+- Phase 3 Settings hub + Help/About stubs
+- Phase 4 partial: cover grid, Manage, empty/banana, Look colours
+
+### This branch (`cursor/peanuts-ui-parity-plan-82da`)
+
+- Refresh this gap list against Peanuts @ `c10d5fea`
+- Build/import UX slice: GameSheet-style Manage, Build all…, cover progress for one-game builds
+
+### Next implementation PRs
+
+1. **Loose dumps as library covers** + dump Build from Manage sheet (build-import A/B).
+2. **Game page** L1/R1 / Y-to-Play / Mods·Cheats·Companion / Back-to-tiles.
+3. **In-game** `pis_*` + MenuFeel; keyboard sheet parity.
+4. **Settings polish** — Smooth Experience, value-dependent icons, About art.
+5. **Library polish** — Not Supported / hidden / sort; Ready ✓ badge.
+6. **Import pack** path for PC-built packs (D).
+7. Side-by-side screenshot checklist; document intentional 3DS-only diffs.
 
 ---
 
-## 12. Immediate next implementation PR (recommended)
+## 10. Files to touch
 
-Done: Phase 0–3 (Back/B, icons, Feel, settings hub); library cover grid + Manage + empty/banana; in-game Look + `step_back`.
+| Workstream | Pocket | Peanuts reference |
+| --- | --- | --- |
+| Build/import | `Launcher.java`, `LibraryPage.java`, `BuildPage.java`, `GameLibraryScan.java`, `Builder.java` | `GameSheet`, `Library`, `BuildPipeline`, `PackImportUi` |
+| Game page | `GamePage.java`, `Launcher.java` | `GamePage`, `GameAreas` |
+| In-game | `frontend/src/menu.rs`, optional Android overlay | `ingame/Look`, `GameMenu`, `Rail`, `MenuFeel` |
+| Keyboard | `GameKeyboard.java`, `frontend/src/keyboard.rs` | `TextInput` |
+| Settings | `PageModels.java`, `SettingsPage.java` | `SettingsSections`, `LibrarySettings`, `SmoothItems`, `AboutPage` |
 
-Next:
+---
 
-1. Game-page L1/R1 / Y-to-Play / Mods·Cheats·Companion chrome.
-2. In-game `pis_*` + MenuFeel; keyboard sheet parity.
-3. Hidden/missing games; value-dependent settings icons; Smooth Experience.
+## 11. Non-goals
+
+- 3DS dual-screen layout engine stays.
+- Packs vs originals storage may remain under the hood; UX should not force two folders for the happy path.
+- Do not rewrite the emulator host into Peanuts’ Switch stack.
+- Switch-only concepts (NSP/XCI, Miis, docked Switch, MetalFX) are remapped or omitted.

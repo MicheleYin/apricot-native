@@ -33,6 +33,8 @@ final class LibraryPage {
         void onOpenDetails(String gameId);
         void onOpenBuildProgress(String gameId);
         void onLibraryFolderAction();
+        /** Peanuts Home "Build all…" — open the multi-game queue. */
+        void onBuildAll();
         /** First-run empty card: choose packs folder. */
         void onSetupChoosePacks();
         /** First-run empty card: choose originals folder. */
@@ -171,12 +173,26 @@ final class LibraryPage {
                 });
 
         TextView hint = PocketUi.small(context,
-                "Games come from your base game folder. They are listed automatically; build one later when you want to play.");
+                "Covers appear from your packs folder. Tap Build needed to build one; progress stays on the cover.");
         root.addView(hint);
 
         LinearLayout tools = PocketUi.row(context);
         tools.setGravity(Gravity.CENTER_VERTICAL);
         tools.addView(folderButton, PocketUi.wrap());
+        View buildAll = PocketUi.button(context, "Build all…", PocketUi.Kind.QUIET, view -> {
+            if (callbacks != null) callbacks.onBuildAll();
+        });
+        buildAll.setContentDescription("Build all games that need a build");
+        Drawable buildIcon = PocketUi.icon(context, "ic_build", PocketUi.accentColor(context));
+        if (buildAll instanceof TextView) {
+            TextView buildAllText = (TextView) buildAll;
+            buildAllText.setCompoundDrawablesRelativeWithIntrinsicBounds(
+                    buildIcon, null, null, null);
+            buildAllText.setCompoundDrawablePadding(PocketUi.dp(context, 6));
+        }
+        LinearLayout.LayoutParams buildAllParams = PocketUi.wrap();
+        buildAllParams.leftMargin = PocketUi.dp(context, PocketUi.SPACE_2);
+        tools.addView(buildAll, buildAllParams);
         findButton = PocketUi.button(context, "Find", PocketUi.Kind.QUIET, view -> findDialog());
         findButton.setContentDescription("Find games");
         styleFindButton("");
@@ -396,7 +412,7 @@ final class LibraryPage {
         heading.setGravity(Gravity.CENTER);
         card.addView(heading, PocketUi.gapTop(context, PocketUi.SPACE_3));
         TextView blurb = PocketUi.small(context,
-                "Packs, originals and keys stay on this device. Nothing is uploaded.");
+                "Keys and game folders stay on this device. Nothing is uploaded.");
         blurb.setGravity(Gravity.CENTER);
         card.addView(blurb, PocketUi.gapTop(context, PocketUi.SPACE_2));
         LinearLayout steps = PocketUi.row(context);
@@ -418,13 +434,13 @@ final class LibraryPage {
                 Feel.button(v -> {
                     if (callbacks != null) callbacks.onSetupChoosePacks();
                 })).chevron(context)
-                .value("Required. Settled title folders with game.3ds appear in the library.");
+                .value("Required. Title folders with game.3ds appear as covers here.");
         card.addView(packs.view);
         PocketUi.Setting originals = PocketUi.setting(context, "cartridge", "Originals folder",
                 Feel.button(v -> {
                     if (callbacks != null) callbacks.onSetupChooseOriginals();
                 })).chevron(context)
-                .value("Loose dumps (.3ds, .cia, …) for the build queue. Can match packs.");
+                .value("Optional. Loose dumps for Build all…. Can be the same as packs.");
         card.addView(originals.view);
         return card;
     }
@@ -570,12 +586,13 @@ final class LibraryPage {
             }
             return false;
         });
+        // Peanuts Home: Ready → Play; Build needed → Manage/Build sheet; Building → cover progress.
         View.OnClickListener open = Feel.launch(view -> {
             if (callbacks == null) return;
             callbacks.onGameSelected(game.id);
             if (game.building) callbacks.onOpenBuildProgress(game.id);
             else if (game.ready) callbacks.onPlay(game.id);
-            else callbacks.onOpenDetails(game.id);
+            else callbacks.onGameOptions(game.id);
         });
         cell.setOnClickListener(open);
         cell.setOnLongClickListener(view -> {
