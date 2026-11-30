@@ -586,11 +586,14 @@ public final class Launcher extends Activity {
             }
         }
         Set<String> hidden = LibraryExclusion.hidden(prefs());
+        File packsRoot = configuredRoot;
         for (File root : gameRoots) {
             for (File folder : GameLibraryScan.findGameFolders(root)) {
                 String id = folder.getName();
                 if (hidden.contains(id.toUpperCase(Locale.ROOT))) continue;
-                discovered.putIfAbsent(id, folder);
+                File previous = discovered.get(id);
+                discovered.put(id, LibraryCoverage.preferPackOverOriginals(
+                        previous, folder, packsRoot, originalsRoot));
                 String canonical = remembered.get(id);
                 try {
                     if (canonical != null && folder.getCanonicalPath().equals(new File(canonical).getCanonicalPath())) {
@@ -606,11 +609,25 @@ public final class Launcher extends Activity {
             if (entry.getKey().equals(folder.getName())
                     && (GameLibraryScan.looksLikeGameFolder(folder)
                     || !Environment.isExternalStorageManager())) {
-                discovered.putIfAbsent(entry.getKey(), folder);
-                preferred.put(entry.getKey(), folder);
+                File previous = discovered.get(entry.getKey());
+                discovered.put(entry.getKey(), LibraryCoverage.preferPackOverOriginals(
+                        previous, folder, packsRoot, originalsRoot));
+                // Remembered originals must not beat an existing packs entry.
+                File chosen = discovered.get(entry.getKey());
+                if (chosen != null && LibraryCoverage.underRoot(chosen, packsRoot)) {
+                    preferred.put(entry.getKey(), chosen);
+                } else if (!LibraryCoverage.underRoot(folder, originalsRoot)
+                        || previous == null
+                        || !LibraryCoverage.underRoot(previous, packsRoot)) {
+                    preferred.put(entry.getKey(), folder);
+                }
             }
         }
-        discovered.putAll(preferred);
+        for (java.util.Map.Entry<String, File> entry : preferred.entrySet()) {
+            File previous = discovered.get(entry.getKey());
+            discovered.put(entry.getKey(), LibraryCoverage.preferPackOverOriginals(
+                    previous, entry.getValue(), packsRoot, originalsRoot));
+        }
         SharedPreferences.Editor locations = prefs().edit();
         for (java.util.Map.Entry<String, File> entry : discovered.entrySet()) {
             File folder = entry.getValue();
@@ -618,8 +635,18 @@ public final class Launcher extends Activity {
             // Pack keeps title.so; app storage holds the loadable copy.
             TitleCode.sync(folder, getFilesDir());
             try {
-                if (!remembered.containsKey(entry.getKey())) {
-                    locations.putString(locationKey(entry.getKey()), folder.getCanonicalPath());
+                String key = entry.getKey();
+                String prior = remembered.get(key);
+                if (prior == null) {
+                    locations.putString(locationKey(key), folder.getCanonicalPath());
+                } else {
+                    // Point memory at the packs folder when we superseded originals.
+                    File priorFolder = new File(prior);
+                    if (LibraryCoverage.underRoot(priorFolder, originalsRoot)
+                            && LibraryCoverage.underRoot(folder, packsRoot)
+                            && !priorFolder.getCanonicalPath().equals(folder.getCanonicalPath())) {
+                        locations.putString(locationKey(key), folder.getCanonicalPath());
+                    }
                 }
             } catch (IOException ignored) {
             }
@@ -627,7 +654,14 @@ public final class Launcher extends Activity {
         locations.apply();
         Collections.sort(games, (a, b) -> name(a).compareToIgnoreCase(name(b)));
         if (originalsRoot != null && originalsRoot.isDirectory()) {
+            Set<String> packIds = LibraryCoverage.packTitleIds(games);
+            Set<String> linkedDumps = LibraryCoverage.rememberedDumpPaths(games,
+                    id -> prefs().getString(dumpSourcePrefKey(id), ""));
             for (File rom : GameLibraryScan.findLooseRoms(originalsRoot)) {
+                // After a dump is built into a pack, keep one library cover (the pack).
+                if (LibraryCoverage.dumpSupersededByPack(rom, packIds, linkedDumps)) {
+                    continue;
+                }
                 looseDumps.add(rom);
             }
             Collections.sort(looseDumps, (a, b) -> dumpTitle(a).compareToIgnoreCase(dumpTitle(b)));
@@ -4477,18 +4511,7 @@ public final class Launcher extends Activity {
 
     /** the title id in a decrypted .3ds's header, as 16 hex digits. */
     private static String titleId(File rom) throws IOException {
-        try (RandomAccessFile in = new RandomAccessFile(rom, "r")) {
-            byte[] header = new byte[0x110];
-            in.readFully(header);
-            if (header[0x100] != 'N' || header[0x101] != 'C' || header[0x102] != 'S' || header[0x103] != 'D') {
-                throw new IOException("game.3ds is not a decrypted .3ds");
-            }
-            long id = 0;
-            for (int i = 7; i >= 0; i--) {
-                id = (id << 8) | (header[0x108 + i] & 0xFF);
-            }
-            return String.format("%016X", id);
-        }
+        return NcsdTitleId.read(rom);
     }
 
     /** name.txt and icon.png from the game's banner, its SMDH, when it has one. */
