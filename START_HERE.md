@@ -138,19 +138,17 @@ are its update and rebuild.
    [latest release](https://github.com/whovian64/pocket-native/releases/latest)
    onto the phone and open it. The first time, Android asks you to allow
    installing apps from your browser or file manager.
-2. **Choose a base game folder** (Library **Choose folder**, Settings >
-   Storage, or Build games → **Choose base game folder**). That one folder
-   is scanned into the library without building. Loose 3DS dumps under it
-   join the build queue; settled title folders appear with a **Build
-   needed** chip until you compile them.
-3. **Open Build games** when you want to compile. It checks the phone
-   first, and says so if it's too weak to build or may struggle.
+2. **Choose a packs folder** (Library setup, or Settings › Storage).
+   Settled title folders (`game.3ds`) appear with a **Build needed** chip
+   until you compile them. Optional: set an originals folder for loose dumps.
+3. **Build or Update from the game.** Tap a Build needed cover (or
+   long-press / Y → Manage): **Build**, **Update game**, and **Rebuild**
+   are per-game settings. Progress stays on the cover and in the
+   notification. **Build all…** starts every Build-needed pack at once.
 4. **Add console keys** if your games need them (a `.cia`, or an
-   encrypted game).
-5. Tick games in the queue, and **Precache shaders** if you want it, then
-   Start. The app builds them one after the other, with a bar for the game
-   and one for all of them. You can leave the app: the progress is in the
-   notification.
+   encrypted game) under Settings › 3DS system.
+5. **Precache shaders** (Settings › Library) if you want shaders worked
+   out before the first play.
 
 The first build downloads a compiler once. Each game shows up in the
 library as soon as it's scanned (Build needed) and becomes Ready after
@@ -195,11 +193,10 @@ ArkOS), and your games are under Ports.
    kit's build folder onto the device, for example into `Download`
    over USB.
 3. **Choose that folder in the app.** Tap **Choose folder** (or
-   **Settings > Storage > Choose folders**, or Build games → **Choose
-   base game folder**), pick the folder that contains your game folders,
-   and allow access. The library scans it for folders with `game.3ds` and
-   lists them with a **Build needed** chip when they are not compiled yet.
-   Building is a separate step from the build queue.
+   **Settings › Storage**), pick the folder that contains your game
+   folders, and allow access. The library scans it for folders with
+   `game.3ds` and lists them with a **Build needed** chip when they are
+   not compiled yet. Build or Update from Manage on each cover.
 
 Games stay in the folder you chose. Uninstalling the app does not remove
 that shared folder. To update the app, install a newer `.apk` over the
