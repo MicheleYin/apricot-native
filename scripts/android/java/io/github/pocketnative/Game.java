@@ -41,6 +41,7 @@ public final class Game extends NativeActivity {
         super.onCreate(state);
         hideBars();
         GameKeyboard.screen(this);
+        InGameStats.screen(this);
     }
 
     public Bundle requestTextInput(String hint, String initial, int maxLength, String[] buttons,
@@ -48,9 +49,15 @@ public final class Game extends NativeActivity {
         return GameKeyboard.ask(this, hint, initial, maxLength, buttons, password, numeric, warning);
     }
 
+    /** Pause-hosted Peanuts-style performance monitor; returns whether settings changed. */
+    public boolean presentPerformanceMonitor() {
+        return InGameStats.present();
+    }
+
     @Override
     protected void onDestroy() {
         GameKeyboard.gone(this);
+        InGameStats.gone(this);
         super.onDestroy();
     }
 

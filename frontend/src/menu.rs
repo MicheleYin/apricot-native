@@ -34,6 +34,7 @@ enum Field {
     ShowFps,
     MenuBottomScreen,
     ShowPerformance,
+    PerformanceMonitor,
     ShowClock,
     ShowBuilding,
     ShowSaving,
@@ -120,12 +121,29 @@ enum Page {
     Main,
     Advanced,
     Buttons,
+    /// Pause-hosted Peanuts-style performance card (non-Android fallback).
+    Stats,
 }
 
 impl Field {
     /// picked with A rather than changed with left and right.
     fn action(self) -> bool {
-        matches!(self, Field::Resume | Field::Advanced | Field::Reset | Field::Quit | Field::Restart | Field::Compatible | Field::Defaults | Field::Back | Field::EditControls | Field::Name | Field::Mapping | Field::Unmap)
+        matches!(
+            self,
+            Field::Resume
+                | Field::Advanced
+                | Field::Reset
+                | Field::Quit
+                | Field::Restart
+                | Field::Compatible
+                | Field::Defaults
+                | Field::Back
+                | Field::EditControls
+                | Field::Name
+                | Field::Mapping
+                | Field::Unmap
+                | Field::PerformanceMonitor
+        )
     }
 }
 
@@ -141,6 +159,8 @@ pub enum Action {
     EditControls,
     /// the owner's name to type.
     EditName,
+    /// Open the Peanuts-style performance monitor card.
+    OpenStats,
 }
 
 /// the layouts the menu goes through, with the screens swapped or not.
@@ -190,11 +210,42 @@ fn sections(page: Page, profile: &Profile) -> Vec<(&'static str, Vec<Field>)> {
     let only = |fields: Vec<Field>| fields.into_iter().filter(|&field| useful(field)).collect();
     match page {
         Page::Main => vec![
-            ("Display", only(vec![Field::Layout, Field::Aspect, Field::Resolution, Field::Smooth, Field::Stretch, Field::Interpolate, Field::ShowFps, Field::MenuBottomScreen, Field::ShowPerformance, Field::ShowClock, Field::ShowBuilding, Field::ShowSaving, Field::Rotation])),
-            ("Performance", only(vec![Field::FrameCap, Field::Power])),
+            (
+                "Picture",
+                only(vec![
+                    Field::Layout,
+                    Field::Aspect,
+                    Field::Resolution,
+                    Field::Smooth,
+                    Field::Stretch,
+                    Field::Interpolate,
+                    Field::ShowFps,
+                    Field::MenuBottomScreen,
+                    Field::ShowClock,
+                    Field::ShowBuilding,
+                    Field::ShowSaving,
+                    Field::Rotation,
+                ]),
+            ),
+            (
+                "Speed",
+                only(vec![
+                    Field::FrameCap,
+                    Field::Power,
+                    Field::ShowPerformance,
+                    Field::PerformanceMonitor,
+                ]),
+            ),
             ("This game", (0..profile.options.len()).map(Field::Option).collect()),
             ("Controls", only(vec![Field::TouchSpeed, Field::Cursor, Field::Buttons, Field::LeftStick, Field::Dpad, Field::RightStick, Field::ReverseTiltX, Field::ReverseTiltY, Field::TouchControls, Field::EditControls, Field::Mapping])),
             ("Game", vec![Field::Resume, Field::Advanced, Field::Reset, Field::Quit]),
+        ],
+        Page::Stats => vec![
+            (
+                "Performance",
+                only(vec![Field::FrameCap, Field::Power, Field::ShowPerformance]),
+            ),
+            ("", vec![Field::Back]),
         ],
         Page::Advanced => vec![
             ("Applies at once", vec![Field::Toggle(0), Field::Toggle(29), Field::Toggle(30), Field::FrameSkip]),
@@ -253,6 +304,7 @@ fn label(field: Field, settings: &Settings, game: &GameSettings, profile: &Profi
         Field::ShowFps => ("Show fps", if settings.show_fps { "On" } else { "Off" }.into()),
         Field::MenuBottomScreen => ("Menu on bottom screen", if settings.menu_bottom_screen { "On" } else { "Off" }.into()),
         Field::ShowPerformance => ("Performance HUD", if settings.show_performance { "On" } else { "Off" }.into()),
+        Field::PerformanceMonitor => ("Performance monitor", "→".into()),
         Field::ShowClock => ("Clock and battery", if settings.show_clock { "On" } else { "Off" }.into()),
         Field::ShowBuilding => ("Shader popup", if settings.show_building { "On" } else { "Off" }.into()),
         Field::ShowSaving => ("Saving popup", if settings.show_saving { "On" } else { "Off" }.into()),
@@ -394,7 +446,16 @@ fn change(field: Field, by: isize, settings: &mut Settings, game: &mut GameSetti
             };
         }
         Field::Unmap => game.buttons.clear(),
-        Field::Resume | Field::Advanced | Field::Reset | Field::Quit | Field::Restart | Field::Back | Field::EditControls | Field::Name | Field::Mapping => {}
+        Field::Resume
+        | Field::Advanced
+        | Field::Reset
+        | Field::Quit
+        | Field::Restart
+        | Field::Back
+        | Field::EditControls
+        | Field::Name
+        | Field::Mapping
+        | Field::PerformanceMonitor => {}
     }
 }
 
@@ -410,6 +471,7 @@ fn help(field: Field, profile: &Profile) -> &str {
         Field::ShowFps => "Displays fps and temperature in the corner of the main screen.",
         Field::MenuBottomScreen => "Puts the paused menu on the bottom screen, when a second screen is available.",
         Field::ShowPerformance => "Shows live FPS, a frame time graph and 1% low on the second screen when available.",
+        Field::PerformanceMonitor => "Opens the pause-hosted performance card: FPS, frame timing, and a path into this game's settings.",
         Field::ShowClock => "The battery and a 12-hour clock, in the bottom left corner.",
         Field::ShowBuilding => "The box in the top left corner while new shaders build. Off hides it, they still build.",
         Field::ShowSaving => "The word in the top right corner while the game saves, to leave the power on. Off hides it.",
@@ -444,6 +506,29 @@ fn help(field: Field, profile: &Profile) -> &str {
         Field::Map(_) => "The handheld button that presses this 3DS button in this game. Default follows the A/B layout.",
         Field::Unmap => "Every button back as the controls set them.",
     }
+}
+
+fn stats_blurb() -> String {
+    let fps = crate::frame_bridge::fps();
+    let target = crate::frame_bridge::target_fps();
+    let mut history = crate::performance::FrameHistory::default();
+    let mut samples = [0.0; 512];
+    let count = crate::frame_bridge::copy_times(&mut samples);
+    for sample in samples.iter().take(count) {
+        history.record_ms(*sample);
+    }
+    let ft = history
+        .median_ms()
+        .map_or_else(|| "n/a".into(), |ms| format!("{ms:.1} ms"));
+    let one = history
+        .one_percent_low_fps()
+        .map_or_else(|| "n/a".into(), |value| format!("{value:.1}"));
+    let pace = if crate::performance::on_pace(fps as f32, target) {
+        "on pace"
+    } else {
+        "behind"
+    };
+    format!("FPS {fps}/{target} · FT {ft} · 1%L {one} · {pace}. Change Speed settings here, or open Game settings from Android.")
 }
 
 /// a handheld button as the mapping page names it.
@@ -533,9 +618,18 @@ impl Menu {
         (self.open, self.page, self.confirm) = (true, Page::Main, None);
     }
 
+    /// Opens the in-engine stats card page when Android PocketUi is unavailable.
+    pub fn open_stats(&mut self) {
+        (self.page, self.cursor, self.confirm) = (Page::Stats, 0, None);
+    }
+
     /// back from the advanced settings to the entry that opened them.
     fn back(&mut self, profile: &Profile) -> Action {
-        let from = if self.page == Page::Buttons { Field::Mapping } else { Field::Advanced };
+        let from = match self.page {
+            Page::Buttons => Field::Mapping,
+            Page::Stats => Field::PerformanceMonitor,
+            _ => Field::Advanced,
+        };
         let fields: Vec<Field> = sections(Page::Main, profile).into_iter().flat_map(|(_, fields)| fields).collect();
         (self.page, self.confirm) = (Page::Main, None);
         self.cursor = fields.iter().position(|&field| field == from).unwrap_or(0);
@@ -556,6 +650,7 @@ impl Menu {
                 (self.page, self.cursor) = (Page::Buttons, 0);
                 Action::Redraw
             }
+            Field::PerformanceMonitor => Action::OpenStats,
             Field::Back => self.back(profile),
             Field::EditControls => {
                 self.open = false;
@@ -668,6 +763,7 @@ impl Menu {
             Page::Main => ("Pocket Native", "Paused"),
             Page::Advanced => ("Advanced", "This game"),
             Page::Buttons => ("Buttons", "This game"),
+            Page::Stats => ("Performance", "Monitor"),
         };
         canvas.fill([x0 + 11.0, y0 + 8.0, x0 + 44.0, y0 + 27.0], rgba(SUN, 255));
         canvas.outline([x0 + 11.0, y0 + 8.0, x0 + 44.0, y0 + 27.0], 1.0, rgba(PANEL, 255));
@@ -740,7 +836,12 @@ impl Menu {
         canvas.outline([x0 + 10.0, help_top, x1 - 10.0, y1 - 31.0], 1.0, rgba(EDGE, 255));
         let fields: Vec<Field> = sections(self.page, profile).into_iter().flat_map(|(_, fields)| fields).collect();
         if let Some(&field) = fields.get(self.cursor) {
-            let lines = wrap(canvas, SMALL, help(field, profile), x1 - x0 - 28.0);
+            let blurb = if self.page == Page::Stats {
+                stats_blurb()
+            } else {
+                help(field, profile).to_owned()
+            };
+            let lines = wrap(canvas, SMALL, &blurb, x1 - x0 - 28.0);
             for (line, text) in lines.iter().take(2).enumerate() {
                 canvas.text(SMALL, text, x0 + 14.0, help_top + 4.0 + line as f32 * 16.0, rgba(TEXT, 255), false);
             }
