@@ -152,6 +152,36 @@ public final class Builder extends Service {
         return START_NOT_STICKY;
     }
 
+    /** Settled library ROM: {@code <game-root>/<titleId>/game.3ds}. Loose dumps are first builds. */
+    private static boolean isSettledGameRom(File rom) {
+        if (rom == null || !rom.isFile() || !"game.3ds".equalsIgnoreCase(rom.getName())) {
+            return false;
+        }
+        File folder = rom.getParentFile();
+        return folder != null && folder.getParentFile() != null;
+    }
+
+    private String copyRomIntoWork(InputStream in, long size, File work, File out, File game)
+            throws IOException {
+        long needed = 2 * size + (3L << 30);
+        if (new StatFs(work.getPath()).getAvailableBytes() < needed
+                || new StatFs(out.getPath()).getAvailableBytes() < size) {
+            return "not enough free storage; the build needs about " + (needed + size) / (1 << 30)
+                    + " GB across the selected game folder and app storage. Choose another folder in Settings > Storage or free space.";
+        }
+        try (OutputStream to = new FileOutputStream(game)) {
+            byte[] buffer = new byte[4 << 20];
+            long copied = 0;
+            int read;
+            while ((read = in.read(buffer)) > 0) {
+                to.write(buffer, 0, read);
+                copied += read;
+                show("Copying the game in", (int) (copied >> 20), (int) Math.max(1, size >> 20));
+            }
+        }
+        return null;
+    }
+
     /** what the launcher's build page hears: the game, of how many, and how it goes. */
     private static final int PROGRESS = 1, GAME_DONE = 2, FINISHED = 3;
     private ResultReceiver receiver;
@@ -176,9 +206,11 @@ public final class Builder extends Service {
 
     private String run(Uri rom, String name, File tools, String keys, int jobs, File games,
                        String selectedShaderDir, String buildRoot) {
-        if ("file".equals(rom.getScheme())) {
-            File source = new File(rom.getPath());
-            games = source.getParentFile().getParentFile();
+        File fileRom = "file".equals(rom.getScheme()) ? new File(rom.getPath()) : null;
+        boolean rebuildSettled = fileRom != null && isSettledGameRom(fileRom);
+        if (rebuildSettled) {
+            // Settled library layout: <game-root>/<titleId>/game.3ds
+            games = fileRom.getParentFile().getParentFile();
         }
         if (!Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState(games))) {
             return "the game's storage is unavailable; mount its volume and retry before rebuilding";
@@ -192,11 +224,11 @@ public final class Builder extends Service {
                 return "could not create the build folders; check the selected game folder in Settings > Storage and free space in app storage";
             }
             File game;
-            if ("file".equals(rom.getScheme())) {
+            if (rebuildSettled) {
                 // a game in the list built again: from its own copy, with
                 // what playing it taught, the places it interpreted and the
                 // shaders it built, where the kit reads them
-                game = new File(rom.getPath());
+                game = fileRom;
                 File folder = game.getParentFile();
                 File into = new File(out, "Pocket Native/pocket-native/games/" + folder.getName());
                 for (String learned : new String[] {"title.hints"}) {
@@ -225,34 +257,26 @@ public final class Builder extends Service {
                     return "not enough free space beside this game to rebuild it; free space in its folder and retry";
                 }
             } else {
-                try (ParcelFileDescriptor fd = getContentResolver().openFileDescriptor(rom, "r")) {
-                    if (fd == null) {
-                        return "could not open the game";
+                // First-time build from a loose dump (file path or SAF content URI).
+                String kind = name.contains(".") ? name.substring(name.lastIndexOf('.')).toLowerCase() : ".3ds";
+                game = new File(work, "game" + kind);
+                String copyError;
+                if (fileRom != null) {
+                    try (InputStream in = new java.io.FileInputStream(fileRom)) {
+                        copyError = copyRomIntoWork(in, fileRom.length(), work, out, game);
                     }
-                    // the game copied in, the C and what it compiles to, and
-                    // the game decrypted when it is encrypted, besides the
-                    // game copied out
-                    long size = fd.getStatSize();
-                    long needed = 2 * size + (3L << 30);
-                    if (new StatFs(work.getPath()).getAvailableBytes() < needed || new StatFs(out.getPath()).getAvailableBytes() < size) {
-                        return "not enough free storage; the build needs about " + (needed + size) / (1 << 30)
-                                + " GB across the selected game folder and app storage. Choose another folder in Settings > Storage or free space.";
-                    }
-                    // a copy of its own to build from, by a name that keeps
-                    // its kind: the picked file opens only through the
-                    // descriptor given for it, not again by its path
-                    String kind = name.contains(".") ? name.substring(name.lastIndexOf('.')).toLowerCase() : ".3ds";
-                    game = new File(work, "game" + kind);
-                    try (InputStream in = new java.io.FileInputStream(fd.getFileDescriptor()); OutputStream to = new FileOutputStream(game)) {
-                        byte[] buffer = new byte[4 << 20];
-                        long copied = 0;
-                        int read;
-                        while ((read = in.read(buffer)) > 0) {
-                            to.write(buffer, 0, read);
-                            copied += read;
-                            show("Copying the game in", (int) (copied >> 20), (int) Math.max(1, size >> 20));
+                } else {
+                    try (ParcelFileDescriptor fd = getContentResolver().openFileDescriptor(rom, "r")) {
+                        if (fd == null) {
+                            return "could not open the game";
+                        }
+                        try (InputStream in = new java.io.FileInputStream(fd.getFileDescriptor())) {
+                            copyError = copyRomIntoWork(in, fd.getStatSize(), work, out, game);
                         }
                     }
+                }
+                if (copyError != null) {
+                    return copyError;
                 }
             }
             String[] paths = {game.getPath(), out.getPath(), getFilesDir().getPath(), new File(work, "kit").getPath(), keys == null ? "" : keys, tools.getPath()};

@@ -96,7 +96,7 @@ final class LibraryPage {
                 }));
         root.addView(heading);
         TextView hint = PocketUi.small(context,
-                "Library comes from your chosen folder. Build later from a game when you want to play.");
+                "Games come from your base game folder. They are listed automatically; build one later when you want to play.");
         root.addView(hint, PocketUi.gapTop(context, PocketUi.SPACE_1));
         search = new EditText(context);
         search.setSingleLine(true);
@@ -240,9 +240,22 @@ final class LibraryPage {
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         card.addView(header, PocketUi.fill());
 
-        TextView status = PocketUi.small(context, game.status);
-        status.setPadding(0, PocketUi.dp(context, PocketUi.SPACE_2), 0, 0);
-        card.addView(status, PocketUi.fill());
+        LinearLayout statusRow = PocketUi.row(context);
+        statusRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams statusRowParams = PocketUi.fill();
+        statusRowParams.topMargin = PocketUi.dp(context, PocketUi.SPACE_2);
+        TextView chip = PocketUi.chip(context, game.ready ? "Ready" : "Build needed");
+        chip.setContentDescription(game.ready ? "Ready to play" : "Build needed");
+        statusRow.addView(chip, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        if (!game.status.isEmpty()) {
+            TextView status = PocketUi.small(context, game.status);
+            LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+            statusParams.leftMargin = PocketUi.dp(context, PocketUi.SPACE_2);
+            statusRow.addView(status, statusParams);
+        }
+        card.addView(statusRow, statusRowParams);
         LinearLayout actions = PocketUi.row(context);
         LinearLayout.LayoutParams actionsParams = PocketUi.fill();
         actionsParams.topMargin = PocketUi.dp(context, PocketUi.SPACE_2);

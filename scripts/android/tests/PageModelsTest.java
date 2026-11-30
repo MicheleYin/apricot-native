@@ -43,10 +43,12 @@ public final class PageModelsTest {
                 "touch_speed", "cursor", "buttons", "left_stick", "dpad", "right_stick",
                 "reverse_tilt_x", "reverse_tilt_y", "touch-controls")),
                 "Controls keeps Touch controls and exposes the serialized global controls");
-        check(item(sections, "library", "rescan-games") instanceof PageModels.Action,
-                "library rescan remains an action");
-        check(item(sections, "library", "build-games") instanceof PageModels.Action,
-                "building remains reachable from Library settings");
+        check(item(sections, "library", "rescan-games") instanceof PageModels.Action
+                && item(sections, "library", "rescan-games").description.contains("without building"),
+                "library rescan lists games without building");
+        check(item(sections, "library", "build-games") instanceof PageModels.Action
+                && item(sections, "library", "build-games").description.toLowerCase().contains("queue"),
+                "building opens the build queue from Library settings");
         check(item(sections, "storage", "choose-folders") instanceof PageModels.Action
                 && item(sections, "storage", "show-storage-usage") instanceof PageModels.Action
                 && item(sections, "storage", "storage-usage") instanceof PageModels.Info,
