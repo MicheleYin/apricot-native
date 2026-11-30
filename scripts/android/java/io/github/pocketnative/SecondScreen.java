@@ -2,8 +2,6 @@ package io.github.pocketnative;
 
 import android.app.Activity;
 import android.app.Presentation;
-import android.content.Context;
-import android.hardware.display.DisplayManager;
 import android.util.Log;
 import android.view.Display;
 import android.view.MotionEvent;
@@ -16,9 +14,10 @@ import android.view.WindowManager;
 
 /**
  * One of the 3DS's screens on the handheld's second display, the bottom one
- * on the RG DS: a Presentation holding a SurfaceView, whose surface the
- * renderer draws into and whose touches go to the 3DS's touch screen. The
- * native methods are registered by frontend/src/android.rs.
+ * on the RG DS / AYN Thor Screen-2: a Presentation holding a SurfaceView, whose
+ * surface the renderer draws into and whose touches go to the 3DS's touch screen.
+ * Only a {@link ScreenRole#DEVICE} display is used — never a TV or cast target.
+ * The native methods are registered by frontend/src/android.rs.
  */
 public final class SecondScreen implements SurfaceHolder.Callback, View.OnTouchListener {
     static native void surfaceReady(Surface surface);
@@ -31,24 +30,15 @@ public final class SecondScreen implements SurfaceHolder.Callback, View.OnTouchL
     private static Presentation shown;
 
     /**
-     * shows the screen on the first display that is not the activity's, from
-     * the activity's own thread, and says whether there was such a display.
+     * shows the screen on the first device-owned display that is not the activity's,
+     * from the activity's own thread, and says whether there was such a display.
      */
     public static boolean show(final Activity activity) {
-        DisplayManager displays = (DisplayManager) activity.getSystemService(Context.DISPLAY_SERVICE);
-        int own = activity.getWindowManager().getDefaultDisplay().getDisplayId();
-        Display other = null;
-        for (Display display : displays.getDisplays()) {
-            if (display.getDisplayId() != own) {
-                other = display;
-                break;
-            }
-        }
-        if (other == null) {
+        final Display target = DisplayScreens.secondFor(activity);
+        if (target == null) {
             return false;
         }
-        final Display target = other;
-        Log.i("PocketNative", "second screen on display " + target.getDisplayId() + ", " + target.getName());
+        Log.i("PocketNative", "second screen on " + DisplayScreens.describe(activity, target));
         activity.runOnUiThread(new Runnable() {
             @Override
             public void run() {

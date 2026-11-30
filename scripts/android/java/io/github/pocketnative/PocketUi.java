@@ -842,7 +842,7 @@ final class PocketUi {
         }
     }
 
-    private static TextView text(Context context, CharSequence value, float size, int color,
+    static TextView text(Context context, CharSequence value, float size, int color,
             int weight) {
         TextView view = new TextView(context);
         view.setText(value);
