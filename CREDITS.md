@@ -17,18 +17,20 @@ Orchard Mist chrome adapts that feel for 3DS packs and originals.
 
 ## Engine versions (this tree)
 
-Apricot Native stamps one workspace version from the root `Cargo.toml`
-(`workspace.package.version`). The Android About screen and
-`BuildInfo.java` show it as:
+Apricot Native uses its **own fork version line** in root `Cargo.toml`
+(`workspace.package.version`), distinct from upstream Pocket Native. The
+Android About screen and `BuildInfo.java` show:
 
-| What | Version in this tree | Upstream |
+| What | Version in this tree | Notes |
 |---|---|---|
-| Apricot Native (app) | same as Cargo.toml | this repository |
-| **Zakuro engine** (`engine/` crates `zakuro-*`) | **same as Cargo.toml** | [fearkov/zakuro](https://github.com/fearkov/zakuro) |
-| **3dsrecomp** (`recompiler/`) | **same as Cargo.toml** | [fearkov/3dsrecomp](https://github.com/fearkov/3dsrecomp) |
+| **Apricot Native** (app) | **0.7.0** (Cargo.toml) | This fork’s version — not Pocket Native’s |
+| Based on Pocket Native | **0.6.5** (`BuildInfo.POCKET_NATIVE_BASE`) | Upstream release this tree diverged from |
+| **Zakuro host** (`engine/` crates `zakuro-*`) | same as Apricot Cargo.toml | [fearkov/zakuro](https://github.com/fearkov/zakuro) |
+| **3dsrecomp** (`recompiler/`) | same as Apricot Cargo.toml | [fearkov/3dsrecomp](https://github.com/fearkov/3dsrecomp) |
 
-When you share a pack or compare builds, name the **Zakuro engine** line
-from Settings › About — that is the emulator core the APK actually runs.
+When you share a pack or compare builds, name the **Apricot Native** and
+**Zakuro host** lines from Settings › About — and say it is based on Pocket
+Native 0.6.5 when comparing to upstream.
 
 ## Zakuro and 3dsrecomp
 
