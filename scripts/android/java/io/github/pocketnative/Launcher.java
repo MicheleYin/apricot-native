@@ -136,7 +136,6 @@ public final class Launcher extends Activity {
     private File selectedGame;
     private TextView empty;
     private TextView libraryCount;
-    private EditText search;
     private int libraryFilter;
     private String libraryQuery = "";
     private LibraryPage libraryPage;
