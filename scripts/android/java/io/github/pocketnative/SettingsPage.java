@@ -92,13 +92,17 @@ final class SettingsPage {
         page = PocketUi.page(context);
         page.setLayoutParams(new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        // Title + back live in the Launcher bar (peanuts: one Settings header, not app name + Settings).
         ImageView searchButton = PocketUi.iconButton(context, "ic_search", "Search settings",
                 PocketUi.Kind.QUIET, view -> openSearch());
-        page.addView(PocketUi.header(context, null, model.title, searchButton));
+        LinearLayout tools = PocketUi.row(context);
+        tools.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
         if (!model.subtitle.isEmpty()) {
             TextView subtitle = PocketUi.small(context, model.subtitle);
-            page.addView(subtitle, PocketUi.gapTop(context, PocketUi.SPACE_1));
+            tools.addView(subtitle, PocketUi.weight());
         }
+        tools.addView(searchButton, PocketUi.wrap());
+        page.addView(tools);
 
         TextView prompt = PocketUi.small(context, "D-pad: move · A / Enter: choose · B / Back: return");
         page.addView(prompt, PocketUi.gapTop(context, PocketUi.SPACE_2));
