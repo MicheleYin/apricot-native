@@ -63,6 +63,13 @@ public final class PageModelsTest {
                 "storage exposes packs + originals folders and utilization");
         check(item(sections, "help", "copy-logs") instanceof PageModels.Action,
                 "log export remains reachable under Help");
+        check(item(sections, "app", "check-app-update") instanceof PageModels.Action
+                && item(sections, "app", "check-app-update").description.toLowerCase()
+                        .contains("github"),
+                "App settings expose Check for update from GitHub releases");
+        check(BuildInfo.RELEASES_API.contains(BuildInfo.RELEASES_REPO)
+                && BuildInfo.RELEASES_REPO.equals("MicheleYin/apricot-native"),
+                "self-update targets MicheleYin/apricot-native releases");
         check(item(sections, "about", "about-app") instanceof PageModels.Info
                 && item(sections, "about", "about-app").title.contains(BuildInfo.CARGO),
                 "About names the Apricot Native version");

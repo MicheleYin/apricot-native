@@ -42,7 +42,7 @@ Before you start, check [which games work](docs/compatibility.md),
 
 Building on your phone instead? Skip to [step 2b](#2b-or-build-on-your-phone).
 
-Open the [latest release](https://github.com/whovian64/pocket-native/releases/latest)
+Open the [latest release](https://github.com/MicheleYin/apricot-native/releases/latest)
 and download, under Assets:
 
 - **Windows:** `pocket-native-kit.exe`
@@ -140,9 +140,10 @@ are its update and rebuild.
 ## 2b. Or build on your phone
 
 1. **Install the app.** Download `apricot-native.apk` under Assets on the
-   [latest release](https://github.com/whovian64/pocket-native/releases/latest)
+   [latest release](https://github.com/MicheleYin/apricot-native/releases/latest)
    onto the phone and open it. The first time, Android asks you to allow
-   installing apps from your browser or file manager.
+   installing apps from your browser or file manager. Later, Settings › App ›
+   Check for update can download a newer APK from the same releases.
 2. **Choose packs and originals folders** (Library setup, or Settings >
    Storage). Packs hold settled title folders for the library; originals
    hold loose dumps. Settled titles appear with a **Build needed** chip
@@ -476,7 +477,7 @@ it shows what the driver can't take.
 
 ## Reporting a problem
 
-Open an [issue](https://github.com/whovian64/pocket-native/issues) or ask
+Open an [issue](https://github.com/MicheleYin/apricot-native/issues) or ask
 on the [Discord](https://discord.gg/fZ7Q9hmWCd), and say:
 
 - the device and the system on it (ArkOS, Knulli, muOS, Android ...)

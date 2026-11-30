@@ -126,7 +126,6 @@ public final class Launcher extends Activity {
     }
     /** a shortcut's intent: the game in the "game" extra, played at once. */
     private static final String PLAY_GAME = "com.micheleyin.apricotnative.PLAY";
-    private static final String RELEASES = "https://api.github.com/repos/whovian64/pocket-native/releases/latest";
 
     private final List<File> games = new ArrayList<>();
     /** Loose ROM dumps under originals, shown as Build needed covers. */
@@ -149,7 +148,6 @@ public final class Launcher extends Activity {
     private View gamesPage;
     private FrameLayout devicePage;
     private FrameLayout toolbarHost;
-    private Button updateButton;
     private Button settingsButton;
     private View.OnClickListener settingsAction;
     private boolean resumedBefore;
@@ -201,7 +199,6 @@ public final class Launcher extends Activity {
         root.setBackgroundColor(PocketUi.background(this));
         root.setFitsSystemWindows(true);
 
-        updateButton = PocketUi.button(this, "Update", PocketUi.Kind.QUIET, v -> update());
         settingsButton = PocketUi.button(this, "Settings", PocketUi.Kind.TONAL, v -> showDevice(true));
         settingsAction = v -> showDevice(true);
         settingsButton.setOnClickListener(v -> {
@@ -4736,23 +4733,19 @@ public final class Launcher extends Activity {
         settingsButton.setText("Settings");
         styleSelected(settingsButton, false);
         settingsAction = v -> showDevice(true);
-        setToolbarChrome(null, "Apricot Native", version(), true, true);
+        setToolbarChrome(null, "Apricot Native", version(), true);
     }
 
     private void setToolbarChrome(View leading, CharSequence title, CharSequence subtitle,
-            boolean showUpdate, boolean showSettings) {
+            boolean showSettings) {
         toolbarHost.removeAllViews();
-        // updateButton / settingsButton are reused across chrome swaps. removeAllViews()
-        // detaches the old bar but leaves those buttons parented to the old trailing row,
-        // which crashed Build → showLibrary() with "child already has a parent".
-        detachFromParent(updateButton);
+        // settingsButton is reused across chrome swaps. removeAllViews() detaches the old
+        // bar but leaves the button parented to the old trailing row, which crashed
+        // Build → showLibrary() with "child already has a parent".
         detachFromParent(settingsButton);
         LinearLayout trailing = PocketUi.row(this);
-        if (showUpdate) trailing.addView(updateButton, PocketUi.wrap());
         if (showSettings) {
-            LinearLayout.LayoutParams settingsParams = PocketUi.wrap();
-            if (showUpdate) settingsParams.leftMargin = dp(PocketUi.SPACE_2);
-            trailing.addView(settingsButton, settingsParams);
+            trailing.addView(settingsButton, PocketUi.wrap());
         }
         View trailingView = trailing.getChildCount() == 0 ? null : trailing;
         LinearLayout bar = PocketUi.header(this, leading, title, subtitle, trailingView);
@@ -4773,7 +4766,7 @@ public final class Launcher extends Activity {
 
     private void showBackChrome(CharSequence title, Runnable onBack) {
         settingsAction = null;
-        setToolbarChrome(PocketUi.back(this, v -> onBack.run()), title, null, false, false);
+        setToolbarChrome(PocketUi.back(this, v -> onBack.run()), title, null, false);
     }
 
     /** Settings replaces the library; selecting Library always returns to it. */
@@ -4847,6 +4840,8 @@ public final class Launcher extends Activity {
                     editConsoleName();
                 } else if ("add-console-keys".equals(actionId)) {
                     startActivityForResult(openable(), PICK_KEYS);
+                } else if ("check-app-update".equals(actionId)) {
+                    update();
                 }
             }
 
@@ -6238,8 +6233,10 @@ public final class Launcher extends Activity {
         new Thread(() -> {
             String message = null;
             try {
-                HttpURLConnection connection = (HttpURLConnection) new URL(RELEASES).openConnection();
+                HttpURLConnection connection = (HttpURLConnection) new URL(BuildInfo.RELEASES_API)
+                        .openConnection();
                 connection.setRequestProperty("Accept", "application/vnd.github+json");
+                connection.setRequestProperty("User-Agent", "apricot-native");
                 JSONObject release;
                 try (InputStream in = connection.getInputStream()) {
                     java.io.ByteArrayOutputStream text = new java.io.ByteArrayOutputStream();
@@ -6251,14 +6248,7 @@ public final class Launcher extends Activity {
                     release = new JSONObject(text.toString("UTF-8"));
                 }
                 String latest = release.getString("tag_name").replaceFirst("^v", "");
-                String apk = null;
-                JSONArray assets = release.getJSONArray("assets");
-                for (int i = 0; i < assets.length(); i++) {
-                    JSONObject asset = assets.getJSONObject(i);
-                    if (asset.getString("name").endsWith(".apk")) {
-                        apk = asset.getString("browser_download_url");
-                    }
-                }
+                String apk = releaseApkUrl(release.getJSONArray("assets"));
                 if (!newer(latest, version())) {
                     message = "Apricot Native " + version() + " is the latest";
                 } else if (apk == null) {
@@ -6280,6 +6270,22 @@ public final class Launcher extends Activity {
                 runOnUiThread(() -> Toast.makeText(this, shown, Toast.LENGTH_LONG).show());
             }
         }).start();
+    }
+
+    /** Prefer {@link BuildInfo#RELEASE_APK_NAME}; skip test APKs. */
+    private static String releaseApkUrl(JSONArray assets) throws org.json.JSONException {
+        String fallback = null;
+        for (int i = 0; i < assets.length(); i++) {
+            JSONObject asset = assets.getJSONObject(i);
+            String name = asset.getString("name");
+            if (!name.endsWith(".apk")) continue;
+            String lower = name.toLowerCase(Locale.ROOT);
+            if (lower.contains("test")) continue;
+            String url = asset.getString("browser_download_url");
+            if (BuildInfo.RELEASE_APK_NAME.equals(name)) return url;
+            if (fallback == null) fallback = url;
+        }
+        return fallback;
     }
 
     private void download(String url) {
