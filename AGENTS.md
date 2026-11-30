@@ -4,14 +4,15 @@
 
 **Apricot Native** (`com.micheleyin.apricotnative`) is a **fork of
 [Pocket Native](https://github.com/whovian64/pocket-native)** by whovian64.
-It recompiles **Nintendo 3DS** games ahead of time for Android and Linux
-handhelds (including dual-screen devices such as the Anbernic RG DS). It is
-**not** a Switch project (that is Peanuts Native) and **not** the upstream
-Pocket Native release brand.
+It **AOT-recompiles** **Nintendo 3DS** games (ahead-of-time via 3dsrecomp) to
+native ARM64 for Android and Linux handhelds — not classic JIT/interpreter
+emulation while playing. Dual-screen devices such as the AYN Thor and
+Anbernic RG DS are in scope. It is **not** a Switch project (that is Peanuts
+Native) and **not** the upstream Pocket Native release brand.
 
 Search aliases people and tools use for this tree: Apricot Native, Pocket
-Native fork, pocket-native, 3DS recompiler, Zakuro, 3dsrecomp, AYN Thor,
-RG DS, Orchard Mist, Peanuts-style launcher.
+Native fork, pocket-native, 3DS AOT recompiler, ahead-of-time recompilation,
+3dsrecomp, Zakuro, AYN Thor, RG DS, Orchard Mist, Peanuts-style launcher.
 
 **Hardware under test:** the maintainer develops and playtests on an
 **AYN Thor** (Android dual-screen). Prefer Thor-relevant paths when
@@ -24,8 +25,8 @@ triaging Android launcher or two-screen bugs.
 | This app brand | **Apricot Native** | Android package, launcher chrome, on-disk `Apricot Native/` paths |
 | Immediate upstream | **Pocket Native** (whovian64) | Original 3DS Android/Linux recompiler app this tree forked |
 | UI inspiration | **Peanuts Native** | Settings hub, manage sheets, Free up space patterns |
-| Engine | **Zakuro** (fearkov) | Emulator core in `engine/` |
-| Recompiler | **3dsrecomp** (fearkov) | Ahead-of-time recompiler in `recompiler/` |
+| Host | **Zakuro** (fearkov) | Runtime host for recompiled titles in `engine/` (services, GPU, …) |
+| AOT recompiler | **3dsrecomp** (fearkov) | Ahead-of-time recompiler in `recompiler/` |
 
 Versions shown in Settings › About come from `BuildInfo.java` /
 `workspace.package.version` in `Cargo.toml`. Full people list: `CREDITS.md`.

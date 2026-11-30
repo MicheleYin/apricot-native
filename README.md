@@ -2,12 +2,14 @@
 
 # Apricot Native
 
-**Nintendo 3DS games recompiled for Android and Linux handhelds** — a
-community **fork of [Pocket Native](https://github.com/whovian64/pocket-native)**
-(whovian64) for 3DS (“Pocket DS”) play on Android dual-screen handhelds.
+**Nintendo 3DS games, ahead-of-time (AOT) recompiled to native ARM64** for
+Android and Linux handhelds — a community **fork of
+[Pocket Native](https://github.com/whovian64/pocket-native)** (whovian64) for
+3DS (“Pocket DS”) play on dual-screen devices.
 **Developed and tested on an [AYN Thor](https://www.ayntec.com/)** (Snapdragon 8
-Gen 2, two screens); also aimed at devices such as the Anbernic RG DS. Not
-emulated frame-by-frame while you play.
+Gen 2, two screens); also aimed at devices such as the Anbernic RG DS.
+This is **AOT recompilation**, not classic JIT/interpreter emulation while you
+play: each game is built once into a native program, then run.
 
 > **Fork notice.** This repository is **Apricot Native**, based on
 > **Pocket Native**. Upstream kit/Linux releases and the original project
@@ -18,9 +20,9 @@ emulated frame-by-frame while you play.
 > [Zakuro](https://github.com/fearkov/zakuro) +
 > [3dsrecomp](https://github.com/fearkov/3dsrecomp) by fearkov.
 
-**Keywords:** Apricot Native · Pocket Native fork · Nintendo 3DS recompiler ·
-Pocket DS · AYN Thor · Android dual-screen · Anbernic RG DS · R36S · ArkOS ·
-ROCKNIX · Zakuro · 3dsrecomp · ahead-of-time recompilation · Orchard Mist
+**Keywords:** Apricot Native · Pocket Native fork · Nintendo 3DS AOT recompiler ·
+ahead-of-time recompilation · 3dsrecomp · Pocket DS · AYN Thor · Android
+dual-screen · Anbernic RG DS · R36S · ArkOS · ROCKNIX · Zakuro · Orchard Mist
 
 **[Start here](START_HERE.md)** to play · [Compatibility](docs/compatibility.md) ·
 [Handhelds](#handhelds) · [Systems](#systems) ·
@@ -31,6 +33,7 @@ ROCKNIX · Zakuro · 3dsrecomp · ahead-of-time recompilation · Orchard Mist
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/whovian64)
 [![Fork of Pocket Native](https://img.shields.io/badge/fork-Pocket%20Native-orange)](https://github.com/whovian64/pocket-native)
 [![Tested on AYN Thor](https://img.shields.io/badge/tested%20on-AYN%20Thor-0A84FF)](#handhelds)
+[![AOT recompiler](https://img.shields.io/badge/method-AOT%20recompilation-informational)](#how-it-works)
 [![Platform](https://img.shields.io/badge/platform-Android%2011%2B%20%7C%20Linux%20handhelds-green)](#handhelds)
 
 ## What this fork is
@@ -40,7 +43,7 @@ ROCKNIX · Zakuro · 3dsrecomp · ahead-of-time recompilation · Orchard Mist
 | **Brand** | Apricot Native (Orchard Mist launcher) |
 | **Upstream** | [Pocket Native](https://github.com/whovian64/pocket-native) by whovian64 |
 | **Console** | Nintendo **3DS** (not Switch; not NDS-only) |
-| **Method** | Ahead-of-time recompiler → native ARM64 + Zakuro services/GPU |
+| **Method** | **AOT recompilation** (3dsrecomp): game code → native ARM64 once, then run with Zakuro host services/GPU — not JIT emulation |
 | **Primary test device** | **AYN Thor** (Android, dual screen) — day-to-day development and playtesting |
 | **Focus of this fork** | Android packs/originals library, dual-screen handhelds (AYN Thor, RG DS), Peanuts-inspired UI, Free up space after dump builds |
 | **Credits** | [CREDITS.md](CREDITS.md) — Pocket Native base, Peanuts UI, Zakuro / 3dsrecomp versions |
@@ -62,30 +65,33 @@ The full list is in the [upstream release notes](https://github.com/whovian64/po
 
 ## How it works
 
-An emulator translates a game's code while you play, and a $40 handheld
-doesn't have the power to spare for that on top of a 3DS game. Apricot
-Native (like Pocket Native upstream) does the translating once, ahead of
-time: the kit on your PC, or the Android app on your phone, recompiles each
-game's code into a native program for the handheld's CPU, mostly straight to
-ARM64. What runs on the handheld is that program, plus the parts of an
-emulator the game still needs: the 3DS's system services, its GPU redone in
-OpenGL ES, sound, and a frontend made for handhelds.
+**Ahead-of-time (AOT) recompilation**, not “emulate the CPU every frame.”
+
+A classic 3DS emulator interprets or JIT-compiles guest code **while you
+play**. That costs too much on a $40 handheld. Apricot Native (like Pocket
+Native upstream) runs **3dsrecomp** once up front — on your PC kit or in the
+Android app — and turns the game's code into a **native ARM64 program**. At
+play time that program runs on the device CPU; Zakuro supplies the remaining
+**host** pieces the recompiled game still calls: 3DS system services, GPU via
+OpenGL ES, sound, and a handheld frontend. Shaders are also prepared ahead of
+the first start where possible.
 
 That's enough even for an R36S, a quad Cortex-A35 with a Mali-G31 and
-1 GB of RAM.
+1 GB of RAM — and for dual-screen Android devices such as the AYN Thor.
 
 You bring your own games: **no game data is included**, and Apricot
 Native only works with games dumped from your own console. **No
 precompiled shaders are included either**, so each game builds its own
 the first time it runs.
 
-Apricot Native inherits Pocket Native's stack on top of
-[Zakuro](https://github.com/fearkov/zakuro) and
-[3dsrecomp](https://github.com/fearkov/3dsrecomp) by fearkov:
+Apricot Native inherits Pocket Native's AOT stack on top of
+[3dsrecomp](https://github.com/fearkov/3dsrecomp) (recompiler) and
+[Zakuro](https://github.com/fearkov/zakuro) (host for recompiled titles),
+both by fearkov:
 
-- an OpenGL ES 3.1 renderer, tuned for Mali GPUs
-- a recompiler that writes most of a game's code as ARM64 itself, with C
-  for the rest
+- **AOT recompiler** that writes most of a game's code as ARM64, with C for
+  the rest
+- an OpenGL ES 3.1 renderer, tuned for Mali and modern Android GPUs
 - a frontend for handhelds with no desktop: KMS or the framebuffer for
   the screens, evdev for the buttons, ALSA for sound
 - an in-game menu for layouts, frame cap, power, controls and per-game
@@ -294,10 +300,10 @@ much for a handheld with 1 GB.
 
 | Path | What's in it |
 |---|---|
-| `engine/` | The Zakuro emulator: CPU, GPU, file systems, system services |
+| `engine/` | Zakuro **host** for AOT-recompiled games: CPU helpers, GPU, file systems, system services |
 | `engine/gpu/src/raster/gles.rs` | The OpenGL ES renderer: surfaces, textures, draws and transfers |
 | `engine/gpu/src/raster/gles/` | Its parts: the GLSL (`sources.rs`), building programs and the compiler threads (`programs.rs`), getting pictures onto the panels (`display.rs`) |
-| `recompiler/` | 3dsrecomp, which turns a game's code into ARM64 and C, and the kit's build (`kit.rs`, `compile.rs`) |
+| `recompiler/` | **3dsrecomp** AOT recompiler: game code → ARM64 and C, plus the kit's build (`kit.rs`, `compile.rs`) |
 | `frontend/` | The `pocket-native` program: panel, input, sound, menu, probe |
 | `android/` | The Android app's native side, the build on the phone included |
 | `kit/` | The kit's window |
