@@ -86,8 +86,8 @@ final class SettingsPage {
                 String searchQuery, String version, boolean startAtHub) {
             return new Model("Settings", "Applies to every game",
                     "Changes take effect the next time a game starts. More settings are in the menu in game, the Menu button or Back, where Edit touch controls moves and sizes them.\n\nPocket Native "
-                            + version,
-                    searchQuery, selectedSectionId, PageModels.deviceSettings(values),
+                            + version + " · Zakuro engine " + BuildInfo.ZAKURO_ENGINE,
+                    searchQuery, selectedSectionId, PageModels.deviceSettings(values, version),
                     false, false, false, true, startAtHub);
         }
     }
@@ -706,10 +706,16 @@ final class SettingsPage {
             return row.view;
         }
         PageModels.Info info = (PageModels.Info) item;
-        PocketUi.Setting row = PocketUi.setting(context, emoji, info.title, null);
+        // Read-only, but focusable: Help / About (and other Info rows) must
+        // take D-pad / keyboard focus inside the list card. Disabling focus
+        // left the section with nothing to land on after the hub or sidebar.
+        PocketUi.Setting row = PocketUi.setting(context, emoji, info.title, view -> { });
         if (!info.description.isEmpty()) row.value(info.description);
         row.view.setClickable(false);
-        row.view.setFocusable(false);
+        row.view.setFocusable(true);
+        row.view.setFocusableInTouchMode(false);
+        row.view.setContentDescription(info.title
+                + (info.description.isEmpty() ? "" : ". " + info.description));
         return row.view;
     }
 

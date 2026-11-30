@@ -195,6 +195,16 @@ final class PageModels {
 
     /** The global settings shipped by Pocket Native, with current values supplied by the host. */
     static List<Section> deviceSettings(DeviceValues values) {
+        return deviceSettings(values, BuildInfo.CARGO);
+    }
+
+    /**
+     * @param appVersion Pocket Native version shown in About (usually the APK
+     *                   {@code versionName}); Zakuro engine / recompiler lines
+     *                   use {@link BuildInfo}.
+     */
+    static List<Section> deviceSettings(DeviceValues values, String appVersion) {
+        String pocket = appVersion == null || appVersion.isEmpty() ? BuildInfo.CARGO : appVersion;
         List<Section> sections = new ArrayList<>();
         sections.add(section("library", "Library", "library",
                 "Where packs live, rescan, and build",
@@ -399,13 +409,35 @@ final class PageModels {
                         "Copy the latest game logs and Android exit details.",
                         "copy game logs downloads diagnostics report help", true)));
         sections.add(section("about", "About", "peanut",
-                "What Pocket Native is",
-                new Info("about-app", "Pocket Native",
+                "Versions, credits, and what this app is built on",
+                new Info("about-app", "Pocket Native " + pocket,
                         "A 3DS emulator for Android handhelds. Packs, originals, and keys stay on this device.",
-                        "about pocket native 3ds emulator"),
+                        "about pocket native 3ds emulator version"),
+                new Info("about-zakuro", "Zakuro engine " + BuildInfo.ZAKURO_ENGINE,
+                        "Emulator core in engine/ (CPU, GPU, services, filesystems). Fork of "
+                                + BuildInfo.ZAKURO_UPSTREAM
+                                + " by fearkov. This is the engine version the APK runs — name it when sharing packs or comparing builds.",
+                        "about zakuro engine fearkov version fork credits"),
+                new Info("about-recompiler", "3dsrecomp " + BuildInfo.RECOMPILER,
+                        "Ahead-of-time recompiler in recompiler/. Fork of "
+                                + BuildInfo.RECOMPILER_UPSTREAM
+                                + " by fearkov. Same workspace version as the Zakuro engine crates in this tree.",
+                        "about 3dsrecomp recompiler fearkov version credits"),
+                new Info("about-origins", "Fork origins",
+                        "Started from WINDROID-EMU/3dsrecomp (genrogamer), which put Zakuro and 3dsrecomp together. Android port began with gopnikcosmoslav2077 (#8).",
+                        "about windroid genrogamer android port credits"),
                 new Info("about-ui", "Banana UI",
                         "Launcher chrome follows the Peanuts banana design language (icons, feel, hub).",
-                        "about peanuts banana ui credits")));
+                        "about peanuts banana ui credits"),
+                new Info("about-font", "Menu font",
+                        "M PLUS Rounded 1c (SIL Open Font License). System font replacement for games from citra_system_archives / Azahar (Montserrat + GNU Unifont).",
+                        "about font mplus ofl citra system archives credits"),
+                new Info("about-crates", "Rust crates",
+                        "About seventy crates.io dependencies (mostly MIT/Apache-2.0). AAC via Symphonia (MPL-2.0). Release builds ship THIRD_PARTY_LICENSES.txt.",
+                        "about rust crates symphonia licenses third party credits"),
+                new Info("about-credits", "Full credits",
+                        "People and projects are listed in CREDITS.md in the Pocket Native repository and beside each build.",
+                        "about credits contributors license")));
         return Collections.unmodifiableList(sections);
     }
 

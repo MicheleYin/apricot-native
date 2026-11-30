@@ -59,8 +59,20 @@ public final class PageModelsTest {
                 "storage exposes packs + originals folders and utilization");
         check(item(sections, "help", "copy-logs") instanceof PageModels.Action,
                 "log export remains reachable under Help");
-        check(item(sections, "about", "about-app") instanceof PageModels.Info,
-                "About exposes the Pocket Native blurb");
+        check(item(sections, "about", "about-app") instanceof PageModels.Info
+                && item(sections, "about", "about-app").title.contains(BuildInfo.CARGO),
+                "About names the Pocket Native version");
+        check(item(sections, "about", "about-zakuro") instanceof PageModels.Info
+                && item(sections, "about", "about-zakuro").title.contains(BuildInfo.ZAKURO_ENGINE)
+                && item(sections, "about", "about-zakuro").description.contains("fearkov"),
+                "About names the Zakuro engine version explicitly");
+        check(item(sections, "about", "about-recompiler") instanceof PageModels.Info
+                && item(sections, "about", "about-recompiler").title.contains(BuildInfo.RECOMPILER),
+                "About names the 3dsrecomp / recompiler version");
+        check(itemIds(sections, "about").containsAll(Arrays.asList(
+                "about-app", "about-zakuro", "about-recompiler", "about-origins",
+                "about-ui", "about-font", "about-crates", "about-credits")),
+                "About lists versions and credits rows");
         check(sections.stream().allMatch(s -> s.icon != null && !s.icon.isEmpty()),
                 "every settings section has a hub icon");
         check(item(sections, "system", "edit-console-name") instanceof PageModels.Action
