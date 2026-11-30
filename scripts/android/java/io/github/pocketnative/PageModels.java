@@ -90,6 +90,7 @@ final class PageModels {
         final String storageSummary;
         final String storageUsageSummary;
         final String gameRootSummary;
+        final String originalsSummary;
         final boolean secondDisplayAvailable;
         /** Peanuts Bottom screen: launcher companion on the second display (false leaves it to Android). */
         final boolean bottomScreen;
@@ -100,7 +101,7 @@ final class PageModels {
                 String screens, String pausedMenuScreen, String touchControls,
                 String storageSummary, String gameRootSummary, boolean secondDisplayAvailable) {
             this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
-                    storageSummary, "No game data measured yet", gameRootSummary,
+                    storageSummary, "No game data measured yet", gameRootSummary, "",
                     secondDisplayAvailable, true, Collections.emptyMap());
         }
 
@@ -109,7 +110,7 @@ final class PageModels {
                 String storageSummary, String gameRootSummary, boolean secondDisplayAvailable,
                 boolean bottomScreen) {
             this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
-                    storageSummary, "No game data measured yet", gameRootSummary,
+                    storageSummary, "No game data measured yet", gameRootSummary, "",
                     secondDisplayAvailable, bottomScreen, Collections.emptyMap());
         }
 
@@ -118,14 +119,24 @@ final class PageModels {
                 String storageSummary, String storageUsageSummary, String gameRootSummary,
                 boolean secondDisplayAvailable, Map<String, String> serializedSettings) {
             this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
-                    storageSummary, storageUsageSummary, gameRootSummary, secondDisplayAvailable,
-                    true, serializedSettings);
+                    storageSummary, storageUsageSummary, gameRootSummary, "",
+                    secondDisplayAvailable, true, serializedSettings);
         }
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
                 String screens, String pausedMenuScreen, String touchControls,
                 String storageSummary, String storageUsageSummary, String gameRootSummary,
                 boolean secondDisplayAvailable, boolean bottomScreen,
+                Map<String, String> serializedSettings) {
+            this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
+                    storageSummary, storageUsageSummary, gameRootSummary, "",
+                    secondDisplayAvailable, bottomScreen, serializedSettings);
+        }
+
+        DeviceValues(String orientation, String aspect, String resolution, String smooth,
+                String screens, String pausedMenuScreen, String touchControls,
+                String storageSummary, String storageUsageSummary, String gameRootSummary,
+                String originalsSummary, boolean secondDisplayAvailable, boolean bottomScreen,
                 Map<String, String> serializedSettings) {
             this.orientation = or(orientation, "auto");
             this.aspect = or(aspect, "Original");
@@ -134,10 +145,12 @@ final class PageModels {
             this.screens = or(screens, "both");
             this.pausedMenuScreen = or(pausedMenuScreen, "main");
             this.touchControls = or(touchControls, "true");
-            this.storageSummary = or(storageSummary, "No game folder chosen yet");
+            this.storageSummary = or(storageSummary, "No packs folder chosen yet");
             this.storageUsageSummary = or(storageUsageSummary, "No game data measured yet");
             this.gameRootSummary = or(gameRootSummary,
-                    "Choose a base game folder. Pocket Native scans it for games and lists them without building.");
+                    "Choose a packs folder. Pocket Native lists settled games there without building.");
+            this.originalsSummary = or(originalsSummary,
+                    "Choose an originals folder for loose dumps, or leave it to match packs.");
             this.secondDisplayAvailable = secondDisplayAvailable;
             this.bottomScreen = bottomScreen;
             this.serializedSettings = Collections.unmodifiableMap(new LinkedHashMap<>(
@@ -156,22 +169,27 @@ final class PageModels {
     static List<Section> deviceSettings(DeviceValues values) {
         List<Section> sections = new ArrayList<>();
         sections.add(section("library", "Library",
-                new Info("game-discovery", "Game folders", values.gameRootSummary,
-                        "automatic discover scan games game folder base"),
-                new Action("rescan-games", "Rescan game folders",
-                        "Scan the base game folder again. Games are listed without building.",
-                        "rescan refresh discover game folders", true),
+                new Info("game-discovery", "Game packs", values.gameRootSummary,
+                        "automatic discover scan packs title folders game.3ds"),
+                new Action("rescan-games", "Rescan game packs",
+                        "Scan the packs folder again. Games are listed without building.",
+                        "rescan refresh discover packs game folders", true),
                 new Action("build-games", "Build games",
-                        "Open the build queue. Choose games that need a build, then start.",
-                        "build prepare compile games queue", true)));
+                        "Open the build queue from original dumps and packs that need a build.",
+                        "build prepare compile games queue originals", true)));
         sections.add(section("storage", "Storage",
-                new Info("storage-summary", "Game folder", values.storageSummary,
-                        "user chosen folder game root scan library base"),
+                new Info("packs-summary", "Game packs", values.storageSummary,
+                        "packs settled title folders game.3ds library"),
+                new Info("originals-summary", "Original dumps", values.originalsSummary,
+                        "loose originals dumps roms 3ds cia build queue"),
                 new Info("storage-usage", "Storage used", values.storageUsageSummary,
                         "storage utilization total per game breakdown size"),
-                new Action("choose-folders", "Choose folders",
-                        "Choose the base game folder (scanned into the library) plus optional save and build/shader folders.",
-                        "game files save files build data shader cache folder", true),
+                new Action("choose-packs-folder", "Choose packs folder",
+                        "Where Pocket Native stores built game packs (title folders with game.3ds) for the library.",
+                        "packs folder settled games library game.3ds", true),
+                new Action("choose-originals-folder", "Choose originals folder",
+                        "Where your loose original dumps live (.3ds, .cia, …). Build reads them from here.",
+                        "original dumps loose roms 3ds cia folder", true),
                 new Action("show-storage-usage", "Storage breakdown",
                         "Show total storage use and a per-game breakdown.",
                         "storage utilization total per game breakdown", true)));

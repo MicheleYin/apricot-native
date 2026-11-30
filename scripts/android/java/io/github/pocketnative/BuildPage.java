@@ -114,11 +114,11 @@ final class BuildPage {
         }
 
         if (!model.updating) {
-            page.addView(PocketUi.section(context, "Base game folder"),
+            page.addView(PocketUi.section(context, "Folders"),
                     PocketUi.gapTop(context, PocketUi.SECTION_GAP));
             LinearLayout folderCard = PocketUi.listCard(context);
             PocketUi.Action choose = PocketUi.action(context, "ic_add",
-                    model.scanning ? "Looking for games..." : "Choose base game folder",
+                    model.scanning ? "Looking for dumps..." : "Choose originals folder",
                     PocketUi.Kind.PRIMARY, view -> callbacks.onChooseFolder());
             choose.setEnabled(!model.scanning && !model.building);
             folderCard.addView(choose);
