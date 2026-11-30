@@ -1,5 +1,6 @@
 package io.github.pocketnative;
 
+import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.text.Editable;
@@ -9,6 +10,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Spinner;
@@ -77,36 +79,27 @@ final class SettingsPage {
     private final List<String> visibleSectionIds = new ArrayList<>();
     private final List<TextView> sectionButtons = new ArrayList<>();
     private Spinner selector;
-    private boolean bindingQuery;
     private boolean bindingSections;
     private String selectedSection;
+    private String query;
+    private AlertDialog searchDialog;
 
     private SettingsPage(Context context, Model model, Callbacks callbacks) {
         this.context = context;
         this.model = model;
         this.callbacks = callbacks;
+        this.query = model.searchQuery == null ? "" : model.searchQuery;
         page = PocketUi.page(context);
         page.setLayoutParams(new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        page.addView(PocketUi.header(context, null, model.title, null));
+        ImageView searchButton = PocketUi.iconButton(context, "ic_search", "Search settings",
+                PocketUi.Kind.QUIET, view -> openSearch());
+        page.addView(PocketUi.header(context, null, model.title, searchButton));
         if (!model.subtitle.isEmpty()) {
             TextView subtitle = PocketUi.small(context, model.subtitle);
             page.addView(subtitle, PocketUi.gapTop(context, PocketUi.SPACE_1));
         }
 
-        EditText search = new EditText(context);
-        search.setSingleLine(true);
-        search.setTextColor(PocketUi.textColor(context));
-        search.setHintTextColor(PocketUi.mutedColor(context));
-        search.setHint("Search settings");
-        search.setContentDescription("Search settings");
-        search.setInputType(android.text.InputType.TYPE_CLASS_TEXT
-                | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        PocketUi.padField(search);
-        search.setBackground(PocketUi.round(context, PocketUi.tonalSurfaceColor(context),
-                PocketUi.RADIUS_CONTROL, PocketUi.outlineColor(context), 1));
-        search.setMinHeight(PocketUi.dp(context, PocketUi.CONTROL_MIN));
-        page.addView(search, PocketUi.gapTop(context, PocketUi.GAP));
         TextView prompt = PocketUi.small(context, "D-pad: move · A / Enter: choose · B / Back: return");
         page.addView(prompt, PocketUi.gapTop(context, PocketUi.SPACE_2));
 
@@ -193,28 +186,109 @@ final class SettingsPage {
             page.addView(scroll, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         }
-        search.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
-            @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
-                if (!bindingQuery) {
-                    filter(value.toString());
-                    callbacks.onSearchChanged(value.toString());
-                }
-            }
-            @Override public void afterTextChanged(Editable value) {}
-        });
-        if (!model.searchQuery.isEmpty()) {
-            bindingQuery = true;
-            search.setText(model.searchQuery);
-            search.setSelection(search.length());
-            bindingQuery = false;
-        }
         selectedSection = model.selectedSectionId;
-        filter(model.searchQuery);
+        filter(query);
     }
 
     static View create(Context context, Model model, Callbacks callbacks) {
         return new SettingsPage(context, model, callbacks).page;
+    }
+
+    private void openSearch() {
+        if (searchDialog != null && searchDialog.isShowing()) return;
+        Activity activity = PocketUi.activityOf(context);
+        LinearLayout box = new LinearLayout(context);
+        box.setOrientation(LinearLayout.VERTICAL);
+        EditText field = PocketUi.searchField(context, "Search every setting", query);
+        box.addView(field, PocketUi.fill());
+        LinearLayout results = new LinearLayout(context);
+        results.setOrientation(LinearLayout.VERTICAL);
+        PocketUi.add(box, results, PocketUi.SPACE_1);
+        AlertDialog.Builder builder = PocketUi.sheet(activity, "Search settings", box)
+                .setNegativeButton("Close", null);
+        if (!query.isEmpty()) {
+            builder.setNeutralButton("Clear", (dialog, which) -> applySearch(""));
+        }
+        AlertDialog dialog = builder.create();
+        field.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence value, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable value) {
+                String next = value == null ? "" : value.toString();
+                applySearch(next);
+                fillSearchResults(dialog, results, next);
+            }
+        });
+        PocketUi.hideImeOnSearch(field);
+        dialog.setOnDismissListener(ignored -> {
+            if (searchDialog == dialog) searchDialog = null;
+        });
+        PocketUi.prepareSearchSheet(dialog, field);
+        searchDialog = dialog;
+        fillSearchResults(dialog, results, query);
+        dialog.show();
+    }
+
+    private void applySearch(String next) {
+        query = next == null ? "" : next;
+        filter(query);
+        if (callbacks != null) callbacks.onSearchChanged(query);
+    }
+
+    private void fillSearchResults(AlertDialog dialog, LinearLayout out, String needle) {
+        out.removeAllViews();
+        String trimmed = needle == null ? "" : needle.trim();
+        if (trimmed.isEmpty()) {
+            out.addView(PocketUi.small(context,
+                    "A setting's name, description, or value. Matching rows appear here."),
+                    PocketUi.gapTop(context, PocketUi.SPACE_2));
+            return;
+        }
+        String lower = trimmed.toLowerCase(Locale.ROOT);
+        LinearLayout card = null;
+        int hits = 0;
+        for (PageModels.Section section : model.sections) {
+            for (PageModels.Item item : section.items) {
+                if (!matches(item, lower)) continue;
+                if (card == null) {
+                    out.addView(PocketUi.section(context, "Settings"),
+                            PocketUi.gapTop(context, PocketUi.SPACE_3));
+                    card = PocketUi.listCard(context);
+                    out.addView(card, PocketUi.gapTop(context, PocketUi.SPACE_2));
+                }
+                String where = section.title;
+                PocketUi.Setting row = PocketUi.setting(context, emojiFor(section.id, item.id),
+                        item.title, view -> {
+                            dialog.dismiss();
+                            jumpTo(section.id, item.id);
+                        }).chevron(context).value(where);
+                card.addView(row.view);
+                hits++;
+            }
+        }
+        if (hits == 0) {
+            out.addView(PocketUi.small(context, "Nothing matches. Try another word."),
+                    PocketUi.gapTop(context, PocketUi.SPACE_2));
+        }
+    }
+
+    private void jumpTo(String sectionId, String itemId) {
+        if (!visibleSectionIds.contains(sectionId) && !query.trim().isEmpty()) {
+            applySearch("");
+        }
+        if (visibleSectionIds.contains(sectionId)) {
+            selectSection(sectionId, true, true);
+        }
+        scroll.post(() -> {
+            View row = itemViews.get(sectionId + ":" + itemId);
+            if (row == null || !row.isAttachedToWindow()) return;
+            row.setVisibility(View.VISIBLE);
+            android.graphics.Rect bounds = new android.graphics.Rect(
+                    0, 0, Math.max(1, row.getWidth()), Math.max(1, row.getHeight()));
+            scroll.offsetDescendantRectToMyCoords(row, bounds);
+            scroll.smoothScrollTo(0, Math.max(0, bounds.top - PocketUi.dp(context, 48)));
+            if (!row.isInTouchMode()) row.requestFocus();
+        });
     }
 
     private View createItem(PageModels.Section section, PageModels.Item item) {

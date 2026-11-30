@@ -1,13 +1,15 @@
 package io.github.pocketnative;
 
+import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.BitmapFactory;
-import android.text.Editable;
-import android.text.TextWatcher;
+import android.graphics.drawable.Drawable;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -74,11 +76,10 @@ final class LibraryPage {
     private final Callbacks callbacks;
     private final LinearLayout root;
     private final Button folderButton;
-    private final EditText search;
+    private final Button findButton;
     private final LinearLayout filters;
     private final LinearLayout list;
     private final TextView count;
-    private boolean bindingQuery;
     private Model model;
 
     LibraryPage(Context context, Model model, Callbacks callbacks) {
@@ -98,33 +99,20 @@ final class LibraryPage {
                 "Games come from your base game folder. They are listed automatically; build one later when you want to play.");
         root.addView(hint, PocketUi.gapTop(context, PocketUi.SPACE_1));
 
-        search = new EditText(context);
-        search.setSingleLine(true);
-        search.setTextColor(PocketUi.textColor(context));
-        search.setHintTextColor(PocketUi.mutedColor(context));
-        search.setHint("Search games by name or title ID");
-        search.setContentDescription("Search games by name or title ID");
-        search.setInputType(android.text.InputType.TYPE_CLASS_TEXT
-                | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        PocketUi.padField(search);
-        search.setBackground(PocketUi.round(context, PocketUi.tonalSurfaceColor(context),
-                PocketUi.RADIUS_CONTROL, PocketUi.outlineColor(context), 1));
-        search.setMinHeight(PocketUi.dp(context, PocketUi.CONTROL_MIN));
-        search.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
-            @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
-                if (!bindingQuery && LibraryPage.this.callbacks != null) {
-                    LibraryPage.this.callbacks.onSearchChanged(value.toString());
-                }
-            }
-            @Override public void afterTextChanged(Editable value) {}
-        });
-        root.addView(search, PocketUi.gapTop(context, PocketUi.GAP));
-
+        LinearLayout tools = PocketUi.row(context);
+        tools.setGravity(Gravity.CENTER_VERTICAL);
+        findButton = PocketUi.button(context, "Find", PocketUi.Kind.QUIET, view -> findDialog());
+        findButton.setContentDescription("Find games");
+        styleFindButton("");
+        tools.addView(findButton, PocketUi.wrap());
         filters = PocketUi.row(context);
         filters.setGravity(Gravity.CENTER_VERTICAL);
         filters.setTag("library-filters");
-        root.addView(filters, PocketUi.gapTop(context, PocketUi.GAP));
+        LinearLayout.LayoutParams filterParams = PocketUi.weight();
+        filterParams.leftMargin = PocketUi.dp(context, PocketUi.SPACE_2);
+        tools.addView(filters, filterParams);
+        root.addView(tools, PocketUi.gapTop(context, PocketUi.GAP));
+
         count = PocketUi.small(context, "");
         count.setPadding(0, PocketUi.dp(context, PocketUi.SPACE_2), 0,
                 PocketUi.dp(context, PocketUi.SPACE_2));
@@ -146,12 +134,7 @@ final class LibraryPage {
 
     void render(Model next) {
         model = next;
-        if (!search.getText().toString().equals(next.query)) {
-            bindingQuery = true;
-            search.setText(next.query);
-            search.setSelection(search.length());
-            bindingQuery = false;
-        }
+        styleFindButton(next.query);
         count.setText(next.count);
         folderButton.setText(next.folderActionLabel);
         filters.removeAllViews();
@@ -171,6 +154,45 @@ final class LibraryPage {
             list.addView(card, PocketUi.gapBottom(context, PocketUi.GAP));
             PocketUi.enter(card, index * 24L);
         }
+    }
+
+    private void styleFindButton(String query) {
+        String text = query == null || query.isEmpty() ? "Find" : PocketUi.joined("Find", query);
+        findButton.setText(text);
+        Drawable icon = PocketUi.icon(context, "ic_search", PocketUi.accentColor(context));
+        findButton.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, null, null, null);
+        findButton.setCompoundDrawablePadding(PocketUi.dp(context, 6));
+    }
+
+    private void findDialog() {
+        Activity activity = PocketUi.activityOf(context);
+        String current = model == null || model.query == null ? "" : model.query;
+        LinearLayout wrap = new LinearLayout(context);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        EditText field = PocketUi.searchField(context, "Search games by name or title ID", current);
+        wrap.addView(field, PocketUi.fill());
+        AlertDialog.Builder builder = PocketUi.sheet(activity, "Find", wrap)
+                .setPositiveButton("Find", (dialog, which) -> applyFind(field.getText().toString()))
+                .setNegativeButton("Cancel", null);
+        if (!current.isEmpty()) {
+            builder.setNeutralButton("Clear", (dialog, which) -> applyFind(""));
+        }
+        AlertDialog dialog = builder.create();
+        field.setOnEditorActionListener((view, actionId, event) -> {
+            boolean enter = event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER
+                    && event.getAction() == KeyEvent.ACTION_DOWN;
+            if (actionId != EditorInfo.IME_ACTION_SEARCH && !enter) return false;
+            applyFind(field.getText().toString());
+            dialog.dismiss();
+            return true;
+        });
+        PocketUi.prepareSearchSheet(dialog, field);
+        dialog.show();
+    }
+
+    private void applyFind(String raw) {
+        String query = raw == null ? "" : raw.trim();
+        if (callbacks != null) callbacks.onSearchChanged(query);
     }
 
     private void addFilter(String label, int filter) {
