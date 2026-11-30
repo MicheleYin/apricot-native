@@ -7,6 +7,7 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
@@ -34,6 +35,10 @@ final class GamePage {
         void onRebuild(String gameId);
         /** Rebuild because this pack was built with an older Pocket Native. */
         void onUpdate(String gameId);
+        /** Drop compiled code / build stamp so Build runs clean again (saves stay). */
+        void onClearBuild(String gameId);
+        /** Hide from the library, optionally deleting the pack folder. */
+        void onRemoveFromLibrary(String gameId);
         void onGameSettings(String gameId);
         void onGameFolders(String gameId);
         void onManageSave(String gameId);
@@ -169,6 +174,10 @@ final class GamePage {
         page.addView(PocketUi.button(context, "Pin shortcut", PocketUi.Kind.QUIET,
                 view -> callbacks.onPinShortcut(model.id)),
                 PocketUi.gapTop(context, PocketUi.GAP));
+        Button remove = PocketUi.button(context, "Remove from list", PocketUi.Kind.DANGER,
+                view -> callbacks.onRemoveFromLibrary(model.id));
+        remove.setEnabled(!model.building);
+        page.addView(remove, PocketUi.gapTop(context, PocketUi.GAP));
         scroll.addView(page);
         return scroll;
     }
@@ -275,9 +284,16 @@ final class GamePage {
         LinearLayout.LayoutParams buildParams = PocketUi.fill();
         buildParams.topMargin = PocketUi.dp(context, PocketUi.SPACE_2);
         card.addView(build, buildParams);
+        Button clear = PocketUi.button(context, "Clear build", PocketUi.Kind.QUIET, view -> {
+            if (callbacks != null) callbacks.onClearBuild(model.id);
+        });
+        clear.setEnabled(canAct);
+        LinearLayout.LayoutParams clearParams = PocketUi.fill();
+        clearParams.topMargin = PocketUi.dp(context, PocketUi.SPACE_2);
+        card.addView(clear, clearParams);
         if (!model.building) {
             card.addView(PocketUi.small(context, model.ready
-                    ? "Rebuild compiles this pack again with the current Pocket Native. Progress stays on the cover."
+                    ? "Rebuild compiles this pack again with the current Pocket Native. Clear build drops the compiled code so the next Build starts clean; saves stay."
                     : "Build compiles this title on the device. Progress stays on the cover and in the notification."),
                     PocketUi.gapTop(context, PocketUi.SPACE_2));
         }
