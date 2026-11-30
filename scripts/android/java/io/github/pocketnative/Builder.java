@@ -170,25 +170,33 @@ public final class Builder extends Service {
     /**
      * Answer a {@code startForegroundService} start. Safe to call again once
      * {@link #shown} exists.
+     * <p>
+     * Must not touch {@code Launcher.class} before {@link #startForeground}:
+     * resolving that Activity loads the whole launcher into {@code :builder}
+     * and can burn the FGS handshake window (reason-4 kill of the UI).
      */
     private void ensureForeground(String title, String text) {
         NotificationManager manager = getSystemService(NotificationManager.class);
         manager.createNotificationChannel(new NotificationChannel(CHANNEL, "Building games",
                 NotificationManager.IMPORTANCE_LOW));
-        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, Launcher.class),
-                PendingIntent.FLAG_IMMUTABLE);
         if (shown == null) {
             shown = new Notification.Builder(this, CHANNEL)
                     .setSmallIcon(android.R.drawable.stat_sys_download)
                     .setContentTitle(title)
                     .setContentText(text)
-                    .setContentIntent(open)
                     .setOngoing(true)
                     .setOnlyAlertOnce(true);
         } else {
             shown.setContentTitle(title).setContentText(text).setOngoing(true);
         }
+        // Promote first with a bare notification — attach the tap target after.
         startForeground(SHOWN, shown.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+        Intent openApp = new Intent().setClassName(getPackageName(),
+                "io.github.pocketnative.Launcher");
+        openApp.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        shown.setContentIntent(PendingIntent.getActivity(this, 0, openApp,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+        manager.notify(SHOWN, shown.build());
     }
 
     /** Tear down an idle FGS start that has nothing left to do. */
