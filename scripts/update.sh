@@ -9,7 +9,7 @@
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
-releases="${POCKET_NATIVE_RELEASES:-https://api.github.com/repos/whovian64/pocket-native/releases/latest}"
+releases="${APRICOT_NATIVE_RELEASES:-${POCKET_NATIVE_RELEASES:-https://api.github.com/repos/MicheleYin/apricot-native/releases/latest}}"
 check="" out="$repo/build" wait=""
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -29,7 +29,7 @@ finish() {
 trap finish EXIT
 
 current=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$repo/Cargo.toml" | head -1)
-if ! release=$(curl -fsSL -m 10 -H "User-Agent: pocket-native" "$releases" 2>/dev/null); then
+if ! release=$(curl -fsSL -m 10 -H "User-Agent: apricot-native" "$releases" 2>/dev/null); then
     [ -n "$check" ] && exit 0
     echo "could not reach GitHub to look for a new version"
     exit 1
@@ -55,7 +55,7 @@ else
     echo "== downloading Apricot Native $latest"
     work="$repo/.update/kit"
     rm -rf "$work" && mkdir -p "$work"
-    curl -fsSL -H "User-Agent: pocket-native" "$(field tarball_url)" | tar xz -C "$work"
+    curl -fsSL -H "User-Agent: apricot-native" "$(field tarball_url)" | tar xz -C "$work"
     new=$(find "$work" -mindepth 1 -maxdepth 1 -type d | head -1)
     [ -f "$new/Cargo.toml" ] || { echo "the download is not an Apricot Native kit"; exit 1; }
     echo "== replacing this kit's files, the old ones go in .old"
@@ -71,13 +71,14 @@ fi
 
 # the release's programs for building without a container, when it has
 # them for this system, else the games build in one
-bin=$(printf %s "$release" | grep -o '"browser_download_url": *"[^"]*/pocket-native-bin-[^"/]*-linux\.tar\.gz"' | head -1 | sed 's/.*: *"\(.*\)"/\1/' || true)
+bin=$(printf %s "$release" | grep -o '"browser_download_url": *"[^"]*/apricot-native-bin-[^"/]*-linux\.tar\.gz"' | head -1 | sed 's/.*: *"\(.*\)"/\1/' || true)
+[ -z "$bin" ] && bin=$(printf %s "$release" | grep -o '"browser_download_url": *"[^"]*/pocket-native-bin-[^"/]*-linux\.tar\.gz"' | head -1 | sed 's/.*: *"\(.*\)"/\1/' || true)
 if [ -d "$repo/bin" ]; then
     mkdir -p "$repo/.old" && rm -rf "$repo/.old/bin" && mv "$repo/bin" "$repo/.old/"
 fi
 if [ -n "$bin" ]; then
     echo "== downloading the kit's programs"
-    mkdir "$repo/bin" && curl -fsSL -H "User-Agent: pocket-native" "$bin" | tar xz -C "$repo/bin" ||
+    mkdir "$repo/bin" && curl -fsSL -H "User-Agent: apricot-native" "$bin" | tar xz -C "$repo/bin" ||
         { rm -rf "$repo/bin"; echo "could not get them, the games build in a container"; }
 fi
 

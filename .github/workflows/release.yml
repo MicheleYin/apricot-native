@@ -1,0 +1,150 @@
+# Publishes a GitHub Release with the signed play APK when a version tag is pushed.
+# Secrets (repo Settings › Secrets and variables › Actions):
+#   ANDROID_KEYSTORE_BASE64 — base64 of the release .keystore (same key every release)
+#   ANDROID_KEYSTORE_PASS   — keystore password (KEYSTORE_PASS for make_apk.sh)
+#
+# Tag must match Cargo.toml, e.g. v0.7.1 for version = "0.7.1".
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to rebuild (e.g. v0.7.1); leave empty on tag push"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-llvm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      version: ${{ steps.llvm-version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Read the app's LLVM version
+        id: llvm-version
+        shell: bash
+        run: |
+          version="$(sed -n 's/.*String LLVM = "\([^"]*\)";/\1/p' scripts/android/java/com/micheleyin/apricotnative/Builder.java)"
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the Android LLVM compiler
+        id: llvm-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/pocket-native-llvm/llvm-${{ steps.llvm-version.outputs.version }}-android.zip
+          key: pocket-native-llvm-${{ runner.os }}-${{ steps.llvm-version.outputs.version }}-cache-v1
+
+      - name: Install LLVM build tools
+        if: steps.llvm-cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y build-essential cmake ninja-build zip
+
+      - name: Build the Android LLVM compiler
+        if: steps.llvm-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/pocket-native-llvm"
+          ANDROID_NDK="$ANDROID_NDK_LATEST_HOME" JOBS=2 bash kit/build-llvm.sh "$RUNNER_TEMP/pocket-native-llvm" android
+
+      - name: Check the Android LLVM compiler
+        run: test -f "$RUNNER_TEMP/pocket-native-llvm/llvm-${{ steps.llvm-version.outputs.version }}-android.zip"
+
+      - name: Share the Android LLVM compiler with the APK job
+        uses: actions/upload-artifact@v4
+        with:
+          name: pocket-native-llvm-${{ steps.llvm-version.outputs.version }}
+          path: ${{ runner.temp }}/pocket-native-llvm/llvm-${{ steps.llvm-version.outputs.version }}-android.zip
+          if-no-files-found: error
+          retention-days: 1
+
+  release-apk:
+    needs: build-llvm
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Require release signing secrets
+        shell: bash
+        run: |
+          if [ -z "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ] || [ -z "${{ secrets.ANDROID_KEYSTORE_PASS }}" ]; then
+            echo "Add ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASS as repository Actions secrets."
+            exit 1
+          fi
+
+      - name: Decode the release keystore
+        shell: bash
+        run: |
+          printf '%s' "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/apricot-release.keystore"
+          test -s "$RUNNER_TEMP/apricot-release.keystore"
+
+      - name: Download the cached Android LLVM compiler
+        uses: actions/download-artifact@v4
+        with:
+          name: pocket-native-llvm-${{ needs.build-llvm.outputs.version }}
+          path: ${{ runner.temp }}/pocket-native-llvm
+
+      - name: Set build paths
+        run: |
+          echo "LLVM_ZIP=$RUNNER_TEMP/pocket-native-llvm/llvm-${{ needs.build-llvm.outputs.version }}-android.zip" >> "$GITHUB_ENV"
+          echo "KEYSTORE=$RUNNER_TEMP/apricot-release.keystore" >> "$GITHUB_ENV"
+          echo "KEYSTORE_PASS=${{ secrets.ANDROID_KEYSTORE_PASS }}" >> "$GITHUB_ENV"
+
+      - name: Read Cargo version
+        id: cargo
+        shell: bash
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)"
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          tag="${GITHUB_REF_NAME}"
+          if [ -n "${{ inputs.tag }}" ]; then tag="${{ inputs.tag }}"; fi
+          tag="${tag#v}"
+          if [ "$tag" != "$version" ]; then
+            echo "Tag version ($tag) must match Cargo.toml ($version)"
+            exit 1
+          fi
+
+      - name: Build the release APK
+        run: |
+          set -euo pipefail
+          if ! bash scripts/android/build.sh --out "$RUNNER_TEMP/apricot-native-apk"; then
+            echo "== APK build failed once; retrying after a short wait"
+            sleep 20
+            bash scripts/android/build.sh --out "$RUNNER_TEMP/apricot-native-apk"
+          fi
+          test -f "$RUNNER_TEMP/apricot-native-apk/apricot-native.apk"
+          cp "$RUNNER_TEMP/apricot-native-apk/apricot-native.apk" "$RUNNER_TEMP/apricot-native.apk"
+          cp "$RUNNER_TEMP/apricot-native.apk" \
+            "$RUNNER_TEMP/apricot-native-${{ steps.cargo.outputs.version }}.apk"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.cargo.outputs.version }}
+          name: Apricot Native ${{ steps.cargo.outputs.version }}
+          generate_release_notes: true
+          files: |
+            ${{ runner.temp }}/apricot-native.apk
+            ${{ runner.temp }}/apricot-native-${{ steps.cargo.outputs.version }}.apk
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

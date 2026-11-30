@@ -389,7 +389,10 @@ final class PageModels {
         boolean hapticsOn = !"false".equalsIgnoreCase(values.settingValue("haptics"));
         boolean motionOn = !"false".equalsIgnoreCase(values.settingValue("motion"));
         sections.add(section("app", "App", "settings",
-                "Haptics, motion, and how the launcher feels",
+                "Updates, haptics, motion, and how the launcher feels",
+                new Action("check-app-update", "Check for update",
+                        "Look on GitHub for a newer Apricot Native APK and install it. Games and saves stay.",
+                        "update app apk github release download install self update", true),
                 setting("haptics", "Haptics",
                         "A light tap when you move or choose in the launcher.",
                         hapticsOn ? "true" : "false",
