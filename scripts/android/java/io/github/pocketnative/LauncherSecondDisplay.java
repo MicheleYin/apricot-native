@@ -433,6 +433,15 @@ final class LauncherSecondDisplay {
                 return;
             }
             dim(state.dimmed);
+            Window window = getWindow();
+            if (window != null) {
+                // Match the launcher: keep the bottom panel awake while a build runs.
+                if (state.mode == Mode.BUILD) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                }
+            }
             setHint(state.settingsHint
                     && (state.mode == Mode.LOGO || state.mode == Mode.CARD
                     || state.mode == Mode.BUILD));
