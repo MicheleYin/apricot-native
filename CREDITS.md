@@ -1,5 +1,20 @@
 # Credits
 
+## Pocket Native
+
+Apricot Native is based on
+[Pocket Native](https://github.com/whovian64/pocket-native) by **whovian64** —
+the original 3DS Android recompiler app that brought Zakuro and 3dsrecomp to
+handhelds. Engine work, pack building, and the Android host in this tree grew
+from that project.
+
+## Peanuts Native
+
+The launcher UI — settings hub, game manage sheets, Free up space, and related
+patterns — is inspired by
+[Peanuts Native](https://github.com/MicheleYin/peanuts-native). Apricot's
+Orchard Mist chrome adapts that feel for 3DS packs and originals.
+
 ## Engine versions (this tree)
 
 Apricot Native stamps one workspace version from the root `Cargo.toml`

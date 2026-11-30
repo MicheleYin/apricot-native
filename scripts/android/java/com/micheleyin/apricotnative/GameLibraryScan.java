@@ -1,6 +1,7 @@
 package com.micheleyin.apricotnative;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -33,9 +34,9 @@ final class GameLibraryScan {
     }
 
     /**
-     * ROM dumps under {@code root} that are not already inside a settled
-     * game folder ({@code …/&lt;titleId&gt;/game.3ds}). Used to fill the
-     * build queue without adding them to the library until built.
+     * ROM dumps under {@code root} that are not already inside a title folder
+     * ({@code …/&lt;titleId&gt;/game.3ds}). The library shows these as Build
+     * needed covers; compile settles them into packs.
      */
     static List<File> findLooseRoms(File root) {
         return findLooseRoms(root, DEFAULT_MAX_DEPTH);
@@ -74,6 +75,27 @@ final class GameLibraryScan {
         if (folder == null) return null;
         File code = new File(folder, "title.so");
         return code.isFile() ? code : null;
+    }
+
+    /**
+     * True when {@code rom} is {@code packsRoot/<titleId>/game.3ds} — rebuild
+     * in place. Title folders under originals are first builds into packs.
+     */
+    static boolean isPackRebuild(File rom, File packsRoot) {
+        if (rom == null || packsRoot == null || !rom.isFile()
+                || !"game.3ds".equalsIgnoreCase(rom.getName())) {
+            return false;
+        }
+        File folder = rom.getParentFile();
+        File parent = folder == null ? null : folder.getParentFile();
+        if (parent == null) {
+            return false;
+        }
+        try {
+            return parent.getCanonicalFile().equals(packsRoot.getCanonicalFile());
+        } catch (IOException error) {
+            return false;
+        }
     }
 
     private static void walkGames(File directory, int depth, int maxDepth, Map<String, File> found) {
