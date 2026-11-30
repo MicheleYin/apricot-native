@@ -44,11 +44,15 @@ public final class PageModelsTest {
                 "reverse_tilt_x", "reverse_tilt_y", "touch-controls")),
                 "Controls keeps Touch controls and exposes the serialized global controls");
         check(itemIds(sections, "library").equals(Arrays.asList(
-                "game-discovery", "rescan-games", "build_precache")),
-                "Library exposes rescan and precache; Build is per-game only");
+                "game-discovery", "rescan-games", "free-up-space", "build_precache")),
+                "Library exposes rescan, free up space, and precache; Build is per-game only");
         check(item(sections, "library", "rescan-games") instanceof PageModels.Action
                 && item(sections, "library", "rescan-games").description.contains("without building"),
                 "library rescan lists games without building");
+        check(item(sections, "library", "free-up-space") instanceof PageModels.Action
+                && item(sections, "library", "free-up-space").description.toLowerCase()
+                        .contains("original dump"),
+                "library Free up space deletes built games' original dumps");
         setting(sections, "library", "build_precache", "true", "true", "false");
         check(item(sections, "storage", "choose-packs-folder") instanceof PageModels.Action
                 && item(sections, "storage", "choose-originals-folder") instanceof PageModels.Action
@@ -70,9 +74,17 @@ public final class PageModelsTest {
                 && item(sections, "about", "about-recompiler").title.contains(BuildInfo.RECOMPILER),
                 "About names the 3dsrecomp / recompiler version");
         check(itemIds(sections, "about").containsAll(Arrays.asList(
-                "about-app", "about-zakuro", "about-recompiler", "about-origins",
-                "about-ui", "about-font", "about-crates", "about-credits")),
+                "about-app", "about-zakuro", "about-recompiler", "about-base",
+                "about-origins", "about-ui", "about-font", "about-crates", "about-credits")),
                 "About lists versions and credits rows");
+        check(item(sections, "about", "about-base").description.toLowerCase().contains("pocket native")
+                && item(sections, "about", "about-base").description.toLowerCase()
+                        .contains("whovian64"),
+                "About credits Pocket Native as the original base");
+        check(item(sections, "about", "about-ui").title.toLowerCase().contains("peanuts")
+                && item(sections, "about", "about-ui").description.toLowerCase()
+                        .contains("ui inspiration"),
+                "About credits Peanuts Native as UI inspiration");
         check(sections.stream().allMatch(s -> s.icon != null && !s.icon.isEmpty()),
                 "every settings section has a hub icon");
         check(item(sections, "system", "edit-console-name") instanceof PageModels.Action

@@ -65,6 +65,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -1370,6 +1371,22 @@ public final class Launcher extends Activity {
                             updateGameList();
                         });
                     }), PocketUi.gapBottom(this, PocketUi.SPACE_2));
+        }
+        if (!buildingGame && ready) {
+            File dump = dumpSourceFor(folder);
+            if (dump != null && dump.isFile()) {
+                String size = StorageUsage.format(dump.length());
+                box.addView(PocketUi.action(this, "pi_trash", "Delete original dump",
+                        PocketUi.Kind.TONAL, v -> {
+                            runAfterManageSheet(() -> PocketUi.confirmDanger(this,
+                                    "Delete the original dump?",
+                                    dump.getName() + " (" + size + ") is deleted. "
+                                            + title
+                                            + " keeps playing from its pack, with its saves.",
+                                    "Delete",
+                                    () -> deleteOriginalDump(folder, dump, null)));
+                        }), PocketUi.gapBottom(this, PocketUi.SPACE_2));
+            }
         }
         if (!buildingGame) {
             box.addView(PocketUi.button(this, "Clear build", PocketUi.Kind.QUIET, v -> {
@@ -3549,6 +3566,11 @@ public final class Launcher extends Activity {
      */
     private final List<String> buildTargetKeys = new ArrayList<>();
     private int buildActiveIndex = -1;
+    /**
+     * Loose dumps successfully handed to Builder this run; after FINISHED + settle,
+     * offer deleting them (Peanuts Free up space).
+     */
+    private final List<File> dumpsBuiltThisRun = new ArrayList<>();
 
     /** True when this pack was built with a different Apricot Native than the one installed. */
     private boolean gameNeedsAppUpdate(File folder) {
@@ -3663,6 +3685,7 @@ public final class Launcher extends Activity {
         syncKeepScreenOnForBuild();
         buildTargetKeys.clear();
         buildTargetKeys.addAll(keys);
+        dumpsBuiltThisRun.clear();
         buildActiveIndex = keys.isEmpty() ? -1 : 0;
         buildFailures = "";
         buildCurrentStatus = "Starting...";
@@ -3717,11 +3740,23 @@ public final class Launcher extends Activity {
                 String error = data.getString("error");
                 BuildTrace.mark(Launcher.this, "progress GAME_DONE name=" + name
                         + " error=" + (error == null ? "none" : error));
+                File dumpSource = null;
+                if (error == null && index >= 0 && index < buildTargetKeys.size()) {
+                    String key = buildTargetKeys.get(index);
+                    if (isDumpId(key)) {
+                        dumpSource = new File(key.substring("dump:".length()));
+                        if (dumpSource.isFile()) {
+                            dumpsBuiltThisRun.add(dumpSource);
+                        } else {
+                            dumpSource = null;
+                        }
+                    }
+                }
                 if (error != null) {
                     buildFailures += name + ": " + error + "\n";
                 }
                 buildActiveIndex = index + 1;
-                takeBuiltQuietly();
+                takeBuiltQuietly(dumpSource);
                 publishLiveBuildProgress(true);
             } else if (code == FINISHED) {
                 BuildTrace.mark(Launcher.this, "progress FINISHED built=" + data.getInt("built")
@@ -3738,9 +3773,14 @@ public final class Launcher extends Activity {
                 buildTotalStatus = "";
                 buildProgressNote = !buildFailures.isEmpty()
                         ? "The build's log is build.log beside the games." : "";
+                List<File> offerDumps = new ArrayList<>(dumpsBuiltThisRun);
+                dumpsBuiltThisRun.clear();
                 buildTargetKeys.clear();
                 buildActiveIndex = -1;
                 publishLiveBuildProgress(true);
+                if (built > 0 && !offerDumps.isEmpty()) {
+                    scheduleFreeUpOffer(offerDumps);
+                }
             } else {
                 updateLauncherSecondDisplay();
             }
@@ -3935,6 +3975,13 @@ public final class Launcher extends Activity {
 
     /** the games built here since, taken in without a dialog, the list refreshed. */
     private void takeBuiltQuietly() {
+        takeBuiltQuietly(null);
+    }
+
+    /**
+     * @param dumpSource loose original that produced this settle, or null for pack rebuilds
+     */
+    private void takeBuiltQuietly(File dumpSource) {
         new Thread(() -> {
             List<String> failed = new ArrayList<>();
             synchronized (INCOMING) {
@@ -3951,7 +3998,14 @@ public final class Launcher extends Activity {
                     deleteAll(incoming);
                     try {
                         if (folder.renameTo(incoming)) {
+                            String idHint = folder.getName().startsWith(".built-")
+                                    ? folder.getName().substring(".built-".length()) : null;
                             settle(incoming);
+                            File pack = (root != null && idHint != null && !idHint.isEmpty())
+                                    ? new File(root, idHint) : null;
+                            if (dumpSource != null && pack != null && pack.isDirectory()) {
+                                rememberDumpSource(pack, dumpSource);
+                            }
                         }
                     } catch (IOException error) {
                         deleteAll(incoming);
@@ -3965,7 +4019,203 @@ public final class Launcher extends Activity {
                     Toast.makeText(this, "Could not add built game: " + failed.get(0), Toast.LENGTH_LONG).show();
                 }
             });
-        }).start();
+        }, "apricot-take-built").start();
+    }
+
+    private static String dumpSourcePrefKey(String titleId) {
+        return "dump_source_" + titleId;
+    }
+
+    /** Record which loose dump produced this pack (Settings › Free up space). */
+    private void rememberDumpSource(File packFolder, File dump) {
+        if (packFolder == null || dump == null) return;
+        String path;
+        try {
+            path = dump.getCanonicalPath();
+        } catch (IOException error) {
+            path = dump.getAbsolutePath();
+        }
+        prefs().edit().putString(dumpSourcePrefKey(packFolder.getName()), path).apply();
+        try (FileOutputStream out = new FileOutputStream(new File(packFolder, "original.txt"))) {
+            out.write(path.getBytes(StandardCharsets.UTF_8));
+        } catch (IOException ignored) {
+        }
+    }
+
+    private void forgetDumpSource(File packFolder) {
+        if (packFolder == null) return;
+        prefs().edit().remove(dumpSourcePrefKey(packFolder.getName())).apply();
+        //noinspection ResultOfMethodCallIgnored
+        new File(packFolder, "original.txt").delete();
+    }
+
+    /**
+     * Original dump still on disk for a ready pack, or null.
+     * Prefers {@code original.txt} in the pack, then prefs; also matches a
+     * decrypted loose .3ds under originals by title ID.
+     */
+    private File dumpSourceFor(File packFolder) {
+        if (packFolder == null) return null;
+        String path = "";
+        File marker = new File(packFolder, "original.txt");
+        if (marker.isFile()) {
+            try {
+                path = new String(readAll(marker), StandardCharsets.UTF_8).trim();
+            } catch (IOException ignored) {
+            }
+        }
+        if (path.isEmpty()) {
+            path = prefs().getString(dumpSourcePrefKey(packFolder.getName()), "");
+        }
+        if (!path.isEmpty()) {
+            File dump = new File(path);
+            if (dump.isFile()) return dump;
+        }
+        String id = packFolder.getName();
+        for (File rom : looseDumps) {
+            if (rom == null || !rom.isFile()) continue;
+            try {
+                if (id.equalsIgnoreCase(titleId(rom))) return rom;
+            } catch (IOException ignored) {
+            }
+        }
+        return null;
+    }
+
+    private static final class FreeableDump {
+        final File pack;
+        final File dump;
+        final String title;
+
+        FreeableDump(File pack, File dump, String title) {
+            this.pack = pack;
+            this.dump = dump;
+            this.title = title;
+        }
+    }
+
+    private List<FreeableDump> freeableOriginalDumps() {
+        List<FreeableDump> ready = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (File game : games) {
+            if (game == null || !new File(game, "game.3ds").isFile()) continue;
+            if (!LibraryReadiness.ready(game, codeFor(game.getName()))) continue;
+            File dump = dumpSourceFor(game);
+            if (dump == null || !dump.isFile()) continue;
+            String key;
+            try {
+                key = dump.getCanonicalPath();
+            } catch (IOException error) {
+                key = dump.getAbsolutePath();
+            }
+            if (!seen.add(key)) continue;
+            ready.add(new FreeableDump(game, dump, name(game)));
+        }
+        return ready;
+    }
+
+    /**
+     * Settings › Library › Free up space: delete original dumps of games already
+     * built into packs (Peanuts-style).
+     */
+    private void freeUpSpace() {
+        List<FreeableDump> ready = freeableOriginalDumps();
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        AlertDialog[] dialog = new AlertDialog[1];
+        if (ready.isEmpty()) {
+            box.addView(PocketUi.small(this,
+                    "Nothing to free: no built game still has its original dump in your folders."),
+                    PocketUi.gapBottom(this, PocketUi.SPACE_2));
+        } else {
+            box.addView(PocketUi.small(this,
+                    "These games are built, so they play and rebuild from the pack without the original dump. Keep the original if you will rebuild from the dump again."),
+                    PocketUi.gapBottom(this, PocketUi.SPACE_2));
+        }
+        for (FreeableDump entry : ready) {
+            File dump = entry.dump;
+            String size = StorageUsage.format(dump.length());
+            box.addView(PocketUi.setting(this, "trash", entry.title, v ->
+                    PocketUi.confirmDanger(this, "Delete the original dump?",
+                            dump.getName() + " (" + size + ") is deleted. "
+                                    + entry.title
+                                    + " keeps playing from its pack, with its saves. "
+                                    + "To rebuild from the dump you will need this file again.",
+                            "Delete", () -> deleteOriginalDump(entry.pack, dump, () -> {
+                                if (dialog[0] != null) dialog[0].dismiss();
+                                freeUpSpace();
+                            })))
+                    .value(PocketUi.joined("Original " + size, dump.getName())).view,
+                    PocketUi.gapBottom(this, PocketUi.SPACE_2));
+        }
+        dialog[0] = PocketUi.sheet(this, "Free up space", box)
+                .setPositiveButton("Done", null)
+                .show();
+        updateLauncherSecondDisplay();
+    }
+
+    private void scheduleFreeUpOffer(List<File> dumps) {
+        if (dumps == null || dumps.isEmpty()) return;
+        View host = getWindow() != null ? getWindow().getDecorView() : null;
+        if (host == null) return;
+        host.postDelayed(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            List<FreeableDump> still = new ArrayList<>();
+            Set<String> want = new HashSet<>();
+            for (File dump : dumps) {
+                if (dump == null || !dump.isFile()) continue;
+                try {
+                    want.add(dump.getCanonicalPath());
+                } catch (IOException error) {
+                    want.add(dump.getAbsolutePath());
+                }
+            }
+            for (FreeableDump entry : freeableOriginalDumps()) {
+                String key;
+                try {
+                    key = entry.dump.getCanonicalPath();
+                } catch (IOException error) {
+                    key = entry.dump.getAbsolutePath();
+                }
+                if (want.contains(key)) still.add(entry);
+            }
+            if (still.isEmpty()) return;
+            if (still.size() == 1) {
+                FreeableDump entry = still.get(0);
+                String size = StorageUsage.format(entry.dump.length());
+                PocketUi.confirmDanger(this, "Delete the original dump?",
+                        entry.dump.getName() + " (" + size + ") is deleted. "
+                                + entry.title
+                                + " keeps playing from its pack, with its saves. "
+                                + "Keep the original if you will rebuild from the dump again.",
+                        "Delete", () -> deleteOriginalDump(entry.pack, entry.dump, null));
+            } else {
+                freeUpSpace();
+            }
+        }, 1000);
+    }
+
+    private void deleteOriginalDump(File pack, File dump, Runnable after) {
+        new Thread(() -> {
+            boolean packOk = pack != null
+                    && new File(pack, "game.3ds").isFile()
+                    && LibraryReadiness.ready(pack, codeFor(pack.getName()));
+            long bytes = dump != null && dump.isFile() ? dump.length() : 0;
+            String dumpName = dump == null ? "dump" : dump.getName();
+            boolean ok = packOk && dump != null && dump.isFile() && dump.delete();
+            if (ok) {
+                forgetDumpSource(pack);
+            }
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                Toast.makeText(this,
+                        ok ? "Deleted " + dumpName + ", " + StorageUsage.format(bytes) + " freed"
+                                : "Could not delete " + dumpName,
+                        Toast.LENGTH_LONG).show();
+                refresh();
+                if (after != null) after.run();
+            });
+        }, "apricot-free-space").start();
     }
 
     /** the games built here since, taken in as an added one is. */
@@ -4454,6 +4704,8 @@ public final class Launcher extends Activity {
                     refresh();
                     Toast.makeText(Launcher.this, games.size() + " games in library",
                             Toast.LENGTH_SHORT).show();
+                } else if ("free-up-space".equals(actionId)) {
+                    freeUpSpace();
                 } else if ("choose-packs-folder".equals(actionId)) {
                     requestFolderSelection("game_root", null);
                 } else if ("choose-originals-folder".equals(actionId)) {
@@ -4815,6 +5067,10 @@ public final class Launcher extends Activity {
             Toast.makeText(this, games.size() + " games in library", Toast.LENGTH_SHORT).show();
         });
         addSearchable(libraryGroup, rescanGames, "rescan refresh discover packs game folders");
+        Button freeUp = button("Free up space", v -> freeUpSpace());
+        freeUp.setMinimumHeight(dp(PocketUi.CONTROL_MIN));
+        addSearchable(libraryGroup, freeUp,
+                "free up space delete original dump rom 3ds cia storage");
         int hiddenCount = LibraryExclusion.hidden(prefs()).size();
         TextView hiddenSummary = PocketUi.body(this, hiddenCount == 0
                 ? "No games are hidden from the list."
