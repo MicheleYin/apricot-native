@@ -91,6 +91,8 @@ final class PageModels {
         final String storageUsageSummary;
         final String gameRootSummary;
         final boolean secondDisplayAvailable;
+        /** Peanuts Bottom screen: launcher companion on the second display (false leaves it to Android). */
+        final boolean bottomScreen;
         /** Current values keyed by the serialized fields in frontend::settings::Settings. */
         final Map<String, String> serializedSettings;
 
@@ -99,13 +101,32 @@ final class PageModels {
                 String storageSummary, String gameRootSummary, boolean secondDisplayAvailable) {
             this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
                     storageSummary, "No game data measured yet", gameRootSummary,
-                    secondDisplayAvailable, Collections.emptyMap());
+                    secondDisplayAvailable, true, Collections.emptyMap());
+        }
+
+        DeviceValues(String orientation, String aspect, String resolution, String smooth,
+                String screens, String pausedMenuScreen, String touchControls,
+                String storageSummary, String gameRootSummary, boolean secondDisplayAvailable,
+                boolean bottomScreen) {
+            this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
+                    storageSummary, "No game data measured yet", gameRootSummary,
+                    secondDisplayAvailable, bottomScreen, Collections.emptyMap());
         }
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
                 String screens, String pausedMenuScreen, String touchControls,
                 String storageSummary, String storageUsageSummary, String gameRootSummary,
                 boolean secondDisplayAvailable, Map<String, String> serializedSettings) {
+            this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
+                    storageSummary, storageUsageSummary, gameRootSummary, secondDisplayAvailable,
+                    true, serializedSettings);
+        }
+
+        DeviceValues(String orientation, String aspect, String resolution, String smooth,
+                String screens, String pausedMenuScreen, String touchControls,
+                String storageSummary, String storageUsageSummary, String gameRootSummary,
+                boolean secondDisplayAvailable, boolean bottomScreen,
+                Map<String, String> serializedSettings) {
             this.orientation = or(orientation, "auto");
             this.aspect = or(aspect, "Original");
             this.resolution = or(resolution, "1.0");
@@ -118,6 +139,7 @@ final class PageModels {
             this.gameRootSummary = or(gameRootSummary,
                     "Choose a base game folder. Pocket Native scans it for games and lists them without building.");
             this.secondDisplayAvailable = secondDisplayAvailable;
+            this.bottomScreen = bottomScreen;
             this.serializedSettings = Collections.unmodifiableMap(new LinkedHashMap<>(
                     serializedSettings == null ? Collections.emptyMap() : serializedSettings));
         }
@@ -175,6 +197,16 @@ final class PageModels {
                 "Blends the pixels as the screens are scaled to fit. Off is sharper, with uneven pixels.",
                 values.smooth, choices("On", "true", "Off", "false"),
                 "blends pixels sharp scaling", true));
+        display.add(setting("bottom-screen", "Bottom screen",
+                values.secondDisplayAvailable
+                        ? (values.bottomScreen
+                                ? "On: a second screen shows the library game you are on, with Play and its page. Tap Off to leave that screen to Android."
+                                : "Off: a second screen shows Android's own launcher while you are here. Tap On to use it for Pocket Native.")
+                        : "For handhelds with a second display. This one has one.",
+                values.bottomScreen ? "true" : "false",
+                choices("On", "true", "Off", "false"),
+                "bottom screen second display launcher companion android",
+                values.secondDisplayAvailable));
         display.add(setting("screens", "Screens",
                 values.secondDisplayAvailable
                         ? "With a second display, the bottom screen can go on it by itself."

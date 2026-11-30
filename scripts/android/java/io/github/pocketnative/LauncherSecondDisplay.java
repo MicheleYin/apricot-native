@@ -3,6 +3,7 @@ package io.github.pocketnative;
 import android.app.Activity;
 import android.app.Presentation;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Color;
@@ -29,8 +30,11 @@ import java.lang.ref.WeakReference;
  * Launcher companion on a device-owned second display (peanuts BottomScreen /
  * BottomPanel pattern): logo when idle, focused game card, settings explanation,
  * or build progress. Not the in-game 3DS bottom screen ({@link SecondScreen}).
+ * Settings › Screen &amp; display › Bottom screen can leave the display to Android.
  */
 final class LauncherSecondDisplay {
+    /** SharedPreferences key (peanuts {@code bottom_screen}); default on. */
+    static final String PREF_BOTTOM_SCREEN = "bottom_screen";
     enum Mode { LOGO, CARD, EXPLAIN, BUILD }
 
     interface Actions {
@@ -147,6 +151,22 @@ final class LauncherSecondDisplay {
         }
     }
 
+    /** Re-apply after Settings › Bottom screen changes (show or dismiss). */
+    void settingChanged() {
+        if (destroyed || !resumed) {
+            return;
+        }
+        reconcile();
+    }
+
+    static boolean bottomScreenEnabled(Context context) {
+        if (context == null) {
+            return true;
+        }
+        SharedPreferences prefs = context.getSharedPreferences("launcher", Context.MODE_PRIVATE);
+        return prefs.getBoolean(PREF_BOTTOM_SCREEN, true);
+    }
+
     void resume() {
         if (destroyed || resumed) {
             return;
@@ -201,6 +221,12 @@ final class LauncherSecondDisplay {
         }
 
         Activity activity = activeActivity;
+        // Peanuts BottomScreen.show: leave the second display to Android when off.
+        if (!bottomScreenEnabled(activity)) {
+            dismissPanel();
+            return;
+        }
+
         Display target = DisplayScreens.secondFor(activity);
         if (target == null || !target.isValid()
                 || DisplayScreens.role(activity, target) != ScreenRole.DEVICE) {
@@ -212,7 +238,10 @@ final class LauncherSecondDisplay {
             if (panel == null || presentationDisplayId != target.getDisplayId() || !panel.fits()) {
                 dismissPanel();
                 show(activity, target);
+            } else if (panel.isShowing()) {
+                panel.bind(state);
             } else {
+                panel.show();
                 panel.bind(state);
             }
         } catch (WindowManager.InvalidDisplayException | IllegalArgumentException ignored) {
