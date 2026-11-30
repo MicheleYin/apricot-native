@@ -71,17 +71,15 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Pocket Native's launcher: games discovered under one base game folder,
- * Settings for the device, and a Build queue for compiling on the phone.
+ * Pocket Native's launcher: packs listed from a packs folder, loose dumps
+ * read from an originals folder, Settings for the device, and a Build queue.
  * A game plays in Game, in a process of its own.
  *
- * Each settled game is a folder named after its title ID under the
- * user-chosen base folder (Library Choose folder / Settings > Storage /
- * Build → Choose base game folder): game.3ds, sysdata/ and data/, with
- * name.txt and icon.png from the banner. Scanning lists games without
- * building; Build compiles selected entries later. Recompiled code goes in
- * code/ in the app's own storage, read only, where Android lets an app load
- * code from.
+ * Each settled pack is a folder named after its title ID under the packs
+ * folder (Settings > Storage): game.3ds, sysdata/ and data/, with name.txt
+ * and icon.png from the banner. Original dumps stay under the originals
+ * folder until you build; Build writes new packs into the packs folder.
+ * Recompiled code goes in code/ in the app's own storage.
  */
 public final class Launcher extends Activity {
     private static final int PICK_KEYS = 4;
@@ -380,12 +378,31 @@ public final class Launcher extends Activity {
     /** User-chosen game root only; no app-private default volume. */
     private File selectedGames() throws IOException {
         clearLegacyVolumePreference();
-        return FolderLocations.requireRoot(prefs(), FolderLocations.GAME_ROOT, "game");
+        return FolderLocations.requirePacksRoot(prefs());
     }
 
     private File configuredGameRoot() {
         clearLegacyVolumePreference();
-        return FolderLocations.configuredRoot(prefs(), FolderLocations.GAME_ROOT);
+        return FolderLocations.packsRoot(prefs());
+    }
+
+    private File configuredOriginalsRoot() {
+        clearLegacyVolumePreference();
+        return FolderLocations.originalsRoot(prefs());
+    }
+
+    private String originalsSummaryText() {
+        File packs = configuredGameRoot();
+        File originals = FolderLocations.configuredRoot(prefs(), FolderLocations.ORIGINALS_ROOT);
+        if (originals == null) {
+            return packs == null
+                    ? "Not chosen yet — defaults to the packs folder once that is set."
+                    : "Same as packs (default): " + packs.getPath();
+        }
+        if (!originals.isDirectory()) {
+            return "Chosen folder is unavailable: " + originals.getPath();
+        }
+        return originals.getPath() + " · " + StorageUsage.format(originals.getUsableSpace()) + " free";
     }
 
     private void clearLegacyVolumePreference() {
@@ -619,11 +636,11 @@ public final class Launcher extends Activity {
         String emptyMessage;
         if (root == null) {
             emptyMessage = hasLegacyGames()
-                    ? "Games are still under the old app storage. Choose a user-accessible folder to keep using them; Pocket Native will offer to copy them."
-                    : "Choose a base game folder. Pocket Native scans it for games and lists them without building.";
+                    ? "Games are still under the old app storage. Choose a user-accessible packs folder; Pocket Native will offer to copy them."
+                    : "Choose a packs folder in Settings > Storage. Settled games appear here; put loose dumps in the originals folder and build them.";
         } else if (games.isEmpty()) {
-            emptyMessage = "No games found under " + root.getPath()
-                    + ". Put title folders (with game.3ds) or 3DS dumps there, then Rescan. Build later from the queue.";
+            emptyMessage = "No packs found under " + root.getPath()
+                    + ". Put title folders (with game.3ds) here, or build loose dumps from the originals folder.";
         } else if (filter == 1) {
             emptyMessage = "No ready-to-play games match this search.";
         } else if (filter == 2) {
@@ -631,7 +648,7 @@ public final class Launcher extends Activity {
         } else {
             emptyMessage = "No games match this search.";
         }
-        String folderAction = root == null ? "Choose folder" : "Rescan";
+        String folderAction = root == null ? "Choose packs" : "Rescan";
         libraryPage.render(new LibraryPage.Model(libraryQuery, filter, count, emptyMessage,
                 folderAction, items));
         styleLibraryFilterChips();
@@ -869,7 +886,7 @@ public final class Launcher extends Activity {
             return LauncherSecondDisplay.State.build("Build games", status, body, null,
                     progress, indeterminate,
                     canStartBuild() ? "Start"
-                            : updating && buildGameCount() > 1 ? "Select all" : "Choose base folder",
+                            : updating && buildGameCount() > 1 ? "Select all" : "Choose folders",
                     "ic_build",
                     buildFromSettings ? "Back to settings" : "Back to library",
                     dimmed);
@@ -1506,30 +1523,26 @@ public final class Launcher extends Activity {
     }
 
     private void showStorageFolders() {
-        File gamesRoot;
-        try {
-            gamesRoot = selectedGames();
-        } catch (IOException error) {
-            gamesRoot = null;
-        }
-        String saveRoot = prefs().getString(FolderLocations.SAVE_ROOT, null);
-        String buildRoot = prefs().getString(FolderLocations.BUILD_ROOT, null);
+        File packsRoot = configuredGameRoot();
+        File originalsRoot = FolderLocations.configuredRoot(prefs(), FolderLocations.ORIGINALS_ROOT);
         String[] rows = {
-            "Game folder (scanned)  ·  " + (gamesRoot == null ? "Not chosen" : gamesRoot.getPath()),
-            "Save files  ·  " + (saveRoot == null ? "Default: each game's folder" : saveRoot),
-            "Build and shader data  ·  " + (buildRoot == null ? "Default: each game's data" : buildRoot)
+            "Game packs  ·  " + (packsRoot == null ? "Not chosen" : packsRoot.getPath()),
+            "Original dumps  ·  " + (originalsRoot == null
+                    ? (packsRoot == null ? "Not chosen (defaults to packs)" : "Same as packs")
+                    : originalsRoot.getPath())
         };
         new AlertDialog.Builder(this).setTitle("Storage folders")
-                .setMessage("The base game folder is scanned into the library (no automatic build). Save and build/shader roots use one subfolder per title. Per-game choices take precedence. Use Build games when you want to compile.")
+                .setMessage("Two folders: originals hold your loose dumps for building; packs hold settled title folders (game.3ds) for the library. Saves and shader data default inside each pack.")
                 .setItems(rows, (dialog, which) -> requestFolderSelection(
-                        which == 0 ? "game_root" : which == 1 ? "save_root" : "build_root", null))
-                .setNeutralButton("Reset global roots", (dialog, which) -> {
+                        which == 0 ? "game_root" : "originals_root", null))
+                .setNeutralButton("Reset folders", (dialog, which) -> {
                     if (!folderChangesAllowed()) return;
-                    new AlertDialog.Builder(this).setTitle("Reset global folder roots?")
+                    new AlertDialog.Builder(this).setTitle("Reset storage folders?")
                             .setMessage("The library will stop using these folders until you choose them again. Existing files stay where they are and are not moved.")
                             .setPositiveButton("Reset", (confirm, action) -> {
                                 prefs().edit()
-                                        .remove(FolderLocations.GAME_ROOT)
+                                        .remove(FolderLocations.PACKS_ROOT)
+                                        .remove(FolderLocations.ORIGINALS_ROOT)
                                         .remove(FolderLocations.SAVE_ROOT)
                                         .remove(FolderLocations.BUILD_ROOT)
                                         .remove("storage_volume")
@@ -1687,13 +1700,17 @@ public final class Launcher extends Activity {
             return;
         }
         if (kind.endsWith("_root")) {
-            String key = "game_root".equals(kind) ? FolderLocations.GAME_ROOT
-                    : "save_root".equals(kind) ? FolderLocations.SAVE_ROOT : FolderLocations.BUILD_ROOT;
-            String note = "game_root".equals(kind)
-                    ? "Pocket Native will scan this base folder for games and list them in the library without building. Use Build games when you want to compile."
-                    : "Existing per-game data is copied into empty folders where possible; its original files are kept. Per-game folder choices take precedence.";
-            if ("game_root".equals(kind) && hasLegacyGames()) {
-                note += "\n\nGames are still under the old app storage. After confirming, you can copy them here.";
+            String key = folderPreferenceKey(kind);
+            String note;
+            if ("game_root".equals(kind)) {
+                note = "Built and imported game packs (title folders with game.3ds) will live here and appear in the library.";
+                if (hasLegacyGames()) {
+                    note += "\n\nGames are still under the old app storage. After confirming, you can copy them here.";
+                }
+            } else if ("originals_root".equals(kind)) {
+                note = "Loose original dumps (.3ds, .cia, …) here feed the build queue. Built packs still go to the packs folder.";
+            } else {
+                note = "Existing per-game data is copied into empty folders where possible; its original files are kept. Per-game folder choices take precedence.";
             }
             new AlertDialog.Builder(this).setTitle("Use this folder?")
                     .setMessage(selected.getPath() + "\n\n" + note)
@@ -1707,6 +1724,13 @@ public final class Launcher extends Activity {
         }
     }
 
+    private static String folderPreferenceKey(String kind) {
+        if ("game_root".equals(kind)) return FolderLocations.PACKS_ROOT;
+        if ("originals_root".equals(kind)) return FolderLocations.ORIGINALS_ROOT;
+        if ("save_root".equals(kind)) return FolderLocations.SAVE_ROOT;
+        return FolderLocations.BUILD_ROOT;
+    }
+
     private void applyGlobalFolder(String kind, String preference, File selected) {
         if ("game_root".equals(kind)) {
             prefs().edit().putString(preference, selected.getPath())
@@ -1718,11 +1742,17 @@ public final class Launcher extends Activity {
             if (hasLegacyGames()) {
                 offerLegacyMigration(selected);
             } else {
-                Toast.makeText(this, "Scanned " + selected.getPath() + " · "
+                Toast.makeText(this, "Packs folder " + selected.getPath() + " · "
                                 + games.size() + " in library"
                                 + (buildPageCreated ? ", build queue updated" : ""),
                         Toast.LENGTH_LONG).show();
             }
+            return;
+        }
+        if ("originals_root".equals(kind)) {
+            prefs().edit().putString(preference, selected.getPath()).apply();
+            if (buildPageCreated) refreshBuildQueueFromGameRoot();
+            Toast.makeText(this, "Originals folder " + selected.getPath(), Toast.LENGTH_LONG).show();
             return;
         }
         storageMoveActive = true;
@@ -2055,7 +2085,13 @@ public final class Launcher extends Activity {
                     navigation.add(item);
                     rail.addView(item, settingsButtonParams());
                 }
-                body.addView(rail, new LinearLayout.LayoutParams(dp(176), ViewGroup.LayoutParams.MATCH_PARENT));
+                ScrollView railScroll = new ScrollView(this);
+                railScroll.setFillViewport(true);
+                railScroll.setVerticalScrollBarEnabled(true);
+                railScroll.addView(rail, new ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                body.addView(railScroll, new LinearLayout.LayoutParams(dp(176),
+                        ViewGroup.LayoutParams.MATCH_PARENT));
                 body.addView(scroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
                 page.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
             } else {
@@ -2983,43 +3019,51 @@ public final class Launcher extends Activity {
         refreshBuildQueueFromGameRoot();
     }
 
-    /** Fill the build queue from the base game folder / library. Does not start a build. */
+    /** Fill the build queue from originals (loose dumps) + library packs that need a build. */
     private void refreshBuildQueueFromGameRoot() {
-        File root = configuredGameRoot();
-        if (root == null) {
+        File packs = configuredGameRoot();
+        File originals = configuredOriginalsRoot();
+        if (packs == null && originals == null) {
             buildScanning = false;
-            buildFolderLabel = "No base game folder chosen yet";
-            buildFolderStatus = "Choose the same kind of folder you would pick for games: Pocket Native scans it into the library without building.";
+            buildFolderLabel = "No folders chosen yet";
+            buildFolderStatus = "Choose a packs folder (library) and an originals folder (loose dumps) in Settings > Storage.";
             buildQueue.clear();
             showList();
             return;
         }
         buildScanning = true;
-        buildFolderLabel = root.getPath();
-        buildFolderStatus = "Looking for games...";
+        buildFolderLabel = originals == null ? "No originals folder"
+                : ("Originals: " + originals.getPath()
+                        + (packs == null ? "" : "\nPacks: " + packs.getPath()));
+        buildFolderStatus = "Looking for dumps and packs...";
         renderBuildPage();
         updateLauncherSecondDisplay();
+        final File originalsScan = originals;
         new Thread(() -> {
-            List<File> loose = GameLibraryScan.findLooseRoms(root);
+            List<File> loose = originalsScan == null
+                    ? Collections.emptyList()
+                    : GameLibraryScan.findLooseRoms(originalsScan);
             Collections.sort(loose, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
             runOnUiThread(() -> {
                 buildScanning = false;
-                buildFolderLabel = root.getPath();
+                buildFolderLabel = originalsScan == null ? "No originals folder"
+                        : ("Originals: " + originalsScan.getPath()
+                                + (configuredGameRoot() == null ? ""
+                                        : "\nPacks: " + configuredGameRoot().getPath()));
                 int needBuild = 0;
                 for (File folder : games) {
                     if (!LibraryReadiness.ready(folder, codeFor(folder.getName()))) needBuild++;
                 }
                 if (needBuild == 0 && loose.isEmpty()) {
                     buildFolderStatus = games.isEmpty()
-                            ? "No games found yet. Add title folders or 3DS dumps under this folder, then Rescan."
-                            : "Library games are ready. Switch to Update games to rebuild, or add dumps under this folder.";
+                            ? "No packs or dumps yet. Put dumps in originals, or packs in the packs folder, then Rescan."
+                            : "Library packs are ready. Switch to Update games to rebuild, or add dumps under originals.";
                 } else {
                     buildFolderStatus = needBuild + " need a build in the library"
                             + (loose.isEmpty() ? "" : ", " + loose.size() + " loose dump"
                                     + (loose.size() == 1 ? "" : "s"))
                             + ". Tick what to build — nothing runs until you Start.";
                 }
-                // Stash loose roms on a field the UI thread showList can read.
                 pendingLooseRoms = loose;
                 showList();
             });
@@ -3041,7 +3085,7 @@ public final class Launcher extends Activity {
                 String with = builtWith(folder);
                 selectedRoms.add(pendingRebuild == null && !now.equals(with));
             }
-            buildListHelp = buildQueue.isEmpty() ? "No games yet: choose a base folder and build some first."
+            buildListHelp = buildQueue.isEmpty() ? "No games yet: choose a packs folder and build some first."
                     : "Your games, built again with this version of Pocket Native, for its fixes and with what each learned while you played: the shaders it built and the places it interpreted. Saves stay.";
         } else {
             for (File folder : games) {
@@ -3058,8 +3102,8 @@ public final class Launcher extends Activity {
                 selectedRoms.add(GameLibraryScan.looksLikeGameFolder(entry));
             }
             buildListHelp = configuredGameRoot() == null
-                    ? "Choose a base game folder. Pocket Native lists games there without building; tick what to compile, then Start."
-                    : "Build queue from your base game folder: library games marked Build needed, plus loose dumps. Nothing builds until you Start.";
+                    ? "Choose a packs folder in Settings > Storage. Loose dumps come from the originals folder; Start writes new packs there."
+                    : "Build queue: library packs marked Build needed, plus loose dumps from originals. New packs are stored in the packs folder. Nothing builds until you Start.";
         }
         if (updating && pendingRebuild != null) {
             boolean selected = false;
@@ -3110,8 +3154,12 @@ public final class Launcher extends Activity {
     }
 
     private void chooseBuildFolder() {
-        if (!building && !buildScanning) {
+        if (building || buildScanning) return;
+        // Packs required to settle builds; originals hold the loose dumps to compile.
+        if (configuredGameRoot() == null) {
             requestFolderSelection("game_root", null);
+        } else {
+            requestFolderSelection("originals_root", null);
         }
     }
 
@@ -3850,8 +3898,9 @@ public final class Launcher extends Activity {
                 storageSummary(),
                 storageUsageSummary(),
                 gameRoot == null
-                        ? "Choose a base game folder. Pocket Native scans it and lists games without building."
-                        : "Scanning " + gameRoot.getPath() + ". Games are listed automatically; build from the queue when you want.",
+                        ? "Choose a packs folder. Settled title folders appear in the library without building."
+                        : "Packs: " + gameRoot.getPath() + ". Listed automatically; build from originals when you want.",
+                originalsSummaryText(),
                 secondDisplay,
                 LauncherSecondDisplay.bottomScreenEnabled(this),
                 serializedSettings);
@@ -3866,6 +3915,10 @@ public final class Launcher extends Activity {
                             Toast.LENGTH_SHORT).show();
                 } else if ("build-games".equals(actionId)) {
                     buildGames();
+                } else if ("choose-packs-folder".equals(actionId)) {
+                    requestFolderSelection("game_root", null);
+                } else if ("choose-originals-folder".equals(actionId)) {
+                    requestFolderSelection("originals_root", null);
                 } else if ("choose-folders".equals(actionId)) {
                     showStorageFolders();
                 } else if ("show-storage-usage".equals(actionId)) {
@@ -4184,29 +4237,36 @@ public final class Launcher extends Activity {
         LinearLayout libraryGroup = groups.get("Library");
         File gameRoot = configuredGameRoot();
         TextView discovery = PocketUi.body(this, gameRoot == null
-                ? "Choose a base game folder. Pocket Native scans it and lists games without building."
-                : "Scanning " + gameRoot.getPath() + ". Games are listed automatically; build from the queue when you want.");
+                ? "Choose a packs folder. Settled title folders appear in the library without building."
+                : "Packs: " + gameRoot.getPath() + ". Listed automatically; build dumps from the originals folder when you want.");
         discovery.setTextColor(PocketUi.mutedColor(this));
-        addSearchable(libraryGroup, discovery, "discover scan games game folder chosen base");
-        Button rescanGames = button("Rescan game folders", v -> {
+        addSearchable(libraryGroup, discovery, "discover scan packs game folder");
+        Button rescanGames = button("Rescan game packs", v -> {
             refresh();
             if (buildPageCreated) refreshBuildQueueFromGameRoot();
             Toast.makeText(this, games.size() + " games in library", Toast.LENGTH_SHORT).show();
         });
-        addSearchable(libraryGroup, rescanGames, "rescan refresh discover game folders");
+        addSearchable(libraryGroup, rescanGames, "rescan refresh discover packs game folders");
         Button buildGamesAction = button("Build games", v -> buildGames());
-        addSearchable(libraryGroup, buildGamesAction, "build prepare compile games queue");
+        addSearchable(libraryGroup, buildGamesAction, "build prepare compile games queue originals");
 
         LinearLayout storageGroup = groups.get("Storage");
         TextView storageSummaryView = PocketUi.body(this, storageSummary());
         storageSummaryView.setTextColor(PocketUi.mutedColor(this));
-        addSearchable(storageGroup, storageSummaryView, "storage user chosen folder game root scan");
+        addSearchable(storageGroup, storageSummaryView, "packs folder settled games library");
+        TextView originalsSummaryView = PocketUi.body(this, originalsSummaryText());
+        originalsSummaryView.setTextColor(PocketUi.mutedColor(this));
+        addSearchable(storageGroup, originalsSummaryView, "original dumps loose roms folder");
         TextView usageSummaryView = PocketUi.body(this, storageUsageSummary());
         usageSummaryView.setTextColor(PocketUi.mutedColor(this));
         addSearchable(storageGroup, usageSummaryView, "storage utilization total per game breakdown size");
-        Button chooseFolders = button("Choose folders", v -> showStorageFolders());
-        chooseFolders.setMinimumHeight(dp(PocketUi.CONTROL_MIN));
-        addSearchable(storageGroup, chooseFolders, "game files save files build data shader cache folder");
+        Button choosePacks = button("Choose packs folder", v -> requestFolderSelection("game_root", null));
+        choosePacks.setMinimumHeight(dp(PocketUi.CONTROL_MIN));
+        addSearchable(storageGroup, choosePacks, "packs folder settled games library game.3ds");
+        Button chooseOriginals = button("Choose originals folder",
+                v -> requestFolderSelection("originals_root", null));
+        chooseOriginals.setMinimumHeight(dp(PocketUi.CONTROL_MIN));
+        addSearchable(storageGroup, chooseOriginals, "original dumps loose roms 3ds cia folder");
         Button storageBreakdown = button("Storage breakdown", v -> showStorageUsage());
         storageBreakdown.setMinimumHeight(dp(PocketUi.CONTROL_MIN));
         addSearchable(storageGroup, storageBreakdown, "storage utilization total per game breakdown");
@@ -4337,7 +4397,13 @@ public final class Launcher extends Activity {
                 navigation.add(item);
                 rail.addView(item, settingsButtonParams());
             }
-            body.addView(rail, new LinearLayout.LayoutParams(dp(176), ViewGroup.LayoutParams.MATCH_PARENT));
+            ScrollView railScroll = new ScrollView(this);
+            railScroll.setFillViewport(true);
+            railScroll.setVerticalScrollBarEnabled(true);
+            railScroll.addView(rail, new ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            body.addView(railScroll, new LinearLayout.LayoutParams(dp(176),
+                    ViewGroup.LayoutParams.MATCH_PARENT));
             body.addView(scroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
             page.addView(body, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
@@ -4549,11 +4615,11 @@ public final class Launcher extends Activity {
         File root = configuredGameRoot();
         if (root == null) {
             return hasLegacyGames()
-                    ? "No folder chosen yet. Games are still under old app storage — choose a user-accessible folder."
-                    : "No folder chosen yet. Choose a game folder to scan.";
+                    ? "No packs folder yet. Games are still under old app storage — choose a user-accessible packs folder."
+                    : "No packs folder yet. Choose where built game packs should live.";
         }
         if (!root.isDirectory()) {
-            return "Chosen folder is unavailable: " + root.getPath();
+            return "Chosen packs folder is unavailable: " + root.getPath();
         }
         return root.getPath() + " · " + StorageUsage.format(root.getUsableSpace()) + " free";
     }

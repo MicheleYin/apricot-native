@@ -49,10 +49,13 @@ public final class PageModelsTest {
         check(item(sections, "library", "build-games") instanceof PageModels.Action
                 && item(sections, "library", "build-games").description.toLowerCase().contains("queue"),
                 "building opens the build queue from Library settings");
-        check(item(sections, "storage", "choose-folders") instanceof PageModels.Action
+        check(item(sections, "storage", "choose-packs-folder") instanceof PageModels.Action
+                && item(sections, "storage", "choose-originals-folder") instanceof PageModels.Action
                 && item(sections, "storage", "show-storage-usage") instanceof PageModels.Action
+                && item(sections, "storage", "packs-summary") instanceof PageModels.Info
+                && item(sections, "storage", "originals-summary") instanceof PageModels.Info
                 && item(sections, "storage", "storage-usage") instanceof PageModels.Info,
-                "storage uses chosen folders and utilization instead of app-default volumes");
+                "storage exposes packs + originals folders and utilization");
         check(item(sections, "diagnostics", "copy-logs") instanceof PageModels.Action,
                 "diagnostic log export remains reachable");
         check(item(sections, "system", "edit-console-name") instanceof PageModels.Action

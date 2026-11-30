@@ -157,10 +157,15 @@ final class SettingsPage {
                 sectionButtons.add(button);
                 rail.addView(button, PocketUi.gapBottom(context, PocketUi.SPACE_2));
             }
+            ScrollView railScroll = new ScrollView(context);
+            railScroll.setFillViewport(true);
+            railScroll.setVerticalScrollBarEnabled(true);
+            railScroll.addView(rail, new ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             LinearLayout.LayoutParams railParams = new LinearLayout.LayoutParams(
                     PocketUi.dp(context, 176), ViewGroup.LayoutParams.MATCH_PARENT);
             railParams.rightMargin = PocketUi.dp(context, PocketUi.GAP);
-            body.addView(rail, railParams);
+            body.addView(railScroll, railParams);
             body.addView(scroll, new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
             LinearLayout.LayoutParams bodyParams = new LinearLayout.LayoutParams(
