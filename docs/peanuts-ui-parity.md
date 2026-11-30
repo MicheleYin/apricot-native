@@ -13,8 +13,8 @@ Peanuts was cloned for this review at `/agent/repos/peanuts-native` (upstream `m
 | Launcher | Full Android Java UI under `dev.nxnative.android` + Peanuts overlay `dev.peanuts.ui` | One file: `scripts/android/java/.../Launcher.java` (~1.7k lines), programmatic views |
 | Design system | `Ui.java` / `PUi.java` + `colors.xml` + `themes.xml` + vector icons | Hard-coded black/blue, no shared widgets, no icon set |
 | Settings | Ten sections (sidebar / tiles / drawer) via `SettingsPage` + `SettingsSections` | Flat “Device” page with 6 choices; most settings only in-game |
-| Game page | Tabbed card page (`GameSettings`: Performance, Game, Saves, …) | List row → plays immediately; long-press pins shortcut |
-| In-game UI | Java `SidePanel` slide-over (tabs, focus frame, B closes) | Rust overlay menu (`frontend/src/menu.rs`), blue panel over paused game |
+| Game page | Area tiles + cover panel (`GamePage` / `GameAreas`); upstream tabs still exist under the hood | List row → plays immediately; long-press pins shortcut |
+| In-game UI | Game menu + quick menu (`InGamePanel` / `SidePanel` / Peanuts `Rail`), focus frame, B closes | Rust overlay menu (`frontend/src/menu.rs`), blue panel over paused game |
 | Keyboard | Android soft keyboard dialog (`TextInput.java`) over the game | Software keyboard drawn on the bottom screen (`frontend/src/keyboard.rs`) |
 | Controller nav | `PadFocus`: D-pad moves focus, A confirms, **B = Back**, L1/R1 tabs | Launcher: none. In-game: d-pad/A/B in Rust menu only |
 | Icons | ~94 `pi_*` shell/kernel vectors + `ic_*` chrome; emoji fallback | No icons; text buttons / list rows |
@@ -95,15 +95,15 @@ Per-game page: stop auto-playing on tap; open a Peanuts-style game sheet (Play +
 
 ### 5. In-game panel vs overlay
 
-**Peanuts `SidePanel`:** right (or Peanuts rail) sheet over a *running* game; tabs Performance / Display / Controls / General (+ Mods); controller focus frame; B closes; Back opens.
+**Peanuts:** `InGamePanel` (game menu + quick menu) over a *running* game; tabs Performance / Display / Controls / General (+ Mods); left rail (`Rail`); solid `pis_*` icons. Sheet tokens (`Look.java`): `SHEET 0xF5202124`, text `#E8EAED`, quiet `#B0B3B8`, focus yellow `#FFD54F`, peanut brown `#4A3920`, tan `#CDB48C`, scrim `0x66000000`; open 240 ms / close 180 ms.
 
-**Pocket `menu.rs`:** centered 400×448-ish panel; game *paused*; FN/Back opens; B backs out of subpages then resumes; blue `#0D1420` / `#286ED2` look.
+**Pocket `menu.rs`:** centered ~400×448 panel; game *paused*; FN opens; B backs out of subpages then resumes; blue `PANEL [13,20,32]` / `EDGE [40,110,210]` / `HIGHLIGHT [24,64,124]`.
 
 **Plan:**
 
-- **Short term:** restyle Rust menu (colors, focus, section headers, help text size) toward Peanuts panel; treat FN and system Back as “open/close panel”; keep pause-on-open (3DS dual-screen layout makes a live overlay harder on handhelds).
-- **Android medium term:** optional Java `SidePanel` sibling for phone/tablet (matches Peanuts interactions exactly), talking to the same settings.toml / per-game files the Rust menu uses.
-- **Linux handhelds:** keep Rust menu as the one UI; share tokens via a small design constants module.
+- **Short term:** restyle Rust menu colors/focus/headers toward Peanuts `Look` tokens; keep pause-on-open (3DS dual-screen makes a live overlay harder on handhelds).
+- **Android medium term:** optional Java side panel for phone/tablet (Peanuts interactions), same `settings.toml` / per-game files.
+- **Linux handhelds:** keep Rust menu; share design constants.
 
 ### 6. Keyboard
 
@@ -129,26 +129,27 @@ Per-game page: stop auto-playing on tap; open a Peanuts-style game sheet (Play +
 
 - `PadFocus.isBack` = `KEYCODE_BUTTON_B`
 - `MainActivity.dispatchKeyEvent`: when on Settings / game page / advanced, B → `onBackPressed()` and **consume**
-- `onBackPressed`: Release page → Settings section tiles → close advanced → leave settings → else exit
+- `onBackPressed`: Release page → `SettingsPage.onBack` (section → tiles) → close advanced → leave settings → else exit
 - Dialogs: `PadFocus.Builder` OnKeyListener cancels on B
-- In-game: Back / edge swipe opens `SidePanel`; B closes it — never finishes the activity while nested
+- In-game: Back / edge swipe opens menus via `InGamePanel.back`; B closes / steps back — never finishes while nested
+- Handheld quirk (AYN Thor): controller-sourced `KEYCODE_BACK` (not `FLAG_FALLBACK`) opens game menu on press / quick menu on hold, so Home doesn’t dump to the Android launcher (`InGamePanel.backKey`)
 
-### What Pocket does today
+### What was wrong in Pocket
 
-1. **Launcher** (`Launcher.onBackPressed`): only Device and Build pages; otherwise `super` → **exits app**. No `dispatchKeyEvent`; **controller B is never handled** → activity finishes.
-2. **In-game** (`Game extends NativeActivity`): `Keycode::Back` is mapped to FN *when a KeyEvent reaches native* (`android/src/lib.rs` `button()`), and Handled so the system should not take B. But on modern Android, **gesture / predictive Back often calls `onBackPressed()` without delivering `KEYCODE_BACK` to the native input queue**. `Game.java` does not override `onBackPressed`, so NativeActivity’s default **finishes the game** (returns to launcher / exits the play session). That matches “Back and B are not always captured and exit the app instead of going back a screen.”
-3. **In-game menu B** (gamepad `ButtonB`): correctly handled in `menu.rs` when the menu is open. Fine once the menu is reachable.
+1. **Launcher:** no `dispatchKeyEvent` for B; only Device/Build handled system Back — elsewhere `super` exited the app.
+2. **In-game:** gesture / predictive Back often calls `onBackPressed` **without** a native `KEYCODE_BACK`. Unoverridden NativeActivity **finished the game**. Separately, mapping Back→FN meant a phone Back while on Advanced/Buttons closed the *whole* menu instead of one level (FN tap always Resume).
+3. **Keyboard:** typing loop ignored FN/Back, so system Back did nothing useful while the OSK was open.
 
-### Fix (Phase 0 — implement with this plan)
+### Fix (Phase 0 — in this branch)
 
 | Surface | Change |
 |---|---|
-| `Game.java` | Override `onBackPressed()`: do **not** call `super`. Pulse FN into the shared pad (JNI or insert Down/Up on the shared pad) so the Rust loop opens/closes the menu / backs out, same as a phone Menu/Back key event. |
-| `Launcher.java` | `dispatchKeyEvent`: treat `BUTTON_B` like Back. `onBackPressed`: close Build → Device → any sheet/dialog → else exit. Future nested Settings sections stack like Peanuts `SettingsPage.onBack`. |
-| Dialogs | Prefer a small `PadFocus.Builder` (or shared OnKeyListener) so B cancels AlertDialogs instead of finishing the activity. |
-| Nested Rust pages | Already OK (`menu.rs` B → `back()` / Resume). After Game.java fix, system Back while on Advanced/Buttons should hit FN-alone handling; consider also treating a dedicated “back” atomic as “menu B” when the menu is already open so gesture Back pops one level instead of closing the whole menu in one shot (Peanuts pops one level). |
+| `Game.onBackPressed` + native `menuBack` | Sets `input::MENU_BACK`; never `finish()`. |
+| `android` key handler | `KEYCODE_BACK` consumed as `MENU_BACK` (not FN), so KeyEvent + `onBackPressed` cannot open-then-close in one press. |
+| Frontend | Menu closed → open; menu open → synthetic B (one level); typing → cancel (button 0); touch-edit → done. |
+| `Launcher` | `BUTTON_B` backs out of Device/Build. |
 
-**Preferred gesture-Back semantics (match Peanuts):** while menu open on a subpage → go to Main; on Main → close menu; menu closed → open menu. Implement by having `onBackPressed` set a `MENU_BACK` flag the frontend reads as a synthetic B when `menu.open`, else as FN tap.
+Still to do later: PadFocus-style B on launcher dialogs; Thor-style controller-Back hold for a quick menu once Pocket has one; section stack like `SettingsPage.onBack` when Settings is multi-page.
 
 ---
 
@@ -206,7 +207,7 @@ Per-game page: stop auto-playing on tap; open a Peanuts-style game sheet (Play +
 | Settings sections | `.../peanuts/ui/SettingsSections.java`, `SettingsPage.java` | new Pocket Settings UI |
 | Pad / Back | `PadFocus.java`, `MainActivity.dispatchKeyEvent` | `Launcher.java`, new `PadFocus.java` |
 | In-game Back | `GameActivity.onBackPressed` → panel | `Game.java` + `android/src/lib.rs` / `frontend` |
-| In-game menu look | `SidePanel.java`, `PanelLook.java` | `frontend/src/menu.rs`, `font.rs` |
+| In-game menu look | `SidePanel.java`, `PanelLook.java`, `peanuts/ingame/Look.java` | `frontend/src/menu.rs`, `font.rs` |
 | Soft keyboard (launcher) | `TextInput.java` | new dialog helper |
 | Soft keyboard (game) | n/a (IME) | keep `frontend/src/keyboard.rs` |
 
