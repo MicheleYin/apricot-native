@@ -10,8 +10,9 @@ import java.util.Map;
 
 /**
  * Discovers game folders and loose ROM dumps under a user-chosen root.
- * A game folder contains {@code game.3ds}; compiled {@code title.so} is
- * optional and not required to appear in the library (building stays deferred).
+ * A game folder contains {@code game.3ds}. Compiled {@code title.so} is kept
+ * in the pack after a build so the app can reinstall {@code code/&lt;id&gt;.so}
+ * without rebuilding; it is optional for listing (building stays deferred).
  */
 final class GameLibraryScan {
     static final int DEFAULT_MAX_DEPTH = 6;

@@ -510,7 +510,7 @@ public final class Launcher extends Activity {
     }
 
     private File codeFor(String id) {
-        return new File(new File(getFilesDir(), "code"), id + ".so");
+        return TitleCode.inApp(getFilesDir(), id);
     }
 
     private void refresh() {
@@ -558,7 +558,8 @@ public final class Launcher extends Activity {
         for (java.util.Map.Entry<String, File> entry : discovered.entrySet()) {
             File folder = entry.getValue();
             games.add(folder);
-            adoptTitleCode(folder);
+            // Pack keeps title.so; app storage holds the loadable copy.
+            TitleCode.sync(folder, getFilesDir());
             try {
                 if (!remembered.containsKey(entry.getKey())) {
                     locations.putString(locationKey(entry.getKey()), folder.getCanonicalPath());
@@ -575,31 +576,6 @@ public final class Launcher extends Activity {
             File current = findGame(activeGamePageFolder.getName());
             if (current != null) activeGamePageFolder = current;
             renderGameOverview();
-        }
-    }
-
-    /** If a scanned folder already has title.so from a kit build, install it for play. */
-    private void adoptTitleCode(File folder) {
-        File source = GameLibraryScan.titleCodeIn(folder);
-        if (source == null) return;
-        File code = codeFor(folder.getName());
-        if (code.isFile()) return;
-        try {
-            code.getParentFile().mkdirs();
-            File part = new File(code.getPath() + ".part");
-            part.delete();
-            try (InputStream in = new FileInputStream(source); OutputStream out = new FileOutputStream(part)) {
-                byte[] buffer = new byte[1 << 16];
-                int read;
-                while ((read = in.read(buffer)) > 0) {
-                    out.write(buffer, 0, read);
-                }
-            }
-            part.setReadOnly();
-            if (!part.renameTo(code)) {
-                part.delete();
-            }
-        } catch (IOException ignored) {
         }
     }
 
@@ -2805,7 +2781,11 @@ public final class Launcher extends Activity {
     private void playOrBuild(File folder) {
         if (!new File(folder, "game.3ds").isFile()) {
             play(folder);
-        } else if (LibraryReadiness.ready(folder, codeFor(folder.getName()))) {
+            return;
+        }
+        // Reinstall / clear-data: restore code/<id>.so from the pack's title.so.
+        TitleCode.sync(folder, getFilesDir());
+        if (LibraryReadiness.ready(folder, codeFor(folder.getName()))) {
             play(folder);
         } else {
             rebuildGame(folder);
@@ -3788,30 +3768,28 @@ public final class Launcher extends Activity {
         return folder;
     }
 
-    /** an incoming game in its place: its folder named by its title id, its code read only in the app's own storage. */
+    /**
+     * An incoming game in its place: folder named by title id; loadable code
+     * installed under app storage, and {@code title.so} kept in the pack so a
+     * reinstall can adopt it without rebuilding.
+     */
     private void settle(File incoming) throws IOException {
         String id = titleId(new File(incoming, "game.3ds"));
         File folder = new File(incoming.getParentFile(), id);
         ensureCanonicalDestination(id, folder);
         File code = codeFor(id);
-        code.getParentFile().mkdirs();
-        // the old code stays until the new is all there
-        File part = new File(code.getPath() + ".part");
-        part.delete();
         File copied = new File(incoming, "title.so");
-        try (InputStream in = new FileInputStream(copied)) {
-            copy(in, part, "title.so", copied.length(), null);
+        if (!copied.isFile()) {
+            throw new IOException("the build left no title.so");
         }
-        part.setReadOnly();
-        if (!part.renameTo(code)) {
-            part.delete();
+        if (!TitleCode.install(copied, code, true)) {
             throw new IOException("could not put the game's code in place");
         }
-        copied.delete();
         banner(new File(incoming, "game.3ds"), incoming);
         if (folder.isDirectory()) {
-            // a game added again keeps its saves and settings
-            for (String name : new String[] {"game.3ds", "sysdata", "name.txt", "icon.png", "built.txt"}) {
+            // a game added again keeps its saves and settings; replace title.so too
+            for (String name : new String[] {
+                    "game.3ds", "sysdata", "name.txt", "icon.png", "built.txt", "title.so"}) {
                 File old = new File(folder, name);
                 deleteAll(old);
                 File fresh = new File(incoming, name);
