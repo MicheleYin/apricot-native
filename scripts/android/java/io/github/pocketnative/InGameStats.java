@@ -33,6 +33,15 @@ final class InGameStats {
         if (screen == activity) screen = null;
     }
 
+    static boolean isOpen() {
+        return OPEN.get();
+    }
+
+    /** Cancel the pause-hosted stats sheet (Back / B). True when it was open. */
+    static boolean cancelOpen() {
+        return StatsView.cancelOpen();
+    }
+
     /**
      * Shows the performance card; returns whether settings may have changed.
      * Called from the game thread; blocks until the dialog is dismissed.
@@ -154,7 +163,7 @@ final class InGameStats {
                     final int selected = selectedIndex;
                     String shown = follows ? "Default" : choiceLabels.get(selected);
                     PocketUi.Setting setting = PocketUi.setting(activity, "⚙", label, view -> {
-                        new AlertDialog.Builder(activity)
+                        PocketUi.dialog(activity)
                                 .setTitle(label)
                                 .setSingleChoiceItems(
                                         choiceLabels.toArray(new String[0]),

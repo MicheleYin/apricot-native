@@ -4,6 +4,7 @@ import android.app.NativeActivity;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.os.Bundle;
+import android.view.KeyEvent;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
@@ -67,6 +68,32 @@ public final class Game extends NativeActivity {
         if (focused) {
             hideBars();
         }
+    }
+
+    /**
+     * Back / B must not finish the game activity. Native maps Back→FN (pause menu)
+     * and B→face button; Android overlays (keyboard, stats) cancel themselves.
+     * Quitting is only through the pause menu's Quit path ({@link #finishWith}).
+     */
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        if (GameKeyboard.cancelOpen()) return;
+        if (StatsView.cancelOpen()) return;
+        // Do not call super: finishing here exits to the launcher instead of one
+        // step back in the pause menu / overlays (peanuts GameActivity.onBackPressed).
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (PocketUi.isBack(event.getKeyCode())
+                && (GameKeyboard.isOpen() || StatsView.isOpen())) {
+            if (event.getAction() == KeyEvent.ACTION_UP && event.getRepeatCount() == 0) {
+                if (!GameKeyboard.cancelOpen()) StatsView.cancelOpen();
+            }
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
     }
 
     private void hideBars() {
