@@ -12,6 +12,7 @@ import android.os.IBinder;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.ParcelFileDescriptor;
+import android.os.PowerManager;
 import android.os.ResultReceiver;
 import android.os.StatFs;
 import android.system.ErrnoException;
@@ -71,6 +72,8 @@ public final class Builder extends Service {
     private long lastShown;
     private Writer log;
     private long logged;
+    /** Keeps the CPU (and with the launcher flag, the panel) awake for long builds. */
+    private PowerManager.WakeLock wake;
 
     @Override
     public IBinder onBind(Intent intent) {
@@ -82,6 +85,15 @@ public final class Builder extends Service {
         super.onCreate();
         BuildTrace.installCrashHook(this);
         BuildTrace.mark(this, "builder onCreate");
+        PowerManager pm = getSystemService(PowerManager.class);
+        wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "pocketnative:build");
+        wake.setReferenceCounted(false);
+    }
+
+    @Override
+    public void onDestroy() {
+        releaseWake();
+        super.onDestroy();
     }
 
     @Override
@@ -139,64 +151,80 @@ public final class Builder extends Service {
         int jobs = intent.getIntExtra("jobs", 1);
         precache = intent.getBooleanExtra("precache", true);
         File games = new File(gamesPath);
+        // Cap at 6 h so a crashed worker cannot hold the lock forever.
+        if (wake != null) {
+            wake.acquire(6L * 3600_000L);
+            BuildTrace.mark(this, "builder wake lock acquired");
+        }
         new Thread(() -> {
             BuildTrace.mark(Builder.this, "builder worker thread running");
             int built = 0;
             StringBuilder failed = new StringBuilder();
             try {
-                games.mkdirs();
-                log = new FileWriter(new File(games, "build.log"));
-            } catch (IOException ignored) {
-            }
-            File tools = null;
-            try {
-                tools = toolchain();
-            } catch (IOException | ErrnoException error) {
-                note(error.toString());
-                name = "The C compiler";
-                failed.append(name).append(": ").append(error.getMessage()).append('\n');
-                Bundle done = said();
-                done.putString("error", error.getMessage());
-                tell(GAME_DONE, done);
-            }
-            for (index = 0; tools != null && index < count; index++) {
-                name = names.get(index);
-                shown.setContentTitle("Building " + name + (count > 1 ? " (" + (index + 1) + " of " + count + ")" : ""));
-                note("== " + name);
-                String shaderDir = shaderDirs == null || index >= shaderDirs.size() ? "" : shaderDirs.get(index);
-                String error = run(Uri.parse(roms.get(index)), name, tools, keys, jobs, games, shaderDir, buildRoot);
-                if (error == null) {
-                    built++;
-                } else {
-                    failed.append(name).append(": ").append(error).append('\n');
+                try {
+                    games.mkdirs();
+                    log = new FileWriter(new File(games, "build.log"));
+                } catch (IOException ignored) {
                 }
-                Bundle done = said();
-                done.putString("error", error);
-                tell(GAME_DONE, done);
-            }
-            try {
-                if (log != null) {
-                    log.close();
+                File tools = null;
+                try {
+                    tools = toolchain();
+                } catch (IOException | ErrnoException error) {
+                    note(error.toString());
+                    name = "The C compiler";
+                    failed.append(name).append(": ").append(error.getMessage()).append('\n');
+                    Bundle done = said();
+                    done.putString("error", error.getMessage());
+                    tell(GAME_DONE, done);
                 }
-            } catch (IOException ignored) {
+                for (index = 0; tools != null && index < count; index++) {
+                    name = names.get(index);
+                    shown.setContentTitle("Building " + name + (count > 1 ? " (" + (index + 1) + " of " + count + ")" : ""));
+                    note("== " + name);
+                    String shaderDir = shaderDirs == null || index >= shaderDirs.size() ? "" : shaderDirs.get(index);
+                    String error = run(Uri.parse(roms.get(index)), name, tools, keys, jobs, games, shaderDir, buildRoot);
+                    if (error == null) {
+                        built++;
+                    } else {
+                        failed.append(name).append(": ").append(error).append('\n');
+                    }
+                    Bundle done = said();
+                    done.putString("error", error);
+                    tell(GAME_DONE, done);
+                }
+                try {
+                    if (log != null) {
+                        log.close();
+                    }
+                } catch (IOException ignored) {
+                }
+                shareLog(new File(games, "build.log"));
+                String title = built == count ? (count == 1 ? "Built " + name : "Built all " + count + " games") : "Built " + built + " of " + count + " games";
+                String words = failed.length() == 0 ? "Open Pocket Native to play" : failed + "The build's log is pocket-native-build.log in Downloads.";
+                shown.setOngoing(false).setProgress(0, 0, false).setSmallIcon(android.R.drawable.stat_sys_download_done)
+                        .setContentTitle(title).setContentText(words).setStyle(new Notification.BigTextStyle().bigText(words));
+                stopForeground(STOP_FOREGROUND_DETACH);
+                getSystemService(NotificationManager.class).notify(SHOWN, shown.build());
+                Bundle finished = said();
+                finished.putInt("built", built);
+                tell(FINISHED, finished);
+                BuildTrace.mark(Builder.this, "builder worker finished built=" + built
+                        + " of " + count);
+            } finally {
+                busy = false;
+                releaseWake();
+                stopSelf();
             }
-            shareLog(new File(games, "build.log"));
-            String title = built == count ? (count == 1 ? "Built " + name : "Built all " + count + " games") : "Built " + built + " of " + count + " games";
-            String words = failed.length() == 0 ? "Open Pocket Native to play" : failed + "The build's log is pocket-native-build.log in Downloads.";
-            shown.setOngoing(false).setProgress(0, 0, false).setSmallIcon(android.R.drawable.stat_sys_download_done)
-                    .setContentTitle(title).setContentText(words).setStyle(new Notification.BigTextStyle().bigText(words));
-            stopForeground(STOP_FOREGROUND_DETACH);
-            getSystemService(NotificationManager.class).notify(SHOWN, shown.build());
-            Bundle finished = said();
-            finished.putInt("built", built);
-            tell(FINISHED, finished);
-            busy = false;
-            BuildTrace.mark(Builder.this, "builder worker finished built=" + built
-                    + " of " + count);
-            stopSelf();
         }).start();
         BuildTrace.mark(this, "builder onStartCommand handed off to worker");
         return START_NOT_STICKY;
+    }
+
+    private void releaseWake() {
+        if (wake != null && wake.isHeld()) {
+            wake.release();
+            BuildTrace.mark(this, "builder wake lock released");
+        }
     }
 
     /**
