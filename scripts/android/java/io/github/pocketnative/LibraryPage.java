@@ -12,6 +12,7 @@ import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
@@ -214,8 +215,13 @@ final class LibraryPage {
 
         ScrollView scroll = new ScrollView(context);
         scroll.setFillViewport(true);
+        // ScrollView is focusable by default and steals D-pad from the covers.
+        scroll.setFocusable(false);
+        scroll.setFocusableInTouchMode(false);
+        scroll.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
         list = new LinearLayout(context);
         list.setOrientation(LinearLayout.VERTICAL);
+        list.setFocusable(false);
         scroll.addView(list);
         root.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
@@ -264,23 +270,27 @@ final class LibraryPage {
             list.addView(plainEmpty(next.emptyMessage), PocketUi.fill());
             return;
         }
-        // Peanuts Home: cover grid (4 cols on tablet, 3 on phone).
-        int columns = context.getResources().getConfiguration().screenWidthDp >= 600 ? 4 : 3;
+        // Peanuts Home: square cover grid; focus lands on each cover, not the scroll wrap.
+        int widthDp = context.getResources().getConfiguration().screenWidthDp;
+        int columns = LibraryCovers.columns(widthDp);
+        int cellDp = LibraryCovers.cellDp(widthDp, columns);
         LinearLayout grid = new LinearLayout(context);
         grid.setOrientation(LinearLayout.VERTICAL);
+        grid.setFocusable(false);
         LinearLayout row = null;
         for (int index = 0; index < next.games.size(); index++) {
             if (index % columns == 0) {
                 row = new LinearLayout(context);
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 row.setGravity(Gravity.TOP);
+                row.setFocusable(false);
                 grid.addView(row, PocketUi.gapBottom(context, PocketUi.GAP));
             }
-            View tile = coverTile(next.games.get(index));
+            View tile = coverTile(next.games.get(index), cellDp, index == 0);
             LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             if (index % columns < columns - 1) {
-                cell.rightMargin = PocketUi.dp(context, PocketUi.SPACE_2);
+                cell.rightMargin = PocketUi.dp(context, PocketUi.GAP);
             }
             row.addView(tile, cell);
             PocketUi.enter(tile, index * 24L);
@@ -289,10 +299,11 @@ final class LibraryPage {
         if (trailing != 0 && row != null) {
             for (int i = trailing; i < columns; i++) {
                 View spacer = new View(context);
+                spacer.setFocusable(false);
                 LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(
                         0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
                 if (i < columns - 1) {
-                    cell.rightMargin = PocketUi.dp(context, PocketUi.SPACE_2);
+                    cell.rightMargin = PocketUi.dp(context, PocketUi.GAP);
                 }
                 row.addView(spacer, cell);
             }
@@ -498,27 +509,35 @@ final class LibraryPage {
         return card;
     }
 
-    /** Peanuts-style cover cell: art, name, status chip; tap plays / opens. */
-    private View coverTile(GameItem game) {
+    /**
+     * Peanuts-style cover cell: square art in a focusable FrameLayout (the
+     * D-pad target), name and status under it. The cell itself is not focusable
+     * so focus cannot stick on a wrapper around the covers.
+     */
+    private View coverTile(GameItem game, int cellDp, boolean first) {
         LinearLayout cell = new LinearLayout(context);
         cell.setOrientation(LinearLayout.VERTICAL);
-        cell.setFocusable(true);
-        cell.setClickable(true);
-        cell.setTag("game-card:" + game.id);
+        cell.setFocusable(false);
         gameCards.put(game.id, cell);
-        cell.setBackground(PocketUi.round(context, android.graphics.Color.TRANSPARENT,
-                PocketUi.RADIUS_CONTROL, 0, 0));
-        cell.setPadding(PocketUi.dp(context, 2), PocketUi.dp(context, 2),
-                PocketUi.dp(context, 2), PocketUi.dp(context, 2));
 
-        TextView cover = PocketUi.tile(context, game.title, 96);
+        FrameLayout cover = new FrameLayout(context);
+        int ring = PocketUi.dp(context, 4);
+        cover.setPadding(ring, ring, ring, ring);
+        cover.setClipToPadding(false);
+        cover.setClickable(true);
+        cover.setFocusable(true);
+        cover.setTag(LibraryCovers.cardTag(game.id));
+        if (first) cover.setFocusedByDefault(true);
+
+        int artDp = LibraryCovers.artDp(cellDp);
+        TextView art = PocketUi.tile(context, game.title, artDp);
         if (game.iconPath != null) {
             android.graphics.Bitmap bitmap = BitmapFactory.decodeFile(game.iconPath);
-            if (bitmap != null) PocketUi.tileIcon(cover, bitmap);
+            if (bitmap != null) PocketUi.tileIcon(art, bitmap);
         }
-        cover.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, PocketUi.dp(context, 96)));
-        cell.addView(cover);
+        art.setLayoutParams(new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, PocketUi.dp(context, artDp)));
+        cover.addView(art);
 
         if (game.building && !game.queued) {
             ProgressBar strip = Strip.card(context);
@@ -528,17 +547,22 @@ final class LibraryPage {
             if (game.buildPercent >= 0) {
                 strip.setProgress(Math.max(0, Math.min(100, game.buildPercent)));
             }
-            LinearLayout.LayoutParams stripParams = PocketUi.gapTop(context, PocketUi.SPACE_1);
-            stripParams.width = ViewGroup.LayoutParams.MATCH_PARENT;
-            stripParams.height = PocketUi.dp(context, 4);
-            cell.addView(strip, stripParams);
+            FrameLayout.LayoutParams stripParams = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, PocketUi.dp(context, 4),
+                    Gravity.BOTTOM);
+            stripParams.setMargins(ring, 0, ring, ring);
+            cover.addView(strip, stripParams);
         }
+        cell.addView(cover, PocketUi.fill());
 
         TextView title = PocketUi.label(context, game.title);
         title.setSingleLine(true);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         title.setGravity(Gravity.CENTER_HORIZONTAL);
-        cell.addView(title, PocketUi.gapTop(context, PocketUi.SPACE_2));
+        title.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams titleParams = PocketUi.fill();
+        titleParams.topMargin = PocketUi.dp(context, PocketUi.SPACE_1);
+        cell.addView(title, titleParams);
 
         CharSequence readinessLabel;
         int readinessColor;
@@ -571,12 +595,13 @@ final class LibraryPage {
             cell.addView(detailView, PocketUi.fill());
         }
 
-        cell.setContentDescription(game.title + ", " + readinessLabel);
-        cell.setOnFocusChangeListener((view, focused) -> {
-            Motion.focus(cover, focused, false);
+        cover.setContentDescription(game.title + ", " + readinessLabel);
+        cover.setOnFocusChangeListener((view, focused) -> {
+            title.setTextColor(focused ? PocketUi.bananaColor() : PocketUi.textColor(context));
+            Motion.focus(art, focused, false);
             if (focused && callbacks != null) callbacks.onGameSelected(game.id);
         });
-        cell.setOnKeyListener((view, keyCode, event) -> {
+        cover.setOnKeyListener((view, keyCode, event) -> {
             Haptics.focusKey(view, event);
             if (keyCode == KeyEvent.KEYCODE_BUTTON_Y && event.getAction() == KeyEvent.ACTION_DOWN
                     && event.getRepeatCount() == 0 && callbacks != null) {
@@ -594,8 +619,8 @@ final class LibraryPage {
             else if (game.ready) callbacks.onPlay(game.id);
             else callbacks.onGameOptions(game.id);
         });
-        cell.setOnClickListener(open);
-        cell.setOnLongClickListener(view -> {
+        cover.setOnClickListener(open);
+        cover.setOnLongClickListener(view -> {
             if (callbacks == null) return false;
             Haptics.play(view, Haptics.Word.HEAVY);
             callbacks.onGameSelected(game.id);
