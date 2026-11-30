@@ -138,19 +138,19 @@ are its update and rebuild.
    [latest release](https://github.com/whovian64/pocket-native/releases/latest)
    onto the phone and open it. The first time, Android asks you to allow
    installing apps from your browser or file manager.
-2. **Choose a base game folder** (Library **Choose folder**, Settings >
-   Storage, or Build games → **Choose base game folder**). That one folder
-   is scanned into the library without building. Loose 3DS dumps under it
-   join the build queue; settled title folders appear with a **Build
-   needed** chip until you compile them.
-3. **Open Build games** when you want to compile. It checks the phone
-   first, and says so if it's too weak to build or may struggle.
+2. **Choose packs and originals folders** (Library setup, or Settings >
+   Storage). Packs hold settled title folders for the library; originals
+   hold loose dumps. Settled titles appear with a **Build needed** chip
+   until you compile them.
+3. **Build a game from Manage or the game page.** Tap a Build needed cover
+   → **Build**, or open the game page **Build settings**. **Update** there
+   rebuilds a pack stamped with an older Pocket Native. Progress stays on
+   the cover. For several first builds, use Home **Build all…**.
 4. **Add console keys** if your games need them (a `.cia`, or an
    encrypted game).
-5. Tick games in the queue, and **Precache shaders** if you want it, then
-   Start. The app builds them one after the other, with a bar for the game
-   and one for all of them. You can leave the app: the progress is in the
-   notification.
+5. On **Build all…**, tick games in the queue if needed, and use
+   **Precache shaders** in Settings if you want it, then Start. You can
+   leave the app: the progress is in the notification.
 
 The first build downloads a compiler once. Each game shows up in the
 library as soon as it's scanned (Build needed) and becomes Ready after
@@ -195,11 +195,11 @@ ArkOS), and your games are under Ports.
    kit's build folder onto the device, for example into `Download`
    over USB.
 3. **Choose that folder in the app.** Tap **Choose folder** (or
-   **Settings > Storage > Choose folders**, or Build games → **Choose
-   base game folder**), pick the folder that contains your game folders,
-   and allow access. The library scans it for folders with `game.3ds` and
-   lists them with a **Build needed** chip when they are not compiled yet.
-   Building is a separate step from the build queue.
+   **Settings > Storage**), pick the folder that contains your game
+   folders, and allow access. The library scans it for folders with
+   `game.3ds` and lists them with a **Build needed** chip when they are
+   not compiled yet. Build or Update from Manage / the game page (or use
+   Build all… for a bulk first-build queue).
 
 Games stay in the folder you chose. Uninstalling the app does not remove
 that shared folder. To update the app, install a newer `.apk` over the
@@ -231,8 +231,10 @@ The full list of controls is in the [README](README.md#controls).
 Tap a game to play it. Search by its name or title ID, sort by name or
 title ID, and filter by the build version recorded in the app. **Details**
 shows the title ID, game-file size and whether the game is up to date;
-from there you can play, pin a home-screen shortcut, or **Rebuild / retry**
-that game through the existing **Update games** workflow. **Manage save**
+from there you can play, pin a home-screen shortcut, or use **Build
+settings** (**Update** when the pack was built with an older Pocket Native,
+or **Build** / **Rebuild**). Manage on a cover has the same Update setting.
+**Manage save**
 exports or restores a ZIP, or deletes that game's savedata; restore and
 delete make an in-app safety backup first. Export a copy somewhere outside
 the app to keep it if you uninstall Pocket Native. These actions touch only
@@ -337,9 +339,9 @@ Then:
   keeps its saves and settings.
 
 **The Android app** looks for a new version itself and offers to download
-and install it, your games and saves stay. Games built on the phone:
-**Update games** on the Build games page builds them again with the new
-version, from their own copies.
+and install it, your games and saves stay. Games built on the phone: open
+**Manage** or the game page and tap **Update** (or **Update all outdated…**
+on Build all…) to rebuild with the new version from their own copies.
 
 The menu shows which version you're running, at the top.
 
@@ -348,7 +350,7 @@ A game that ran parts of itself slowly, interpreted, writes down where in
 the card back over the one in the kit's build folder, then **Rebuild all
 games** in the kit, and the build makes those parts run at full speed too. Copy the
 folder onto the card again after. Games built on the phone keep their
-hints themselves, **Update games** builds them in.
+hints themselves; **Update** on that game builds them in.
 
 On Android with games built on the PC, the app keeps `title.hints` in the
 game's own folder under the folder you chose in Settings > Storage. Copy it

@@ -12,15 +12,19 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/** Build/update page presentation; folder scanning and compilation stay with the host. */
+/**
+ * Bulk build-queue presentation for Home › Build all…. Per-game Build and Update live
+ * on the Manage sheet and game page settings — this page is not the one-game path.
+ */
 final class BuildPage {
     interface Callbacks {
         void onBack();
-        void onModeChanged(boolean updateExistingGames);
         void onChooseFolder();
         void onSelectAll(boolean selected);
         void onGameSelectionChanged(String gameId, boolean selected);
         void onStartBuild();
+        /** Queue every library pack built with an older Pocket Native and start. */
+        void onUpdateAllOutdated();
     }
 
     static final class GameItem {
@@ -38,13 +42,13 @@ final class BuildPage {
     }
 
     static final class Model {
-        final boolean updating;
         final boolean building;
         final boolean backgroundBuild;
         final boolean sourceChosen;
         final boolean scanning;
         final boolean canStart;
         final boolean showFolderTools;
+        final boolean hasOutdated;
         final String folderLabel;
         final String folderStatus;
         final String listHelp;
@@ -56,18 +60,18 @@ final class BuildPage {
         final int totalProgress;
         final List<GameItem> games;
 
-        Model(boolean updating, boolean building, boolean backgroundBuild,
+        Model(boolean building, boolean backgroundBuild,
                 boolean sourceChosen, boolean scanning, boolean canStart, boolean showFolderTools,
-                String folderLabel, String folderStatus, String listHelp,
+                boolean hasOutdated, String folderLabel, String folderStatus, String listHelp,
                 String currentStatus, int currentProgress, String totalStatus, int totalProgress,
                 String progressNote, String failures, List<GameItem> games) {
-            this.updating = updating;
             this.building = building;
             this.backgroundBuild = backgroundBuild;
             this.sourceChosen = sourceChosen;
             this.scanning = scanning;
             this.canStart = canStart;
             this.showFolderTools = showFolderTools;
+            this.hasOutdated = hasOutdated;
             this.folderLabel = or(folderLabel,
                     sourceChosen ? "Selected build folder" : "No folder chosen yet");
             this.folderStatus = or(folderStatus, "");
@@ -91,23 +95,11 @@ final class BuildPage {
         scroll.setFillViewport(true);
         LinearLayout page = PocketUi.page(context);
 
-        // Title + back live in the Launcher bar; mode toggle stays on-page for the queue.
-        if (model.showFolderTools) {
-            View mode = PocketUi.button(context,
-                    model.updating ? "New games" : "Update games", PocketUi.Kind.TONAL,
-                    view -> callbacks.onModeChanged(!model.updating));
-            mode.setSelected(model.updating);
-            LinearLayout tools = PocketUi.row(context);
-            tools.setGravity(android.view.Gravity.CENTER_VERTICAL | android.view.Gravity.END);
-            tools.addView(mode, PocketUi.wrap());
-            page.addView(tools);
-        }
-
         if (!model.listHelp.isEmpty()) {
             page.addView(PocketUi.small(context, model.listHelp), rowParams(context));
         }
 
-        if (model.showFolderTools && !model.updating) {
+        if (model.showFolderTools) {
             page.addView(PocketUi.section(context, "Folders"),
                     PocketUi.gapTop(context, PocketUi.SECTION_GAP));
             LinearLayout folderCard = PocketUi.listCard(context);
@@ -122,18 +114,19 @@ final class BuildPage {
                 folderCard.addView(PocketUi.small(context, model.folderStatus));
             }
             page.addView(folderCard, rowParams(context));
-        }
 
-        if (model.showFolderTools) {
-            page.addView(PocketUi.section(context, "Games"),
+            page.addView(PocketUi.section(context, "Queue"),
                     PocketUi.gapTop(context, PocketUi.SECTION_GAP));
             TextView formats = PocketUi.caption(context,
-                    model.updating
-                            ? "Rebuild games already in your library with this Pocket Native version."
-                            : "Supported dumps: " + String.join(", ", PageModels.ROM_EXTENSIONS)
-                                    + ". Settled game folders appear as Build needed in the library; "
-                                    + "loose dumps under the base folder join this queue without building until you Start.");
+                    "Library packs marked Build needed, plus loose dumps from originals. "
+                            + "Per-game Build and Update live on Manage / the game page. "
+                            + "Supported dumps: " + String.join(", ", PageModels.ROM_EXTENSIONS) + ".");
             page.addView(formats, rowParams(context));
+
+            if (model.hasOutdated && !model.building) {
+                page.addView(PocketUi.button(context, "Update all outdated…", PocketUi.Kind.QUIET,
+                        view -> callbacks.onUpdateAllOutdated()), rowParams(context));
+            }
 
             if (model.games.size() > 1) {
                 page.addView(PocketUi.button(context, "Select all", PocketUi.Kind.QUIET,
@@ -227,7 +220,6 @@ final class BuildPage {
             }
             page.addView(progress, rowParams(context));
         }
-        // Back is only the header leading control (no second "Back to games" button).
         scroll.addView(page);
         return scroll;
     }

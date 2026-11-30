@@ -50,8 +50,10 @@ public final class PageModelsTest {
                 && item(sections, "library", "rescan-games").description.contains("without building"),
                 "library rescan lists games without building");
         check(item(sections, "library", "build-games") instanceof PageModels.Action
-                && item(sections, "library", "build-games").description.toLowerCase().contains("queue"),
-                "building opens the build queue from Library settings");
+                && "Build all…".equals(item(sections, "library", "build-games").title)
+                && item(sections, "library", "build-games").description.toLowerCase().contains("queue")
+                && item(sections, "library", "build-games").description.toLowerCase().contains("update"),
+                "Build all… opens the bulk queue; per-game Update is on Manage / game page");
         setting(sections, "library", "build_precache", "true", "true", "false");
         check(item(sections, "storage", "choose-packs-folder") instanceof PageModels.Action
                 && item(sections, "storage", "choose-originals-folder") instanceof PageModels.Action

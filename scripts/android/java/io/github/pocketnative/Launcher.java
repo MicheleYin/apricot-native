@@ -820,7 +820,7 @@ public final class Launcher extends Activity {
                     } else if (buildPage.getVisibility() == View.VISIBLE) {
                         if (canStartBuild()) {
                             startBuilds();
-                        } else if (updating && buildGameCount() > 1) {
+                        } else if (buildGameCount() > 1) {
                             selectAllBuildGames();
                         } else {
                             chooseBuildFolder();
@@ -979,7 +979,7 @@ public final class Launcher extends Activity {
                 status = "Ready to build";
                 body = buildListHelp.isEmpty() ? buildFolderLabel : buildListHelp;
             } else {
-                status = updating ? "Update existing builds" : "New games from dumps";
+                status = "Build all… queue";
                 if (buildGameCount() > 0) {
                     body = selectedBuildCount() + " of " + buildGameCount() + " games selected";
                 } else {
@@ -988,9 +988,9 @@ public final class Launcher extends Activity {
             }
             String primary = canStartBuild() ? "Start"
                     : buildImmediate ? "Building"
-                    : updating && buildGameCount() > 1 ? "Select all" : "Choose folders";
+                    : buildGameCount() > 1 ? "Select all" : "Choose folders";
             return LauncherSecondDisplay.State.build(
-                    buildImmediate ? "Building" : "Build games", status, body, null,
+                    buildImmediate ? "Building" : "Build all…", status, body, null,
                     progress, indeterminate, primary, "ic_build",
                     buildFromSettings ? "Back to settings"
                             : buildFromGamePage ? "Back to game" : "Back to library",
@@ -1190,15 +1190,16 @@ public final class Launcher extends Activity {
     private AlertDialog manageSheetDialog;
 
     /**
-     * Peanuts {@code GameSheet}: Manage / Build entry for a library cover.
-     * One-game Build starts immediately and keeps progress on the cover; multi-game
-     * queue stays behind Home › Build all….
+     * Peanuts {@code GameSheet}: Manage entry with Base / Update settings and Build.
+     * One-game Build or Update starts immediately; progress stays on the cover.
+     * Multi-game queue stays behind Home › Build all….
      */
     private void showGameManageSheet(File folder) {
         if (folder == null) return;
         selectedGame = folder;
         boolean ready = LibraryReadiness.ready(folder, codeFor(folder.getName()));
         boolean buildingGame = isLibraryGameBuilding(folder.getName());
+        boolean updateAvailable = gameNeedsAppUpdate(folder);
         String title = name(folder);
         File gameFile = new File(folder, "game.3ds");
         LinearLayout box = new LinearLayout(this);
@@ -1210,6 +1211,17 @@ public final class Launcher extends Activity {
         box.addView(PocketUi.setting(this, "cartridge", "Base", null)
                 .value(gameFile.isFile() ? gameFile.getPath() : folder.getPath()).view,
                 PocketUi.gapBottom(this, PocketUi.SPACE_2));
+        PocketUi.Setting update = PocketUi.setting(this, "download", "Update", v -> {
+            if (buildingGame || !updateAvailable) return;
+            if (manageSheetDialog != null) manageSheetDialog.dismiss();
+            rebuildGame(folder);
+        }).value(gameUpdateStatus(folder));
+        if (updateAvailable && !buildingGame) {
+            update.chevron(this);
+        }
+        update.view.setEnabled(updateAvailable && !buildingGame);
+        update.view.setAlpha(updateAvailable && !buildingGame ? 1f : 0.7f);
+        box.addView(update.view, PocketUi.gapBottom(this, PocketUi.SPACE_2));
         if (!buildingGame && ready) {
             box.addView(PocketUi.action(this, "ic_play", "Play", PocketUi.Kind.PRIMARY, v -> {
                 if (manageSheetDialog != null) manageSheetDialog.dismiss();
@@ -1272,6 +1284,7 @@ public final class Launcher extends Activity {
                 : "Update available (built with Pocket Native " + built + ")";
         boolean ready = LibraryReadiness.ready(folder, codeFor(folder.getName()));
         boolean buildingGame = isLibraryGameBuilding(folder.getName());
+        boolean updateAvailable = gameNeedsAppUpdate(folder);
         int livePercent = buildingGame && isActiveBuildTarget(folder.getName())
                 ? liveBuildPercent() : -1;
         String launchStatus = buildingGame
@@ -1285,8 +1298,8 @@ public final class Launcher extends Activity {
             location += " (older copy; its remembered folder is unavailable)";
         }
         GamePage.Model model = new GamePage.Model(folder.getName(), name(folder), size,
-                launchStatus, location, buildStatus, ready, buildingGame, livePercent,
-                buildingGame && buildCurrentIndeterminate,
+                launchStatus, location, buildStatus, gameUpdateStatus(folder), ready, buildingGame,
+                updateAvailable, livePercent, buildingGame && buildCurrentIndeterminate,
                 buildingGame ? (!buildProgressNote.isEmpty() ? buildProgressNote : buildCurrentStatus)
                         : "",
                 !titleIsRunning(folder) && !buildingGame,
@@ -1306,6 +1319,9 @@ public final class Launcher extends Activity {
                 if (folder.getName().equals(gameId)) routeGameArea(folder, areaId);
             }
             @Override public void onRebuild(String gameId) {
+                if (folder.getName().equals(gameId)) rebuildGame(folder);
+            }
+            @Override public void onUpdate(String gameId) {
                 if (folder.getName().equals(gameId)) rebuildGame(folder);
             }
             @Override public void onGameSettings(String gameId) {
@@ -2702,13 +2718,11 @@ public final class Launcher extends Activity {
         try {
             verdict = Builder.judge().split("\n", 3);
         } catch (LinkageError error) {
-            pendingRebuild = null;
             Toast.makeText(this, "Building isn't in this version of the app", Toast.LENGTH_LONG).show();
             return;
         }
         buildJobs = Integer.parseInt(verdict[1]);
         if ("blocked".equals(verdict[0])) {
-            pendingRebuild = null;
             PocketUi.dialog(this).setTitle("This phone can't build games")
                     .setMessage(verdict[2] + ".\n\nBuild them on a PC with Pocket Native's kit, with \"Build games only\" ticked, then put the game folder under your configured games folder. Pocket Native discovers it automatically.")
                     .setPositiveButton("OK", null).show();
@@ -2734,8 +2748,6 @@ public final class Launcher extends Activity {
             Toast.makeText(this, "Choose a packs folder in Settings > Storage first", Toast.LENGTH_LONG).show();
             return;
         }
-        pendingRebuild = null;
-        updating = true;
         buildImmediate = true;
         buildFromGamePage = false;
         buildFromSettings = false;
@@ -3149,9 +3161,6 @@ public final class Launcher extends Activity {
     private final List<CheckBox> romChecks = new ArrayList<>();
     private LinearLayout romList, progressBox;
     private TextView folderLabel, keysLabel, currentLabel, totalLabel, noteLabel, failuresLabel, listHelp;
-    /** the list shows the games built already, to build again, not a folder's. */
-    private boolean updating;
-    private File pendingRebuild;
     private ProgressBar currentBar, totalBar;
     private Button folderButton, selectAll, startButton;
     private boolean buildPageCreated;
@@ -3212,13 +3221,11 @@ public final class Launcher extends Activity {
         devicePage.setVisibility(View.GONE);
         buildPage.setVisibility(View.VISIBLE);
         gamesPage.setVisibility(View.GONE);
-        showBackChrome(buildImmediate ? "Building" : "Build games", () -> showBuild(false));
+        showBackChrome(buildImmediate ? "Building" : "Build all…", () -> showBuild(false));
         if (buildImmediate) {
             renderBuildPage();
         } else if (!buildPageCreated) {
             makeBuildPage();
-        } else if (pendingRebuild != null) {
-            showList();
         } else {
             // Re-scan so a prior one-tap Build doesn't leave a single-game queue.
             refreshBuildQueueFromGameRoot();
@@ -3293,7 +3300,7 @@ public final class Launcher extends Activity {
                 if (needBuild == 0 && loose.isEmpty()) {
                     buildFolderStatus = games.isEmpty()
                             ? "No packs or dumps yet. Put dumps in originals, or packs in the packs folder, then Rescan."
-                            : "Library packs are ready. Switch to Update games to rebuild, or add dumps under originals.";
+                            : "Library packs are ready. Use Update on a game's Manage sheet or game page to rebuild with this Pocket Native, or add dumps under originals.";
                 } else {
                     buildFolderStatus = needBuild + " need a build in the library"
                             + (loose.isEmpty() ? "" : ", " + loose.size() + " loose dump"
@@ -3308,53 +3315,26 @@ public final class Launcher extends Activity {
 
     private List<File> pendingLooseRoms = Collections.emptyList();
 
-    /** the list as the mode has it: build-needed queue, or games already built to build again. */
+    /** Bulk queue: library packs that need a first build, plus loose dumps under originals. */
     private void showList() {
         selectedRoms.clear();
         buildQueue.clear();
-        if (updating) {
-            // the games an older Pocket Native built first, ticked when outdated
-            String now = version();
-            buildQueue.addAll(games);
-            Collections.sort(buildQueue, (a, b) -> Boolean.compare(now.equals(builtWith(a)), now.equals(builtWith(b))));
-            for (File folder : buildQueue) {
-                String with = builtWith(folder);
-                selectedRoms.add(pendingRebuild == null && !now.equals(with));
-            }
-            buildListHelp = buildQueue.isEmpty() ? "No games yet: choose a packs folder and build some first."
-                    : "Your games, built again with this version of Pocket Native, for its fixes and with what each learned while you played: the shaders it built and the places it interpreted. Saves stay.";
-        } else {
-            for (File folder : games) {
-                if (!LibraryReadiness.ready(folder, codeFor(folder.getName()))) {
-                    buildQueue.add(folder);
-                }
-            }
-            List<File> loose = pendingLooseRoms == null ? Collections.emptyList() : pendingLooseRoms;
-            for (File rom : loose) {
-                buildQueue.add(rom);
-            }
-            for (File entry : buildQueue) {
-                // Pre-select library entries that need a first build; leave loose dumps unticked.
-                selectedRoms.add(GameLibraryScan.looksLikeGameFolder(entry));
-            }
-            buildListHelp = configuredGameRoot() == null
-                    ? "Choose a packs folder in Settings > Storage. Loose dumps come from the originals folder; Start writes new packs there."
-                    : "Build queue: library packs marked Build needed, plus loose dumps from originals. New packs are stored in the packs folder. Nothing builds until you Start.";
-        }
-        if (updating && pendingRebuild != null) {
-            boolean selected = false;
-            for (int i = 0; i < buildQueue.size(); i++) {
-                if (buildQueue.get(i).equals(pendingRebuild)) {
-                    selectedRoms.set(i, true);
-                    selected = true;
-                    break;
-                }
-            }
-            pendingRebuild = null;
-            if (!selected) {
-                Toast.makeText(this, "That game is no longer in the library", Toast.LENGTH_LONG).show();
+        for (File folder : games) {
+            if (!LibraryReadiness.ready(folder, codeFor(folder.getName()))) {
+                buildQueue.add(folder);
             }
         }
+        List<File> loose = pendingLooseRoms == null ? Collections.emptyList() : pendingLooseRoms;
+        for (File rom : loose) {
+            buildQueue.add(rom);
+        }
+        for (File entry : buildQueue) {
+            // Pre-select library entries that need a first build; leave loose dumps unticked.
+            selectedRoms.add(GameLibraryScan.looksLikeGameFolder(entry));
+        }
+        buildListHelp = configuredGameRoot() == null
+                ? "Choose a packs folder in Settings > Storage. Loose dumps come from the originals folder; Start writes new packs there."
+                : "Build all… queue: packs marked Build needed, plus loose dumps from originals. Per-game Update is on Manage / the game page. Nothing builds until you Start.";
         updateStart();
         updateLauncherSecondDisplay();
     }
@@ -3366,6 +3346,28 @@ public final class Launcher extends Activity {
         } catch (IOException error) {
             return "";
         }
+    }
+
+    /** True when this pack was built with a different Pocket Native than the one installed. */
+    private boolean gameNeedsAppUpdate(File folder) {
+        if (folder == null || !new File(folder, "game.3ds").isFile()) return false;
+        String built = builtWith(folder);
+        return !built.isEmpty() && !version().equals(built);
+    }
+
+    /** Value line for the per-game Update setting (Manage sheet + game page). */
+    private String gameUpdateStatus(File folder) {
+        String built = builtWith(folder);
+        if (built.isEmpty()) {
+            return LibraryReadiness.ready(folder, codeFor(folder.getName()))
+                    ? "Build version not recorded. Rebuild to stamp this Pocket Native."
+                    : "Not built yet — use Build below.";
+        }
+        if (version().equals(built)) {
+            return "Up to date · Pocket Native " + built;
+        }
+        return "Update available · built with Pocket Native " + built
+                + ". Tap to rebuild with " + version() + ".";
     }
 
     private void updateStart() {
@@ -3405,6 +3407,56 @@ public final class Launcher extends Activity {
         updateStart();
     }
 
+    private int outdatedLibraryCount() {
+        int count = 0;
+        for (File folder : games) {
+            if (gameNeedsAppUpdate(folder)) count++;
+        }
+        return count;
+    }
+
+    /** Bulk Update: rebuild every library pack stamped with an older Pocket Native. */
+    private void updateAllOutdatedGames() {
+        if (building || busyBuilding()) {
+            Toast.makeText(this, "Building now: progress is on the cover.", Toast.LENGTH_LONG).show();
+            libraryFilter = LibraryReadiness.FILTER_BUILDING;
+            showLibrary();
+            return;
+        }
+        List<File> outdated = new ArrayList<>();
+        for (File folder : games) {
+            if (gameNeedsAppUpdate(folder)) outdated.add(folder);
+        }
+        if (outdated.isEmpty()) {
+            Toast.makeText(this, "No outdated packs to update", Toast.LENGTH_LONG).show();
+            return;
+        }
+        runBuildCapabilityCheck(() -> {
+            buildImmediate = false;
+            buildQueue.clear();
+            selectedRoms.clear();
+            buildQueue.addAll(outdated);
+            for (int i = 0; i < outdated.size(); i++) selectedRoms.add(true);
+            buildListHelp = "Updating " + outdated.size()
+                    + (outdated.size() == 1 ? " pack" : " packs")
+                    + " with Pocket Native " + version() + ".";
+            buildFolderLabel = "Update all outdated";
+            buildFolderStatus = "";
+            buildScanning = false;
+            buildCurrentStatus = "Starting...";
+            buildCurrentProgress = 0;
+            buildCurrentIndeterminate = true;
+            buildTotalStatus = "";
+            buildTotalProgress = 0;
+            buildProgressNote = "";
+            buildFailures = "";
+            buildPageCreated = true;
+            libraryFilter = LibraryReadiness.FILTER_BUILDING;
+            showLibrary();
+            startBuilds();
+        });
+    }
+
     private void renderBuildPage() {
         if (!buildPageCreated || buildPage == null) return;
         List<BuildPage.GameItem> items = new ArrayList<>();
@@ -3415,13 +3467,8 @@ public final class Launcher extends Activity {
             if (GameLibraryScan.looksLikeGameFolder(entry)) {
                 String built = builtWith(entry);
                 label = name(entry);
-                if (updating) {
-                    detail = built.isEmpty() ? "Build version not recorded"
-                            : "Built with Pocket Native " + built;
-                } else {
-                    detail = "In library · Build needed"
-                            + (built.isEmpty() ? "" : " · was " + built);
-                }
+                detail = "In library · Build needed"
+                        + (built.isEmpty() ? "" : " · was " + built);
             } else {
                 label = entry.getName();
                 detail = String.format(Locale.ROOT, "Loose dump · %.1f GB", entry.length() / 1e9);
@@ -3429,20 +3476,15 @@ public final class Launcher extends Activity {
             items.add(new BuildPage.GameItem("build-game-" + i, label, detail,
                     i < selectedRoms.size() && selectedRoms.get(i)));
         }
-        BuildPage.Model model = new BuildPage.Model(updating, building,
+        BuildPage.Model model = new BuildPage.Model(building,
                 !building && busyBuilding(), configuredGameRoot() != null, buildScanning,
-                canStartBuild(), !buildImmediate, buildFolderLabel, buildFolderStatus,
+                canStartBuild(), !buildImmediate, outdatedLibraryCount() > 0,
+                buildFolderLabel, buildFolderStatus,
                 buildListHelp, buildCurrentStatus, buildCurrentProgress, buildTotalStatus,
                 buildTotalProgress, buildProgressNote, buildFailures, items);
         View page = BuildPage.create(this, model, new BuildPage.Callbacks() {
             @Override public void onBack() {
                 showBuild(false);
-            }
-            @Override public void onModeChanged(boolean updateExistingGames) {
-                updating = updateExistingGames;
-                pendingRebuild = null;
-                buildImmediate = false;
-                showList();
             }
             @Override public void onChooseFolder() {
                 chooseBuildFolder();
@@ -3463,6 +3505,9 @@ public final class Launcher extends Activity {
             }
             @Override public void onStartBuild() {
                 startBuilds();
+            }
+            @Override public void onUpdateAllOutdated() {
+                updateAllOutdatedGames();
             }
         });
         applyBuildProgressState(page, new int[] {0});
@@ -4678,7 +4723,7 @@ public final class Launcher extends Activity {
             Toast.makeText(this, games.size() + " games in library", Toast.LENGTH_SHORT).show();
         });
         addSearchable(libraryGroup, rescanGames, "rescan refresh discover packs game folders");
-        Button buildGamesAction = button("Build games", v -> buildGames());
+        Button buildGamesAction = button("Build all…", v -> buildGames());
         addSearchable(libraryGroup, buildGamesAction, "build prepare compile games queue originals");
 
         LinearLayout storageGroup = groups.get("Storage");

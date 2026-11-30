@@ -16,7 +16,7 @@ Branch `feature/android-app-feature-parity` already landed banana chrome, cover 
 | Interactions | `Feel`, `Haptics`, `Motion`, `MenuFeel`, `FocusFrame`, `PadFocus` | Feel/Haptics/Motion/PadFocus/FocusFrame ported; **MenuFeel missing** |
 | In-game menu | Android overlay: `GameMenu`, `Rail`, `BottomMenu`, `Look` | Rust `menu.rs` Look greys + banana focus; no `pis_*` bitmaps |
 | Software keyboard | Host `TextInput` dialog | `GameKeyboard` (Material) + Rust `keyboard.rs` fallback |
-| Build / import | **No Build page** — `GameSheet` → cover strip + notification | `BuildPage` multi-select queue still exists; one-game path now sheet → cover |
+| Build / import | **No Build page** — `GameSheet` → cover strip + notification | Per-game Build/Update on Manage + game page; `BuildPage` is Build all… queue only |
 
 ---
 
@@ -29,8 +29,8 @@ Branch `feature/android-app-feature-parity` already landed banana chrome, cover 
 | Settings search sheet | `SettingsPage.openSearch` | **Close** |
 | Game page (`GamePage` + `GameAreas`) | `GamePage` | **Partial** — missing Mods & Cheats, Companion area, L1/R1 step, Y-to-Play, Back-to-tiles nesting |
 | Per-game settings | Host-driven `SettingsPage` | **Closer** — icons on rows; value-dependent icons thin |
-| Build progress | Cover strip + pinned card + notification | **Closer** — one-game Build stays on Home; **Build all…** still uses `BuildPage` |
-| GameSheet / Manage | `showGameManageSheet` | **Closer** — Base + Play/Build/Rebuild actions; missing Update/DLC/companion/import-pack rows (3DS remap) |
+| Build progress | Cover strip + pinned card + notification | **Closer** — one-game Build/Update stays on Home; **Build all…** is queue-only (`BuildPage`) |
+| GameSheet / Manage | `showGameManageSheet` | **Closer** — Base + Update setting + Play/Build/Rebuild; missing DLC/companion/import-pack rows (3DS remap) |
 | Second / bottom screen | `LauncherSecondDisplay` | **Partial** — chrome present; row explain thinner |
 | In-game quick / game menu | Rust `menu.rs` | **Partial** — Look colours; no rail/`pis_*`/MenuFeel |
 | About / credits / cracked peanut | About section text | **Missing / thin** |
@@ -144,12 +144,13 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 3. Tap Build needed → **game details page**; Build opens **`BuildPage`** (New/Update modes, checkboxes, dual bars).
 4. Compile is required (recompiler) — cannot be “copy import” like a finished Peanuts pack.
 
-### Pocket flow (this pass — first slice)
+### Pocket flow (current)
 
-1. Tap **Build needed** → **Manage/GameSheet** (Base path + Build primary).
-2. One-game **Build/Rebuild** starts Builder and returns to Home **Building** filter; progress on cover + pin + notification.
-3. Home **Build all…** opens the existing multi-game `BuildPage` (queue / originals scan).
-4. Building cover tap stays on library progress (does not force Build page).
+1. Tap **Build needed** → **Manage/GameSheet** (Base + **Update** setting + Build primary).
+2. Game page **Build settings**: Update setting (rebuild when stamped with an older Pocket Native) + Build/Rebuild.
+3. One-game **Build / Update / Rebuild** starts Builder and returns to Home **Building** filter; progress on cover + pin + notification.
+4. Home **Build all…** opens queue-only `BuildPage` (first builds + loose dumps); optional **Update all outdated…**.
+5. Building cover tap stays on library progress (does not force Build page).
 
 ### Remaining simplification (do next)
 
@@ -157,7 +158,7 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 | --- | --- | --- |
 | A | Scan **loose dumps as Build needed covers** (synthetic ids `dump:<path>`), Manage sheet Build starts that dump | Peanuts shows dumps as Home covers |
 | B | Collapse UX copy: “Game folder” primary; packs vs originals as advanced / same-folder default | Peanuts one game folder mental model |
-| C | Retarget `BuildPage` as **queue manager only** (Build all / Update all); never primary one-game path | Matches Peanuts |
+| C | ~~Retarget `BuildPage` as queue manager only~~ **Done** — Update is per-game; Build all… keeps the bulk queue | Matches Peanuts |
 | D | Optional **Import pack** (prebuilt `Pocket Native/` folder from PC kit) as sheet action — copy/settle without recompile when `title.so` present | Closest to Peanuts Import pack |
 | E | Keep capability gate (`Builder.judge`) but surface it on the sheet like Peanuts keys/firmware warnings | Same refusal UX |
 | F | Update `START_HERE.md` / README Android section to match hub + sheet flow | Docs currently lag |

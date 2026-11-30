@@ -306,7 +306,7 @@ public final class Builder extends Service {
                     }
                 }
             }
-            // which Pocket Native built it, for Update games to tell, there
+            // which Pocket Native built it, for per-game Update to tell, there
             // before the launcher can take it
             try (OutputStream stamp = new FileOutputStream(new File(built[0], "built.txt"))) {
                 stamp.write(getPackageManager().getPackageInfo(getPackageName(), 0).versionName.getBytes(java.nio.charset.StandardCharsets.UTF_8));
