@@ -36,7 +36,7 @@ import android.widget.TextView;
 
 /**
  * Pocket launcher design system, aligned with peanuts-native {@code PUi}:
- * banana primary, cream surfaces, hairline cards, pill chips, section labels,
+ * apricot primary, mist surfaces, hairline cards, pill chips, section labels,
  * Setting rows, and icon buttons. Colors stay as constants so JDK unit tests
  * compile without generated {@code R}; drawables load by name at runtime.
  */

@@ -708,7 +708,7 @@ public final class Launcher extends Activity {
         if (root == null) {
             emptyMessage = hasLegacyGames()
                     ? "Games are still under the old app storage. Choose a user-accessible packs folder; Apricot Native will offer to copy them."
-                    : "Choose a packs folder in Settings › Storage. Covers appear here; Build needed opens a Manage sheet like Peanuts.";
+                    : "Choose a packs folder in Settings › Storage. Covers appear here; Build needed opens Manage on that title.";
         } else if (games.isEmpty() && !showBuilding) {
             emptyMessage = "No packs found under " + root.getPath()
                     + ". Put title folders (with game.3ds) here. Build each cover from Manage when needed.";
@@ -5198,8 +5198,8 @@ public final class Launcher extends Activity {
         new Thread(() -> {
             File game = selectedGame == null ? mostRecentGame() : selectedGame;
             String report = selectedGame == null ? buildLogBundle(game) : buildDiagnosticReport(game);
-            String filename = selectedGame == null ? "pocket-native-logs.txt"
-                    : "pocket-native-" + selectedGame.getName() + "-report.txt";
+            String filename = selectedGame == null ? "apricot-native-logs.txt"
+                    : "apricot-native-" + selectedGame.getName() + "-report.txt";
             String said;
             try {
                 android.content.ContentResolver resolver = getContentResolver();

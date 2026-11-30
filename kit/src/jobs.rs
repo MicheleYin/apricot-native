@@ -70,7 +70,7 @@ pub fn kit_root() -> Result<PathBuf, String> {
 static PACK: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/kit.pack"));
 
 /// the kit the program carries, in the user's data folder, unpacked again
-/// when the program carries another. Its games go to a Pocket Native folder
+/// when the program carries another. Its games go to a Pocket Native folder (on-disk name kept for compat)
 /// in the user's own, where the kit didn't say otherwise before.
 fn unpack() -> std::io::Result<PathBuf> {
     let var = |name: &str| std::env::var_os(name).map(PathBuf::from).ok_or_else(|| std::io::Error::other(format!("{name} isn't set")));
@@ -243,7 +243,7 @@ impl Job {
                 Some(Stage::Tools)
             } else if rest.starts_with("recompiling") {
                 Some(Stage::Recompiling(0, 0))
-            } else if rest.starts_with("putting Pocket Native together") || rest.starts_with("finding the game's shaders") {
+            } else if rest.starts_with("putting Apricot Native together") || rest.starts_with("finding the game's shaders") {
                 Some(Stage::Packing)
             } else if rest.starts_with("done") {
                 Some(Stage::Done)
@@ -373,7 +373,7 @@ pub fn engine(kit: &Path) -> Engine {
 
 /// Docker Desktop installed with winget, in a window of its own to follow.
 pub fn install_docker() -> std::io::Result<()> {
-    Command::new("cmd").args(["/c", "start", "powershell", "-NoExit", "-Command", "winget install -e --id Docker.DockerDesktop; Write-Host 'Start Docker Desktop, then press Check again in Pocket Native.'"]).spawn().map(drop)
+    Command::new("cmd").args(["/c", "start", "powershell", "-NoExit", "-Command", "winget install -e --id Docker.DockerDesktop; Write-Host 'Start Docker Desktop, then press Check again in Apricot Native.'"]).spawn().map(drop)
 }
 
 /// what update's check says: the newer version out, None when this one is
@@ -433,7 +433,7 @@ mod tests {
     fn the_build_lines_tell_each_games_progress() {
         let job = job_reading(&[
             "== 0004000000030800 Mario Kart 7",
-            "== building the recompiler and Pocket Native",
+            "== building the recompiler and Apricot Native",
             "== recompiling the game for the handheld",
             "compiled 36 of 72",
         ]);

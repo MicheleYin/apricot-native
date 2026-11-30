@@ -1,6 +1,6 @@
 <p align="center"><img src="assets/logo/pocket-native.png" alt="" width="200"></p>
 
-# Pocket Native
+# Apricot Native
 
 Nintendo 3DS games on cheap handhelds and Android, rebuilt for them
 instead of emulated.
@@ -44,7 +44,7 @@ Native only works with games dumped from your own console. **No
 precompiled shaders are included either**, so each game builds its own
 the first time it runs.
 
-Pocket Native is a fork of [Zakuro](https://github.com/fearkov/zakuro),
+Apricot Native is a fork of [Zakuro](https://github.com/fearkov/zakuro),
 a 3DS emulator built to run recompiled code, and
 [3dsrecomp](https://github.com/fearkov/3dsrecomp), its recompiler, both
 by fearkov. On top of them it adds:
@@ -266,7 +266,7 @@ much for a handheld with 1 GB.
 | `scripts/` | The kit's build scripts (`build.sh`, `build.ps1`, `container/`), the Android build (`android/`) and what runs on the handheld (`device/`) |
 | `tools/` | Build helpers: title IDs, `.cia` and `.3ds` decryption, the system font, licenses |
 
-Pocket Native builds and runs on a Linux PC too, with Mesa's OpenGL ES:
+Apricot Native builds and runs on a Linux PC too, with Mesa's OpenGL ES:
 
 ```bash
 cargo build --release -p pocket-native
@@ -289,13 +289,13 @@ profile and the advanced settings a profile can set.
 
 ## Credits and license
 
-See [CREDITS.md](CREDITS.md). Pocket Native is under the MIT license,
-like Zakuro, see [LICENSE](LICENSE). The Pocket Native logos are not: they
+See [CREDITS.md](CREDITS.md). Apricot Native is under the MIT license,
+like Zakuro, see [LICENSE](LICENSE). The Apricot Native logos are not: they
 are only for my releases and forks I've approved, see the end of
 [LICENSE](LICENSE). The menu font is under the SIL
 Open Font License, see [assets/fonts/OFL.txt](assets/fonts/OFL.txt).
 Every build also puts `LICENSE`, `CREDITS.md`, `OFL.txt` and
 `THIRD_PARTY_LICENSES.txt` in `Pocket Native/pocket-native`.
 
-Pocket Native is not affiliated with or endorsed by Nintendo. Nintendo
+Apricot Native is not affiliated with or endorsed by Nintendo. Nintendo
 3DS and the game names are trademarks of their owners.

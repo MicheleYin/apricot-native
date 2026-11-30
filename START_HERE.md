@@ -1,6 +1,6 @@
 # Start here
 
-Pocket Native doesn't come with games, and it doesn't play your game
+Apricot Native doesn't come with games, and it doesn't play your game
 files directly. Each of your 3DS games is rebuilt into a program made for
 your device first. There are two ways to do that:
 
@@ -129,7 +129,7 @@ powershell -ExecutionPolicy Bypass -File scripts\build.ps1 C:\path\to\game.3ds -
 ```
 
 `--precache` (`-Precache`) and `--game-only` there do what the window's
-boxes do. `Update Pocket Native` and `Rebuild all games` (`.bat` on Windows)
+boxes do. `Update Apricot Native` and `Rebuild all games` (`.bat` on Windows)
 are its update and rebuild.
 
 ## 2b. Or build on your phone
@@ -144,7 +144,7 @@ are its update and rebuild.
    until you compile them.
 3. **Build a game from Manage or the game page.** Tap a Build needed cover
    → **Build**, or open the game page **Build settings**. **Update** there
-   rebuilds a pack stamped with an older Pocket Native. Progress stays on
+   rebuilds a pack stamped with an older Apricot Native. Progress stays on
    the cover and in the notification.
 4. **Add console keys** if your games need them (a `.cia`, or an
    encrypted game).
@@ -230,12 +230,12 @@ Tap a game to play it. Search by its name or title ID, sort by name or
 title ID, and filter by the build version recorded in the app. **Details**
 shows the title ID, game-file size and whether the game is up to date;
 from there you can play, pin a home-screen shortcut, or use **Build
-settings** (**Update** when the pack was built with an older Pocket Native,
+settings** (**Update** when the pack was built with an older Apricot Native,
 or **Build** / **Rebuild**). Manage on a cover has the same Update setting.
 **Manage save**
 exports or restores a ZIP, or deletes that game's savedata; restore and
 delete make an in-app safety backup first. Export a copy somewhere outside
-the app to keep it if you uninstall Pocket Native. These actions touch only
+the app to keep it if you uninstall Apricot Native. These actions touch only
 the selected save folder (by default `data/user/savedata/<title ID>`), not
 logs or other game data, and are unavailable while a game is running.
 **Game folders** lets you select this title's existing game folder, save
@@ -391,7 +391,7 @@ fine. If the build stops even so, close other programs and build again.
 
 **Miis have no heads, or heads with no faces (experimental).** Mii heads
 are drawn from the console's Mii parts, which are Nintendo's and can't come
-with Pocket Native. The build gets them and copies them into every game it
+with Apricot Native. The build gets them and copies them into every game it
 builds:
 - with your console's full `aes_keys.txt` (one with the `slot0x3DKeyX` and
   `common0` lines), it downloads them from Nintendo's update servers and
@@ -476,7 +476,7 @@ on the [Discord](https://discord.gg/fZ7Q9hmWCd), and say:
 
 - the device and the system on it (ArkOS, Knulli, muOS, Android ...)
 - the game, and which region
-- the Pocket Native version, from the top of the menu
+- the Apricot Native version, from the top of the menu
 - what happened, and where in the game
 
 and attach the game's `log.txt`:
@@ -484,7 +484,7 @@ and attach the game's `log.txt`:
 - **Linux handheld:** `Pocket Native/pocket-native/games/<title id>/data/log.txt`
   on the card
 - **Android:** **Device > Copy game logs to Downloads** makes a
-  `pocket-native-logs.txt` in Downloads, with the last run's log too.
+  `apricot-native-logs.txt` in Downloads, with the last run's log too.
 
 Copy it off right after the problem, the next start of that game
 replaces it. For a build problem, send `pocket-native-kit-log.txt` from

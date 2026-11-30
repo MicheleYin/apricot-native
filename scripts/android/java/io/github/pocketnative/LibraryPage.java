@@ -388,7 +388,7 @@ final class LibraryPage {
         return empty;
     }
 
-    /** Peanuts-style first-run card: happy banana + setup rows. */
+    /** First-run card: apricot mark + setup rows. */
     private View setupCard() {
         LinearLayout card = PocketUi.card(context);
         card.setGravity(Gravity.CENTER_HORIZONTAL);

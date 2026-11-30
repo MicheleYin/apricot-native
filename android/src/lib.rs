@@ -1,4 +1,4 @@
-//! Pocket Native's game on Android: the NativeActivity the launcher starts
+//! Apricot Native's game on Android: the NativeActivity the launcher starts
 //! in a process of its own for one game, whose window the screens go to and
 //! whose key and motion events become the pad's buttons, sticks and touch.
 //! Quitting ends the process, which leaves the launcher showing again.

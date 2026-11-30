@@ -408,7 +408,7 @@ final class PageModels {
                 new Action("copy-logs", "Copy game logs to Downloads",
                         "Copy the latest game logs and Android exit details.",
                         "copy game logs downloads diagnostics report help", true)));
-        sections.add(section("about", "About", "peanut",
+        sections.add(section("about", "About", "apricot",
                 "Versions, credits, and what this app is built on",
                 new Info("about-app", "Apricot Native " + pocket,
                         "A 3DS emulator for Android handhelds. Packs, originals, and keys stay on this device.",
@@ -427,7 +427,7 @@ final class PageModels {
                         "Started from WINDROID-EMU/3dsrecomp (genrogamer), which put Zakuro and 3dsrecomp together. Android port began with gopnikcosmoslav2077 (#8).",
                         "about windroid genrogamer android port credits"),
                 new Info("about-ui", "Apricot UI",
-                        "Orchard Mist launcher chrome: apricot accent, mist surfaces, Peanuts hub and feel.",
+                        "Orchard Mist launcher chrome: apricot accent, mist surfaces, Peanuts-style hub and feel.",
                         "about apricot orchard mist ui peanuts credits"),
                 new Info("about-font", "Menu font",
                         "M PLUS Rounded 1c (SIL Open Font License). System font replacement for games from citra_system_archives / Azahar (Montserrat + GNU Unifont).",

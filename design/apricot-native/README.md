@@ -42,4 +42,4 @@ manifest). PLAY intent: `com.micheleyin.apricotnative.PLAY`.
 
 ## Follow-ups
 
-- Adaptive mipmap / wordmark SVG shipping
+- On-disk kit/ports folder still named `Pocket Native` (compat)

@@ -200,7 +200,7 @@ public final class Builder extends Service {
                 }
                 shareLog(new File(games, "build.log"));
                 String title = built == count ? (count == 1 ? "Built " + name : "Built all " + count + " games") : "Built " + built + " of " + count + " games";
-                String words = failed.length() == 0 ? "Open Apricot Native to play" : failed + "The build's log is pocket-native-build.log in Downloads.";
+                String words = failed.length() == 0 ? "Open Apricot Native to play" : failed + "The build's log is apricot-native-build.log in Downloads.";
                 shown.setOngoing(false).setProgress(0, 0, false).setSmallIcon(android.R.drawable.stat_sys_download_done)
                         .setContentTitle(title).setContentText(words).setStyle(new Notification.BigTextStyle().bigText(words));
                 stopForeground(STOP_FOREGROUND_DETACH);
@@ -533,7 +533,7 @@ public final class Builder extends Service {
         }
     }
 
-    /** the build's log copied into Downloads as pocket-native-build.log, to send from there. */
+    /** the build's log copied into Downloads as apricot-native-build.log, to send from there. */
     private void shareLog(File built) {
         if (!built.isFile()) {
             return;
@@ -542,12 +542,12 @@ public final class Builder extends Service {
         android.net.Uri downloads = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI;
         String where = android.provider.MediaStore.MediaColumns.DISPLAY_NAME + "=?";
         try {
-            resolver.delete(downloads, where, new String[] {"pocket-native-build.log"});
+            resolver.delete(downloads, where, new String[] {"apricot-native-build.log"});
         } catch (SecurityException ignored) {
             // one an earlier install left, which stays beside the new one
         }
         android.content.ContentValues values = new android.content.ContentValues();
-        values.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, "pocket-native-build.log");
+        values.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, "apricot-native-build.log");
         values.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "text/plain");
         Uri copy = resolver.insert(downloads, values);
         if (copy == null) {

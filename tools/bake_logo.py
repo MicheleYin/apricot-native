@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Bakes the logo for the engine, the kit, the Android app and the README.
 
-    tools/bake_logo.py "Pocket Native-02.png" "Pocket Native-01.png"
+    tools/bake_logo.py colour.png mono.png
 
 The colour logo is the first, the monochrome one the second. Writes:
 
@@ -9,6 +9,7 @@ The colour logo is the first, the monochrome one the second. Writes:
                                 monochrome logo for the handheld's screens
     assets/logo/colour.rgba     u16 width, u16 height, then RGBA, for the kit
     assets/logo/pocket-native.png
+    assets/logo/apricot-native.png (same bake; prefer this name going forward)
     scripts/android/res/mipmap-*/ic_launcher.png and ic_launcher_foreground.png,
                                 the adaptive icon's logo
 """
@@ -46,6 +47,7 @@ def main(colour_png, mono_png):
     small = sized(colour, COLOUR_HEIGHT)
     (out / "colour.rgba").write_bytes(struct.pack("<HH", *small.size) + small.tobytes())
     sized(colour, 512).save(out / "pocket-native.png", optimize=True)
+    sized(colour, 512).save(out / "apricot-native.png", optimize=True)
     for density, side in ANDROID.items():
         folder = ROOT / "scripts" / "android" / "res" / f"mipmap-{density}"
         folder.mkdir(parents=True, exist_ok=True)
