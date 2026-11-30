@@ -22,6 +22,7 @@ mod hint;
 pub mod input;
 mod keyboard;
 mod layout;
+pub mod frame_bridge;
 mod menu;
 mod performance;
 mod probe;
@@ -63,11 +64,22 @@ pub type TextInputHandler = fn(
     Option<&str>,
 ) -> Result<Option<(String, usize)>, String>;
 
+/// Opens the pause-hosted Peanuts-style stats card (Android PocketUi dialog).
+/// Returns true when settings may have changed and should be reloaded.
+pub type StatsUiHandler = fn() -> Result<bool, String>;
+
 static TEXT_INPUT_HANDLER: OnceLock<TextInputHandler> = OnceLock::new();
+static STATS_UI_HANDLER: OnceLock<StatsUiHandler> = OnceLock::new();
 
 pub fn set_text_input_handler(handler: TextInputHandler) {
     if TEXT_INPUT_HANDLER.set(handler).is_err() {
         log::warn!("keyboard: an Android text input handler is already installed");
+    }
+}
+
+pub fn set_stats_ui_handler(handler: StatsUiHandler) {
+    if STATS_UI_HANDLER.set(handler).is_err() {
+        log::warn!("stats: an Android stats UI handler is already installed");
     }
 }
 
@@ -313,6 +325,8 @@ pub fn run(mut args: Vec<String>) {
     let mut frame_history = FrameHistory::default();
     let mut last_present_at = None;
     let mut last_performance_draw = Instant::now();
+    frame_bridge::mark_started();
+    frame_bridge::set_rates(0, settings.frame_cap);
     let mut controls = touch::Controls::load();
     // whether the menu went up, and with which of the touch controls' overlays
     let (mut menu_drawn, mut menu_controls) = (false, None);
@@ -572,6 +586,37 @@ pub fn run(mut args: Vec<String>) {
                     (typing, typing_drawn, naming) = (Some(keyboard::Keyboard::new(request, &keys, !fingers.is_empty())), false, true);
                     continue;
                 }
+                Action::OpenStats => {
+                    let target = if settings.interpolate_to > 0 {
+                        settings.interpolate_to
+                    } else {
+                        settings.frame_cap
+                    };
+                    frame_bridge::set_rates(last_fps, target);
+                    if let Some(handler) = STATS_UI_HANDLER.get().copied() {
+                        match handler() {
+                            Ok(changed) if changed => {
+                                let reloaded: Settings = settings::load(&settings_path);
+                                let reloaded_game: GameSettings = settings::load(&game_path);
+                                settings = reloaded;
+                                (settings.layout, settings.swapped) = (
+                                    reloaded_game.layout.unwrap_or(settings.layout),
+                                    reloaded_game.swapped.unwrap_or(settings.swapped),
+                                );
+                                settings.frame_cap =
+                                    reloaded_game.frame_cap.unwrap_or(settings.frame_cap);
+                                game = reloaded_game;
+                                apply_power(settings.power);
+                            }
+                            Ok(_) => {}
+                            Err(error) => log::warn!("stats: Android stats UI failed ({error})"),
+                        }
+                        menu_drawn = false;
+                        continue;
+                    }
+                    menu.open_stats();
+                    menu_drawn = false;
+                }
                 Action::Quit => break,
             }
             if menu.open {
@@ -808,12 +853,21 @@ pub fn run(mut args: Vec<String>) {
             let pointer = areas[1].filter(|_| cursor_shown).map(|[x, y, width, height]| (x + (cursor.0 * width as f32 / 320.0) as i32, y + (cursor.1 * height as f32 / 240.0) as i32));
             let present_at = Instant::now();
             if let Some(previous) = last_present_at.replace(present_at) {
-                frame_history.record_ms(present_at.duration_since(previous).as_secs_f32() * 1000.0);
+                let ms = present_at.duration_since(previous).as_secs_f32() * 1000.0;
+                frame_history.record_ms(ms);
+                frame_bridge::record_ms(ms);
+            }
+            let target = if settings.interpolate_to > 0 {
+                settings.interpolate_to
+            } else {
+                settings.frame_cap
+            };
+            if second {
+                frame_bridge::set_rates(last_fps, target);
             }
             if settings.show_performance {
                 if last_performance_draw.elapsed() >= Duration::from_millis(250) {
                     let mut canvas = Canvas::new(&font, PANEL);
-                    let target = if settings.interpolate_to > 0 { settings.interpolate_to } else { settings.frame_cap };
                     frame_history.draw(&mut canvas, PANEL, last_fps, target);
                     let mut drawn = canvas.finish();
                     drawn.bottom = zakuro_gpu::second_window() || zakuro_gpu::stacked();
