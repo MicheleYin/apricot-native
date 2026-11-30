@@ -12,7 +12,6 @@ import android.content.res.Configuration;
 import android.content.pm.PackageInstaller;
 import android.content.pm.ShortcutInfo;
 import android.content.pm.ShortcutManager;
-import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
@@ -27,7 +26,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.ResultReceiver;
 import android.os.Environment;
-import android.provider.DocumentsContract;
 import android.provider.Settings;
 import android.text.Editable;
 import android.text.TextWatcher;
@@ -74,19 +72,19 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Pocket Native's launcher: the game folders found under its game roots,
- * Settings for the device and Build games for preparing them on the phone.
+ * Pocket Native's launcher: games discovered under one base game folder,
+ * Settings for the device, and a Build queue for compiling on the phone.
  * A game plays in Game, in a process of its own.
  *
- * Each game is a folder named after its title ID under a user-chosen game
- * folder (Settings > Storage): game.3ds, sysdata/ and data/ (saves, its log),
- * with name.txt and icon.png from the game's own banner. The library is
- * scanned from that folder; building stays optional. Recompiled code goes in
+ * Each settled game is a folder named after its title ID under the
+ * user-chosen base folder (Library Choose folder / Settings > Storage /
+ * Build → Choose base game folder): game.3ds, sysdata/ and data/, with
+ * name.txt and icon.png from the banner. Scanning lists games without
+ * building; Build compiles selected entries later. Recompiled code goes in
  * code/ in the app's own storage, read only, where Android lets an app load
  * code from.
  */
 public final class Launcher extends Activity {
-    private static final int BUILD_FOLDER = 3;
     private static final int PICK_KEYS = 4;
     private static final int SAVE_EXPORT = 5;
     private static final int SAVE_IMPORT = 6;
@@ -518,7 +516,7 @@ public final class Launcher extends Activity {
         Collections.sort(games, (a, b) -> name(a).compareToIgnoreCase(name(b)));
         updateGameList();
         GameShortcuts.refreshPinned(this);
-        if (buildPageCreated) renderBuildPage();
+        if (buildPageCreated) showList();
         if (gameOverviewVisible && devicePage.getVisibility() == View.VISIBLE
                 && activeGamePageFolder != null) {
             File current = findGame(activeGamePageFolder.getName());
@@ -616,7 +614,7 @@ public final class Launcher extends Activity {
                 readyCount++;
             }
             String built = builtWith(folder);
-            String status = !ready ? "Build needed"
+            String status = !ready ? "Listed from your folder · not compiled yet"
                     : built.isEmpty() ? "Ready to play · build version unknown"
                     : version().equals(built) ? "Ready to play"
                     : "Ready · update available · built with " + built;
@@ -637,10 +635,10 @@ public final class Launcher extends Activity {
         if (root == null) {
             emptyMessage = hasLegacyGames()
                     ? "Games are still under the old app storage. Choose a user-accessible folder to keep using them; Pocket Native will offer to copy them."
-                    : "Choose a folder for your games. Pocket Native scans it for game folders containing game.3ds. Building stays optional.";
+                    : "Choose a base game folder. Pocket Native scans it for games and lists them without building.";
         } else if (games.isEmpty()) {
-            emptyMessage = "No game folders found under " + root.getPath()
-                    + ". Put each title's folder (with game.3ds) there, then Rescan.";
+            emptyMessage = "No games found under " + root.getPath()
+                    + ". Put title folders (with game.3ds) or 3DS dumps there, then Rescan. Build later from the queue.";
         } else if (filter == 1) {
             emptyMessage = "No ready-to-play games match this search.";
         } else if (filter == 2) {
@@ -863,7 +861,7 @@ public final class Launcher extends Activity {
                 details.add("A build is running in the background");
             }
             primaryLabel = canStartBuild() ? "Start"
-                    : updating && buildGameCount() > 1 ? "Select all" : "Choose folder";
+                    : updating && buildGameCount() > 1 ? "Select all" : "Choose base folder";
             secondaryLabel = buildFromSettings ? "Back to settings" : "Back to library";
         } else if (devicePage.getVisibility() == View.VISIBLE) {
             page = "Settings";
@@ -887,9 +885,9 @@ public final class Launcher extends Activity {
             if ("Library".equals(DEVICE_SECTIONS[section])) {
                 File root = configuredGameRoot();
                 details.add(games.size() + (games.size() == 1 ? " game discovered" : " games discovered"));
-                details.add(root == null ? "Choose a game folder to scan"
-                        : "Scanning " + root.getPath());
-                details.add("Build games and rescan from this Settings section");
+                details.add(root == null ? "Choose a base game folder to scan"
+                        : "Base folder: " + root.getPath());
+                details.add("Rescan lists games without building; Build opens the queue");
             }
             details.add("Orientation: " + prefs().getString("orientation", "auto"));
             details.add("Aspect ratio: " + setting("aspect", "\"Original\"").replace("\"", ""));
@@ -907,8 +905,8 @@ public final class Launcher extends Activity {
                 File root = configuredGameRoot();
                 details.add(games.isEmpty()
                         ? (root == null
-                            ? "Choose a folder in Storage. Pocket Native scans it for game folders with game.3ds."
-                            : "Put game folders containing game.3ds under " + root.getPath() + ", then Rescan.")
+                            ? "Choose a base game folder. Pocket Native scans it and lists games without building."
+                            : "Put title folders or 3DS dumps under " + root.getPath() + ", then Rescan.")
                         : "Change the search or filters to see your games.");
                 details.add(games.size() + (games.size() == 1 ? " game in library" : " games in library"));
                 primaryLabel = root == null ? "Choose folder" : "Settings";
@@ -1546,7 +1544,7 @@ public final class Launcher extends Activity {
             "Build and shader data  ·  " + (buildRoot == null ? "Default: each game's data" : buildRoot)
         };
         new AlertDialog.Builder(this).setTitle("Storage folders")
-                .setMessage("The game folder is scanned for title folders containing game.3ds. Save and build/shader roots use one subfolder per title. Per-game choices take precedence. Building is optional and separate from scanning.")
+                .setMessage("The base game folder is scanned into the library (no automatic build). Save and build/shader roots use one subfolder per title. Per-game choices take precedence. Use Build games when you want to compile.")
                 .setItems(rows, (dialog, which) -> requestFolderSelection(
                         which == 0 ? "game_root" : which == 1 ? "save_root" : "build_root", null))
                 .setNeutralButton("Reset global roots", (dialog, which) -> {
@@ -1559,6 +1557,7 @@ public final class Launcher extends Activity {
                                         .remove(FolderLocations.SAVE_ROOT)
                                         .remove(FolderLocations.BUILD_ROOT)
                                         .remove("storage_volume")
+                                        .remove("build_folder")
                                         .apply();
                                 refresh();
                             })
@@ -1715,7 +1714,7 @@ public final class Launcher extends Activity {
             String key = "game_root".equals(kind) ? FolderLocations.GAME_ROOT
                     : "save_root".equals(kind) ? FolderLocations.SAVE_ROOT : FolderLocations.BUILD_ROOT;
             String note = "game_root".equals(kind)
-                    ? "Pocket Native will scan this folder for game folders containing game.3ds. Building stays optional."
+                    ? "Pocket Native will scan this base folder for games and list them in the library without building. Use Build games when you want to compile."
                     : "Existing per-game data is copied into empty folders where possible; its original files are kept. Per-game folder choices take precedence.";
             if ("game_root".equals(kind) && hasLegacyGames()) {
                 note += "\n\nGames are still under the old app storage. After confirming, you can copy them here.";
@@ -1734,12 +1733,19 @@ public final class Launcher extends Activity {
 
     private void applyGlobalFolder(String kind, String preference, File selected) {
         if ("game_root".equals(kind)) {
-            prefs().edit().putString(preference, selected.getPath()).remove("storage_volume").apply();
+            prefs().edit().putString(preference, selected.getPath())
+                    .remove("storage_volume")
+                    .remove("build_folder")
+                    .apply();
             refresh();
+            refreshBuildQueueFromGameRoot();
             if (hasLegacyGames()) {
                 offerLegacyMigration(selected);
             } else {
-                Toast.makeText(this, "Scanning " + selected.getPath(), Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "Scanned " + selected.getPath() + " · "
+                                + games.size() + " in library"
+                                + (buildPageCreated ? ", build queue updated" : ""),
+                        Toast.LENGTH_LONG).show();
             }
             return;
         }
@@ -2864,7 +2870,8 @@ public final class Launcher extends Activity {
             return;
         }
         refresh();
-        Toast.makeText(this, games.size() + " game folders found", Toast.LENGTH_SHORT).show();
+        if (buildPageCreated) refreshBuildQueueFromGameRoot();
+        Toast.makeText(this, games.size() + " games in library", Toast.LENGTH_SHORT).show();
     }
 
     private static Intent openable() {
@@ -2876,21 +2883,22 @@ public final class Launcher extends Activity {
 
     // ---- building games on the phone
 
-    private static final String[] ROM_KINDS = {".3ds", ".cci", ".cia", ".zcci", ".zcia"};
     private static final int PROGRESS = 1, GAME_DONE = 2, FINISHED = 3;
     private FrameLayout buildPage;
     /** how many files a build compiles at once, from the phone check. */
     private int buildJobs = 1;
     private boolean building;
     private boolean buildFromSettings;
-    private Uri buildFolder;
-    private final List<Document> foundRoms = new ArrayList<>();
+    /**
+     * Build queue entries: settled game folders ({@code game.3ds} inside) or loose ROM
+     * dump files under the base game folder. Never built automatically on scan.
+     */
+    private final List<File> buildQueue = new ArrayList<>();
     private final List<CheckBox> romChecks = new ArrayList<>();
     private LinearLayout romList, progressBox;
     private TextView folderLabel, keysLabel, currentLabel, totalLabel, noteLabel, failuresLabel, listHelp;
     /** the list shows the games built already, to build again, not a folder's. */
     private boolean updating;
-    private final List<File> rebuilding = new ArrayList<>();
     private File pendingRebuild;
     private Button updateButton;
     private ProgressBar currentBar, totalBar;
@@ -2998,69 +3006,91 @@ public final class Launcher extends Activity {
 
     private void makeBuildPage() {
         buildPageCreated = true;
-        showList();
-        // the folder chosen last time, while the app may still read it
-        String last = prefs().getString("build_folder", null);
-        if (last != null) {
-            Uri folder = Uri.parse(last);
-            for (android.content.UriPermission granted : getContentResolver().getPersistedUriPermissions()) {
-                if (granted.getUri().equals(folder) && granted.isReadPermission()) {
-                    scanFolder(folder);
-                }
-            }
-        }
+        refreshBuildQueueFromGameRoot();
     }
 
-    /** the games in a chosen folder and the folders in it, listed with a box each. */
-    private void scanFolder(Uri tree) {
-        buildFolder = tree;
+    /** Fill the build queue from the base game folder / library. Does not start a build. */
+    private void refreshBuildQueueFromGameRoot() {
+        File root = configuredGameRoot();
+        if (root == null) {
+            buildScanning = false;
+            buildFolderLabel = "No base game folder chosen yet";
+            buildFolderStatus = "Choose the same kind of folder you would pick for games: Pocket Native scans it into the library without building.";
+            buildQueue.clear();
+            showList();
+            return;
+        }
         buildScanning = true;
-        buildFolderLabel = "Looking for games...";
-        buildFolderStatus = "";
+        buildFolderLabel = root.getPath();
+        buildFolderStatus = "Looking for games...";
         renderBuildPage();
         updateLauncherSecondDisplay();
         new Thread(() -> {
-            List<Document> found = new ArrayList<>();
-            findRoms(tree, DocumentsContract.getTreeDocumentId(tree), 0, found);
-            Collections.sort(found, (a, b) -> a.name.compareToIgnoreCase(b.name));
+            List<File> loose = GameLibraryScan.findLooseRoms(root);
+            Collections.sort(loose, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
             runOnUiThread(() -> {
-                foundRoms.clear();
-                foundRoms.addAll(found);
-                String name = DocumentsContract.getTreeDocumentId(tree);
-                name = name.substring(name.lastIndexOf(':') + 1);
                 buildScanning = false;
-                buildFolderLabel = name;
-                buildFolderStatus = found.isEmpty() ? "No 3DS games found."
-                        : found.size() + (found.size() == 1 ? " game" : " games")
-                                + " found. Tick the ones to build.";
+                buildFolderLabel = root.getPath();
+                int needBuild = 0;
+                for (File folder : games) {
+                    if (!LibraryReadiness.ready(folder, codeFor(folder.getName()))) needBuild++;
+                }
+                if (needBuild == 0 && loose.isEmpty()) {
+                    buildFolderStatus = games.isEmpty()
+                            ? "No games found yet. Add title folders or 3DS dumps under this folder, then Rescan."
+                            : "Library games are ready. Switch to Update games to rebuild, or add dumps under this folder.";
+                } else {
+                    buildFolderStatus = needBuild + " need a build in the library"
+                            + (loose.isEmpty() ? "" : ", " + loose.size() + " loose dump"
+                                    + (loose.size() == 1 ? "" : "s"))
+                            + ". Tick what to build — nothing runs until you Start.";
+                }
+                // Stash loose roms on a field the UI thread showList can read.
+                pendingLooseRoms = loose;
                 showList();
             });
-        }).start();
+        }, "pn-build-queue").start();
     }
 
-    /** the list as the mode has it: a folder's games to build, or the ones built already to build again. */
+    private List<File> pendingLooseRoms = Collections.emptyList();
+
+    /** the list as the mode has it: build-needed queue, or games already built to build again. */
     private void showList() {
         selectedRoms.clear();
+        buildQueue.clear();
         if (updating) {
-            // the games an older Pocket Native built first, ticked
+            // the games an older Pocket Native built first, ticked when outdated
             String now = version();
-            rebuilding.clear();
-            rebuilding.addAll(games);
-            Collections.sort(rebuilding, (a, b) -> Boolean.compare(now.equals(builtWith(a)), now.equals(builtWith(b))));
-            for (File folder : rebuilding) {
+            buildQueue.addAll(games);
+            Collections.sort(buildQueue, (a, b) -> Boolean.compare(now.equals(builtWith(a)), now.equals(builtWith(b))));
+            for (File folder : buildQueue) {
                 String with = builtWith(folder);
                 selectedRoms.add(pendingRebuild == null && !now.equals(with));
             }
-            buildListHelp = rebuilding.isEmpty() ? "No games yet: build some first."
+            buildListHelp = buildQueue.isEmpty() ? "No games yet: choose a base folder and build some first."
                     : "Your games, built again with this version of Pocket Native, for its fixes and with what each learned while you played: the shaders it built and the places it interpreted. Saves stay.";
         } else {
-            for (int i = 0; i < foundRoms.size(); i++) selectedRoms.add(false);
-            buildListHelp = "Choose a folder with your 3DS games (.3ds, .cci, .cia, .zcci, .zcia). The folders inside it are searched too.";
+            for (File folder : games) {
+                if (!LibraryReadiness.ready(folder, codeFor(folder.getName()))) {
+                    buildQueue.add(folder);
+                }
+            }
+            List<File> loose = pendingLooseRoms == null ? Collections.emptyList() : pendingLooseRoms;
+            for (File rom : loose) {
+                buildQueue.add(rom);
+            }
+            for (File entry : buildQueue) {
+                // Pre-select library entries that need a first build; leave loose dumps unticked.
+                selectedRoms.add(GameLibraryScan.looksLikeGameFolder(entry));
+            }
+            buildListHelp = configuredGameRoot() == null
+                    ? "Choose a base game folder. Pocket Native lists games there without building; tick what to compile, then Start."
+                    : "Build queue from your base game folder: library games marked Build needed, plus loose dumps. Nothing builds until you Start.";
         }
         if (updating && pendingRebuild != null) {
             boolean selected = false;
-            for (int i = 0; i < rebuilding.size(); i++) {
-                if (rebuilding.get(i).equals(pendingRebuild)) {
+            for (int i = 0; i < buildQueue.size(); i++) {
+                if (buildQueue.get(i).equals(pendingRebuild)) {
                     selectedRoms.set(i, true);
                     selected = true;
                     break;
@@ -3084,26 +3114,13 @@ public final class Launcher extends Activity {
         }
     }
 
-    private void findRoms(Uri tree, String parent, int depth, List<Document> found) {
-        for (Document document : children(tree, parent)) {
-            String name = document.name.toLowerCase();
-            if (document.folder) {
-                if (depth < 4) {
-                    findRoms(tree, document.id, depth + 1, found);
-                }
-            } else if (java.util.Arrays.stream(ROM_KINDS).anyMatch(name::endsWith)) {
-                found.add(document);
-            }
-        }
-    }
-
     private void updateStart() {
         renderBuildPage();
         updateLauncherSecondDisplay();
     }
 
     private int buildGameCount() {
-        return updating ? rebuilding.size() : foundRoms.size();
+        return buildQueue.size();
     }
 
     private int selectedBuildCount() {
@@ -3115,12 +3132,12 @@ public final class Launcher extends Activity {
     }
 
     private boolean canStartBuild() {
-        return !building && selectedBuildCount() > 0 && (updating || buildFolder != null);
+        return !building && selectedBuildCount() > 0 && configuredGameRoot() != null;
     }
 
     private void chooseBuildFolder() {
         if (!building && !buildScanning) {
-            startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), BUILD_FOLDER);
+            requestFolderSelection("game_root", null);
         }
     }
 
@@ -3134,24 +3151,29 @@ public final class Launcher extends Activity {
         if (!buildPageCreated || buildPage == null) return;
         List<BuildPage.GameItem> items = new ArrayList<>();
         for (int i = 0; i < buildGameCount(); i++) {
+            File entry = buildQueue.get(i);
             String label;
-            String detail = "";
-            if (updating) {
-                File folder = rebuilding.get(i);
-                String built = builtWith(folder);
-                label = name(folder);
-                detail = built.isEmpty() ? "Build version not recorded" : "Built with Pocket Native " + built;
+            String detail;
+            if (GameLibraryScan.looksLikeGameFolder(entry)) {
+                String built = builtWith(entry);
+                label = name(entry);
+                if (updating) {
+                    detail = built.isEmpty() ? "Build version not recorded"
+                            : "Built with Pocket Native " + built;
+                } else {
+                    detail = "In library · Build needed"
+                            + (built.isEmpty() ? "" : " · was " + built);
+                }
             } else {
-                Document rom = foundRoms.get(i);
-                label = rom.name;
-                detail = String.format(Locale.ROOT, "%.1f GB", rom.size / 1e9);
+                label = entry.getName();
+                detail = String.format(Locale.ROOT, "Loose dump · %.1f GB", entry.length() / 1e9);
             }
             items.add(new BuildPage.GameItem("build-game-" + i, label, detail,
                     i < selectedRoms.size() && selectedRoms.get(i)));
         }
         BuildPage.Model model = new BuildPage.Model(updating, building,
                 !building && busyBuilding(), prefs().getBoolean("build_precache", true),
-                keysFile().isFile(), buildFolder != null, buildScanning, canStartBuild(),
+                keysFile().isFile(), configuredGameRoot() != null, buildScanning, canStartBuild(),
                 buildFolderLabel, buildFolderStatus,
                 keysFile().isFile() ? "Console keys: added"
                         : "Console keys: none, needed for .cia files and encrypted games",
@@ -3219,18 +3241,18 @@ public final class Launcher extends Activity {
         ArrayList<String> uris = new ArrayList<>(), names = new ArrayList<>(), shaderDirs = new ArrayList<>();
         int cia = 0;
         for (int i = 0; i < selectedRoms.size(); i++) {
-            if (selectedRoms.get(i) && updating) {
-                File folder = rebuilding.get(i);
-                uris.add(Uri.fromFile(new File(folder, "game.3ds")).toString());
-                names.add(name(folder));
-                File shaderData = shaderDataDirectory(folder);
+            if (!Boolean.TRUE.equals(selectedRoms.get(i))) continue;
+            File entry = buildQueue.get(i);
+            if (GameLibraryScan.looksLikeGameFolder(entry)) {
+                uris.add(Uri.fromFile(new File(entry, "game.3ds")).toString());
+                names.add(name(entry));
+                File shaderData = shaderDataDirectory(entry);
                 shaderDirs.add(shaderData == null ? "" : shaderData.getPath());
-            } else if (selectedRoms.get(i)) {
-                Document rom = foundRoms.get(i);
-                uris.add(DocumentsContract.buildDocumentUriUsingTree(buildFolder, rom.id).toString());
-                names.add(rom.name);
+            } else {
+                uris.add(Uri.fromFile(entry).toString());
+                names.add(entry.getName());
                 shaderDirs.add("");
-                cia += rom.name.toLowerCase().matches(".*\\.z?cia$") ? 1 : 0;
+                cia += entry.getName().toLowerCase(Locale.ROOT).matches(".*\\.z?cia$") ? 1 : 0;
             }
         }
         if (cia > 0 && !keysFile().isFile()) {
@@ -3241,12 +3263,7 @@ public final class Launcher extends Activity {
         }
         File gameRoot;
         try {
-            if (updating && !uris.isEmpty()) {
-                File firstGame = new File(Uri.parse(uris.get(0)).getPath());
-                gameRoot = firstGame.getParentFile().getParentFile();
-            } else {
-                gameRoot = selectedGames();
-            }
+            gameRoot = selectedGames();
         } catch (IOException error) {
             new AlertDialog.Builder(this).setTitle("Game storage unavailable")
                     .setMessage(error.getMessage()).setPositiveButton("OK", null).show();
@@ -3489,15 +3506,7 @@ public final class Launcher extends Activity {
             return;
         }
         Uri uri = data.getData();
-        if (request == BUILD_FOLDER) {
-            try {
-                getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            } catch (SecurityException ignored) {
-                // read while the app runs
-            }
-            prefs().edit().putString("build_folder", uri.toString()).apply();
-            scanFolder(uri);
-        } else if (request == PICK_KEYS) {
+        if (request == PICK_KEYS) {
             inBackground("Adding", progress -> {
                 InputStream in = getContentResolver().openInputStream(uri);
                 if (in == null) {
@@ -3549,36 +3558,6 @@ public final class Launcher extends Activity {
                 refresh();
             });
         }).start();
-    }
-
-    /** a document in a picked tree: its id, name, kind and size. */
-    private static final class Document {
-        String id;
-        String name;
-        boolean folder;
-        long size;
-    }
-
-    private List<Document> children(Uri tree, String parent) {
-        List<Document> found = new ArrayList<>();
-        Uri uri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parent);
-        String[] columns = {
-            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-            DocumentsContract.Document.COLUMN_MIME_TYPE,
-            DocumentsContract.Document.COLUMN_SIZE
-        };
-        try (Cursor cursor = getContentResolver().query(uri, columns, null, null, null)) {
-            while (cursor != null && cursor.moveToNext()) {
-                Document document = new Document();
-                document.id = cursor.getString(0);
-                document.name = cursor.getString(1);
-                document.folder = DocumentsContract.Document.MIME_TYPE_DIR.equals(cursor.getString(2));
-                document.size = cursor.isNull(3) ? -1 : cursor.getLong(3);
-                found.add(document);
-            }
-        }
-        return found;
     }
 
     private interface Adding {
@@ -3871,8 +3850,8 @@ public final class Launcher extends Activity {
                 storageSummary(),
                 storageUsageSummary(),
                 gameRoot == null
-                        ? "Choose a folder in Storage. Pocket Native scans it for game folders with game.3ds."
-                        : "Scanning " + gameRoot.getPath() + " for game folders. Building stays optional.",
+                        ? "Choose a base game folder. Pocket Native scans it and lists games without building."
+                        : "Scanning " + gameRoot.getPath() + ". Games are listed automatically; build from the queue when you want.",
                 secondDisplay, serializedSettings);
         SettingsPage.Model model = SettingsPage.Model.device(values,
                 deviceSectionId(), deviceSearchText, version());
@@ -3880,7 +3859,8 @@ public final class Launcher extends Activity {
             @Override public void onAction(String actionId) {
                 if ("rescan-games".equals(actionId)) {
                     refresh();
-                    Toast.makeText(Launcher.this, games.size() + " game folders found",
+                    if (buildPageCreated) refreshBuildQueueFromGameRoot();
+                    Toast.makeText(Launcher.this, games.size() + " games in library",
                             Toast.LENGTH_SHORT).show();
                 } else if ("build-games".equals(actionId)) {
                     buildGames();
@@ -4198,17 +4178,18 @@ public final class Launcher extends Activity {
         LinearLayout libraryGroup = groups.get("Library");
         File gameRoot = configuredGameRoot();
         TextView discovery = PocketUi.body(this, gameRoot == null
-                ? "Choose a folder in Storage. Pocket Native scans it for game folders with game.3ds."
-                : "Scanning " + gameRoot.getPath() + " for game folders. Building stays optional.");
+                ? "Choose a base game folder. Pocket Native scans it and lists games without building."
+                : "Scanning " + gameRoot.getPath() + ". Games are listed automatically; build from the queue when you want.");
         discovery.setTextColor(PocketUi.mutedColor(this));
-        addSearchable(libraryGroup, discovery, "discover scan games game folder chosen");
+        addSearchable(libraryGroup, discovery, "discover scan games game folder chosen base");
         Button rescanGames = button("Rescan game folders", v -> {
             refresh();
-            Toast.makeText(this, games.size() + " game folders found", Toast.LENGTH_SHORT).show();
+            if (buildPageCreated) refreshBuildQueueFromGameRoot();
+            Toast.makeText(this, games.size() + " games in library", Toast.LENGTH_SHORT).show();
         });
         addSearchable(libraryGroup, rescanGames, "rescan refresh discover game folders");
         Button buildGamesAction = button("Build games", v -> buildGames());
-        addSearchable(libraryGroup, buildGamesAction, "build prepare compile games on this phone");
+        addSearchable(libraryGroup, buildGamesAction, "build prepare compile games queue");
 
         LinearLayout storageGroup = groups.get("Storage");
         TextView storageSummaryView = PocketUi.body(this, storageSummary());

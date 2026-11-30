@@ -116,7 +116,7 @@ final class PageModels {
             this.storageSummary = or(storageSummary, "No game folder chosen yet");
             this.storageUsageSummary = or(storageUsageSummary, "No game data measured yet");
             this.gameRootSummary = or(gameRootSummary,
-                    "Choose a folder in Storage. Pocket Native scans it for game folders.");
+                    "Choose a base game folder. Pocket Native scans it for games and lists them without building.");
             this.secondDisplayAvailable = secondDisplayAvailable;
             this.serializedSettings = Collections.unmodifiableMap(new LinkedHashMap<>(
                     serializedSettings == null ? Collections.emptyMap() : serializedSettings));
@@ -135,18 +135,20 @@ final class PageModels {
         List<Section> sections = new ArrayList<>();
         sections.add(section("library", "Library",
                 new Info("game-discovery", "Game folders", values.gameRootSummary,
-                        "automatic discover scan games game folder"),
-                new Action("rescan-games", "Rescan game folders", "Find game folders again.",
+                        "automatic discover scan games game folder base"),
+                new Action("rescan-games", "Rescan game folders",
+                        "Scan the base game folder again. Games are listed without building.",
                         "rescan refresh discover game folders", true),
                 new Action("build-games", "Build games",
-                        "Prepare 3DS games on this phone.", "build prepare compile games", true)));
+                        "Open the build queue. Choose games that need a build, then start.",
+                        "build prepare compile games queue", true)));
         sections.add(section("storage", "Storage",
                 new Info("storage-summary", "Game folder", values.storageSummary,
-                        "user chosen folder game root scan library"),
+                        "user chosen folder game root scan library base"),
                 new Info("storage-usage", "Storage used", values.storageUsageSummary,
                         "storage utilization total per game breakdown size"),
                 new Action("choose-folders", "Choose folders",
-                        "Choose the scanned game folder plus optional save and build/shader folders.",
+                        "Choose the base game folder (scanned into the library) plus optional save and build/shader folders.",
                         "game files save files build data shader cache folder", true),
                 new Action("show-storage-usage", "Storage breakdown",
                         "Show total storage use and a per-game breakdown.",
