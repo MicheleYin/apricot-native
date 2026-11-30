@@ -43,12 +43,16 @@ public final class PageModelsTest {
                 "touch_speed", "cursor", "buttons", "left_stick", "dpad", "right_stick",
                 "reverse_tilt_x", "reverse_tilt_y", "touch-controls")),
                 "Controls keeps Touch controls and exposes the serialized global controls");
+        check(itemIds(sections, "library").equals(Arrays.asList(
+                "game-discovery", "rescan-games", "build-games", "build_precache")),
+                "Library exposes rescan, build queue, and precache shaders");
         check(item(sections, "library", "rescan-games") instanceof PageModels.Action
                 && item(sections, "library", "rescan-games").description.contains("without building"),
                 "library rescan lists games without building");
         check(item(sections, "library", "build-games") instanceof PageModels.Action
                 && item(sections, "library", "build-games").description.toLowerCase().contains("queue"),
                 "building opens the build queue from Library settings");
+        setting(sections, "library", "build_precache", "true", "true", "false");
         check(item(sections, "storage", "choose-packs-folder") instanceof PageModels.Action
                 && item(sections, "storage", "choose-originals-folder") instanceof PageModels.Action
                 && item(sections, "storage", "show-storage-usage") instanceof PageModels.Action
@@ -61,6 +65,9 @@ public final class PageModelsTest {
         check(item(sections, "system", "edit-console-name") instanceof PageModels.Action
                 && item(sections, "system", "edit-console-name").description.equals("Current name: Player"),
                 "3DS console name is editable from global settings");
+        check(item(sections, "system", "add-console-keys") instanceof PageModels.Action
+                && item(sections, "system", "add-console-keys").description.toLowerCase().contains("keys"),
+                "console keys are a top-level Settings action");
 
         setting(sections, "display", "orientation", "portrait",
                 "auto", "landscape", "portrait");

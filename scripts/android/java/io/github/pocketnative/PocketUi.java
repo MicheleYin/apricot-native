@@ -656,7 +656,9 @@ final class PocketUi {
     /** Soft keyboard visible and resized; B / Back dismisses like peanuts sheets. */
     static void prepareSearchSheet(AlertDialog dialog, EditText field) {
         dialog.setOnKeyListener((d, keyCode, event) -> {
-            if (keyCode != KeyEvent.KEYCODE_BUTTON_B) return false;
+            if (keyCode != KeyEvent.KEYCODE_BUTTON_B && keyCode != KeyEvent.KEYCODE_BACK) {
+                return false;
+            }
             if (event.getAction() == KeyEvent.ACTION_UP) d.cancel();
             return true;
         });
