@@ -283,7 +283,10 @@ final class PocketUi {
     }
 
     static TextView status(Context context, CharSequence text, boolean ready) {
-        int color = ready ? leafColor(context) : accentColor(context);
+        return status(context, text, ready ? leafColor(context) : accentColor(context));
+    }
+
+    static TextView status(Context context, CharSequence text, int color) {
         TextView view = text(context, "", TEXT_SMALL, color, 600);
         status(view, text, color);
         return view;
