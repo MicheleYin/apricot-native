@@ -1,5 +1,20 @@
 # Credits
 
+## Engine versions (this tree)
+
+Pocket Native stamps one workspace version from the root `Cargo.toml`
+(`workspace.package.version`). The Android About screen and
+`BuildInfo.java` show it as:
+
+| What | Version in this tree | Upstream |
+|---|---|---|
+| Pocket Native (app) | same as Cargo.toml | this repository |
+| **Zakuro engine** (`engine/` crates `zakuro-*`) | **same as Cargo.toml** | [fearkov/zakuro](https://github.com/fearkov/zakuro) |
+| **3dsrecomp** (`recompiler/`) | **same as Cargo.toml** | [fearkov/3dsrecomp](https://github.com/fearkov/3dsrecomp) |
+
+When you share a pack or compare builds, name the **Zakuro engine** line
+from Settings › About — that is the emulator core the APK actually runs.
+
 ## Zakuro and 3dsrecomp
 
 Pocket Native is a fork of [Zakuro](https://github.com/fearkov/zakuro), the

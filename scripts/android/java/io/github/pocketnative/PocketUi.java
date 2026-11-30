@@ -155,6 +155,9 @@ final class PocketUi {
         LinearLayout view = card(context);
         int pad = dp(context, 6);
         view.setPadding(pad, pad, pad, pad);
+        // Rows inside take D-pad focus; the card itself must not eat it.
+        view.setFocusable(false);
+        view.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
         return view;
     }
 
