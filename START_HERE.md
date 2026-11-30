@@ -229,10 +229,10 @@ The full list of controls is in the [README](README.md#controls).
 ### On Android
 
 Tap a game to play it. Search by its name or title ID, sort by name or
-title ID, and filter by the build version recorded in the app. **Details**
-shows the title ID, game-file size and whether the game is up to date;
-from there you can play, pin a home-screen shortcut, or **Rebuild / retry**
-that game through the existing **Update games** workflow. **Manage save**
+title ID, and filter by the build version recorded in the app. **Manage**
+(long-press / Y, or tap a Build needed cover) has **Base**, **Update game**,
+and **Build** / **Rebuild** as per-game settings — progress stays on the
+cover. The game page mirrors those under **Game settings**. **Manage save**
 exports or restores a ZIP, or deletes that game's savedata; restore and
 delete make an in-app safety backup first. Export a copy somewhere outside
 the app to keep it if you uninstall Pocket Native. These actions touch only
@@ -337,9 +337,9 @@ Then:
   keeps its saves and settings.
 
 **The Android app** looks for a new version itself and offers to download
-and install it, your games and saves stay. Games built on the phone:
-**Update games** on the Build games page builds them again with the new
-version, from their own copies.
+and install it, your games and saves stay. Games built on the phone: open
+**Manage** (or the game page **Game settings**) and tap **Update game** to
+rebuild that pack with the new version from its own copies.
 
 The menu shows which version you're running, at the top.
 
@@ -348,7 +348,7 @@ A game that ran parts of itself slowly, interpreted, writes down where in
 the card back over the one in the kit's build folder, then **Rebuild all
 games** in the kit, and the build makes those parts run at full speed too. Copy the
 folder onto the card again after. Games built on the phone keep their
-hints themselves, **Update games** builds them in.
+hints themselves; **Update game** on Manage builds them in.
 
 On Android with games built on the PC, the app keeps `title.hints` in the
 game's own folder under the folder you chose in Settings > Storage. Copy it

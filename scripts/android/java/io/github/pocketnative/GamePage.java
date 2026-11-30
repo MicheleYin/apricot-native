@@ -30,7 +30,13 @@ final class GamePage {
     interface Callbacks {
         void onPrimaryAction(String gameId);
         void onAreaSelected(String gameId, String areaId);
+        /** Rebuild / retry this pack (same as Build when not ready). */
         void onRebuild(String gameId);
+        /**
+         * Update this pack with the running Pocket Native version (outdated builds).
+         * Host may no-op when already up to date.
+         */
+        void onUpdateGame(String gameId);
         void onGameSettings(String gameId);
         void onGameFolders(String gameId);
         void onManageSave(String gameId);
@@ -53,6 +59,9 @@ final class GamePage {
         final int buildPercent;
         final boolean buildIndeterminate;
         final String buildDetail;
+        /** True when built with an older Pocket Native and an Update setting should run. */
+        final boolean updateAvailable;
+        final String updateStatus;
         final boolean settingsEnabled;
         final boolean foldersEnabled;
         final boolean moveEnabled;
@@ -61,20 +70,30 @@ final class GamePage {
                 String buildStatus, boolean ready, boolean settingsEnabled, boolean foldersEnabled,
                 boolean moveEnabled) {
             this(id, title, fileSize, launchStatus, location, buildStatus, ready, false, -1, false,
-                    "", settingsEnabled, foldersEnabled, moveEnabled, null);
+                    "", false, buildStatus, settingsEnabled, foldersEnabled, moveEnabled, null);
         }
 
         Model(String id, String title, String fileSize, String launchStatus, String location,
                 String buildStatus, boolean ready, boolean settingsEnabled, boolean foldersEnabled,
                 boolean moveEnabled, String iconPath) {
             this(id, title, fileSize, launchStatus, location, buildStatus, ready, false, -1, false,
-                    "", settingsEnabled, foldersEnabled, moveEnabled, iconPath);
+                    "", false, buildStatus, settingsEnabled, foldersEnabled, moveEnabled, iconPath);
         }
 
         Model(String id, String title, String fileSize, String launchStatus, String location,
                 String buildStatus, boolean ready, boolean building, int buildPercent,
                 boolean buildIndeterminate, String buildDetail, boolean settingsEnabled,
                 boolean foldersEnabled, boolean moveEnabled, String iconPath) {
+            this(id, title, fileSize, launchStatus, location, buildStatus, ready, building,
+                    buildPercent, buildIndeterminate, buildDetail, false, buildStatus,
+                    settingsEnabled, foldersEnabled, moveEnabled, iconPath);
+        }
+
+        Model(String id, String title, String fileSize, String launchStatus, String location,
+                String buildStatus, boolean ready, boolean building, int buildPercent,
+                boolean buildIndeterminate, String buildDetail, boolean updateAvailable,
+                String updateStatus, boolean settingsEnabled, boolean foldersEnabled,
+                boolean moveEnabled, String iconPath) {
             this.id = required(id);
             this.title = required(title);
             this.fileSize = or(fileSize, "Unknown");
@@ -86,6 +105,8 @@ final class GamePage {
             this.buildPercent = buildPercent;
             this.buildIndeterminate = buildIndeterminate;
             this.buildDetail = or(buildDetail, "");
+            this.updateAvailable = updateAvailable;
+            this.updateStatus = or(updateStatus, this.buildStatus);
             this.settingsEnabled = settingsEnabled;
             this.foldersEnabled = foldersEnabled;
             this.moveEnabled = moveEnabled;
@@ -143,26 +164,64 @@ final class GamePage {
         page.addView(areaHub(context, model, callbacks, wide),
                 PocketUi.gapTop(context, PocketUi.SPACE_2));
 
-        page.addView(PocketUi.section(context, "Game actions"),
+        // Peanuts GameSheet-style setting rows: Build / Update live here, not a checkbox queue.
+        page.addView(PocketUi.section(context, "Game settings"),
                 PocketUi.gapTop(context, PocketUi.SECTION_GAP));
-        LinearLayout actions = new LinearLayout(context);
-        actions.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
-        View rebuild = PocketUi.button(context,
-                model.building ? "Building…" : "Rebuild / retry", PocketUi.Kind.TONAL,
-                view -> callbacks.onRebuild(model.id));
-        rebuild.setEnabled(!model.building);
-        actions.addView(rebuild, actionParams(context, wide));
-        View move = PocketUi.button(context, "Move game to another volume", PocketUi.Kind.TONAL,
-                view -> callbacks.onMoveGame(model.id));
-        move.setEnabled(model.moveEnabled && !model.building);
-        actions.addView(move, actionParams(context, wide));
-        page.addView(actions, PocketUi.gapTop(context, PocketUi.SPACE_2));
+        page.addView(buildSettings(context, model, callbacks),
+                PocketUi.gapTop(context, PocketUi.SPACE_2));
 
         page.addView(PocketUi.button(context, "Pin shortcut", PocketUi.Kind.QUIET,
                 view -> callbacks.onPinShortcut(model.id)),
                 PocketUi.gapTop(context, PocketUi.GAP));
         scroll.addView(page);
         return scroll;
+    }
+
+    /** Build, Update, and Move as Setting rows (not a separate Build page or action card). */
+    private static View buildSettings(Context context, Model model, Callbacks callbacks) {
+        LinearLayout card = PocketUi.listCard(context);
+        boolean idle = !model.building;
+        String buildValue = model.building
+                ? (model.buildDetail.isEmpty() ? "Building… progress is on the cover."
+                        : model.buildDetail)
+                : model.ready ? "Rebuild with this Pocket Native version"
+                : "Compile this pack on the device";
+        PocketUi.Setting build = PocketUi.setting(context, "build",
+                model.building ? "Building" : model.ready ? "Rebuild" : "Build",
+                view -> {
+                    if (callbacks == null || !idle) return;
+                    if (model.ready) callbacks.onRebuild(model.id);
+                    else callbacks.onPrimaryAction(model.id);
+                }).value(buildValue);
+        if (idle) build.chevron(context);
+        build.view.setEnabled(idle);
+        build.view.setAlpha(idle ? 1f : 0.55f);
+        card.addView(build.view);
+
+        String updateValue = model.building
+                ? "Wait for the current build to finish"
+                : model.updateStatus;
+        boolean canUpdate = idle && model.ready && model.updateAvailable;
+        PocketUi.Setting update = PocketUi.setting(context, "download", "Update game",
+                view -> {
+                    if (callbacks != null && canUpdate) callbacks.onUpdateGame(model.id);
+                }).value(updateValue);
+        if (canUpdate) update.chevron(context);
+        update.view.setEnabled(canUpdate);
+        update.view.setAlpha(canUpdate || !idle ? (canUpdate ? 1f : 0.55f)
+                : (model.ready ? 0.75f : 0.55f));
+        card.addView(update.view);
+
+        PocketUi.Setting move = PocketUi.setting(context, "external", "Move game",
+                view -> {
+                    if (callbacks != null && model.moveEnabled && idle) {
+                        callbacks.onMoveGame(model.id);
+                    }
+                }).value("Copy this pack to another volume").chevron(context);
+        move.view.setEnabled(model.moveEnabled && idle);
+        move.view.setAlpha(model.moveEnabled && idle ? 1f : 0.55f);
+        card.addView(move.view);
+        return card;
     }
 
     private static View overview(Context context, Model model, Callbacks callbacks, boolean wide) {
@@ -293,15 +352,6 @@ final class GamePage {
         if (area.needsFiles) return model.foldersEnabled;
         if (AREA_SAVES.equals(area.id)) return model.settingsEnabled;
         return true;
-    }
-
-    private static LinearLayout.LayoutParams actionParams(Context context, boolean wide) {
-        LinearLayout.LayoutParams params = wide
-                ? new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1)
-                : PocketUi.fill();
-        params.topMargin = PocketUi.dp(context, PocketUi.SPACE_2);
-        if (wide) params.rightMargin = PocketUi.dp(context, PocketUi.SPACE_2);
-        return params;
     }
 
     private static String required(String value) {

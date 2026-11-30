@@ -34,7 +34,7 @@ final class LibraryPage {
         void onOpenDetails(String gameId);
         void onOpenBuildProgress(String gameId);
         void onLibraryFolderAction();
-        /** Peanuts Home "Build all…" — open the multi-game queue. */
+        /** Peanuts Home "Build all…" — start every Build-needed pack (no checkbox page). */
         void onBuildAll();
         /** First-run empty card: choose packs folder. */
         void onSetupChoosePacks();
@@ -174,7 +174,7 @@ final class LibraryPage {
                 });
 
         TextView hint = PocketUi.small(context,
-                "Covers appear from your packs folder. Tap Build needed to build one; progress stays on the cover.");
+                "Covers appear from your packs folder. Tap Build needed → Manage to Build or Update; progress stays on the cover.");
         root.addView(hint);
 
         LinearLayout tools = PocketUi.row(context);
@@ -451,7 +451,7 @@ final class LibraryPage {
                 Feel.button(v -> {
                     if (callbacks != null) callbacks.onSetupChooseOriginals();
                 })).chevron(context)
-                .value("Optional. Loose dumps for Build all…. Can be the same as packs.");
+                .value("Optional. Loose dumps for future builds. Can be the same as packs.");
         card.addView(originals.view);
         return card;
     }
