@@ -1,5 +1,7 @@
 //! the menu a tap of FN opens: the game pauses under it, the d-pad moves and
-//! changes, A picks, B or FN goes back to the game.
+//! changes, A picks, B or FN goes one step back (a subpage to Main, Main to
+//! the game). Colours follow peanuts {@code ingame/Look}: grey sheet, banana
+//! focus, peanut browns.
 
 use std::collections::HashSet;
 
@@ -8,16 +10,17 @@ use crate::input::{A, B, DOWN, LEFT, MAPPED, RIGHT, UP};
 use crate::profile::Profile;
 use crate::settings::{Advanced, Aspect, Buttons, Cursor, Dpad, GameSettings, Key, Layout, Power, RightStick, Rotation, Settings, Speed, Stick, Stretch};
 
-const PANEL: [u8; 3] = [255, 249, 229];
-const EDGE: [u8; 3] = [40, 54, 72];
-const HEADER: [u8; 3] = [42, 67, 91];
-const HIGHLIGHT: [u8; 3] = [247, 215, 132];
-const TEXT: [u8; 3] = [39, 51, 65];
-const DIM: [u8; 3] = [89, 106, 118];
-const ACCENT: [u8; 3] = [54, 116, 153];
-const WARNING: [u8; 3] = [174, 62, 52];
-const SKY: [u8; 3] = [224, 239, 239];
-const SUN: [u8; 3] = [247, 195, 77];
+// Peanuts Look.java: SHEET / ROW / TEXT / QUIET / YELLOW / PEANUT / TAN / SCRIM
+const PANEL: [u8; 3] = [32, 33, 36];       // #202124 sheet
+const EDGE: [u8; 3] = [58, 59, 62];        // #3A3B3E hairline
+const HEADER: [u8; 3] = [21, 22, 24];      // #151618 rail
+const HIGHLIGHT: [u8; 3] = [255, 213, 79]; // #FFD54F banana focus
+const TEXT: [u8; 3] = [232, 234, 237];     // #E8EAED
+const DIM: [u8; 3] = [176, 179, 184];      // #B0B3B8 quiet
+const ACCENT: [u8; 3] = [205, 180, 140];   // #CDB48C tan
+const WARNING: [u8; 3] = [255, 150, 112];  // #FF9670 bad
+const SKY: [u8; 3] = [45, 46, 49];         // #2D2E31 row
+const SUN: [u8; 3] = [255, 213, 79];       // banana yellow
 /// the face sizes in the font, the list's and the small one.
 const BIG: usize = 0;
 const SMALL: usize = 1;
@@ -636,6 +639,19 @@ impl Menu {
         Action::Redraw
     }
 
+    /// B, FN, or Android Back while the menu is open: cancel a confirm, pop a
+    /// subpage to Main, or resume the game from Main (peanuts one-step back).
+    pub fn step_back(&mut self, profile: &Profile) -> Action {
+        if self.confirm.take().is_some() {
+            return Action::Redraw;
+        }
+        if self.page != Page::Main {
+            return self.back(profile);
+        }
+        self.open = false;
+        Action::Resume
+    }
+
     fn activate(&mut self, field: Field, settings: &mut Settings, game: &mut GameSettings, profile: &Profile) -> Action {
         match field {
             Field::Resume => {
@@ -731,14 +747,7 @@ impl Menu {
             _ => {}
         }
         if b {
-            if self.confirm.take().is_some() {
-                return Action::Redraw;
-            }
-            if self.page != Page::Main {
-                return self.back(profile);
-            }
-            self.open = false;
-            return Action::Resume;
+            return self.step_back(profile);
         }
         if !a {
             return Action::None;
@@ -756,7 +765,7 @@ impl Menu {
         canvas.fill([x0 + 5.0, y0 + 6.0, x1 + 5.0, y1 + 6.0], rgba([13, 24, 34], 145));
         canvas.fill([x0, y0, x1, y1], rgba(PANEL, 255));
         canvas.outline([x0, y0, x1, y1], 2.5, rgba(EDGE, 255));
-        canvas.outline([x0 + 4.0, y0 + 4.0, x1 - 4.0, y1 - 4.0], 1.0, rgba([214, 203, 174], 255));
+        canvas.outline([x0 + 4.0, y0 + 4.0, x1 - 4.0, y1 - 4.0], 1.0, rgba(EDGE, 255));
         canvas.fill([x0 + 3.0, y0 + 3.0, x1 - 3.0, y0 + 37.0], rgba(HEADER, 255));
         canvas.fill([x0 + 3.0, y0 + 33.0, x1 - 3.0, y0 + 37.0], rgba(SUN, 255));
         let (heading, state) = match self.page {
@@ -766,17 +775,17 @@ impl Menu {
             Page::Stats => ("Performance", "Monitor"),
         };
         canvas.fill([x0 + 11.0, y0 + 8.0, x0 + 44.0, y0 + 27.0], rgba(SUN, 255));
-        canvas.outline([x0 + 11.0, y0 + 8.0, x0 + 44.0, y0 + 27.0], 1.0, rgba(PANEL, 255));
-        canvas.text(SMALL, "3DS", x0 + 27.5 + canvas.measure(SMALL, "3DS") / 2.0, y0 + 11.0, rgba(TEXT, 255), true);
-        canvas.text(BIG, heading, x0 + 51.0, y0 + 5.0, rgba(PANEL, 255), false);
+        canvas.outline([x0 + 11.0, y0 + 8.0, x0 + 44.0, y0 + 27.0], 1.0, rgba(EDGE, 255));
+        canvas.text(SMALL, "3DS", x0 + 27.5 + canvas.measure(SMALL, "3DS") / 2.0, y0 + 11.0, rgba([42, 29, 12], 255), true);
+        canvas.text(BIG, heading, x0 + 51.0, y0 + 5.0, rgba(HIGHLIGHT, 255), false);
         let left = x0 + 51.0 + canvas.measure(BIG, heading) + 10.0;
         if self.page == Page::Main {
             let version = concat!("v", env!("CARGO_PKG_VERSION"));
-            canvas.text(SMALL, version, x0 + 52.0, y0 + 23.0, rgba([208, 222, 222], 255), false);
+            canvas.text(SMALL, version, x0 + 52.0, y0 + 23.0, rgba(DIM, 255), false);
         }
         let state = format!(" · {state}");
         let title = shortened(canvas, SMALL, title, x1 - 14.0 - left - canvas.measure(SMALL, &state));
-        canvas.text(SMALL, &format!("{title}{state}"), x1 - 14.0, y0 + 12.0, rgba([222, 231, 229], 255), true);
+        canvas.text(SMALL, &format!("{title}{state}"), x1 - 14.0, y0 + 12.0, rgba(DIM, 255), true);
 
         // the headings and fields from the top of the list, scrolled to keep
         // the selected field in view; touch uses these same row coordinates.
@@ -795,16 +804,18 @@ impl Menu {
                 let color = if row.text.starts_with("Nothing") { DIM } else { ACCENT };
                 if color != DIM {
                     canvas.disc([x0 + 15.0, y + 7.0], 2.5, rgba(SUN, 255));
-                    canvas.fill([x0 + 29.0 + canvas.measure(SMALL, row.text), y + 14.0, x1 - 16.0, y + 15.0], rgba([216, 205, 177], 255));
+                    canvas.fill([x0 + 29.0 + canvas.measure(SMALL, row.text), y + 14.0, x1 - 16.0, y + 15.0], rgba(EDGE, 255));
                 }
                 canvas.text(SMALL, row.text, x0 + if color == DIM { 22.0 } else { 24.0 }, y, rgba(color, 255), false);
                 continue;
             };
             let selected = index == self.cursor;
+            // Dark brown on banana focus (Look.ON_YELLOW).
+            const ON_YELLOW: [u8; 3] = [42, 29, 12];
             if selected {
                 canvas.fill([x0 + 9.0, y - 1.0, x1 - 9.0, y + 18.0], rgba(HIGHLIGHT, 255));
                 canvas.outline([x0 + 9.0, y - 1.0, x1 - 9.0, y + 18.0], 1.2, rgba(EDGE, 255));
-                canvas.disc([x0 + 17.0, y + 8.0], 3.0, rgba(ACCENT, 255));
+                canvas.disc([x0 + 17.0, y + 8.0], 3.0, rgba(ON_YELLOW, 255));
             }
             let (name, value) = label(field, settings, game, profile);
             if self.confirm == Some(index) {
@@ -816,8 +827,9 @@ impl Menu {
                 canvas.text(BIG, ask, x0 + 27.0, y, rgba(WARNING, 255), false);
                 canvas.text(SMALL, "A again", x1 - 18.0, y + 2.0, rgba(WARNING, 255), true);
             } else {
+                let ink = if selected { ON_YELLOW } else { TEXT };
                 let name = shortened(canvas, BIG, &name, 190.0);
-                canvas.text(BIG, &name, x0 + 27.0, y, rgba(TEXT, 255), false);
+                canvas.text(BIG, &name, x0 + 27.0, y, rgba(ink, 255), false);
                 if !value.is_empty() {
                     let value = shortened(canvas, BIG, &value, 124.0);
                     let value = if selected && field == Field::Layout { format!("< {value} >") } else { value };
@@ -825,7 +837,7 @@ impl Menu {
                         let pill_width = (canvas.measure(BIG, &value) + 14.0).min(150.0);
                         canvas.fill([x1 - 17.0 - pill_width, y, x1 - 17.0, y + 17.0], rgba(HEADER, 255));
                         canvas.outline([x1 - 17.0 - pill_width, y, x1 - 17.0, y + 17.0], 1.0, rgba(EDGE, 255));
-                        canvas.text(BIG, &value, x1 - 24.0, y, rgba(PANEL, 255), true);
+                        canvas.text(BIG, &value, x1 - 24.0, y, rgba(HIGHLIGHT, 255), true);
                     } else {
                         canvas.text(BIG, &value, x1 - 18.0, y, rgba(ACCENT, 255), true);
                     }
@@ -846,12 +858,12 @@ impl Menu {
                 canvas.text(SMALL, text, x0 + 14.0, help_top + 4.0 + line as f32 * 16.0, rgba(TEXT, 255), false);
             }
         }
-        canvas.fill([x0 + 10.0, y1 - 27.0, x1 - 10.0, y1 - 26.0], rgba([211, 184, 143], 255));
-        canvas.fill([x0 + 13.0, y1 - 23.0, x0 + 26.0, y1 - 8.0], rgba(HEADER, 255));
-        canvas.text(SMALL, "A", x0 + 19.5 + canvas.measure(SMALL, "A") / 2.0, y1 - 22.0, rgba(PANEL, 255), true);
+        canvas.fill([x0 + 10.0, y1 - 27.0, x1 - 10.0, y1 - 26.0], rgba(EDGE, 255));
+        canvas.fill([x0 + 13.0, y1 - 23.0, x0 + 26.0, y1 - 8.0], rgba(HIGHLIGHT, 255));
+        canvas.text(SMALL, "A", x0 + 19.5 + canvas.measure(SMALL, "A") / 2.0, y1 - 22.0, rgba([42, 29, 12], 255), true);
         canvas.text(SMALL, "Select", x0 + 31.0, y1 - 21.0, rgba(DIM, 255), false);
-        canvas.fill([x0 + 77.0, y1 - 23.0, x0 + 90.0, y1 - 8.0], rgba(HEADER, 255));
-        canvas.text(SMALL, "B", x0 + 83.5 + canvas.measure(SMALL, "B") / 2.0, y1 - 22.0, rgba(PANEL, 255), true);
+        canvas.fill([x0 + 77.0, y1 - 23.0, x0 + 90.0, y1 - 8.0], rgba(HIGHLIGHT, 255));
+        canvas.text(SMALL, "B", x0 + 83.5 + canvas.measure(SMALL, "B") / 2.0, y1 - 22.0, rgba([42, 29, 12], 255), true);
         canvas.text(SMALL, "Back", x0 + 95.0, y1 - 21.0, rgba(DIM, 255), false);
         canvas.text(SMALL, "Left/right  change", x1 - 14.0, y1 - 21.0, rgba(DIM, 255), true);
     }
@@ -1090,6 +1102,18 @@ mod tests {
         menu.back(&profile);
         let fields: Vec<Field> = sections(Page::Main, &profile).into_iter().flat_map(|(_, fields)| fields).collect();
         assert_eq!(fields[menu.cursor], Field::Mapping);
+    }
+
+    /// FN / Android Back must pop one page like B, not skip straight to resume.
+    #[test]
+    fn step_back_pops_subpages_then_resumes() {
+        let profile = Profile::default();
+        let mut menu = Menu { open: true, page: Page::Advanced, ..Menu::default() };
+        assert!(matches!(menu.step_back(&profile), Action::Redraw));
+        assert!(menu.open);
+        assert_eq!(menu.page, Page::Main);
+        assert!(matches!(menu.step_back(&profile), Action::Resume));
+        assert!(!menu.open);
     }
 
     #[test]

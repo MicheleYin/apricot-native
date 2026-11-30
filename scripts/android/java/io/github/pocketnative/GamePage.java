@@ -113,15 +113,16 @@ final class GamePage {
     }
 
     private static final Area[] AREAS = {
-        new Area(AREA_GRAPHICS, "Graphics", "Picture and speed for this game.", "🖥", true, false),
-        new Area(AREA_PROFILE_OPTIONS, "Game options", "This game's profile and overrides.",
-                "📋", true, false),
-        new Area(AREA_CONTROLS, "Controls", "Touch controls and game input options.", "🎮", true,
+        new Area(AREA_GRAPHICS, "Graphics", "Picture and speed for this game.", "picture", true,
                 false),
-        new Area(AREA_SAVES, "Saves", "Manage this game's saved data.", "💾", false, false),
-        new Area(AREA_FILES, "Files", "Game, save, and build data folders.", "📁", false, true),
-        new Area(AREA_HELP, "Help", "Game logs, diagnostics, and report.", "ℹ", false, false),
-        new Area(AREA_ADVANCED, "Advanced", "Advanced per-game settings.", "🛠", true, false)
+        new Area(AREA_PROFILE_OPTIONS, "Game options", "This game's profile and overrides.",
+                "game", true, false),
+        new Area(AREA_CONTROLS, "Controls", "Touch controls and game input options.", "controller",
+                true, false),
+        new Area(AREA_SAVES, "Saves", "Manage this game's saved data.", "saves", false, false),
+        new Area(AREA_FILES, "Files", "Game, save, and build data folders.", "storage", false, true),
+        new Area(AREA_HELP, "Help", "Game logs, diagnostics, and report.", "info", false, false),
+        new Area(AREA_ADVANCED, "Advanced", "Advanced per-game settings.", "settings", true, false)
     };
 
     private GamePage() {
