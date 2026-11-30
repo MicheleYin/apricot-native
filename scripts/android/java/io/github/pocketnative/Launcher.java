@@ -180,6 +180,8 @@ public final class Launcher extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         unpackProfiles();
+        Haptics.refresh(this);
+        Motion.refresh(this);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(PocketUi.background(this));
@@ -258,6 +260,7 @@ public final class Launcher extends Activity {
         root.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
         setContentView(root);
+        if (getWindow() != null) PadFocus.watch(getWindow());
         refresh();
         playShortcut(getIntent());
     }
@@ -4367,6 +4370,8 @@ public final class Launcher extends Activity {
         values.put("reverse_tilt_x", serializedSetting("reverse_tilt_x", "false"));
         values.put("reverse_tilt_y", serializedSetting("reverse_tilt_y", "false"));
         values.put("name", serializedSetting("name", "\"\""));
+        values.put("haptics", Haptics.hapticsOff(this) ? "false" : "true");
+        values.put("motion", Motion.motionReduced(this) ? "false" : "true");
         return values;
     }
 
@@ -4448,6 +4453,12 @@ public final class Launcher extends Activity {
 
         } else if ("paused-menu-screen".equals(id)) {
             putSetting("menu_bottom_screen", "bottom".equals(value) ? "true" : "false");
+        } else if ("haptics".equals(id)) {
+            Haptics.setHapticsOff(this, !"true".equals(value));
+            Haptics.refresh(this);
+        } else if ("motion".equals(id)) {
+            Motion.setMotionReduced(this, !"true".equals(value));
+            Motion.refresh(this);
         }
     }
 

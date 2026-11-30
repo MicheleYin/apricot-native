@@ -390,8 +390,10 @@ final class PocketUi {
         styleButton(context, view, kind, RADIUS_CONTROL);
         view.setFocusable(true);
         view.setClickable(true);
-        view.setOnClickListener(listener);
+        view.setOnClickListener(kind == Kind.PRIMARY || kind == Kind.DANGER
+                ? Feel.heavy(listener) : Feel.button(listener));
         pressed(view);
+        view.setOnKeyListener(Haptics.KEYS);
         return view;
     }
 
@@ -422,8 +424,10 @@ final class PocketUi {
             addView(label, labelParams);
             setIcon(drawableName);
             setContentDescription(text);
-            setOnClickListener(listener);
+            setOnClickListener(kind == Kind.PRIMARY || kind == Kind.DANGER
+                    ? Feel.heavy(listener) : Feel.button(listener));
             pressed(this);
+            setOnKeyListener(Haptics.KEYS);
         }
 
         void setText(CharSequence text) {
@@ -497,26 +501,32 @@ final class PocketUi {
         return bar;
     }
 
-    /** One settings / sheet row: emoji tile, title, optional value, chevron or switch. */
+    /**
+     * One settings / sheet row: Peanuts {@code pi_*} tile (or emoji fallback),
+     * title, optional value, chevron or switch.
+     */
     static final class Setting {
         final LinearLayout view;
         final TextView value;
+        final TextView tile;
         Switch toggle;
 
-        Setting(Context context, String emoji, String title, View.OnClickListener listener) {
+        Setting(Context context, String iconOrEmoji, String title, View.OnClickListener listener) {
             view = row(context);
             view.setPadding(dp(context, 10), dp(context, 7), dp(context, 10), dp(context, 7));
             view.setMinimumHeight(dp(context, 52));
             view.setBackground(ripple(context, round(context, Color.TRANSPARENT, RADIUS_CONTROL, 0, 0)));
-            view.setOnClickListener(listener);
+            view.setOnClickListener(Feel.row(listener));
             view.setClickable(true);
             view.setFocusable(true);
-            TextView tile = text(context, emoji == null ? "•" : emoji, 18, textColor(context), 400);
+            view.setOnKeyListener(Haptics.KEYS);
+            tile = text(context, iconOrEmoji == null ? "•" : iconOrEmoji, 18, textColor(context), 400);
             tile.setGravity(Gravity.CENTER);
             tile.setIncludeFontPadding(false);
             tile.setBackground(round(context, tonalSurface(context), 11, 0, 0));
             tile.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             view.addView(tile, new LinearLayout.LayoutParams(dp(context, 36), dp(context, 36)));
+            Icons.tile(tile, iconOrEmoji);
             LinearLayout column = column(context);
             column.setPadding(dp(context, 14), 0, dp(context, SPACE_2), 0);
             TextView titleView = text(context, title, TEXT_BODY, textColor(context), 600);
@@ -546,7 +556,10 @@ final class PocketUi {
                 android.widget.CompoundButton.OnCheckedChangeListener listener) {
             toggle = new Switch(context);
             toggle.setChecked(on);
-            toggle.setOnCheckedChangeListener(listener);
+            toggle.setOnCheckedChangeListener((button, checked) -> {
+                Feel.toggled(button, checked);
+                if (listener != null) listener.onCheckedChanged(button, checked);
+            });
             view.addView(toggle);
             return this;
         }

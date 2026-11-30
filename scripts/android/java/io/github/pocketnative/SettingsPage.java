@@ -487,21 +487,55 @@ final class SettingsPage {
         return titles;
     }
 
+    /** Peanuts {@code pi_*} name for a settings row; emoji only as last-resort fallback. */
     private static String emojiFor(String sectionId, String itemId) {
         String key = (sectionId + "/" + itemId).toLowerCase(Locale.ROOT);
-        if (key.contains("storage") || key.contains("folder") || key.contains("files")) return "📁";
-        if (key.contains("build") || key.contains("shader")) return "🔧";
-        if (key.contains("display") || key.contains("screen") || key.contains("layout")) return "🖥";
-        if (key.contains("control") || key.contains("input") || key.contains("touch")) return "🎮";
-        if (key.contains("audio") || key.contains("sound")) return "🔊";
-        if (key.contains("save")) return "💾";
-        if (key.contains("performance") || key.contains("frame") || key.contains("speed")) return "⏱";
-        if (key.contains("network") || key.contains("update")) return "🌐";
-        if (key.contains("help") || key.contains("about") || key.contains("log")) return "ℹ";
-        if (key.contains("key") || key.contains("aes")) return "🔑";
-        if (key.contains("system") || key.contains("3ds")) return "⚙️";
-        if (key.contains("library") || key.contains("game")) return "📚";
-        if (key.contains("advanced")) return "🛠";
-        return "•";
+        if (key.contains("haptic")) return "controller";
+        if (key.contains("motion")) return "play";
+        if (key.contains("storage") || key.contains("folder") || key.contains("files")
+                || key.contains("packs") || key.contains("originals")) return "folder";
+        if (key.contains("build") || key.contains("shader") || key.contains("precache")) {
+            return "build";
+        }
+        if (key.contains("bottom-screen") || key.contains("companion")) return "companion";
+        if (key.contains("display") || key.contains("screen") || key.contains("layout")
+                || key.contains("orientation") || key.contains("aspect")
+                || key.contains("resolution") || key.contains("smooth")) {
+            return "display";
+        }
+        if (key.contains("control") || key.contains("input") || key.contains("touch")
+                || key.contains("stick") || key.contains("dpad") || key.contains("buttons")
+                || key.contains("tilt") || key.contains("cursor")) {
+            return "controller";
+        }
+        if (key.contains("save")) return "saves";
+        if (key.contains("performance") || key.contains("frame") || key.contains("speed")
+                || key.contains("power") || key.contains("fps") || key.contains("interpolat")
+                || key.contains("clock") || key.contains("building") || key.contains("saving")) {
+            return "gauge";
+        }
+        if (key.contains("update") || key.contains("download")) return "download";
+        if (key.contains("help") || key.contains("about") || key.contains("log")
+                || key.contains("diagnos")) {
+            return "info";
+        }
+        if (key.contains("key") || key.contains("aes")) return "key";
+        if (key.contains("system") || key.contains("3ds") || key.contains("console")
+                || key.contains("name")) {
+            return "console";
+        }
+        if (key.contains("library") || key.contains("game") || key.contains("rescan")) {
+            return "library";
+        }
+        if (key.contains("advanced") || key.contains("settings")) return "settings";
+        if ("library".equals(sectionId)) return "library";
+        if ("storage".equals(sectionId)) return "storage";
+        if ("display".equals(sectionId)) return "display";
+        if ("performance".equals(sectionId)) return "gauge";
+        if ("controls".equals(sectionId)) return "controller";
+        if ("app".equals(sectionId)) return "settings";
+        if ("system".equals(sectionId)) return "console";
+        if ("diagnostics".equals(sectionId)) return "info";
+        return "settings";
     }
 }
