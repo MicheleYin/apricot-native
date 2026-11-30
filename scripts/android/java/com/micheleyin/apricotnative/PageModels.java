@@ -414,20 +414,25 @@ final class PageModels {
         sections.add(section("about", "About", "apricot",
                 "Versions, credits, and what this app is built on",
                 new Info("about-app", "Apricot Native " + pocket,
-                        "A 3DS emulator for Android handhelds. Packs, originals, and keys stay on this device.",
-                        "about apricot native 3ds emulator version"),
-                new Info("about-zakuro", "Zakuro engine " + BuildInfo.ZAKURO_ENGINE,
-                        "Emulator core in engine/ (CPU, GPU, services, filesystems). Fork of "
+                        "AOT 3DS recompiler for Android handhelds (fork line "
+                                + BuildInfo.CARGO + ", based on Pocket Native "
+                                + BuildInfo.POCKET_NATIVE_BASE
+                                + "). Packs, originals, and keys stay on this device.",
+                        "about apricot native 3ds aot recompiler version fork"),
+                new Info("about-zakuro", "Zakuro host " + BuildInfo.ZAKURO_ENGINE,
+                        "Runtime host in engine/ for AOT-recompiled titles (CPU helpers, GPU, services, filesystems). Fork of "
                                 + BuildInfo.ZAKURO_UPSTREAM
-                                + " by fearkov. This is the engine version the APK runs — name it when sharing packs or comparing builds.",
-                        "about zakuro engine fearkov version fork credits"),
+                                + " by fearkov. Name this version when sharing packs or comparing builds.",
+                        "about zakuro engine host fearkov version fork credits"),
                 new Info("about-recompiler", "3dsrecomp " + BuildInfo.RECOMPILER,
                         "Ahead-of-time recompiler in recompiler/. Fork of "
                                 + BuildInfo.RECOMPILER_UPSTREAM
-                                + " by fearkov. Same workspace version as the Zakuro engine crates in this tree.",
-                        "about 3dsrecomp recompiler fearkov version credits"),
-                new Info("about-base", "Pocket Native",
-                        "Original base: Pocket Native by whovian64 — the 3DS Android recompiler app this tree grew from (Zakuro + 3dsrecomp on Android).",
+                                + " by fearkov. Same workspace version as the Zakuro host crates in this tree.",
+                        "about 3dsrecomp recompiler aot fearkov version credits"),
+                new Info("about-base", "Pocket Native " + BuildInfo.POCKET_NATIVE_BASE,
+                        "Original base: Pocket Native "
+                                + BuildInfo.POCKET_NATIVE_BASE
+                                + " by whovian64 — the 3DS Android AOT recompiler this Apricot fork grew from.",
                         "about pocket native whovian64 original base credits"),
                 new Info("about-origins", "Fork origins",
                         "Started from WINDROID-EMU/3dsrecomp (genrogamer), which put Zakuro and 3dsrecomp together. Android port began with gopnikcosmoslav2077 (#8).",
