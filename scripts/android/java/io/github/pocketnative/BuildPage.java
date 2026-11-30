@@ -18,8 +18,6 @@ final class BuildPage {
         void onBack();
         void onModeChanged(boolean updateExistingGames);
         void onChooseFolder();
-        void onPrecacheChanged(boolean enabled);
-        void onAddConsoleKeys();
         void onSelectAll(boolean selected);
         void onGameSelectionChanged(String gameId, boolean selected);
         void onStartBuild();
@@ -43,14 +41,12 @@ final class BuildPage {
         final boolean updating;
         final boolean building;
         final boolean backgroundBuild;
-        final boolean precache;
-        final boolean consoleKeysAvailable;
         final boolean sourceChosen;
         final boolean scanning;
         final boolean canStart;
+        final boolean showFolderTools;
         final String folderLabel;
         final String folderStatus;
-        final String consoleKeysStatus;
         final String listHelp;
         final String currentStatus;
         final String totalStatus;
@@ -60,25 +56,21 @@ final class BuildPage {
         final int totalProgress;
         final List<GameItem> games;
 
-        Model(boolean updating, boolean building, boolean backgroundBuild, boolean precache,
-                boolean consoleKeysAvailable, boolean sourceChosen, boolean scanning, boolean canStart,
-                String folderLabel, String folderStatus, String consoleKeysStatus, String listHelp,
+        Model(boolean updating, boolean building, boolean backgroundBuild,
+                boolean sourceChosen, boolean scanning, boolean canStart, boolean showFolderTools,
+                String folderLabel, String folderStatus, String listHelp,
                 String currentStatus, int currentProgress, String totalStatus, int totalProgress,
                 String progressNote, String failures, List<GameItem> games) {
             this.updating = updating;
             this.building = building;
             this.backgroundBuild = backgroundBuild;
-            this.precache = precache;
-            this.consoleKeysAvailable = consoleKeysAvailable;
             this.sourceChosen = sourceChosen;
             this.scanning = scanning;
             this.canStart = canStart;
+            this.showFolderTools = showFolderTools;
             this.folderLabel = or(folderLabel,
                     sourceChosen ? "Selected build folder" : "No folder chosen yet");
             this.folderStatus = or(folderStatus, "");
-            this.consoleKeysStatus = or(consoleKeysStatus, consoleKeysAvailable
-                    ? "Console keys: added"
-                    : "Console keys: none, needed for .cia files and encrypted games");
             this.listHelp = or(listHelp, "");
             this.currentStatus = or(currentStatus, "");
             this.totalStatus = or(totalStatus, "");
@@ -99,21 +91,23 @@ final class BuildPage {
         scroll.setFillViewport(true);
         LinearLayout page = PocketUi.page(context);
 
-        // Title + back live in the Launcher bar; mode toggle stays on-page.
-        View mode = PocketUi.button(context,
-                model.updating ? "New games" : "Update games", PocketUi.Kind.TONAL,
-                view -> callbacks.onModeChanged(!model.updating));
-        mode.setSelected(model.updating);
-        LinearLayout tools = PocketUi.row(context);
-        tools.setGravity(android.view.Gravity.CENTER_VERTICAL | android.view.Gravity.END);
-        tools.addView(mode, PocketUi.wrap());
-        page.addView(tools);
+        // Title + back live in the Launcher bar; mode toggle stays on-page for the queue.
+        if (model.showFolderTools) {
+            View mode = PocketUi.button(context,
+                    model.updating ? "New games" : "Update games", PocketUi.Kind.TONAL,
+                    view -> callbacks.onModeChanged(!model.updating));
+            mode.setSelected(model.updating);
+            LinearLayout tools = PocketUi.row(context);
+            tools.setGravity(android.view.Gravity.CENTER_VERTICAL | android.view.Gravity.END);
+            tools.addView(mode, PocketUi.wrap());
+            page.addView(tools);
+        }
 
         if (!model.listHelp.isEmpty()) {
             page.addView(PocketUi.small(context, model.listHelp), rowParams(context));
         }
 
-        if (!model.updating) {
+        if (model.showFolderTools && !model.updating) {
             page.addView(PocketUi.section(context, "Folders"),
                     PocketUi.gapTop(context, PocketUi.SECTION_GAP));
             LinearLayout folderCard = PocketUi.listCard(context);
@@ -127,90 +121,69 @@ final class BuildPage {
             if (!model.folderStatus.isEmpty()) {
                 folderCard.addView(PocketUi.small(context, model.folderStatus));
             }
-            CheckBox precache = new CheckBox(context);
-            precache.setText("Precache shaders");
-            precache.setTextColor(PocketUi.textColor(context));
-            precache.setTextSize(PocketUi.TEXT_BODY);
-            precache.setChecked(model.precache);
-            precache.setEnabled(!model.building);
-            precache.setOnCheckedChangeListener((button, checked) ->
-                    callbacks.onPrecacheChanged(checked));
-            folderCard.addView(precache, PocketUi.gapTop(context, PocketUi.SPACE_2));
-            folderCard.addView(PocketUi.small(context,
-                    "Works out the shaders a game's 3D models need, for it to build them the first time it starts instead of while you play. That first start takes longer."));
             page.addView(folderCard, rowParams(context));
         }
 
-        page.addView(PocketUi.section(context, "Console keys"),
-                PocketUi.gapTop(context, PocketUi.SECTION_GAP));
-        LinearLayout keyCard = PocketUi.listCard(context);
-        PocketUi.Setting keys = PocketUi.setting(context, "🔑", "aes_keys.txt", null)
-                .value(model.consoleKeysStatus);
-        keys.view.setClickable(false);
-        keys.view.setFocusable(false);
-        keyCard.addView(keys.view);
-        View addKeys = PocketUi.button(context, "Add console keys (aes_keys.txt)",
-                PocketUi.Kind.TONAL, view -> callbacks.onAddConsoleKeys());
-        addKeys.setEnabled(!model.building);
-        keyCard.addView(addKeys, PocketUi.gapTop(context, PocketUi.SPACE_2));
-        page.addView(keyCard, rowParams(context));
+        if (model.showFolderTools) {
+            page.addView(PocketUi.section(context, "Games"),
+                    PocketUi.gapTop(context, PocketUi.SECTION_GAP));
+            TextView formats = PocketUi.caption(context,
+                    model.updating
+                            ? "Rebuild games already in your library with this Pocket Native version."
+                            : "Supported dumps: " + String.join(", ", PageModels.ROM_EXTENSIONS)
+                                    + ". Settled game folders appear as Build needed in the library; "
+                                    + "loose dumps under the base folder join this queue without building until you Start.");
+            page.addView(formats, rowParams(context));
 
-        page.addView(PocketUi.section(context, "Games"),
-                PocketUi.gapTop(context, PocketUi.SECTION_GAP));
-        TextView formats = PocketUi.caption(context,
-                model.updating
-                        ? "Rebuild games already in your library with this Pocket Native version."
-                        : "Supported dumps: " + String.join(", ", PageModels.ROM_EXTENSIONS)
-                                + ". Settled game folders appear as Build needed in the library; "
-                                + "loose dumps under the base folder join this queue without building until you Start.");
-        page.addView(formats, rowParams(context));
+            if (model.games.size() > 1) {
+                page.addView(PocketUi.button(context, "Select all", PocketUi.Kind.QUIET,
+                        view -> callbacks.onSelectAll(model.games.stream()
+                                .anyMatch(game -> !game.selected))),
+                        rowParams(context));
+            }
+            LinearLayout games = PocketUi.listCard(context);
+            for (GameItem game : model.games) {
+                LinearLayout row = PocketUi.row(context);
+                row.setPadding(PocketUi.dp(context, 10), PocketUi.dp(context, 7),
+                        PocketUi.dp(context, 10), PocketUi.dp(context, 7));
+                row.setMinimumHeight(PocketUi.dp(context, 52));
+                TextView tile = PocketUi.tile(context, game.label, 36);
+                LinearLayout.LayoutParams tileParams = new LinearLayout.LayoutParams(
+                        PocketUi.dp(context, 36), PocketUi.dp(context, 36));
+                tileParams.rightMargin = PocketUi.dp(context, 14);
+                row.addView(tile, tileParams);
+                LinearLayout text = new LinearLayout(context);
+                text.setOrientation(LinearLayout.VERTICAL);
+                CheckBox check = new CheckBox(context);
+                check.setText(game.label);
+                check.setTextColor(PocketUi.textColor(context));
+                check.setTextSize(PocketUi.TEXT_BODY);
+                check.setTypeface(PocketUi.face(600));
+                check.setChecked(game.selected);
+                check.setEnabled(!model.building);
+                check.setOnCheckedChangeListener((button, checked) ->
+                        callbacks.onGameSelectionChanged(game.id, checked));
+                text.addView(check);
+                if (!game.detail.isEmpty()) text.addView(PocketUi.small(context, game.detail));
+                row.addView(text, PocketUi.weight());
+                games.addView(row);
+            }
+            if (model.games.isEmpty()) {
+                games.addView(PocketUi.small(context, "No games in the queue yet."));
+            }
+            page.addView(games, rowParams(context));
 
-        if (model.games.size() > 1) {
-            page.addView(PocketUi.button(context, "Select all", PocketUi.Kind.QUIET,
-                    view -> callbacks.onSelectAll(model.games.stream().anyMatch(game -> !game.selected))),
-                    rowParams(context));
+            long selected = model.games.stream().filter(game -> game.selected).count();
+            String startText = selected > 1 ? "Start, " + selected + " games" : "Start";
+            PocketUi.Action start = PocketUi.action(context, "ic_build", startText,
+                    PocketUi.Kind.PRIMARY, view -> callbacks.onStartBuild());
+            start.setEnabled(model.canStart && !model.building && selected > 0);
+            page.addView(start, PocketUi.gapTop(context, PocketUi.GAP));
         }
-        LinearLayout games = PocketUi.listCard(context);
-        for (GameItem game : model.games) {
-            LinearLayout row = PocketUi.row(context);
-            row.setPadding(PocketUi.dp(context, 10), PocketUi.dp(context, 7),
-                    PocketUi.dp(context, 10), PocketUi.dp(context, 7));
-            row.setMinimumHeight(PocketUi.dp(context, 52));
-            TextView tile = PocketUi.tile(context, game.label, 36);
-            LinearLayout.LayoutParams tileParams = new LinearLayout.LayoutParams(
-                    PocketUi.dp(context, 36), PocketUi.dp(context, 36));
-            tileParams.rightMargin = PocketUi.dp(context, 14);
-            row.addView(tile, tileParams);
-            LinearLayout text = new LinearLayout(context);
-            text.setOrientation(LinearLayout.VERTICAL);
-            CheckBox check = new CheckBox(context);
-            check.setText(game.label);
-            check.setTextColor(PocketUi.textColor(context));
-            check.setTextSize(PocketUi.TEXT_BODY);
-            check.setTypeface(PocketUi.face(600));
-            check.setChecked(game.selected);
-            check.setEnabled(!model.building);
-            check.setOnCheckedChangeListener((button, checked) ->
-                    callbacks.onGameSelectionChanged(game.id, checked));
-            text.addView(check);
-            if (!game.detail.isEmpty()) text.addView(PocketUi.small(context, game.detail));
-            row.addView(text, PocketUi.weight());
-            games.addView(row);
-        }
-        if (model.games.isEmpty()) {
-            games.addView(PocketUi.small(context, "No games in the queue yet."));
-        }
-        page.addView(games, rowParams(context));
-
-        long selected = model.games.stream().filter(game -> game.selected).count();
-        String startText = selected > 1 ? "Start, " + selected + " games" : "Start";
-        PocketUi.Action start = PocketUi.action(context, "ic_build", startText,
-                PocketUi.Kind.PRIMARY, view -> callbacks.onStartBuild());
-        start.setEnabled(model.canStart && !model.building && selected > 0);
-        page.addView(start, PocketUi.gapTop(context, PocketUi.GAP));
 
         if (model.building || model.backgroundBuild || !model.currentStatus.isEmpty()
-                || !model.totalStatus.isEmpty() || !model.failures.isEmpty()) {
+                || !model.totalStatus.isEmpty() || !model.failures.isEmpty()
+                || !model.showFolderTools) {
             page.addView(PocketUi.section(context, "Progress"),
                     PocketUi.gapTop(context, PocketUi.SECTION_GAP));
             LinearLayout progress = PocketUi.card(context);
