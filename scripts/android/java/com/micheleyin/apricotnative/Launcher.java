@@ -3240,14 +3240,15 @@ public final class Launcher extends Activity {
             return;
         }
         File save;
+        File latest;
         try {
             save = checkedSaveDirectory(folder);
+            latest = SaveArchive.latestBackup(getFilesDir(), folder, save);
         } catch (IOException error) {
             Toast.makeText(this, "Could not locate this game's save: " + error.getMessage(),
                     Toast.LENGTH_LONG).show();
             return;
         }
-        File latest = SaveArchive.latestBackup(getFilesDir(), folder, save);
         boolean hasSave = save.isDirectory();
         String override = prefs().getString(FolderLocations.saveKey(folder.getName()), "");
         boolean customFolder = override != null && !override.isEmpty();
