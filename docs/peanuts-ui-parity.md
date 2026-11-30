@@ -25,7 +25,7 @@ Branch `feature/android-app-feature-parity` already landed banana chrome, cover 
 | Peanuts screen | Pocket equivalent | Status |
 | --- | --- | --- |
 | Home / library grid (`Library.java`) | `LibraryPage` + `Launcher` | **Closer** — cover grid, banana bg, Y/long-press Manage, Build all…, empty setup; missing Not Supported / hidden filters, sort |
-| Settings hub (10 section tiles) | `SettingsPage` hub + `PageModels.deviceSettings` | **Closer** — hub → section; Pocket maps 3DS sections (no Users/Miis/Console Switch keys as-is) |
+| Settings shell (hub / sidebar / drawer) | `SettingsPage` + `SettingsShell` | **Matched modes** — tablet hub tiles, wide sidebar+detail, phone page+drawer (same thresholds as Peanuts); Pocket maps 3DS sections |
 | Settings search sheet | `SettingsPage.openSearch` | **Close** |
 | Game page (`GamePage` + `GameAreas`) | `GamePage` | **Partial** — missing Mods & Cheats, Companion area, L1/R1 step, Y-to-Play, Back-to-tiles nesting |
 | Per-game settings | Host-driven `SettingsPage` | **Closer** — icons on rows; value-dependent icons thin |
@@ -97,13 +97,14 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 
 | Peanuts | Pocket |
 | --- | --- |
-| Hub of 10 tiles (Library…About) | Hub of 9 3DS-mapped tiles |
+| Tablet hub / wide sidebar / phone drawer | **Same shell modes** via `SettingsShell` (600 / 196 dp) |
+| 10 sections (Library…About) | 9 3DS-mapped sections |
 | Feel + Smooth Experience under App | Haptics / Motion only |
 | About with cracked peanut art + tabs | Version / short blurb |
 | Value-dependent row icons | Mostly static `pi_*` names |
 | Help self-test / Q&A | Help copy thinner |
 
-**Plan:** keep 3DS section set; add Smooth Experience block; thicken About (badge, tabs if content exists); wire `BY_VALUE` icons; second-screen explain on focused rows.
+**Plan:** keep 3DS section set; add Smooth Experience block; thicken About; wire `BY_VALUE` icons; second-screen explain on focused rows.
 
 ---
 
@@ -172,7 +173,7 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 - Phase 0 Back/B + PadFocus dialogs
 - Phase 1 Icons + banana tokens
 - Phase 2 Feel / Haptics / Motion / FocusFrame
-- Phase 3 Settings hub + Help/About stubs
+- Phase 3 Settings shell (tablet hub / wide sidebar / phone drawer) + Help/About stubs
 - Phase 4 partial: cover grid, Manage, empty/banana, Look colours
 
 ### This branch (`cursor/peanuts-ui-parity-plan-82da`)
