@@ -791,6 +791,7 @@ public final class Launcher extends Activity {
             launcherSecondDisplay = new LauncherSecondDisplay(this, new LauncherSecondDisplay.Actions() {
                 @Override
                 public void primary() {
+                    // Keep label → action pairs in sync with secondDisplayState().
                     if (deviceSettingChoiceDialog != null && deviceSettingChoiceDialog.isShowing()) {
                         ListView choices = deviceSettingChoiceDialog.getListView();
                         int position = choices == null ? -1 : choices.getSelectedItemPosition();
@@ -805,16 +806,20 @@ public final class Launcher extends Activity {
                             gameSettingsDialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
                         }
                     } else if (gameSettingsPageVisible && activeGamePageFolder != null) {
+                        // "Back to game"
                         showGameDetails(activeGamePageFolder);
                     } else if (gameOverviewVisible && devicePage.getVisibility() == View.VISIBLE
                             && activeGamePageFolder != null) {
+                        // "Play" / "Build"
                         playOrBuild(activeGamePageFolder);
                     } else if (isBuildProgressVisible()) {
+                        // "Show library" — building filter so covers show progress
                         libraryFilter = LibraryReadiness.FILTER_BUILDING;
                         showLibrary();
                     } else if (devicePage.getVisibility() == View.VISIBLE) {
-                        showDevice(false);
+                        secondDisplaySettingsPrimary();
                     } else if (selectedGame != null) {
+                        // "Play" / "Build"
                         playOrBuild(selectedGame);
                     } else if (configuredGameRoot() == null) {
                         libraryFolderAction();
@@ -832,12 +837,19 @@ public final class Launcher extends Activity {
                             || (gameSettingsDialog != null && gameSettingsDialog.isShowing())) {
                         return;
                     } else if (gameSettingsPageVisible && activeGamePageFolder != null) {
+                        // Explain mode has no secondary; keep a safe back-to-game.
                         showGameDetails(activeGamePageFolder);
                     } else if (gameOverviewVisible && devicePage.getVisibility() == View.VISIBLE
                             && activeGamePageFolder != null) {
+                        // "Settings"
                         showGameSettingsPage(activeGamePageFolder,
                                 GamePage.AREA_PROFILE_OPTIONS);
+                    } else if (isBuildProgressVisible()) {
+                        // "Back to library" — all games, not game details
+                        libraryFilter = LibraryReadiness.FILTER_ALL;
+                        showLibrary();
                     } else if (selectedGame != null) {
+                        // "Details"
                         showGameDetails(selectedGame);
                     }
                 }
@@ -865,6 +877,34 @@ public final class Launcher extends Activity {
         return (deviceSettingChoiceDialog != null && deviceSettingChoiceDialog.isShowing())
                 || (gameSettingsChoiceDialog != null && gameSettingsChoiceDialog.isShowing())
                 || (gameSettingsDialog != null && gameSettingsDialog.isShowing());
+    }
+
+    /**
+     * Settings second-display primary: hub / focused setting → "Back to library";
+     * open section with no focused row → "Back to hub".
+     */
+    private void secondDisplaySettingsPrimary() {
+        if (deviceSettingsPage != null && deviceSettingsPage.atHub()) {
+            showDevice(false);
+            return;
+        }
+        DeviceSettingTag focused = deviceNavFocused
+                ? null : findDeviceSetting(devicePage, deviceFocusKey);
+        if (focused != null) {
+            // Label: "Back to library"
+            showDevice(false);
+            return;
+        }
+        // Label: "Back to hub"
+        if (deviceSettingsPage != null && deviceSettingsPage.consumeBack()) {
+            deviceAtHub = true;
+            updateLauncherSecondDisplay();
+            return;
+        }
+        deviceAtHub = true;
+        deviceNavFocused = false;
+        deviceSettingFocusLabel = "";
+        showDevice(true);
     }
 
     private static String gameSettingExplainBody(GameSettingInfo focused) {
