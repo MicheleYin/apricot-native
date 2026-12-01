@@ -298,6 +298,15 @@ pub fn run(mut args: Vec<String>) {
     }
     // the layout this game was left in, over the one used last
     (settings.layout, settings.swapped) = (game.layout.unwrap_or(settings.layout), game.swapped.unwrap_or(settings.swapped));
+    // Azahar-style secondary display: when dual is on and this game has no
+    // explicit swap, Top/Bottom pick which 3DS screen sits on the companion.
+    if game.swapped.is_none() {
+        match settings.secondary_display {
+            settings::SecondaryDisplay::Top => settings.swapped = true,
+            settings::SecondaryDisplay::Bottom => settings.swapped = false,
+            settings::SecondaryDisplay::Off => {}
+        }
+    }
     settings.frame_cap = game.frame_cap.unwrap_or(settings.frame_cap);
     let initial_game_controls = (settings.layout, settings.swapped, settings.frame_cap);
     // the menu's rotation over ZAKURO_PANEL_ROTATE, before the panel starts

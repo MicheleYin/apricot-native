@@ -5143,6 +5143,45 @@ public final class Launcher extends Activity {
         return new File(new File(getFilesDir(), "config"), "one-screen");
     }
 
+    /** Azahar-style secondary: off / bottom / top (aliases both, bottom-on-second). */
+    private String secondaryDisplayMode() {
+        if (oneScreen().exists()) {
+            return "off";
+        }
+        String raw = setting("secondary_display", "Bottom");
+        if ("\"Top\"".equals(raw) || "Top".equals(raw) || "top".equals(raw)) {
+            return "top";
+        }
+        if ("\"Off\"".equals(raw) || "Off".equals(raw) || "off".equals(raw)) {
+            return "off";
+        }
+        return "bottom";
+    }
+
+    private int secondaryDisplayChoiceIndex() {
+        String mode = secondaryDisplayMode();
+        if ("off".equals(mode)) return 0;
+        if ("top".equals(mode)) return 2;
+        return 1;
+    }
+
+    private void applySecondaryDisplaySetting(String value) {
+        String mode = "top".equals(value) ? "top"
+                : ("off".equals(value) || "both".equals(value)) ? "off" : "bottom";
+        File flag = oneScreen();
+        if ("off".equals(mode)) {
+            flag.getParentFile().mkdirs();
+            try {
+                new FileOutputStream(flag).close();
+            } catch (IOException ignored) {
+            }
+            putSetting("secondary_display", "\"Off\"");
+        } else {
+            flag.delete();
+            putSetting("secondary_display", "top".equals(mode) ? "\"Top\"" : "\"Bottom\"");
+        }
+    }
+
     private void showLibrary() {
         gameOverviewVisible = false;
         gameSettingsPageVisible = false;
@@ -5236,7 +5275,7 @@ public final class Launcher extends Activity {
                 setting("aspect", "\"Original\"").replace("\"", ""),
                 setting("resolution", serializedSettings.get("resolution")),
                 setting("smooth", "true"),
-                oneScreen().exists() ? "both" : "bottom-on-second",
+                oneScreen().exists() ? "off" : secondaryDisplayMode(),
                 "true".equals(setting("menu_bottom_screen", "false")) ? "bottom" : "main",
                 PageModels.touchControlsValue(setting("touch_controls", "\"auto\"")),
                 storageSummary(),
@@ -5673,16 +5712,7 @@ public final class Launcher extends Activity {
                 launcherSecondDisplay.settingChanged();
             }
         } else if ("screens".equals(id)) {
-            File flag = oneScreen();
-            if ("bottom-on-second".equals(value)) {
-                flag.delete();
-            } else {
-                flag.getParentFile().mkdirs();
-                try {
-                    new FileOutputStream(flag).close();
-                } catch (IOException ignored) {
-                }
-            }
+            applySecondaryDisplaySetting(value);
             // In-game SecondScreen reads config/one-screen; refresh companion chrome.
             ensureLauncherSecondDisplay();
             if (launcherSecondDisplay != null) {
@@ -5886,20 +5916,14 @@ public final class Launcher extends Activity {
                         launcherSecondDisplay.settingChanged();
                     }
                 }), "bottom screen second display launcher companion android");
-        addSearchable(displayGroup, choice("Screens", second ? "With a second display, the bottom screen can go on it by itself." : "For handhelds with a second display. This one has one.",
-                new String[] {"Bottom on the second", "Both on this one"}, oneScreen().exists() ? 1 : 0, second,
-                which -> {
-                    File flag = oneScreen();
-                    if (which == 0) {
-                        flag.delete();
-                    } else {
-                        flag.getParentFile().mkdirs();
-                        try {
-                            new FileOutputStream(flag).close();
-                        } catch (IOException ignored) {
-                        }
-                    }
-                }), "screens second display bottom both");
+        addSearchable(displayGroup, choice("Secondary display", second
+                        ? "Off: both 3DS screens on main (layouts apply, docked). Bottom/Top: that screen on the companion."
+                        : "For handhelds with a second display. This one has one.",
+                new String[] {"Off (both on main)", "Bottom screen", "Top screen"},
+                secondaryDisplayChoiceIndex(), second,
+                which -> applySecondaryDisplaySetting(
+                        which == 0 ? "off" : which == 2 ? "top" : "bottom")),
+                "screens secondary display azahar bottom top docked");
         addSearchable(displayGroup, choice("Paused menu screen",
                 second ? "Show the in-game menu over the bottom screen while paused. Both game screens stay in place; B, Back or Menu resumes the game."
                         : "Needs an active second display. Without one, the menu stays on the main screen.",
