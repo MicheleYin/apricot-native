@@ -958,7 +958,9 @@ final class SettingsPage {
         if (key.contains("bottom-screen") || key.contains("companion")) return "companion";
         if (key.contains("display") || key.contains("screen") || key.contains("layout")
                 || key.contains("orientation") || key.contains("aspect")
-                || key.contains("resolution") || key.contains("smooth")) {
+                || key.contains("resolution") || key.contains("smooth")
+                || key.contains("gpu_backend") || key.contains("gpu_driver")
+                || key.contains("gpu-driver")) {
             return "display";
         }
         if (key.contains("control") || key.contains("input") || key.contains("touch")
