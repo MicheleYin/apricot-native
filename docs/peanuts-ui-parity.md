@@ -14,7 +14,7 @@ Branch `feature/android-app-feature-parity` already landed banana chrome, cover 
 | Design system | `PUi.java` + banana `colors.xml` / `themes.xml` | `PocketUi.java` (aligned with `PUi`) + matching `bn_*` colours |
 | Icons | `pi_*` / `pis_*` (~94 / ~17) via `Icons` / in-game `Look` | Same counts vendored; `Icons.tile` on launcher rows |
 | Interactions | `Feel`, `Haptics`, `Motion`, `MenuFeel`, `FocusFrame`, `PadFocus` | Feel/Haptics/Motion/PadFocus/FocusFrame ported; **MenuFeel missing** |
-| In-game menu | Android overlay: `GameMenu`, `Rail`, `BottomMenu`, `Look` | Rust `menu.rs` Look greys + banana focus; no `pis_*` bitmaps |
+| In-game menu | Android overlay: `GameMenu`, `Rail`, `BottomMenu`, `Look` | Android `PauseMenu` PocketUi sheet + Rust `menu.rs` fallback |
 | Software keyboard | Host `TextInput` dialog | `GameKeyboard` (Material) + Rust `keyboard.rs` fallback |
 | Build / import | **No Build page** — `GameSheet` → cover strip + notification | Per-game Build/Update on Manage + game page; no Build all page |
 
@@ -56,7 +56,7 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 
 | Gap | Why it feels off | Fix |
 | --- | --- | --- |
-| In-game menu text-only | Rust menu never loads `pis_*` | Port `Look.icon` path or Android overlay menu |
+| In-game menu icons | Pause sheet uses `Icons.tile`; Rust overlay still text-only | Optional `pis_*` on pause rows / overlay |
 | MenuFeel missing | No focus tick / optional sine tones in-game | Port `MenuFeel` + App toggle |
 | Value-dependent settings icons | Peanuts `BY_VALUE` swaps icons with live state | Port `SettingsSections.icon(Place, value, on)` |
 | Game areas incomplete | No Mods/Cheats/Companion tiles | Add 3DS-appropriate areas + `pi_mods` / companion |
@@ -200,7 +200,7 @@ Detailed recipes: [§12](#12-feel-gaps-fix-plan-no-modcompanion).
 | --- | --- | --- |
 | Build/import | `Launcher.java`, `LibraryPage.java`, `GamePage.java`, `GameLibraryScan.java`, `Builder.java` | `GameSheet`, `Library`, `BuildPipeline`, `PackImportUi` |
 | Game page | `GamePage.java`, `Launcher.java`, `PadFocus.java` | `GamePage`, `GameAreas`, `PadFocus.tabStep` |
-| In-game | `frontend/src/menu.rs`, new `MenuFeel.java` | `ingame/Look`, `GameMenu`, `Rail`, `MenuFeel` |
+| In-game | `PauseMenu.java`, `MenuFeel.java`, `frontend/src/menu.rs` (Linux / fallback) | `ingame/Look`, `GameMenu`, `Rail`, `MenuFeel` |
 | Keyboard | `GameKeyboard.java`, `frontend/src/keyboard.rs` | `TextInput`, `PadFocus.Builder` |
 | Settings | `PageModels.java`, `SettingsPage.java`, `Launcher.java` prefs | `SettingsSections.BY_VALUE`, `SmoothItems`, `LibrarySettings` |
 
@@ -256,20 +256,18 @@ Icon drawables already match (`pi_*` 94 / `pis_*` 17). Remaining divergences are
 
 ---
 
-### 12.3 In-game menu — `pis_*` + MenuFeel
+### 12.3 In-game menu — PocketUi pause sheet (done on Android)
 
-**Peanuts:** `Look.icon` loads `pis_<name>` with REST/SELECTED/MENU inks. `MenuFeel` (`peanuts_panel` prefs): move/edge/select/tab/open/back → Haptics + optional sine tones. GameMenu / Rail call it on focus and confirm.
+**Peanuts:** `GameMenu` / `Rail` / `Look` / `MenuFeel` as Android Views over the game.
 
-**Pocket today:** Rust `menu.rs` has Look colours + `step_back`; text rows only; no MenuFeel; `pis_*` unused.
+**Pocket today:** Back/FN on Android opens `PauseMenu` — a blocking PocketUi sheet (same cards/type/radii as launcher Settings) with Picture / Speed / Controls / Game actions, Advanced sub-sheet, and `MenuFeel` haptics. Rust `menu.rs` remains for Linux handhelds and as a fallback if the sheet fails. Performance monitor stays `InGameStats`.
 
-**Fix (preferred path — stay in Rust menu short term)**
+**Follow-ups (optional)**
 
-1. **Icons:** decode `pis_*` vectors once in Java (`Look` helper or asset bake) → pass bitmaps/IDs into native via existing JNI/bridge, or rasterize to PNG assets under `assets/` at pack time. Map row kinds: play/pause/panel/save-up/buttons/log/stop/settings/back.
-2. **MenuFeel:** port `MenuFeel.java` into the **game** process (`Game` activity / shared prefs `peanuts_panel`: `menu_haptics` default on, `menu_sounds` default off). JNI hooks from `menu.rs` on focus step / activate / `step_back` / open.
-3. App Settings › Feel: add “Menu sounds” (and ensure in-game haptics follow launcher Haptics off).
-4. Medium term (optional): Android overlay `GameMenu`/`Rail` for pixel-identical chrome — not required if Rust paints `pis_*`.
-
-**PR sequence:** (a) MenuFeel prefs + JNI ticks without icons; (b) `pis_*` blit on rows. Risk: game-process prefs + AudioTrack on low-end devices — keep sounds off by default.
+1. Value-dependent `pi_*` / `pis_*` on pause rows (today: section icons via `Icons.tile`).
+2. Optional menu sine tones (Peanuts `MenuFeel` sounds; still off by default).
+3. Second-screen explain while the pause sheet is focused.
+4. Dark-mode sheet already follows `PocketUi.isDark`.
 
 ---
 

@@ -336,6 +336,7 @@ fn android_main(app: AndroidApp) {
     VM.store(app.vm_as_ptr(), Ordering::Relaxed);
     pocket_native::set_text_input_handler(android_text_input);
     pocket_native::set_stats_ui_handler(android_stats_ui);
+    pocket_native::set_pause_ui_handler(android_pause_ui);
     let _ = pocket_native::BEFORE_EXIT.set(finish);
     {
         let pad = pad.clone();
@@ -757,6 +758,32 @@ fn android_stats_ui() -> Result<bool, String> {
         let _ = env.exception_describe();
         let _ = env.exception_clear();
         return Err("the Android performance monitor failed".into());
+    }
+    result.map_err(|error| error.to_string())
+}
+
+fn android_pause_ui() -> Result<String, String> {
+    let vm_ptr = VM.load(Ordering::Relaxed);
+    let activity_ptr = ACTIVITY.load(Ordering::Relaxed);
+    if vm_ptr.is_null() || activity_ptr.is_null() {
+        return Err("the game screen is not available".into());
+    }
+    // SAFETY: android_main stored the VM and activity for the activity lifetime.
+    let vm = unsafe { JavaVM::from_raw(vm_ptr.cast()).map_err(|error| error.to_string())? };
+    let activity = unsafe { JObject::from_raw(activity_ptr.cast()) };
+    let mut env = vm.attach_current_thread_permanently().map_err(|error| error.to_string())?;
+    let result = (|| -> jni::errors::Result<String> {
+        let value = env.call_method(&activity, "presentPauseMenu", "()Ljava/lang/String;", &[])?
+            .l()?;
+        if value.is_null() {
+            return Ok("resume".into());
+        }
+        Ok(env.get_string(&value.into())?.into())
+    })();
+    if env.exception_check().unwrap_or(false) {
+        let _ = env.exception_describe();
+        let _ = env.exception_clear();
+        return Err("the Android pause menu failed".into());
     }
     result.map_err(|error| error.to_string())
 }
