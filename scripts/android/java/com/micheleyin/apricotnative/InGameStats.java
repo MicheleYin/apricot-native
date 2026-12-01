@@ -132,10 +132,9 @@ final class InGameStats {
             }
 
             LinearLayout page = PocketUi.page(activity);
-            page.addView(PocketUi.heading(activity, "Game settings"));
+            // Dialog title is already "Game settings".
             page.addView(PocketUi.small(activity,
-                    "Picture / Speed match Peanuts Graphics. Edits write the same TOML as the menu."),
-                    PocketUi.gapTop(activity, PocketUi.SPACE_2));
+                    "Picture / Speed match Peanuts Graphics. Edits write the same TOML as the menu."));
 
             for (Map.Entry<String, List<JSONObject>> entry : grouped.entrySet()) {
                 page.addView(PocketUi.section(activity, entry.getKey()),

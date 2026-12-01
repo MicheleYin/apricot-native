@@ -96,10 +96,8 @@ final class PauseMenu {
         File folder = gameFolder(activity);
         String title = folder == null ? "Settings" : folder.getName();
         LinearLayout page = PocketUi.page(activity);
-        page.addView(PocketUi.heading(activity, "Settings"));
-        page.addView(PocketUi.small(activity,
-                        PocketUi.joined("Paused", title)),
-                PocketUi.gapTop(activity, PocketUi.SPACE_2));
+        // Dialog title is already "Settings"; keep only the paused subtitle here.
+        page.addView(PocketUi.small(activity, PocketUi.joined("Paused", title)));
         page.addView(PocketUi.small(activity,
                         "Same Orchard Mist cards as the launcher. Live settings apply on resume; others ask to restart."),
                 PocketUi.gapTop(activity, PocketUi.SPACE_2));
@@ -222,11 +220,10 @@ final class PauseMenu {
             JSONObject snapshot = new JSONObject(encoded);
             JSONArray rows = snapshot.getJSONArray("rows");
             LinearLayout page = PocketUi.page(activity);
-            page.addView(PocketUi.heading(activity, "Advanced"));
+            // Dialog title is already "Advanced".
             page.addView(PocketUi.small(activity,
                             "Most of these need a restart. Reset advanced clears this game's "
-                                    + "overrides so Settings › Advanced applies again."),
-                    PocketUi.gapTop(activity, PocketUi.SPACE_2));
+                                    + "overrides so Settings › Advanced applies again."));
             Map<String, List<JSONObject>> grouped = new LinkedHashMap<>();
             for (int i = 0; i < rows.length(); i++) {
                 JSONObject row = rows.getJSONObject(i);
