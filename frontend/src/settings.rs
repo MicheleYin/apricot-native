@@ -202,9 +202,10 @@ pub struct Settings {
     /// or up and down.
     pub reverse_tilt_x: bool,
     pub reverse_tilt_y: bool,
-    /// buttons and sticks drawn over the screens, for a touch screen with
-    /// no gamepad.
-    pub touch_controls: bool,
+    /// buttons and sticks drawn over the screens: Auto (hide while a gamepad
+    /// is used or connected), On, or Off. Older toml used a bool.
+    #[serde(default, deserialize_with = "de_touch_controls")]
+    pub touch_controls: TouchControls,
     /// the owner's name games are told.
     pub name: String,
 }
@@ -236,10 +237,72 @@ impl Default for Settings {
             right_stick: RightStick::Cursor,
             reverse_tilt_x: false,
             reverse_tilt_y: false,
-            touch_controls: cfg!(target_os = "android"),
+            touch_controls: TouchControls::default_for_platform(),
             name: "Player".into(),
         }
     }
+}
+
+/// On-screen touch controls mode (Peanuts Auto / On / Off).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TouchControls {
+    Auto,
+    On,
+    Off,
+}
+
+impl TouchControls {
+    fn default_for_platform() -> Self {
+        if cfg!(target_os = "android") {
+            TouchControls::Auto
+        } else {
+            TouchControls::Off
+        }
+    }
+
+    /// Whether the overlay may draw for this mode given pad use / connection.
+    pub fn show(self, pad_used: bool, pad_connected: bool) -> bool {
+        match self {
+            TouchControls::Off => false,
+            TouchControls::On => true,
+            TouchControls::Auto => !pad_used && !pad_connected,
+        }
+    }
+}
+
+impl Default for TouchControls {
+    fn default() -> Self {
+        TouchControls::default_for_platform()
+    }
+}
+
+impl Serialize for TouchControls {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            TouchControls::Auto => serializer.serialize_str("auto"),
+            TouchControls::On => serializer.serialize_bool(true),
+            TouchControls::Off => serializer.serialize_bool(false),
+        }
+    }
+}
+
+fn de_touch_controls<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<TouchControls, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Raw {
+        Bool(bool),
+        Text(String),
+    }
+    Ok(match Raw::deserialize(deserializer)? {
+        Raw::Bool(true) => TouchControls::On,
+        Raw::Bool(false) => TouchControls::Off,
+        Raw::Text(s) => match s.to_ascii_lowercase().as_str() {
+            "auto" => TouchControls::Auto,
+            "on" | "true" => TouchControls::On,
+            "off" | "false" => TouchControls::Off,
+            _ => TouchControls::default_for_platform(),
+        },
+    })
 }
 
 /// a game's options by name, on or off, and its advanced settings when the

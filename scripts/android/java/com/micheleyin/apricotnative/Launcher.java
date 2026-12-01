@@ -1717,9 +1717,12 @@ public final class Launcher extends Activity {
             showBackChrome(title, () -> showGameDetails(folder));
             String note = "Default follows the global setting, this game's profile, or built-in defaults. "
                     + "Changes apply to this game only. Apricot Native " + version()
-                    + "\nD-pad: move · A / Enter: choose · B / Back: return.";
+                    + "\nD-pad: move · A / Enter: choose · B / Back: return · L1 / R1: other area · Y: Play.";
             if (GamePage.AREA_GRAPHICS.equals(areaId)) {
                 note += "\nGraphics groups Picture (layout) and Speed (frame cap). Aspect, resolution, and interpolation stay global under Settings.";
+            }
+            if (GamePage.AREA_CONTROLS.equals(areaId)) {
+                note += "\nUse Button mapping below to capture controller buttons for each 3DS face / shoulder key.";
             }
             SettingsPage.Model model = new SettingsPage.Model(title, subtitle, note,
                     gameSettingsSearchText, selectedSectionId, sections, true, true,
@@ -1784,6 +1787,26 @@ public final class Launcher extends Activity {
                         updateLauncherSecondDisplay();
                         chooseGameSetting(folder, settingId, info.label, row);
                     });
+                }
+            }
+            if (GamePage.AREA_CONTROLS.equals(areaId) && settings instanceof ViewGroup) {
+                ViewGroup host = (ViewGroup) settings;
+                View map = PocketUi.action(this, "controller", "Button mapping",
+                        PocketUi.Kind.TONAL, v -> ButtonMapUi.forGame(Launcher.this,
+                                folder.getAbsolutePath(), getFilesDir().getAbsolutePath(),
+                                name(folder),
+                                () -> showGameSettingsPage(folder, areaId)));
+                LinearLayout.LayoutParams mapParams = PocketUi.fill();
+                mapParams.setMargins(PocketUi.dp(this, PocketUi.SPACE_5),
+                        PocketUi.dp(this, PocketUi.SPACE_2),
+                        PocketUi.dp(this, PocketUi.SPACE_5),
+                        PocketUi.dp(this, PocketUi.SPACE_2));
+                // Prefer inserting under the scroll content when present.
+                View content = host.getChildCount() > 0 ? host.getChildAt(0) : host;
+                if (content instanceof ViewGroup) {
+                    ((ViewGroup) content).addView(map, 0, mapParams);
+                } else {
+                    host.addView(map, mapParams);
                 }
             }
             devicePage.removeAllViews();
@@ -3599,6 +3622,8 @@ public final class Launcher extends Activity {
         }
         Intent intent = new Intent(this, Game.class);
         intent.putExtra("game", folder.getAbsolutePath());
+        intent.putExtra("panel_pad", ControllerPrefs.panelPad(this));
+        intent.putExtra("quick_key", ControllerPrefs.quickKey(this));
         intent.putExtra("save", save.getPath());
         File shaderData = shaderDataDirectory(folder);
         if (shaderData != null) {
@@ -4803,7 +4828,7 @@ public final class Launcher extends Activity {
                 setting("smooth", "true"),
                 oneScreen().exists() ? "both" : "bottom-on-second",
                 "true".equals(setting("menu_bottom_screen", "false")) ? "bottom" : "main",
-                setting("touch_controls", "true"),
+                PageModels.touchControlsValue(setting("touch_controls", "\"auto\"")),
                 storageSummary(),
                 storageUsageSummary(),
                 gameRoot == null
@@ -4843,6 +4868,8 @@ public final class Launcher extends Activity {
                     startActivityForResult(openable(), PICK_KEYS);
                 } else if ("check-app-update".equals(actionId)) {
                     update();
+                } else if ("quick-menu-button".equals(actionId)) {
+                    QuickButton.row(Launcher.this, () -> showDevice(true));
                 }
             }
 
@@ -5013,6 +5040,7 @@ public final class Launcher extends Activity {
         values.put("name", serializedSetting("name", "\"\""));
         values.put("haptics", Haptics.hapticsOff(this) ? "false" : "true");
         values.put("motion", Motion.motionReduced(this) ? "false" : "true");
+        values.put("panel_pad", String.valueOf(ControllerPrefs.panelPad(this)));
         return values;
     }
 
@@ -5067,8 +5095,25 @@ public final class Launcher extends Activity {
                 || "show_fps".equals(id) || "show_performance".equals(id)
                 || "show_clock".equals(id) || "show_building".equals(id)
                 || "show_saving".equals(id) || "reverse_tilt_x".equals(id)
-                || "reverse_tilt_y".equals(id) || "touch-controls".equals(id)) {
-            putSetting("touch-controls".equals(id) ? "touch_controls" : id, value);
+                || "reverse_tilt_y".equals(id)) {
+            putSetting(id, value);
+        } else if ("touch-controls".equals(id)) {
+            String mode = PageModels.touchControlsValue(value);
+            if ("auto".equals(mode)) {
+                putSetting("touch_controls", "\"auto\"");
+            } else {
+                putSetting("touch_controls", mode);
+            }
+            ControllerPrefs.touchMode(this,
+                    "false".equals(mode) ? ControllerPrefs.TOUCH_OFF
+                            : "true".equals(mode) ? ControllerPrefs.TOUCH_ON
+                            : ControllerPrefs.TOUCH_AUTO);
+        } else if ("panel-pad".equals(id)) {
+            try {
+                ControllerPrefs.panelPad(this, Integer.parseInt(value));
+            } catch (NumberFormatException ignored) {
+                ControllerPrefs.panelPad(this, PadPanel.OPEN_BOTH);
+            }
         } else if ("power".equals(id) || "touch_speed".equals(id)
                 || "cursor".equals(id) || "buttons".equals(id)
                 || "left_stick".equals(id) || "dpad".equals(id)
@@ -5299,10 +5344,25 @@ public final class Launcher extends Activity {
                 "paused menu overlay second display bottom screen");
 
         LinearLayout controlsGroup = groups.get("Controls");
-        addSearchable(controlsGroup, choice("Touch controls", "Buttons and a circle pad on the screen. They hide while a gamepad is used.",
-                new String[] {"On", "Off"}, "false".equals(setting("touch_controls", "true")) ? 1 : 0, true,
-                which -> putSetting("touch_controls", which == 0 ? "true" : "false")),
-                "touch controls buttons circle pad gamepad");
+        String touchMode = PageModels.touchControlsValue(setting("touch_controls", "\"auto\""));
+        int touchWhich = "false".equals(touchMode) ? 2 : "true".equals(touchMode) ? 1 : 0;
+        addSearchable(controlsGroup, choice("Touch controls",
+                "Buttons and a circle pad on the screen. Auto hides them while a gamepad is connected or used.",
+                new String[] {"Auto", "On", "Off"}, touchWhich, true,
+                which -> {
+                    String value = which == 2 ? "false" : which == 1 ? "true" : "\"auto\"";
+                    putSetting("touch_controls", value);
+                    ControllerPrefs.touchMode(Launcher.this, which);
+                }),
+                "touch controls buttons circle pad gamepad auto");
+        addSearchable(controlsGroup, choice("Controller: pause menu",
+                "How a controller opens the in-game pause menu.",
+                PadPanel.OPEN_NAMES, ControllerPrefs.panelPad(this), true,
+                which -> ControllerPrefs.panelPad(Launcher.this, which)),
+                "controller pause menu home select start hold");
+        addSearchable(controlsGroup, PocketUi.action(this, "controller", "Quick menu button",
+                PocketUi.Kind.TONAL, v -> QuickButton.row(Launcher.this, null)),
+                "quick menu button controller thor pause");
 
         LinearLayout diagnosticsGroup = groups.get("Diagnostics");
         Button copyLogs = button("Copy game logs to Downloads", v -> copyLogs());
@@ -6180,6 +6240,31 @@ public final class Launcher extends Activity {
         boolean pageOverlay = LauncherNav.hasOverlay(gameSettingsPageVisible, gameOverviewVisible,
                 devicePage.getVisibility() == View.VISIBLE)
                 || (manageSheetDialog != null && manageSheetDialog.isShowing());
+        // L1 / R1 step game areas (Peanuts GamePage.step / PadFocus.tabStep).
+        int areaStep = PadFocus.tabStep(keyCode);
+        if (areaStep != 0 && gameSettingsPageVisible && activeGamePageFolder != null
+                && activeGameSettingsArea != null
+                && event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+            String next = GamePage.stepArea(activeGameSettingsArea, areaStep);
+            if (next != null && !next.equals(activeGameSettingsArea)) {
+                Haptics.play(devicePage, Haptics.Word.CLICK);
+                routeGameArea(activeGamePageFolder, next);
+            }
+            return true;
+        }
+        // Y plays / builds from the game overview (Peanuts playKey).
+        if (keyCode == KeyEvent.KEYCODE_BUTTON_Y && gameOverviewVisible
+                && activeGamePageFolder != null
+                && devicePage.getVisibility() == View.VISIBLE
+                && !gameSettingsPageVisible && !gameSavesPageVisible) {
+            if (event.getAction() == KeyEvent.ACTION_UP && event.getRepeatCount() == 0) {
+                View play = findTagged(devicePage, GamePage.PLAY_TAG);
+                if (play != null && play.isShown() && play.isEnabled()) {
+                    play.performClick();
+                }
+            }
+            return true;
+        }
         if (pageOverlay && event.getAction() == KeyEvent.ACTION_DOWN
                 && event.getRepeatCount() == 0 && keyCode == KeyEvent.KEYCODE_BUTTON_A) {
             View focused = getCurrentFocus();
@@ -6197,6 +6282,19 @@ public final class Launcher extends Activity {
             return true;
         }
         return super.dispatchKeyEvent(event);
+    }
+
+    private static View findTagged(View root, Object tag) {
+        if (root == null) return null;
+        if (tag.equals(root.getTag())) return root;
+        if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) root;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View found = findTagged(group.getChildAt(i), tag);
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     // ---- updating
