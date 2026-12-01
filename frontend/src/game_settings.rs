@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use crate::profile::{self, Profile};
 use crate::settings::{
     self, Advanced, Aspect, Buttons, Cursor, Dpad, GameSettings, Key, Layout, Power, RightStick,
-    Settings, Speed, Stick, Stretch, TouchControls,
+    Settings, Speed, Stick, Stretch, TouchControls, FRAME_CAPS,
 };
 
 #[derive(Clone)]
@@ -378,7 +378,7 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
     ));
 
     let cap = game.frame_cap.unwrap_or(global.frame_cap);
-    let mut caps = vec![20, 30, 60];
+    let mut caps: Vec<u32> = FRAME_CAPS.to_vec();
     if !caps.contains(&cap) {
         caps.push(cap);
         caps.sort_unstable();
@@ -977,6 +977,19 @@ mod tests {
         assert_eq!(
             rows.iter().find(|row| row["id"] == "frame_cap").unwrap()["requiresRestart"],
             false
+        );
+        let frame_choices: Vec<&str> = rows
+            .iter()
+            .find(|row| row["id"] == "frame_cap")
+            .unwrap()["choices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|choice| choice["value"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            frame_choices,
+            vec!["default", "15", "20", "30", "40", "45", "60", "90", "120"]
         );
         assert_eq!(
             rows.iter()
