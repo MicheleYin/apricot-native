@@ -384,8 +384,16 @@ fn set_up(own: &Path, folder: &Path, data: &Path, save: Option<&Path>, shader_da
     std::env::set_var("ZAKURO_FAST", "1");
     std::env::set_var("ZAKURO_DATA", data);
     if let Some(save) = save {
-        if let Err(error) = std::fs::create_dir_all(save) {
-            log::error!("could not prepare selected save folder {}: {error}", save.display());
+        // Do not create the save archive root. HostArchive::exists is the
+        // directory (and its .format sidecar); an empty pre-created folder is
+        // treated as already formatted, so new games never call
+        // FormatThisUserSaveData and then fail to open save files. Upstream
+        // Pocket Native never pre-creates savedata. Parents may be created so
+        // a user-chosen folder under a new root can still format on first use.
+        if let Some(parent) = save.parent() {
+            if let Err(error) = std::fs::create_dir_all(parent) {
+                log::error!("could not prepare save parent {}: {error}", parent.display());
+            }
         }
         std::env::set_var("ZAKURO_SAVEDATA", save);
     }
