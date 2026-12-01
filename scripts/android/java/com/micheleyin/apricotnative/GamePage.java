@@ -142,8 +142,74 @@ final class GamePage {
 
     /** Tag on the primary Play / Build action for Y-to-Play (Peanuts GamePage.playKey). */
     static final Object PLAY_TAG = new Object();
+    private static final Object BUILD_STATUS_TAG = new Object();
+    private static final Object BUILD_STRIP_TAG = new Object();
+    private static final Object BUILD_DETAIL_TAG = new Object();
+    private static final Object BUILD_PERCENT_TAG = new Object();
 
     private GamePage() {
+    }
+
+    /**
+     * Update in-progress build chrome without recreating the page (which would
+     * re-decode {@code icon.png} and flash the cover).
+     * @return false when the overview has no live-build views (caller should rebuild).
+     */
+    static boolean updateLiveBuild(View root, String status, String detail, int percent,
+            boolean indeterminate) {
+        if (root == null) return false;
+        TextView readiness = findTagged(root, BUILD_STATUS_TAG);
+        ProgressBar strip = findTaggedProgress(root, BUILD_STRIP_TAG);
+        if (readiness == null || strip == null) return false;
+        PocketUi.status(readiness, status, PocketUi.accentColor(root.getContext()));
+        strip.setVisibility(View.VISIBLE);
+        strip.setIndeterminate(indeterminate);
+        if (!indeterminate) {
+            strip.setMax(100);
+            strip.setProgress(Math.max(0, Math.min(100, percent)));
+        }
+        TextView detailView = findTagged(root, BUILD_DETAIL_TAG);
+        if (detailView != null) {
+            String text = detail == null || detail.isEmpty() ? status : detail;
+            detailView.setText(text);
+            detailView.setVisibility(View.VISIBLE);
+        }
+        TextView percentView = findTagged(root, BUILD_PERCENT_TAG);
+        if (percentView != null) {
+            if (!indeterminate && percent >= 0) {
+                percentView.setText(percent + " %");
+                percentView.setVisibility(View.VISIBLE);
+            } else {
+                percentView.setVisibility(View.GONE);
+            }
+        }
+        return true;
+    }
+
+    private static TextView findTagged(View root, Object tag) {
+        if (root == null) return null;
+        if (tag.equals(root.getTag()) && root instanceof TextView) return (TextView) root;
+        if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) root;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                TextView found = findTagged(group.getChildAt(i), tag);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static ProgressBar findTaggedProgress(View root, Object tag) {
+        if (root == null) return null;
+        if (tag.equals(root.getTag()) && root instanceof ProgressBar) return (ProgressBar) root;
+        if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) root;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                ProgressBar found = findTaggedProgress(group.getChildAt(i), tag);
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     /** Area ids in hub order (for L1 / R1 stepping). */
@@ -249,23 +315,28 @@ final class GamePage {
                 ? PocketUi.accentColor(context)
                 : (model.ready ? PocketUi.leafColor(context) : PocketUi.accentColor(context));
         TextView readiness = PocketUi.status(context, model.launchStatus, readinessColor);
+        readiness.setTag(BUILD_STATUS_TAG);
         details.addView(readiness, PocketUi.gapTop(context, PocketUi.SPACE_2));
         if (model.building) {
             ProgressBar strip = Strip.card(context);
+            strip.setTag(BUILD_STRIP_TAG);
             strip.setMax(100);
             strip.setIndeterminate(model.buildIndeterminate || model.buildPercent < 0);
             if (!strip.isIndeterminate()) {
                 strip.setProgress(Math.max(0, Math.min(100, model.buildPercent)));
             }
             details.addView(strip, PocketUi.gapTop(context, PocketUi.SPACE_2));
-            if (!model.buildDetail.isEmpty()) {
-                details.addView(PocketUi.small(context, model.buildDetail),
-                        PocketUi.gapTop(context, PocketUi.SPACE_1));
-            }
-            if (!model.buildIndeterminate && model.buildPercent >= 0) {
-                details.addView(PocketUi.small(context, model.buildPercent + " %"),
-                        PocketUi.gapTop(context, PocketUi.SPACE_1));
-            }
+            TextView detail = PocketUi.small(context,
+                    model.buildDetail.isEmpty() ? model.launchStatus : model.buildDetail);
+            detail.setTag(BUILD_DETAIL_TAG);
+            details.addView(detail, PocketUi.gapTop(context, PocketUi.SPACE_1));
+            TextView percent = PocketUi.small(context,
+                    !model.buildIndeterminate && model.buildPercent >= 0
+                            ? model.buildPercent + " %" : "");
+            percent.setTag(BUILD_PERCENT_TAG);
+            percent.setVisibility(!model.buildIndeterminate && model.buildPercent >= 0
+                    ? View.VISIBLE : View.GONE);
+            details.addView(percent, PocketUi.gapTop(context, PocketUi.SPACE_1));
         }
         details.addView(PocketUi.chip(context, "Build · " + model.buildStatus),
                 PocketUi.gapTop(context, PocketUi.SPACE_2));
