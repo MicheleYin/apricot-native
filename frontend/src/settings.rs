@@ -30,6 +30,9 @@ pub fn strong() -> bool {
     })
 }
 
+/// Frame caps the menus offer (Peanuts pace list plus 15).
+pub const FRAME_CAPS: &[u32] = &[15, 20, 30, 40, 45, 60];
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Layout {
     BigTop,
@@ -155,6 +158,42 @@ pub enum Rotation {
     Off,
 }
 
+/// Host GPU API the player asked for. Android still presents with OpenGL ES
+/// until the Vulkan Presenter path is wired; the preference is stored and
+/// logged so custom Turnip/Mesa drivers can follow.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum GpuBackend {
+    #[default]
+    Auto,
+    Gles,
+    Vulkan,
+}
+
+impl GpuBackend {
+    /// Effective backend for this build: Auto resolves to GLES on Android.
+    pub fn effective(self) -> Self {
+        match self {
+            GpuBackend::Auto => {
+                if cfg!(target_os = "android") {
+                    GpuBackend::Gles
+                } else {
+                    GpuBackend::Vulkan
+                }
+            }
+            other => other,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            GpuBackend::Auto => "auto",
+            GpuBackend::Gles => "gles",
+            GpuBackend::Vulkan => "vulkan",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -169,6 +208,8 @@ pub struct Settings {
     /// how many times the console's resolution the GPU draws at, in
     /// quarters from 1 to 3.5, from the next start.
     pub resolution: f32,
+    /// OpenGL ES vs Vulkan (and Auto). See [`GpuBackend`].
+    pub gpu_backend: GpuBackend,
     /// pictures a second the panel is filled up to with ones halfway
     /// between each two of the top screen's, 30 or 60, 0 for none.
     pub interpolate_to: u32,
@@ -208,6 +249,9 @@ pub struct Settings {
     pub touch_controls: TouchControls,
     /// the owner's name games are told.
     pub name: String,
+    /// Global advanced speed hacks: used by every game that has no per-game
+    /// advanced override (then the title profile, then built-in defaults).
+    pub advanced: Option<Advanced>,
 }
 
 impl Default for Settings {
@@ -219,6 +263,7 @@ impl Default for Settings {
             stretched: Stretch::Off,
             aspect: Aspect::Original,
             resolution: if strong() { 2.0 } else { 1.0 },
+            gpu_backend: GpuBackend::Auto,
             interpolate_to: 0,
             show_fps: false,
             show_performance: false,
@@ -239,6 +284,7 @@ impl Default for Settings {
             reverse_tilt_y: false,
             touch_controls: TouchControls::default_for_platform(),
             name: "Player".into(),
+            advanced: None,
         }
     }
 }
@@ -476,10 +522,18 @@ impl Default for Advanced {
 }
 
 impl Advanced {
-    /// what a game runs with: the player's settings, else its profile's, else
-    /// the defaults.
-    pub fn of(game: &GameSettings, profile: &crate::profile::Profile) -> Advanced {
-        game.advanced.clone().or_else(|| profile.advanced.clone()).unwrap_or_default()
+    /// What a game runs with: per-game override, else global Settings advanced,
+    /// else the title profile's, else built-in defaults.
+    pub fn of(
+        game: &GameSettings,
+        profile: &crate::profile::Profile,
+        global: &Option<Advanced>,
+    ) -> Advanced {
+        game.advanced
+            .clone()
+            .or_else(|| global.clone())
+            .or_else(|| profile.advanced.clone())
+            .unwrap_or_default()
     }
 
     /// these with every speed hack a game could trip over off, and those that

@@ -26,27 +26,44 @@ public final class PageModelsTest {
         serializedSettings.put("reverse_tilt_x", "false");
         serializedSettings.put("reverse_tilt_y", "true");
         serializedSettings.put("name", "Player");
+        serializedSettings.put("gpu_backend", "auto");
+        serializedSettings.put("gpu_driver", "system");
+        serializedSettings.put("advanced_override", "true");
+        serializedSettings.put("advanced:frame_skip", "2");
+        serializedSettings.put("advanced:skip_bottom", "true");
+        serializedSettings.put("advanced:fast", "false");
         List<PageModels.Section> sections = PageModels.deviceSettings(new PageModels.DeviceValues(
                 "portrait", "SixteenNine", "2.5", "false", "bottom-on-second", "bottom",
                 "false", "/storage/games", "Total  ·  1.2 GB\n00040000  ·  800 MB",
                 "Selected game folder", false, serializedSettings));
 
         check(sectionIds(sections).equals(Arrays.asList(
-                "library", "storage", "display", "performance", "controls", "system",
+                "library", "storage", "display", "performance", "advanced", "controls", "system",
                 "app", "help", "about")),
-                "global settings hub includes App, Help, and About");
+                "global settings hub includes Advanced, App, Help, and About");
+        check(itemIds(sections, "advanced").containsAll(Arrays.asList(
+                "advanced:frame_skip", "advanced:skip_bottom", "advanced:fast", "advanced-reset")),
+                "Advanced exposes global speed-hack defaults and a reset action");
+        setting(sections, "advanced", "advanced:frame_skip", "2", "0", "1", "2", "3");
+        setting(sections, "advanced", "advanced:skip_bottom", "true", "false", "true");
+        setting(sections, "advanced", "advanced:fast", "false", "false", "true");
+        check(item(sections, "advanced", "advanced-reset") instanceof PageModels.Action
+                && item(sections, "advanced", "advanced-reset").enabled,
+                "Reset advanced defaults is enabled when a global override exists");
         check(itemIds(sections, "performance").equals(Arrays.asList(
-                "frame_cap", "power", "interpolate_to", "show_fps", "show_performance",
-                "show_clock", "show_building", "show_saving")),
-                "Performance exposes only supported serialized settings");
+                "gpu_backend", "gpu_driver", "install-gpu-driver", "remove-gpu-driver",
+                "frame_cap", "power", "interpolate_to", "show_performance",
+                "show_building", "show_saving")),
+                "Performance exposes GPU backend/driver rows and supported serialized settings");
         check(itemIds(sections, "controls").equals(Arrays.asList(
                 "touch_speed", "cursor", "buttons", "left_stick", "dpad", "right_stick",
                 "reverse_tilt_x", "reverse_tilt_y", "touch-controls", "panel-pad",
                 "quick-menu-button")),
                 "Controls keeps Touch Auto/On/Off, pause chords, and quick-menu button");
         check(itemIds(sections, "library").equals(Arrays.asList(
-                "game-discovery", "rescan-games", "free-up-space", "build_precache")),
-                "Library exposes rescan, free up space, and precache; Build is per-game only");
+                "game-discovery", "rescan-games", "free-up-space",
+                "hidden-games-summary", "manage-hidden-games", "build_precache")),
+                "Library exposes rescan, free up space, hidden games, and precache; Build is per-game only");
         check(item(sections, "library", "rescan-games") instanceof PageModels.Action
                 && item(sections, "library", "rescan-games").description.contains("without building"),
                 "library rescan lists games without building");
@@ -54,6 +71,14 @@ public final class PageModelsTest {
                 && item(sections, "library", "free-up-space").description.toLowerCase()
                         .contains("original dump"),
                 "library Free up space deletes built games' original dumps");
+        check(item(sections, "library", "hidden-games-summary") instanceof PageModels.Info
+                && item(sections, "library", "hidden-games-summary").description
+                        .contains("No games are hidden"),
+                "library reports when nothing is hidden");
+        check(item(sections, "library", "manage-hidden-games") instanceof PageModels.Action
+                && item(sections, "library", "manage-hidden-games").description.toLowerCase()
+                        .contains("show one title or all"),
+                "library can open the hidden-games sheet");
         setting(sections, "library", "build_precache", "true", "true", "false");
         check(item(sections, "storage", "choose-packs-folder") instanceof PageModels.Action
                 && item(sections, "storage", "choose-originals-folder") instanceof PageModels.Action
@@ -131,13 +156,20 @@ public final class PageModelsTest {
         setting(sections, "controls", "panel-pad", "0", "0", "1", "2", "3");
         check(item(sections, "controls", "quick-menu-button") instanceof PageModels.Action,
                 "Controls has a Quick menu button action");
-        setting(sections, "performance", "frame_cap", "60", "20", "30", "60");
+        setting(sections, "performance", "gpu_backend", "auto",
+                "auto", "gles", "vulkan");
+        setting(sections, "performance", "gpu_driver", "system", "system");
+        check(item(sections, "performance", "install-gpu-driver") instanceof PageModels.Action,
+                "Performance can install a custom GPU driver zip");
+        check(item(sections, "performance", "remove-gpu-driver") instanceof PageModels.Action
+                && !item(sections, "performance", "remove-gpu-driver").enabled,
+                "Remove GPU driver stays off when System is picked");
+        setting(sections, "performance", "frame_cap", "60",
+                "15", "20", "30", "40", "45", "60");
         setting(sections, "performance", "power", "Performance",
                 "Saver", "Balanced", "Performance");
         setting(sections, "performance", "interpolate_to", "0", "0", "30", "60");
-        setting(sections, "performance", "show_fps", "false", "false", "true");
         setting(sections, "performance", "show_performance", "true", "false", "true");
-        setting(sections, "performance", "show_clock", "true", "false", "true");
         setting(sections, "performance", "show_building", "true", "false", "true");
         setting(sections, "performance", "show_saving", "false", "false", "true");
         setting(sections, "controls", "touch_speed", "Normal", "Slow", "Normal", "Fast");
@@ -152,8 +184,8 @@ public final class PageModelsTest {
         check(!((PageModels.Setting) item(sections, "display", "bottom-screen")).enabled
                 && !((PageModels.Setting) item(sections, "display", "screens")).enabled
                 && !((PageModels.Setting) item(sections, "display", "paused-menu-screen")).enabled
-                && !((PageModels.Setting) item(sections, "performance", "show_performance")).enabled,
-                "second-display settings are disabled when no second display exists");
+                && ((PageModels.Setting) item(sections, "performance", "show_performance")).enabled,
+                "second-display settings are disabled when no second display exists; Performance HUD stays available");
 
         List<PageModels.Section> withSecondDisplay = PageModels.deviceSettings(
                 new PageModels.DeviceValues("auto", "Original", "1.0", "true", "both", "main",
