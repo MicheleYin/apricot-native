@@ -260,15 +260,20 @@ sideways.
 
 ## The menu
 
-Every setting has a line of help at the bottom of the menu.
+On Android, Back / FN opens a **PocketUi Settings sheet** (same Orchard Mist
+cards as the launcher). Linux handhelds keep the Rust overlay menu; Android
+falls back to it if the sheet fails. Stick and D-pad move the focus; every
+row has a short help line.
 
-- **Display:** layout (big top, side by side, one screen, original size
+- **Picture:** layout (big top, side by side, one screen, original size
   and more), aspect ratio, render resolution, smooth scaling, frame
   interpolation, fps counter, clock and battery, shader and saving popups,
-  rotation, a performance HUD with frame-time history and 1% low, and the
-  paused menu on the bottom screen when a second screen is available
-- **Performance:** frame cap (20, 30 or 60, kept per game) and power
-  (saver, balanced, performance)
+  rotation, and the paused menu on the bottom screen when a second screen
+  is available
+- **Speed:** frame cap (20, 30 or 60, kept per game), power (saver,
+  balanced, performance), and **Performance HUD** — one On/Off toggle for
+  a Peanuts-style dark pill (FPS, level-coloured frame bars, 1% low, SoC
+  temp) while playing
 - **This game:** options from the game's profile, where it has some
 - **Controls:** touch cursor speed, the touch cursor shown or hidden
   (on two screens Auto shows it only while the stick moves it), Nintendo
@@ -277,9 +282,10 @@ Every setting has a line of help at the bottom of the menu.
   directions, the touch controls on Android, and **Button mapping**
 - **Game:** resume, advanced settings, reset, quit
 
-On a dual-screen handheld, the performance HUD appears on the bottom
-display when enabled. The paused menu can open there too; tap a row or its
-value to select or change it, or use the gamepad as usual.
+On a dual-screen handheld, the Performance HUD prefers the bottom display
+when one is available; otherwise it sits on the main screen. The pause
+sheet (or overlay) can open on the bottom screen too when that option is
+on.
 
 The layout and which screen is on top are kept per game, a game played
 for the first time starting with the last one used. Strong devices (PCs,
