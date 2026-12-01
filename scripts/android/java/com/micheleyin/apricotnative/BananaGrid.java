@@ -1,7 +1,7 @@
 package com.micheleyin.apricotnative;
 
 /**
- * Geometry for {@link BananaBackgroundView}: drifting tilted grid of bananas.
+ * Geometry for {@link BananaBackgroundView}: drifting tilted grid of apricot marks.
  * Plain Java so it can be unit-tested without Android.
  */
 final class BananaGrid {

@@ -33,6 +33,11 @@ Shipping launcher mark is the brand-board **App icon** raster
 [`tools/bake_logo.py`](../../tools/bake_logo.py). Adaptive icon
 background is `icon_background` (`#18171C`) in `colors.xml`.
 
+Traced SVGs (VTracer from those rasters) live next to them as
+`apricot-native-fruit.svg` / `apricot-native-icon-plate.svg`, and under
+[`assets/logo/source/`](../../assets/logo/source/). In-app wallpaper and
+setup badge use `ic_apricot.png` / `ic_apricot_happy.png` (same fruit).
+
 ## Code map
 
 - `PocketUi.java` + `res/values{,-night}/colors.xml` — launcher tokens

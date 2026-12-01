@@ -396,7 +396,11 @@ final class LibraryPage {
                 PocketUi.dp(context, 20), PocketUi.dp(context, 20));
         android.widget.ImageView badge = new android.widget.ImageView(context);
         int happy = context.getResources().getIdentifier(
-                "ic_banana_happy", "drawable", context.getPackageName());
+                "ic_apricot_happy", "drawable", context.getPackageName());
+        if (happy == 0) {
+            happy = context.getResources().getIdentifier(
+                    "ic_banana_happy", "drawable", context.getPackageName());
+        }
         if (happy != 0) {
             badge.setImageResource(happy);
             badge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);

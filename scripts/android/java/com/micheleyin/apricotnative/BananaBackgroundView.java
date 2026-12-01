@@ -124,7 +124,13 @@ final class BananaBackgroundView extends View implements Choreographer.FrameCall
     private Bitmap banana() {
         if (banana == null) {
             int px = Math.max(1, Math.round(BananaGrid.TILE_DP * density));
-            int id = getResources().getIdentifier("ic_banana", "drawable", getContext().getPackageName());
+            // Brand apricot mark (traced/baked PNG); fall back to legacy vector id.
+            int id = getResources().getIdentifier("ic_apricot", "drawable",
+                    getContext().getPackageName());
+            if (id == 0) {
+                id = getResources().getIdentifier("ic_banana", "drawable",
+                        getContext().getPackageName());
+            }
             banana = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888);
             if (id != 0) {
                 Drawable d = getContext().getDrawable(id);
