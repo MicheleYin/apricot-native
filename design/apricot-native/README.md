@@ -31,7 +31,13 @@ Shipping launcher mark is the brand-board **App icon** raster
 `*-mono.png`, `*-icon-plate.png`) bake into README / kit logos and
 `scripts/android/res/mipmap-*/ic_launcher*.png` via
 [`tools/bake_logo.py`](../../tools/bake_logo.py). Adaptive icon
-background is `icon_background` (`#18171C`) in `colors.xml`.
+background is `icon_background` (`#18171C`); the foreground is the brand
+plate flattened onto that same field so home-screen masks match the JPG.
+
+Traced SVGs (VTracer from those rasters) live next to them as
+`apricot-native-fruit.svg` / `apricot-native-icon-plate.svg`, and under
+[`assets/logo/source/`](../../assets/logo/source/). In-app wallpaper and
+setup badge use `ic_apricot.png` / `ic_apricot_happy.png` (same fruit).
 
 ## Code map
 

@@ -28,7 +28,10 @@ pub fn shown(settings: &crate::settings::Settings) -> [Option<[i32; 4]>; 2] {
     if !zakuro_gpu::second_window() {
         // a portrait window with the touch controls under the screens keeps
         // them to its top part, until a gamepad hides the controls
-        let portrait = settings.touch_controls && !PAD_USED.load(std::sync::atomic::Ordering::Relaxed) && size.1 > size.0;
+        let portrait = settings.touch_controls.show(
+            PAD_USED.load(std::sync::atomic::Ordering::Relaxed),
+            crate::input::PAD_CONNECTED.load(std::sync::atomic::Ordering::Relaxed),
+        ) && size.1 > size.0;
         let room = if portrait { (size.0, size.1 * 11 / 20) } else { size };
         let mut shown = areas(settings.layout, settings.swapped, settings.aspect, room);
         if portrait {

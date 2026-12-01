@@ -766,7 +766,12 @@ final class LauncherSecondDisplay {
 
         private void bindBuild(State state) {
             buildName.setText(state.title);
-            PocketUi.tileIcon(buildTile, state.icon);
+            // Keep the same Bitmap instance on the tile; re-applying every
+            // progress tick flashes the cover on some devices.
+            if (buildTile.getTag() != state.icon) {
+                PocketUi.tileIcon(buildTile, state.icon);
+                buildTile.setTag(state.icon);
+            }
             if (state.icon == null) {
                 buildTile.setText(letter(state.title));
             }
