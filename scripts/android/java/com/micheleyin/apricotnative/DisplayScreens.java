@@ -158,15 +158,21 @@ final class DisplayScreens {
     }
 
     /**
-     * Clip-on / add-on top screen: when the player chose to put the 3DS bottom on the
-     * second display, treat an unknown-size cable screen as the device add-on (peanuts
-     * Swap screens). Pocket maps that to Screens = "Bottom on the second".
+     * Peanuts {@code PeanutsPrefs.swapScreens}: when on, every cable screen counts as the
+     * device's clip-on add-on (Retroid Dual Screen), whatever size EDID reports. Default
+     * off — then only ≤ {@link ScreenRole#CLIP_ON_MAX_INCHES} cables are DEVICE; larger
+     * are TVs (#358).
+     * <p>
+     * Not {@code config/one-screen}: that Apricot flag only gates in-game
+     * {@link SecondScreen} (both 3DS panels on the main display). Peanuts keeps those
+     * concerns separate ({@code swap_screens} vs companion / game display choice).
      */
     private static boolean clipOnSetup(Context context) {
         try {
-            return !new java.io.File(context.getFilesDir(), "one_screen").exists();
+            return context.getSharedPreferences("launcher", Context.MODE_PRIVATE)
+                    .getBoolean("swap_screens", false);
         } catch (RuntimeException ignored) {
-            return true;
+            return false;
         }
     }
 
