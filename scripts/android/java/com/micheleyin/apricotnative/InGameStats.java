@@ -160,24 +160,37 @@ final class InGameStats {
                             selectedIndex = c;
                         }
                     }
-                    final int selected = selectedIndex;
-                    String shown = follows ? "Default" : choiceLabels.get(selected);
-                    PocketUi.Setting setting = PocketUi.setting(activity, "settings", label, view -> {
+                    final int[] selected = { selectedIndex };
+                    boolean needsRestart = row.optBoolean("requiresRestart", false);
+                    String shown = follows ? "Default" : choiceLabels.get(selected[0]);
+                    PocketUi.Setting[] hold = new PocketUi.Setting[1];
+                    hold[0] = PocketUi.setting(activity, "settings", label, view -> {
                         PocketUi.choose(activity, label, choiceLabels.toArray(new String[0]),
-                                selected, which -> {
+                                selected[0], which -> {
                                     boolean ok = GameSettingsBridge.set(
                                             folder.getAbsolutePath(),
                                             activity.getFilesDir().getAbsolutePath(),
                                             id,
                                             choiceValues.get(which));
-                                    if (ok) changed.set(true);
-                                    else {
+                                    if (ok) {
+                                        changed.set(true);
+                                        selected[0] = which;
+                                        String labelNow = choiceLabels.get(which);
+                                        hold[0].value(needsRestart
+                                                ? PocketUi.joined(labelNow, "Restart to apply")
+                                                : labelNow);
+                                        if (needsRestart) {
+                                            Toast.makeText(activity,
+                                                    "Restart the game to apply — unsaved progress will be lost",
+                                                    Toast.LENGTH_LONG).show();
+                                        }
+                                    } else {
                                         Toast.makeText(activity, "Could not save setting",
                                                 Toast.LENGTH_SHORT).show();
                                     }
                                 });
                     }).chevron(activity).value(shown);
-                    card.addView(setting.view);
+                    card.addView(hold[0].view);
                 }
                 page.addView(card, PocketUi.gapTop(activity, PocketUi.SPACE_2));
             }

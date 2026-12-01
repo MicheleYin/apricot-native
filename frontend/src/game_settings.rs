@@ -23,6 +23,21 @@ fn choice(label: impl Into<String>, value: impl Into<String>) -> Choice {
     }
 }
 
+/// Matches the in-game Advanced menu: only a few advanced flags apply live;
+/// language / region / resolution / the rest need a game restart.
+fn requires_restart(id: &str) -> bool {
+    match id {
+        "language" | "region" | "global:resolution" | "advanced-reset" => true,
+        _ if id.starts_with("advanced:") => {
+            !matches!(
+                &id["advanced:".len()..],
+                "skip_bottom" | "skip_right_eye" | "shown_only" | "frame_skip"
+            )
+        }
+        _ => false,
+    }
+}
+
 fn row(
     section: &str,
     id: &str,
@@ -37,6 +52,7 @@ fn row(
         "label": label,
         "value": value.into(),
         "followsDefault": follows_default,
+        "requiresRestart": requires_restart(id),
         "choices": choices.into_iter().map(|choice| json!({"label": choice.label, "value": choice.value})).collect::<Vec<_>>(),
     })
 }
@@ -956,6 +972,32 @@ mod tests {
         );
         assert_eq!(
             rows.iter().find(|row| row["id"] == "frame_cap").unwrap()["followsDefault"],
+            true
+        );
+        assert_eq!(
+            rows.iter().find(|row| row["id"] == "frame_cap").unwrap()["requiresRestart"],
+            false
+        );
+        assert_eq!(
+            rows.iter()
+                .find(|row| row["id"] == "advanced:frame_skip")
+                .unwrap()["requiresRestart"],
+            false
+        );
+        assert_eq!(
+            rows.iter()
+                .find(|row| row["id"] == "advanced:fast")
+                .unwrap()["requiresRestart"],
+            true
+        );
+        assert_eq!(
+            rows.iter().find(|row| row["id"] == "language").unwrap()["requiresRestart"],
+            true
+        );
+        assert_eq!(
+            rows.iter()
+                .find(|row| row["id"] == "global:resolution")
+                .unwrap()["requiresRestart"],
             true
         );
         assert_eq!(
