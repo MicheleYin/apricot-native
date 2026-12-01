@@ -181,6 +181,7 @@ public final class Launcher extends Activity {
     /** Game page › Saves: export / import / clear / per-game save folder. */
     private boolean gameSavesPageVisible;
     private SettingsPage deviceSettingsPage;
+    private SettingsPage gameSettingsPage;
     private boolean deviceAtHub = true;
     private BananaBackgroundView bananaBackground;
     private AlertDialog deviceSettingChoiceDialog;
@@ -1512,6 +1513,7 @@ public final class Launcher extends Activity {
         gameOverviewVisible = true;
         gameSettingsPageVisible = false;
         gameSavesPageVisible = false;
+        gameSettingsPage = null;
         gamesPage.setVisibility(View.GONE);
         devicePage.setVisibility(View.VISIBLE);
         showBackChrome(name(folder), this::returnToGameLibrary);
@@ -1658,9 +1660,12 @@ public final class Launcher extends Activity {
             Toast.makeText(this, "Close this game before changing its settings", Toast.LENGTH_LONG).show();
             return;
         }
-        if (!gameSettingsPageVisible || gameSettingsFocusFolder == null
-                || !gameSettingsFocusFolder.equals(folder)
-                || !areaId.equals(activeGameSettingsArea)) {
+        boolean samePage = gameSettingsPageVisible && gameSettingsFocusFolder != null
+                && gameSettingsFocusFolder.equals(folder)
+                && areaId.equals(activeGameSettingsArea);
+        PagePlace keep = samePage && gameSettingsPage != null
+                ? PagePlace.of(gameSettingsPage.contentScroll()) : null;
+        if (!samePage) {
             gameSettingsSearchText = "";
             gameSettingsSectionName = "";
             gameSettingsFocusId = "";
@@ -1766,7 +1771,7 @@ public final class Launcher extends Activity {
             SettingsPage.Model model = new SettingsPage.Model(title, subtitle, note,
                     gameSettingsSearchText, selectedSectionId, sections, true, true,
                     snapshot.optBoolean("advancedOverride", false));
-            View settings = SettingsPage.create(this, model, new SettingsPage.Callbacks() {
+            gameSettingsPage = SettingsPage.bind(this, model, new SettingsPage.Callbacks() {
                 @Override public void onAction(String actionId) {}
 
                 @Override public void onSettingChanged(String sectionId, String settingId, String value) {
@@ -1781,7 +1786,8 @@ public final class Launcher extends Activity {
                         gameSettingsFocusId = settingId;
                         gameSettingsSectionName = titleByGenerated.get(sectionId);
                         gameSettingsNavFocused = false;
-                        showGameSettingsPage(folder, areaId);
+                        refreshGameSettingsRowsInPlace(folder);
+                        updateLauncherSecondDisplay();
                     }
                 }
 
@@ -1822,6 +1828,7 @@ public final class Launcher extends Activity {
                     confirmResetAdvancedSettings(folder);
                 }
             });
+            View settings = gameSettingsPage.view();
             for (Map.Entry<String, JSONObject> entry : includedRows.entrySet()) {
                 GameSettingInfo info = gameSettingsRows.get(entry.getKey());
                 if (info == null) continue;
@@ -1861,24 +1868,29 @@ public final class Launcher extends Activity {
             devicePage.removeAllViews();
             devicePage.addView(settings, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            PocketUi.enter(settings);
-            settings.post(() -> {
-                View focus = null;
-                if (gameSettingsNavFocused) {
-                    focus = findFocusableText(settings, gameSettingsSectionName);
-                } else if (gameSettingsFocusId.startsWith("reset-")) {
-                    focus = findFocusableText(settings,
-                            "reset-advanced".equals(gameSettingsFocusId)
-                                    ? "Reset advanced settings only" : "Reset all game settings");
-                } else if (gameSettingsRows.containsKey(gameSettingsFocusId)) {
-                    GameSettingInfo row = gameSettingsRows.get(gameSettingsFocusId);
-                    focus = findFocusableDescription(settings, row.label + ":");
-                }
-                if (focus == null) focus = firstFocusable(settings);
-                if (focus != null) focus.requestFocus();
-            });
+            if (keep != null) {
+                keep.restore(gameSettingsPage.contentScroll());
+            } else {
+                PocketUi.enter(settings);
+                settings.post(() -> {
+                    View focus = null;
+                    if (gameSettingsNavFocused) {
+                        focus = findFocusableText(settings, gameSettingsSectionName);
+                    } else if (gameSettingsFocusId.startsWith("reset-")) {
+                        focus = findFocusableText(settings,
+                                "reset-advanced".equals(gameSettingsFocusId)
+                                        ? "Reset advanced settings only" : "Reset all game settings");
+                    } else if (gameSettingsRows.containsKey(gameSettingsFocusId)) {
+                        GameSettingInfo row = gameSettingsRows.get(gameSettingsFocusId);
+                        focus = findFocusableDescription(settings, row.label + ":");
+                    }
+                    if (focus == null) focus = firstFocusable(settings);
+                    if (focus != null) focus.requestFocus();
+                });
+            }
             updateLauncherSecondDisplay();
         } catch (org.json.JSONException | IllegalArgumentException error) {
+            gameSettingsPage = null;
             Toast.makeText(this, "Could not read this game's settings: " + error.getMessage(),
                     Toast.LENGTH_LONG).show();
             showLegacyGameSettingsFallback(folder);
@@ -1890,6 +1902,7 @@ public final class Launcher extends Activity {
         gameOverviewVisible = true;
         gameSettingsPageVisible = false;
         gameSavesPageVisible = false;
+        gameSettingsPage = null;
         if (devicePage.getVisibility() == View.VISIBLE) renderGameOverview();
         showGameSettingsLegacy(folder);
     }
@@ -2749,31 +2762,99 @@ public final class Launcher extends Activity {
             JSONArray choices = row.getJSONArray("choices");
             String[] labels = new String[choices.length()];
             String[] values = new String[choices.length()];
+            int selected = -1;
+            String current = row.optString("value", "");
+            boolean follows = row.optBoolean("followsDefault", false);
             for (int i = 0; i < choices.length(); i++) {
                 JSONObject choice = choices.getJSONObject(i);
                 labels[i] = choice.getString("label");
                 values[i] = choice.getString("value");
+                if (values[i].equals(current)
+                        || (follows && "default".equals(values[i]) && selected < 0)) {
+                    selected = i;
+                }
+            }
+            // Prefer the live value from the open page when rows were updated in place.
+            if (gameSettingsPage != null) {
+                for (PageModels.Section section : gameSettingsPage.sections()) {
+                    PageModels.Item item = gameSettingsPage.item(section.id, id);
+                    if (item instanceof PageModels.Setting) {
+                        PageModels.Setting setting = (PageModels.Setting) item;
+                        for (int i = 0; i < values.length; i++) {
+                            if (values[i].equals(setting.value)) {
+                                selected = i;
+                                break;
+                            }
+                        }
+                        break;
+                    }
+                }
             }
             gameSettingsChoiceDialog = PocketUi.dialog(this)
                     .setTitle(label)
-                    .setItems(labels, (dialog, which) -> {
+                    .setSingleChoiceItems(labels, selected, (dialog, which) -> {
                         if (titleIsRunning(folder)) {
-                            Toast.makeText(this, "Close this game before changing its settings", Toast.LENGTH_LONG).show();
+                            Toast.makeText(this, "Close this game before changing its settings",
+                                    Toast.LENGTH_LONG).show();
                             return;
                         }
-                        if (!GameSettingsBridge.set(folder.getAbsolutePath(), getFilesDir().getAbsolutePath(), id, values[which])) {
-                            Toast.makeText(this, "Could not save this game's setting", Toast.LENGTH_LONG).show();
+                        if (!GameSettingsBridge.set(folder.getAbsolutePath(),
+                                getFilesDir().getAbsolutePath(), id, values[which])) {
+                            Toast.makeText(this, "Could not save this game's setting",
+                                    Toast.LENGTH_LONG).show();
                             return;
                         }
-                        showGameSettings(folder);
+                        gameSettingsFocusId = id;
+                        refreshGameSettingsRowsInPlace(folder);
+                        dialog.dismiss();
+                        updateLauncherSecondDisplay();
                     })
                     .setNegativeButton("Cancel", null)
                     .create();
             gameSettingsChoiceDialog.setOnKeyListener((dialog, keyCode, event) ->
                     handleSettingsControllerKey(gameSettingsChoiceDialog, keyCode, event));
+            gameSettingsChoiceDialog.setOnDismissListener(dialog -> {
+                if (gameSettingsChoiceDialog == dialog) gameSettingsChoiceDialog = null;
+            });
             gameSettingsChoiceDialog.show();
         } catch (Exception error) {
             Toast.makeText(this, "Could not open this setting", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /**
+     * Re-read the game settings snapshot and patch visible rows in place so a
+     * value change does not rebuild the page (keeps scroll and focus).
+     */
+    private void refreshGameSettingsRowsInPlace(File folder) {
+        if (gameSettingsPage == null || folder == null) return;
+        String encoded = GameSettingsBridge.snapshot(folder.getAbsolutePath(),
+                getFilesDir().getAbsolutePath());
+        if (encoded == null) return;
+        try {
+            JSONObject snapshot = new JSONObject(encoded);
+            JSONArray rows = snapshot.getJSONArray("rows");
+            Map<String, String> sectionIdByTitle = new LinkedHashMap<>();
+            for (PageModels.Section section : gameSettingsPage.sections()) {
+                sectionIdByTitle.put(section.title, section.id);
+            }
+            for (int i = 0; i < rows.length(); i++) {
+                JSONObject row = rows.getJSONObject(i);
+                String sectionTitle = row.getString("section");
+                String sectionId = sectionIdByTitle.get(sectionTitle);
+                if (sectionId == null) continue;
+                String id = row.getString("id");
+                gameSettingsPage.applySettingValue(sectionId, id, row.getString("value"),
+                        row.optBoolean("followsDefault", false));
+                GameSettingInfo info = gameSettingsRows.get(id);
+                if (info != null) {
+                    gameSettingsRows.put(id, new GameSettingInfo(info.section, info.label,
+                            info.description, row.getString("value"),
+                            row.optBoolean("followsDefault", false), info.choices));
+                }
+            }
+            gameSettingsPage.setResetAdvancedEnabled(snapshot.optBoolean("advancedOverride", false));
+        } catch (org.json.JSONException ignored) {
         }
     }
 
@@ -2792,7 +2873,8 @@ public final class Launcher extends Activity {
                         Toast.makeText(this, "Could not reset this game's settings", Toast.LENGTH_LONG).show();
                     } else {
                         Toast.makeText(this, "Game settings reset", Toast.LENGTH_SHORT).show();
-                        showGameSettings(folder);
+                        refreshGameSettingsRowsInPlace(folder);
+                        updateLauncherSecondDisplay();
                     }
                 })
                 .setNegativeButton("Cancel", null)
@@ -2816,7 +2898,8 @@ public final class Launcher extends Activity {
                     } else if (!GameSettingsBridge.set(folder.getAbsolutePath(), getFilesDir().getAbsolutePath(), "advanced-reset", "default")) {
                         Toast.makeText(this, "Could not reset advanced settings", Toast.LENGTH_LONG).show();
                     } else {
-                        showGameSettings(folder);
+                        refreshGameSettingsRowsInPlace(folder);
+                        updateLauncherSecondDisplay();
                     }
                 })
                 .setNegativeButton("Cancel", null)
@@ -3338,6 +3421,7 @@ public final class Launcher extends Activity {
         gameOverviewVisible = true;
         gameSettingsPageVisible = false;
         gameSavesPageVisible = true;
+        gameSettingsPage = null;
         gamesPage.setVisibility(View.GONE);
         devicePage.setVisibility(View.VISIBLE);
         showBackChrome("Saves · " + name(folder), () -> showGameDetails(folder));
@@ -4939,6 +5023,7 @@ public final class Launcher extends Activity {
         gameOverviewVisible = false;
         gameSettingsPageVisible = false;
         gameSavesPageVisible = false;
+        gameSettingsPage = null;
         activeGamePageFolder = null;
         devicePage.setVisibility(View.GONE);
         gamesPage.setVisibility(View.VISIBLE);
@@ -4992,6 +5077,7 @@ public final class Launcher extends Activity {
         if (!shown) {
             deviceAtHub = true;
             deviceSettingsPage = null;
+            gameSettingsPage = null;
             deviceFocusSectionId = "";
             deviceFocusItemId = "";
             deviceSettingFocusLabel = "";
@@ -4999,9 +5085,12 @@ public final class Launcher extends Activity {
             showLibrary();
             return;
         }
+        PagePlace keep = deviceSettingsPage != null && !deviceSettingsPage.atHub()
+                ? PagePlace.of(deviceSettingsPage.contentScroll()) : null;
         gameOverviewVisible = false;
         gameSettingsPageVisible = false;
         gameSavesPageVisible = false;
+        gameSettingsPage = null;
         activeGamePageFolder = null;
         devicePage.setVisibility(View.VISIBLE);
         gamesPage.setVisibility(View.GONE);
@@ -5098,7 +5187,8 @@ public final class Launcher extends Activity {
                     deviceFocusItemId = "advanced-reset";
                     deviceSettingFocusLabel = "Reset advanced defaults";
                     applyDeviceSetting("advanced-reset", "default");
-                    showDevice(true);
+                    refreshDeviceAdvancedRowsInPlace();
+                    updateLauncherSecondDisplay();
                 }
             }
 
@@ -5110,7 +5200,17 @@ public final class Launcher extends Activity {
                 deviceFocusItemId = settingId == null ? "" : settingId;
                 deviceSettingFocusLabel = settingLabel(model.sections, sectionId, settingId);
                 applyDeviceSetting(settingId, value);
-                showDevice(true);
+                if (settingId != null && settingId.startsWith("advanced:")) {
+                    if (deviceSettingsPage != null) {
+                        deviceSettingsPage.applySettingValue(sectionId, settingId, value, false);
+                        deviceSettingsPage.applyActionState("advanced", "advanced-reset", true,
+                                "Clear the global advanced block so every game without its own "
+                                        + "override uses built-in (and title-profile) defaults again.");
+                    }
+                } else if (deviceSettingsPage != null) {
+                    deviceSettingsPage.applySettingValue(sectionId, settingId, value, false);
+                }
+                updateLauncherSecondDisplay();
             }
 
             @Override public void onSectionSelected(String sectionId) {
@@ -5164,45 +5264,68 @@ public final class Launcher extends Activity {
         }
         devicePage.removeAllViews();
         devicePage.addView(page);
-        PocketUi.enter(page);
-        page.post(() -> {
-            View focus = null;
-            if (deviceSettingsPage.atHub()) {
-                focus = firstFocusable(page);
-            } else {
-                focus = deviceNavFocused ? findFocusableText(page,
-                        DEVICE_SECTIONS[Math.max(0, Math.min(deviceSection, DEVICE_SECTIONS.length - 1))]) : null;
-                if (focus == null && deviceNavFocused) focus = findFocusableSpinner(page);
-                if (focus == null && !deviceSettingFocusLabel.isEmpty()) {
-                    focus = findFocusableDescription(page, deviceSettingFocusLabel + ":");
+        if (keep != null) {
+            keep.restore(deviceSettingsPage.contentScroll());
+        } else {
+            PocketUi.enter(page);
+            page.post(() -> {
+                View focus = null;
+                if (deviceSettingsPage.atHub()) {
+                    focus = firstFocusable(page);
+                } else {
+                    focus = deviceNavFocused ? findFocusableText(page,
+                            DEVICE_SECTIONS[Math.max(0, Math.min(deviceSection,
+                                    DEVICE_SECTIONS.length - 1))]) : null;
+                    if (focus == null && deviceNavFocused) focus = findFocusableSpinner(page);
+                    if (focus == null && !deviceSettingFocusLabel.isEmpty()) {
+                        focus = findFocusableDescription(page, deviceSettingFocusLabel + ":");
+                    }
+                    if (focus == null) focus = firstFocusable(page);
                 }
-                if (focus == null) focus = firstFocusable(page);
-            }
-            if (focus != null) focus.requestFocus();
-        });
+                if (focus != null) focus.requestFocus();
+            });
+        }
         updateLauncherSecondDisplay();
     }
 
     private void chooseDeviceSetting(String sectionId, PageModels.Setting setting) {
-        String[] labels = new String[setting.choices.size()];
-        int selected = -1;
-        for (int i = 0; i < setting.choices.size(); i++) {
-            PageModels.Choice choice = setting.choices.get(i);
-            labels[i] = choice.label;
-            if (choice.value.equals(setting.value)) selected = i;
+        // Prefer the live model row (value may have changed in place).
+        PageModels.Setting live = setting;
+        if (deviceSettingsPage != null) {
+            PageModels.Item item = deviceSettingsPage.item(sectionId, setting.id);
+            if (item instanceof PageModels.Setting) live = (PageModels.Setting) item;
         }
+        String[] labels = new String[live.choices.size()];
+        int selected = -1;
+        for (int i = 0; i < live.choices.size(); i++) {
+            PageModels.Choice choice = live.choices.get(i);
+            labels[i] = choice.label;
+            if (choice.value.equals(live.value)) selected = i;
+        }
+        final PageModels.Setting chosen = live;
         deviceSettingChoiceDialog = PocketUi.dialog(this)
-                .setTitle(setting.title)
+                .setTitle(chosen.title)
                 .setSingleChoiceItems(labels, selected, (dialog, which) -> {
-                    if (which >= 0 && which < setting.choices.size()) {
+                    if (which >= 0 && which < chosen.choices.size()) {
+                        String value = chosen.choices.get(which).value;
                         deviceSection = deviceSectionIndex(sectionId);
                         deviceNavFocused = false;
                         deviceFocusSectionId = sectionId;
-                        deviceFocusItemId = setting.id;
-                        deviceSettingFocusLabel = setting.title;
-                        applyDeviceSetting(setting.id, setting.choices.get(which).value);
+                        deviceFocusItemId = chosen.id;
+                        deviceSettingFocusLabel = chosen.title;
+                        applyDeviceSetting(chosen.id, value);
+                        if (deviceSettingsPage != null) {
+                            deviceSettingsPage.applySettingValue(sectionId, chosen.id, value, false);
+                            if (chosen.id.startsWith("advanced:")) {
+                                deviceSettingsPage.applyActionState("advanced", "advanced-reset",
+                                        true,
+                                        "Clear the global advanced block so every game without "
+                                                + "its own override uses built-in (and "
+                                                + "title-profile) defaults again.");
+                            }
+                        }
                         dialog.dismiss();
-                        showDevice(true);
+                        updateLauncherSecondDisplay();
                     }
                 })
                 .setNegativeButton("Cancel", null)
@@ -5213,6 +5336,26 @@ public final class Launcher extends Activity {
             if (deviceSettingChoiceDialog == dialog) deviceSettingChoiceDialog = null;
         });
         deviceSettingChoiceDialog.show();
+    }
+
+    /** Reload Advanced section values after clearing the global override, without rebuilding. */
+    private void refreshDeviceAdvancedRowsInPlace() {
+        if (deviceSettingsPage == null) return;
+        Map<String, String> values = new LinkedHashMap<>();
+        putGlobalAdvancedSerialized(values);
+        for (String key : PageModels.ADVANCED_SETTING_KEYS) {
+            String id = "advanced:" + key;
+            String value = values.get(id);
+            if (value == null) continue;
+            deviceSettingsPage.applySettingValue("advanced", id, value, true);
+        }
+        boolean override = "true".equalsIgnoreCase(values.get("advanced_override"));
+        deviceSettingsPage.applyActionState("advanced", "advanced-reset", override,
+                override
+                        ? "Clear the global advanced block so every game without its own "
+                                + "override uses built-in (and title-profile) defaults again."
+                        : "No global advanced override is set. Built-in defaults already apply "
+                                + "unless a game overrides them.");
     }
 
     private String deviceSectionId() {
