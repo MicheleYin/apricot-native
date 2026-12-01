@@ -9,7 +9,10 @@ use std::collections::HashSet;
 use crate::font::{rgba, Canvas};
 use crate::input::{self, A, B, DOWN, LEFT, MAPPED, RIGHT, UP};
 use crate::profile::Profile;
-use crate::settings::{Advanced, Aspect, Buttons, Cursor, Dpad, GameSettings, Key, Layout, Power, RightStick, Rotation, Settings, Speed, Stick, Stretch};
+use crate::settings::{
+    Advanced, Aspect, Buttons, Cursor, Dpad, GameSettings, Key, Layout, Power, RightStick,
+    Rotation, Settings, Speed, Stick, Stretch, FRAME_CAPS,
+};
 
 // Orchard Mist (PocketUi.java) — pause menu sheet over the game.
 const SHEET: [u8; 3] = [247, 249, 248];    // #F7F9F8 CARD
@@ -189,7 +192,6 @@ const LAYOUTS: [(Layout, bool, &str); 7] = [
     (Layout::BigBeside, false, "Big top, small beside"),
     (Layout::Original, false, "Original size"),
 ];
-const CAPS: [u32; 3] = [20, 30, 60];
 const RESOLUTIONS: [f32; 11] = [1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75, 3.0, 3.25, 3.5];
 /// the languages and regions in cfg's order.
 const LANGUAGES: [&str; 12] = ["Japanese", "English", "French", "German", "Italian", "Spanish", "Chinese (simplified)", "Korean", "Dutch", "Portuguese", "Russian", "Chinese (traditional)"];
@@ -458,7 +460,7 @@ fn change(field: Field, by: isize, settings: &mut Settings, game: &mut GameSetti
         Field::ShowBuilding => settings.show_building = !settings.show_building,
         Field::ShowSaving => settings.show_saving = !settings.show_saving,
         Field::Rotation => settings.rotation = step(&[Rotation::Auto, Rotation::Clockwise, Rotation::CounterClockwise, Rotation::Off], settings.rotation, by),
-        Field::FrameCap => settings.frame_cap = step(&CAPS, settings.frame_cap, by),
+        Field::FrameCap => settings.frame_cap = step(FRAME_CAPS, settings.frame_cap, by),
         Field::Power => settings.power = step(&[Power::Saver, Power::Balanced, Power::Performance], settings.power, by),
         Field::Option(index) => {
             let option = &profile.options[index];

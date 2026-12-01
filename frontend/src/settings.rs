@@ -30,6 +30,9 @@ pub fn strong() -> bool {
     })
 }
 
+/// Frame caps the menus offer (Peanuts pace list plus 15).
+pub const FRAME_CAPS: &[u32] = &[15, 20, 30, 40, 45, 60, 90, 120];
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Layout {
     BigTop,

@@ -192,8 +192,10 @@ final class StatsView {
     }
 
     private static void showFrameCapPicker(Activity activity, Host host) {
-        final String[] labels = {"20 FPS", "30 FPS", "60 FPS"};
-        final int[] values = {20, 30, 60};
+        final String[] labels = {
+                "15 FPS", "20 FPS", "30 FPS", "40 FPS", "45 FPS", "60 FPS", "90 FPS", "120 FPS"
+        };
+        final int[] values = {15, 20, 30, 40, 45, 60, 90, 120};
         PocketUi.choose(activity, "Frame cap", labels, -1, which -> {
             if (host != null && which >= 0 && which < values.length) {
                 host.setFrameCap(values[which]);
