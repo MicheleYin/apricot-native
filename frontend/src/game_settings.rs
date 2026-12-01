@@ -392,6 +392,14 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
             choice("Performance", "Performance"),
         ],
     ));
+    rows.push(row(
+        "Speed",
+        "global:show_performance",
+        "Performance HUD",
+        if global.show_performance { "true" } else { "false" },
+        false,
+        vec![choice("Off", "false"), choice("On", "true")],
+    ));
 
     rows.push(row(
         "Controls",
@@ -770,6 +778,11 @@ fn set_global(internal: &Path, id: &str, value: &str) -> Result<(), String> {
         }
         "show_fps" => {
             settings.show_fps = value.parse::<bool>().map_err(|_| "invalid show_fps")?;
+        }
+        "show_performance" => {
+            settings.show_performance = value
+                .parse::<bool>()
+                .map_err(|_| "invalid show_performance")?;
         }
         "show_clock" => {
             settings.show_clock = value

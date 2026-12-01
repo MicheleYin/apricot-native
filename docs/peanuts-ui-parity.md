@@ -260,7 +260,7 @@ Icon drawables already match (`pi_*` 94 / `pis_*` 17). Remaining divergences are
 
 **Peanuts:** `GameMenu` / `Rail` / `Look` / `MenuFeel` as Android Views over the game.
 
-**Pocket today:** Back/FN on Android opens `PauseMenu` — a blocking PocketUi sheet (same cards/type/radii as launcher Settings) with Picture / Speed / Controls / Game actions, Advanced sub-sheet, and `MenuFeel` haptics. Rust `menu.rs` remains for Linux handhelds and as a fallback if the sheet fails. Performance monitor stays `InGameStats`.
+**Pocket today:** Back/FN on Android opens `PauseMenu` — a blocking PocketUi sheet (same cards/type/radii as launcher Settings) with Picture / Speed / Controls / Game actions, Advanced sub-sheet, and `MenuFeel` haptics. Rust `menu.rs` remains for Linux handhelds and as a fallback if the sheet fails. Performance is one toggleable HUD (`show_performance`), not a separate monitor sheet.
 
 **Follow-ups (optional)**
 

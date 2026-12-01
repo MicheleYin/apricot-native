@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Pause-hosted stats + Peanuts-style game settings for the running NativeActivity.
- * Blocking entry point for the Rust menu's Performance monitor action.
+ * Kept for JNI callers; the in-game Speed menu uses the toggleable Performance HUD.
  */
 final class InGameStats {
     private static Game screen;
