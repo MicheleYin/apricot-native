@@ -83,10 +83,28 @@ public final class Game extends NativeActivity {
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        // Peanuts Companion.back: restore Screen-2 with the game after Home / other app.
+        SecondScreen.back(this);
+    }
+
+    @Override
+    protected void onStop() {
+        // Peanuts Companion.away: Presentations outlive activity stop; free Screen-2
+        // when Home or another app is in front (skip rotate/config recreation).
+        if (!isChangingConfigurations()) {
+            SecondScreen.away();
+        }
+        super.onStop();
+    }
+
+    @Override
     protected void onDestroy() {
         GameKeyboard.gone(this);
         InGameStats.gone(this);
         PauseMenu.gone(this);
+        SecondScreen.hide();
         super.onDestroy();
     }
 

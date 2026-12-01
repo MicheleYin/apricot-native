@@ -18,6 +18,10 @@ import android.view.WindowManager;
  * surface the renderer draws into and whose touches go to the 3DS's touch screen.
  * Only a {@link ScreenRole#DEVICE} display is used — never a TV or cast target.
  * The native methods are registered by frontend/src/android.rs.
+ * <p>
+ * A Presentation outlives its activity's stop, so Home / another app in front
+ * must explicitly free Screen-2 ({@link #away}) and restore it when the game
+ * returns ({@link #back}) — Peanuts {@code Companion.away} / {@code back}.
  */
 public final class SecondScreen implements SurfaceHolder.Callback, View.OnTouchListener {
     static native void surfaceReady(Surface surface);
@@ -28,6 +32,15 @@ public final class SecondScreen implements SurfaceHolder.Callback, View.OnTouchL
 
     /** kept so that it is not collected while it shows. */
     private static Presentation shown;
+
+    /**
+     * Secondary display should own Screen-2 for this run (set by {@link #show},
+     * cleared by {@link #hide} for Secondary → Off). Survives {@link #away}.
+     */
+    private static boolean desired;
+
+    /** Game activity is stopped (Home / other app); Presentation is off Screen-2. */
+    private static boolean away;
 
     /** Whether the in-game second-display Presentation is currently up. */
     public static boolean isShowing() {
@@ -40,15 +53,39 @@ public final class SecondScreen implements SurfaceHolder.Callback, View.OnTouchL
      * showing; surfaceDestroyed clears the native second window.
      */
     public static void hide() {
-        Presentation previous = shown;
-        shown = null;
-        if (previous == null) {
+        desired = false;
+        away = false;
+        dismissShown();
+    }
+
+    /**
+     * Game left the foreground ({@code Game.onStop}): take the companion off
+     * Screen-2 so Home or another app can use it. Peanuts {@code Companion.away}:
+     * a Presentation is not closed by its activity stopping.
+     */
+    public static void away() {
+        away = true;
+        if (shown == null) {
             return;
         }
-        try {
-            previous.dismiss();
-        } catch (RuntimeException ignored) {
+        Log.i("PocketNative", "game left the foreground: second screen off until back");
+        dismissShown();
+    }
+
+    /**
+     * Game is in front again ({@code Game.onStart}): restore the companion when
+     * this run still wants Secondary on. Peanuts {@code Companion.back}.
+     */
+    public static void back(Activity activity) {
+        if (!away) {
+            return;
         }
+        away = false;
+        if (!desired || activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            return;
+        }
+        Log.i("PocketNative", "game back in front: restoring second screen");
+        show(activity);
     }
 
     /**
@@ -60,18 +97,16 @@ public final class SecondScreen implements SurfaceHolder.Callback, View.OnTouchL
         if (target == null) {
             return false;
         }
+        desired = true;
+        away = false;
         Log.i("PocketNative", "second screen on " + DisplayScreens.describe(activity, target));
         activity.runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                Presentation previous = shown;
-                shown = null;
-                if (previous != null) {
-                    try {
-                        previous.dismiss();
-                    } catch (RuntimeException ignored) {
-                    }
+                if (away || !desired) {
+                    return;
                 }
+                dismissShown();
                 Presentation presentation = new Presentation(activity, target);
                 SurfaceView view = new SurfaceView(presentation.getContext());
                 SecondScreen screen = new SecondScreen();
@@ -98,6 +133,18 @@ public final class SecondScreen implements SurfaceHolder.Callback, View.OnTouchL
             }
         });
         return true;
+    }
+
+    private static void dismissShown() {
+        Presentation previous = shown;
+        shown = null;
+        if (previous == null) {
+            return;
+        }
+        try {
+            previous.dismiss();
+        } catch (RuntimeException ignored) {
+        }
     }
 
     @Override
