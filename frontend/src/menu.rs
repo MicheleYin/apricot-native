@@ -343,14 +343,17 @@ fn label(field: Field, settings: &Settings, game: &GameSettings, profile: &Profi
             .into(),
         ),
         Field::Resolution => ("Resolution", if settings.resolution == 1.0 { "Native".into() } else { format!("{}x", settings.resolution) }),
-        Field::Smooth => ("Smooth scaling", if settings.smooth { "On" } else { "Off" }.into()),
+        Field::Smooth => (
+            "Smooth filtering",
+            if settings.smooth { "On (softer)" } else { "Off (sharp)" }.into(),
+        ),
         Field::Stretch => (
-            "Fill the display",
+            "Stretch panels",
             match settings.stretched {
-                Stretch::Off => "Off",
-                Stretch::Top => "Top screen",
-                Stretch::Bottom => "Bottom screen",
-                Stretch::Both => "Both",
+                Stretch::Off => "Letterbox",
+                Stretch::Top => "Top panel",
+                Stretch::Bottom => "Bottom panel",
+                Stretch::Both => "Both panels",
             }
             .into(),
         ),
@@ -541,10 +544,10 @@ fn help(field: Field, profile: &Profile) -> &str {
             "Secondary display is on: this only swaps which panel shows which. Set Secondary display to Off (Android) for Big top / Side by side on one panel."
         }
         Field::Layout => "Where the screens go. A tap of L2 swaps them, FN or L3 with R1 switch to one big screen.",
-        Field::Aspect => "The screens' shape: as on the 3DS, by whole pixels, 4:3, 16:10, 16:9, stretched, or the top one's sides cropped.",
+        Field::Aspect => "The screens' shape: as on the 3DS, by whole pixels, 4:3, 16:10, 16:9, stretch to fill, or the top one's sides cropped. On dual-screen, only keep-shape vs stretch-to-fill apply.",
         Field::Resolution => "How sharp the 3D is drawn, times the 3DS's own. Higher takes more GPU. Restart the game for it.",
-        Field::Smooth => "Smooths the picture as it is scaled up. Off is sharper, with uneven pixels.",
-        Field::Stretch => "With a screen on each display, the screens stretched over theirs: no bars, but out of shape.",
+        Field::Smooth => "Filters pixels when scaling to the panel. Off keeps sharp (sometimes uneven) pixels.",
+        Field::Stretch => "With a screen on each display: letterbox to keep shape, or stretch one/both panels to fill (no bars, out of shape).",
         Field::Interpolate => "Fills in pictures halfway between a game's, up to 30 or 60 a second.",
         Field::MenuBottomScreen => "Puts the paused menu on the bottom screen, when a second screen is available.",
         Field::ShowPerformance => "Peanuts-style performance pill: FPS, frame bars, 1% low, temp, battery and clock while playing.",

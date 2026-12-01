@@ -305,9 +305,11 @@ Azahar-style: **Off (both on main)** enables full **Screen layout** (Big
 top, Side by side, …) on the main/top panel — useful when docked;
 **Bottom screen** / **Top screen** put that 3DS screen on the companion.
 While secondary is on, layout choices are kept for when you turn it Off;
-**Fill each display** still applies. The Performance HUD prefers the
-bottom display when one is available. The pause sheet can open on the
-bottom screen too when that option is on.
+**Stretch panels** letterboxes or fills each display, and Aspect collapses
+to keep-shape vs stretch-to-fill. **Smooth filtering** and **Render
+resolution** are always available (resolution needs a restart). The
+Performance HUD prefers the bottom display when one is available. The
+pause sheet can open on the bottom screen too when that option is on.
 
 The layout and which screen is on top are kept per game, a game played
 for the first time starting with the last one used. Strong devices (PCs,

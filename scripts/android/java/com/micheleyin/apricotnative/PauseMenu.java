@@ -170,16 +170,17 @@ final class PauseMenu {
 
     private static String pictureHint(boolean secondAvailable, boolean dualActive) {
         if (dualActive) {
-            return "Like Azahar: Secondary display puts one 3DS screen on the companion. "
-                    + "Off (both on main) enables Screen layout (Big top, Side by side, …) "
-                    + "— useful when docked. Top/Bottom choose which screen is on the second panel.";
+            return "Secondary on: Stretch panels letterboxes or fills each display. "
+                    + "Aspect Stretch to fill also fills both. Screen layout applies after "
+                    + "Secondary → Off (docked / both on main).";
         }
         if (secondAvailable) {
-            return "Secondary display is Off, so Screen layout applies on this panel. "
-                    + "Set Secondary to Bottom or Top screen to use the companion display.";
+            return "Secondary Off: Screen layout and Aspect ratio shape this panel. "
+                    + "Stretch panels is ready for when you enable the companion. "
+                    + "Render resolution needs a restart.";
         }
-        return "Same Orchard Mist cards as the launcher. Live settings apply on resume; "
-                + "others ask to restart.";
+        return "Aspect and Screen layout shape the picture; Stretch to fill fills the panel. "
+                + "Smooth filtering softens scaled pixels; Render resolution needs a restart.";
     }
 
     private static void addSettingSections(Game activity, LinearLayout page, File folder,
@@ -229,9 +230,9 @@ final class PauseMenu {
     }
 
     /**
-     * Azahar-shaped Picture rows: Secondary display only when a companion exists;
-     * Screen layout stays the full list (applies when secondary is Off). Fill each
-     * display only while a second window is live.
+     * Azahar-shaped Picture rows: Secondary / Stretch panels when a companion
+     * exists; full Screen layout always (noted when secondary is live). Dual
+     * aspect collapses to keep-shape vs stretch-to-fill — other ratios idle.
      */
     private static void adaptPictureRows(JSONArray rows, boolean secondAvailable,
             boolean dualActive) throws Exception {
@@ -243,17 +244,36 @@ final class PauseMenu {
                 continue;
             }
             if ("global:stretched".equals(id)) {
-                row.put("hide", !dualActive);
+                // Show whenever a companion can be used (pre-set before enabling).
+                row.put("hide", !secondAvailable);
                 continue;
             }
             if ("layout".equals(id) && dualActive) {
-                // Keep full layout choices (saved for Off / docked); note they are idle now.
                 String label = row.optString("label", "Screen layout");
                 if (!label.contains("when Off")) {
                     row.put("label", "Screen layout (when Off)");
                 }
+                continue;
+            }
+            if ("global:aspect".equals(id) && dualActive) {
+                // Dual path only honours letterbox vs Aspect Stretch (and Stretch panels).
+                String current = row.optString("value", "Original");
+                boolean stretch = "Stretch".equals(current);
+                row.put("value", stretch ? "Stretch" : "Original");
+                row.put("label", "Aspect ratio (dual)");
+                JSONArray choices = new JSONArray();
+                choices.put(choiceJson("Keep shape", "Original"));
+                choices.put(choiceJson("Stretch to fill", "Stretch"));
+                row.put("choices", choices);
             }
         }
+    }
+
+    private static JSONObject choiceJson(String label, String value) throws Exception {
+        JSONObject choice = new JSONObject();
+        choice.put("label", label);
+        choice.put("value", value);
+        return choice;
     }
 
     private static void showAdvanced(Game activity, File folder, AtomicBoolean changed,

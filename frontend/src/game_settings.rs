@@ -438,14 +438,16 @@ pub fn snapshot(folder: &Path, internal: &Path, global_gpu_driver: &str) -> Resu
             choice("4:3", "FourThree"),
             choice("16:10", "SixteenTen"),
             choice("16:9", "SixteenNine"),
-            choice("Stretch", "Stretch"),
-            choice("Crop", "Crop"),
+            // Distinct from Stretch panels: fills the layout area, not per-display.
+            choice("Stretch to fill", "Stretch"),
+            choice("Crop (4:3 middle)", "Crop"),
         ],
     ));
+    // Dual-screen only (PauseMenu hides when no companion): letterbox vs stretch each panel.
     rows.push(row(
         "Picture",
         "global:stretched",
-        "Fill each display",
+        "Stretch panels",
         match global.stretched {
             Stretch::Off => "Off",
             Stretch::Top => "Top",
@@ -454,10 +456,10 @@ pub fn snapshot(folder: &Path, internal: &Path, global_gpu_driver: &str) -> Resu
         },
         false,
         vec![
-            choice("Off", "Off"),
-            choice("Top only", "Top"),
-            choice("Bottom only", "Bottom"),
-            choice("Both", "Both"),
+            choice("Letterbox (keep shape)", "Off"),
+            choice("Top panel only", "Top"),
+            choice("Bottom panel only", "Bottom"),
+            choice("Both panels", "Both"),
         ],
     ));
     let resolution = if (global.resolution - 1.0).abs() < 0.01 {
@@ -468,7 +470,7 @@ pub fn snapshot(folder: &Path, internal: &Path, global_gpu_driver: &str) -> Resu
     rows.push(row(
         "Picture",
         "global:resolution",
-        "Resolution",
+        "Render resolution",
         resolution,
         false,
         [
@@ -493,10 +495,13 @@ pub fn snapshot(folder: &Path, internal: &Path, global_gpu_driver: &str) -> Resu
     rows.push(row(
         "Picture",
         "global:smooth",
-        "Smooth scaling",
+        "Smooth filtering",
         if global.smooth { "true" } else { "false" },
         false,
-        vec![choice("On", "true"), choice("Off", "false")],
+        vec![
+            choice("On (softer)", "true"),
+            choice("Off (sharp pixels)", "false"),
+        ],
     ));
     rows.push(row(
         "Picture",
@@ -1378,8 +1383,26 @@ mod tests {
         assert_eq!(
             rows.iter()
                 .find(|row| row["id"] == "global:stretched")
+                .unwrap()["label"],
+            "Stretch panels"
+        );
+        assert_eq!(
+            rows.iter()
+                .find(|row| row["id"] == "global:stretched")
                 .unwrap()["value"],
             "Off"
+        );
+        assert_eq!(
+            rows.iter()
+                .find(|row| row["id"] == "global:smooth")
+                .unwrap()["label"],
+            "Smooth filtering"
+        );
+        assert_eq!(
+            rows.iter()
+                .find(|row| row["id"] == "global:resolution")
+                .unwrap()["label"],
+            "Render resolution"
         );
         set(&folder, internal, "global:screens", "off").unwrap();
         assert!(internal.join("config").join("one-screen").is_file());
