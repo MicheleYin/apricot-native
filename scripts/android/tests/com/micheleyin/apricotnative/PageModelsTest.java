@@ -100,6 +100,14 @@ public final class PageModelsTest {
                 "About credits Peanuts Native as UI inspiration");
         check(sections.stream().allMatch(s -> s.icon != null && !s.icon.isEmpty()),
                 "every settings section has a hub icon");
+        check(sections.stream().allMatch(s -> s.summary != null && !s.summary.isEmpty()),
+                "every settings section has a second-display summary");
+        for (PageModels.Section section : sections) {
+            for (PageModels.Item row : section.items) {
+                check(row.description != null && !row.description.trim().isEmpty(),
+                        section.id + "/" + row.id + " needs a second-display description");
+            }
+        }
         check(item(sections, "system", "edit-console-name") instanceof PageModels.Action
                 && item(sections, "system", "edit-console-name").description.equals("Current name: Player"),
                 "3DS console name is editable from global settings");
