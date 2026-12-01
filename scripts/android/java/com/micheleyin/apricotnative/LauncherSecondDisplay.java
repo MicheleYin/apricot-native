@@ -198,8 +198,25 @@ final class LauncherSecondDisplay {
             } catch (RuntimeException ignored) {
             }
         }
+        // Peanuts BottomScreen.pause / leave: hide() only — "a new window flashes
+        // black" if dismissed. Dialogs and focus blips stay on that path.
         hidePanel();
         activeActivity = null;
+    }
+
+    /**
+     * Free Screen-2 for the game process's {@link SecondScreen} Presentation.
+     * <p>
+     * Peanuts keeps the launcher panel with {@code hide()} and only lets go after
+     * {@code Companion.tell} (handOff → hide once the game companion covers the
+     * display). Apricot has no that IPC: the 3DS bottom needs its own SurfaceView
+     * → ANativeWindow, and a still-attached launcher Presentation makes
+     * {@code SecondScreen.show} throw {@code InvalidDisplayException}. Dismiss
+     * before {@code startActivity} is the Apricot-shaped equivalent of Peanuts
+     * handing the display to the game.
+     */
+    void releaseForGame() {
+        dismissPanel();
     }
 
     void destroy() {
