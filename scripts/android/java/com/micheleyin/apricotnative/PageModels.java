@@ -112,13 +112,15 @@ final class PageModels {
         final String hiddenGamesSummary;
         /** Current values keyed by the serialized fields in frontend::settings::Settings. */
         final Map<String, String> serializedSettings;
+        /** System + installed custom Vulkan drivers (Turnip/Mesa zips). */
+        final List<Choice> gpuDriverChoices;
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
                 String screens, String pausedMenuScreen, String touchControls,
                 String storageSummary, String gameRootSummary, boolean secondDisplayAvailable) {
             this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
                     storageSummary, "No game data measured yet", gameRootSummary, "",
-                    secondDisplayAvailable, true, true, null, null, Collections.emptyMap());
+                    secondDisplayAvailable, true, true, null, null, Collections.emptyMap(), null);
         }
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
@@ -127,7 +129,8 @@ final class PageModels {
                 boolean bottomScreen) {
             this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
                     storageSummary, "No game data measured yet", gameRootSummary, "",
-                    secondDisplayAvailable, bottomScreen, true, null, null, Collections.emptyMap());
+                    secondDisplayAvailable, bottomScreen, true, null, null, Collections.emptyMap(),
+                    null);
         }
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
@@ -136,7 +139,7 @@ final class PageModels {
                 boolean secondDisplayAvailable, Map<String, String> serializedSettings) {
             this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
                     storageSummary, storageUsageSummary, gameRootSummary, "",
-                    secondDisplayAvailable, true, true, null, null, serializedSettings);
+                    secondDisplayAvailable, true, true, null, null, serializedSettings, null);
         }
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
@@ -146,7 +149,8 @@ final class PageModels {
                 Map<String, String> serializedSettings) {
             this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
                     storageSummary, storageUsageSummary, gameRootSummary, "",
-                    secondDisplayAvailable, bottomScreen, true, null, null, serializedSettings);
+                    secondDisplayAvailable, bottomScreen, true, null, null, serializedSettings,
+                    null);
         }
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
@@ -156,7 +160,8 @@ final class PageModels {
                 Map<String, String> serializedSettings) {
             this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
                     storageSummary, storageUsageSummary, gameRootSummary, originalsSummary,
-                    secondDisplayAvailable, bottomScreen, true, null, null, serializedSettings);
+                    secondDisplayAvailable, bottomScreen, true, null, null, serializedSettings,
+                    null);
         }
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
@@ -168,7 +173,7 @@ final class PageModels {
             this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
                     storageSummary, storageUsageSummary, gameRootSummary, originalsSummary,
                     secondDisplayAvailable, bottomScreen, buildPrecache, consoleKeysStatus, null,
-                    serializedSettings);
+                    serializedSettings, null);
         }
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
@@ -177,6 +182,18 @@ final class PageModels {
                 String originalsSummary, boolean secondDisplayAvailable, boolean bottomScreen,
                 boolean buildPrecache, String consoleKeysStatus, String hiddenGamesSummary,
                 Map<String, String> serializedSettings) {
+            this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
+                    storageSummary, storageUsageSummary, gameRootSummary, originalsSummary,
+                    secondDisplayAvailable, bottomScreen, buildPrecache, consoleKeysStatus,
+                    hiddenGamesSummary, serializedSettings, null);
+        }
+
+        DeviceValues(String orientation, String aspect, String resolution, String smooth,
+                String screens, String pausedMenuScreen, String touchControls,
+                String storageSummary, String storageUsageSummary, String gameRootSummary,
+                String originalsSummary, boolean secondDisplayAvailable, boolean bottomScreen,
+                boolean buildPrecache, String consoleKeysStatus, String hiddenGamesSummary,
+                Map<String, String> serializedSettings, List<Choice> gpuDriverChoices) {
             this.orientation = or(orientation, "auto");
             this.aspect = or(aspect, "Original");
             this.resolution = or(resolution, "1.0");
@@ -199,6 +216,11 @@ final class PageModels {
                     "No games are hidden from the list.");
             this.serializedSettings = Collections.unmodifiableMap(new LinkedHashMap<>(
                     serializedSettings == null ? Collections.emptyMap() : serializedSettings));
+            List<Choice> drivers = gpuDriverChoices == null || gpuDriverChoices.isEmpty()
+                    ? Collections.singletonList(new Choice(
+                            "System (the phone's own driver)", "system"))
+                    : gpuDriverChoices;
+            this.gpuDriverChoices = Collections.unmodifiableList(new ArrayList<>(drivers));
         }
 
         String settingValue(String serializedKey) {
@@ -321,8 +343,42 @@ final class PageModels {
                 : "Orientation, shape, and sharpness";
         sections.add(new Section("display", "Screen & display", screensIcon, screensSummary, display));
 
+        String gpuBackend = values.settingValue("gpu_backend");
+        if (gpuBackend.isEmpty()) gpuBackend = "auto";
+        String gpuDriver = values.settingValue("gpu_driver");
+        if (gpuDriver.isEmpty()) gpuDriver = "system";
+        boolean vulkanPicked = "vulkan".equalsIgnoreCase(gpuBackend);
         sections.add(section("performance", "Performance", "gauge",
-                "Frame cap, power, and on-screen meters",
+                "GPU backend, frame cap, power, and meters",
+                setting("gpu_backend", "GPU backend",
+                        "How the 3D picture is drawn. Auto uses OpenGL ES on Android today. "
+                                + "Vulkan is the upstream Zakuro path (zakuro-gpu-standard); "
+                                + "pick it to prepare for that backend. OpenGL ES is the current "
+                                + "Android renderer.",
+                        gpuBackend,
+                        choices("Auto", "auto", "OpenGL ES", "gles", "Vulkan", "vulkan"),
+                        "gpu backend vulkan opengl gles renderer ash", true),
+                setting("gpu_driver", "GPU driver",
+                        vulkanPicked
+                                ? "Vulkan driver games start with: the phone's own, or an installed "
+                                        + "Turnip/Mesa zip. Applies at the next start once Vulkan "
+                                        + "presentation is wired."
+                                : "Custom drivers (Turnip/Mesa) apply when GPU backend is Vulkan. "
+                                        + "OpenGL ES always uses the system GLES driver.",
+                        gpuDriver, values.gpuDriverChoices,
+                        "gpu driver turnip mesa vulkan system custom adrenotools", true),
+                new Action("install-gpu-driver", "Install GPU driver…",
+                        "Install a Vulkan driver zip (meta.json + libraryName .so), as Eden and "
+                                + "other Android emulators use. Needed for Turnip and similar "
+                                + "custom drivers when the backend is Vulkan.",
+                        "install gpu driver zip turnip mesa meta.json", true),
+                new Action("remove-gpu-driver", "Remove picked GPU driver",
+                        "system".equals(gpuDriver)
+                                ? "No custom driver is picked. Install one first, or pick System."
+                                : "Deletes the app's copy of the picked custom driver. Games then "
+                                        + "use the system Vulkan driver.",
+                        "remove gpu driver uninstall turnip",
+                        !"system".equals(gpuDriver)),
                 setting("frame_cap", "Frame cap",
                         "The most pictures shown a second. Lower lasts longer and runs cooler.",
                         values.settingValue("frame_cap"),

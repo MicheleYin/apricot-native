@@ -1,0 +1,7 @@
+# Pin for the vendored fearkov/zakuro GPU tree in this crate.
+# Refresh with: scripts/sync_zakuro_gpu_standard.sh [ref]
+repo = "https://github.com/fearkov/zakuro"
+tag = "v0.2.33"
+commit = "14e5786904727f8438600741e6b74b65be5e9f42"
+crate_path = "crates/zakuro-gpu"
+features = ["vulkan", "opengl", "jit"]

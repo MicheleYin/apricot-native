@@ -26,6 +26,8 @@ public final class PageModelsTest {
         serializedSettings.put("reverse_tilt_x", "false");
         serializedSettings.put("reverse_tilt_y", "true");
         serializedSettings.put("name", "Player");
+        serializedSettings.put("gpu_backend", "auto");
+        serializedSettings.put("gpu_driver", "system");
         List<PageModels.Section> sections = PageModels.deviceSettings(new PageModels.DeviceValues(
                 "portrait", "SixteenNine", "2.5", "false", "bottom-on-second", "bottom",
                 "false", "/storage/games", "Total  ·  1.2 GB\n00040000  ·  800 MB",
@@ -36,9 +38,10 @@ public final class PageModelsTest {
                 "app", "help", "about")),
                 "global settings hub includes App, Help, and About");
         check(itemIds(sections, "performance").equals(Arrays.asList(
+                "gpu_backend", "gpu_driver", "install-gpu-driver", "remove-gpu-driver",
                 "frame_cap", "power", "interpolate_to", "show_fps", "show_performance",
                 "show_clock", "show_building", "show_saving")),
-                "Performance exposes only supported serialized settings");
+                "Performance exposes GPU backend/driver rows and supported serialized settings");
         check(itemIds(sections, "controls").equals(Arrays.asList(
                 "touch_speed", "cursor", "buttons", "left_stick", "dpad", "right_stick",
                 "reverse_tilt_x", "reverse_tilt_y", "touch-controls", "panel-pad",
@@ -140,6 +143,14 @@ public final class PageModelsTest {
         setting(sections, "controls", "panel-pad", "0", "0", "1", "2", "3");
         check(item(sections, "controls", "quick-menu-button") instanceof PageModels.Action,
                 "Controls has a Quick menu button action");
+        setting(sections, "performance", "gpu_backend", "auto",
+                "auto", "gles", "vulkan");
+        setting(sections, "performance", "gpu_driver", "system", "system");
+        check(item(sections, "performance", "install-gpu-driver") instanceof PageModels.Action,
+                "Performance can install a custom GPU driver zip");
+        check(item(sections, "performance", "remove-gpu-driver") instanceof PageModels.Action
+                && !item(sections, "performance", "remove-gpu-driver").enabled,
+                "Remove GPU driver stays off when System is picked");
         setting(sections, "performance", "frame_cap", "60", "20", "30", "60");
         setting(sections, "performance", "power", "Performance",
                 "Saver", "Balanced", "Performance");

@@ -25,7 +25,7 @@ ahead-of-time recompilation · 3dsrecomp · Pocket DS · AYN Thor · Android
 dual-screen · Anbernic RG DS · R36S · ArkOS · ROCKNIX · Zakuro · Orchard Mist
 
 **[Start here](START_HERE.md)** to play · [Compatibility](docs/compatibility.md) ·
-[Handhelds](#handhelds) · [Systems](#systems) ·
+[GPU backends](docs/gpu-backends.md) · [Handhelds](#handhelds) · [Systems](#systems) ·
 [For agents](AGENTS.md) ·
 [Apricot releases](https://github.com/MicheleYin/apricot-native/releases/latest) ·
 [Upstream Pocket Native](https://github.com/whovian64/pocket-native/releases/latest)
