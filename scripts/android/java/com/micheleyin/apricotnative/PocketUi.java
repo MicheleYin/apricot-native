@@ -639,6 +639,22 @@ final class PocketUi {
     }
 
     /**
+     * Down-time of a B/Back key press a dialog already consumed. Gamepad B can
+     * also reach {@code Activity.dispatchKeyEvent}; the launcher skips
+     * {@code navigateUp} for the same press so the page behind the dialog stays.
+     */
+    private static long consumedBackDownTime = -1L;
+
+    /** True when a dialog already handled this Back/B key press. */
+    static boolean backConsumedByDialog(KeyEvent event) {
+        return event != null && event.getDownTime() == consumedBackDownTime;
+    }
+
+    static void markBackConsumed(KeyEvent event) {
+        if (event != null) consumedBackDownTime = event.getDownTime();
+    }
+
+    /**
      * B / Back cancel a dialog on release, like peanuts {@code PadFocus.Builder}.
      * Safe to call more than once; replaces any prior {@code OnKeyListener}.
      */
@@ -646,6 +662,7 @@ final class PocketUi {
         if (dialog == null) return;
         dialog.setOnKeyListener((d, keyCode, event) -> {
             if (!isBack(keyCode)) return false;
+            markBackConsumed(event);
             if (event.getAction() == KeyEvent.ACTION_UP) d.cancel();
             return true;
         });
