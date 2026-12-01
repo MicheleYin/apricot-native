@@ -101,11 +101,15 @@ final class PauseMenu {
                         PocketUi.joined("Paused", title)),
                 PocketUi.gapTop(activity, PocketUi.SPACE_2));
         page.addView(PocketUi.small(activity,
-                        "Same Orchard Mist cards as the launcher. Changes apply when you resume."),
+                        "Same Orchard Mist cards as the launcher. Live settings apply on resume; others ask to restart."),
                 PocketUi.gapTop(activity, PocketUi.SPACE_2));
 
+        Runnable requestRestart = () -> confirmDanger(activity, "Restart to apply?",
+                "This setting needs a restart. Unsaved progress is lost.", "Restart",
+                () -> finish(ACTION_RESET, action, done));
+
         if (folder != null) {
-            addSettingSections(activity, page, folder, changed);
+            addSettingSections(activity, page, folder, changed, requestRestart);
         }
 
         page.addView(PocketUi.section(activity, "Game"),
@@ -125,7 +129,7 @@ final class PauseMenu {
             actions.addView(actionRow(activity, "settings", "Advanced…",
                     "Speed hacks and graphics that need a restart", view -> {
                         MenuFeel.select(view);
-                        showAdvanced(activity, folder, changed);
+                        showAdvanced(activity, folder, changed, requestRestart);
                     }).view);
         }
         actions.addView(actionRow(activity, "refresh", "Restart",
@@ -165,7 +169,7 @@ final class PauseMenu {
     }
 
     private static void addSettingSections(Game activity, LinearLayout page, File folder,
-            AtomicBoolean changed) {
+            AtomicBoolean changed, Runnable requestRestart) {
         String encoded = GameSettingsBridge.snapshot(folder.getAbsolutePath(),
                 activity.getFilesDir().getAbsolutePath());
         if (encoded == null) {
@@ -195,9 +199,7 @@ final class PauseMenu {
                         PocketUi.gapTop(activity, PocketUi.SECTION_GAP));
                 LinearLayout card = PocketUi.listCard(activity);
                 for (JSONObject row : entry.getValue()) {
-                    card.addView(settingRow(activity, folder, row, changed, () -> {
-                        // Rebuild would be heavy; value labels refresh on next open.
-                    }).view);
+                    card.addView(settingRow(activity, folder, row, changed, requestRestart).view);
                 }
                 page.addView(card, PocketUi.gapTop(activity, PocketUi.SPACE_2));
             }
@@ -207,7 +209,8 @@ final class PauseMenu {
         }
     }
 
-    private static void showAdvanced(Game activity, File folder, AtomicBoolean changed) {
+    private static void showAdvanced(Game activity, File folder, AtomicBoolean changed,
+            Runnable requestRestart) {
         String encoded = GameSettingsBridge.snapshot(folder.getAbsolutePath(),
                 activity.getFilesDir().getAbsolutePath());
         if (encoded == null) {
@@ -241,7 +244,8 @@ final class PauseMenu {
                         PocketUi.gapTop(activity, PocketUi.SECTION_GAP));
                 LinearLayout sectionCard = PocketUi.listCard(activity);
                 for (JSONObject row : entry.getValue()) {
-                    sectionCard.addView(settingRow(activity, folder, row, changed, null).view);
+                    sectionCard.addView(
+                            settingRow(activity, folder, row, changed, requestRestart).view);
                 }
                 page.addView(sectionCard, PocketUi.gapTop(activity, PocketUi.SPACE_2));
             }
@@ -255,6 +259,7 @@ final class PauseMenu {
                             changed.set(true);
                             Toast.makeText(activity, "Advanced settings reset",
                                     Toast.LENGTH_SHORT).show();
+                            if (requestRestart != null) requestRestart.run();
                         } else {
                             Toast.makeText(activity, "Could not reset advanced settings",
                                     Toast.LENGTH_SHORT).show();
@@ -272,11 +277,12 @@ final class PauseMenu {
     }
 
     private static PocketUi.Setting settingRow(Game activity, File folder, JSONObject row,
-            AtomicBoolean changed, Runnable afterChange) throws Exception {
+            AtomicBoolean changed, Runnable requestRestart) throws Exception {
         String id = row.getString("id");
         String label = row.getString("label");
         String value = row.getString("value");
         boolean follows = row.optBoolean("followsDefault", false);
+        boolean needsRestart = row.optBoolean("requiresRestart", false);
         JSONArray choices = row.getJSONArray("choices");
         List<String> choiceLabels = new ArrayList<>();
         List<String> choiceValues = new ArrayList<>();
@@ -290,15 +296,13 @@ final class PauseMenu {
                 selectedIndex = c;
             }
         }
-        final int selected = selectedIndex;
-        String shown = follows && "default".equals(choiceValues.get(selected))
-                ? "Default · " + (selected + 1 < choiceLabels.size()
-                        ? choiceLabels.get(selected + 1) : choiceLabels.get(selected))
-                : choiceLabels.get(selected);
+        final int[] selected = { selectedIndex };
+        String shown = displayValue(follows, choiceLabels, choiceValues, selected[0], false);
         String icon = iconFor(id, row.getString("section"));
-        return PocketUi.setting(activity, icon, label, view -> {
+        PocketUi.Setting[] hold = new PocketUi.Setting[1];
+        hold[0] = PocketUi.setting(activity, icon, label, view -> {
             MenuFeel.select(view);
-            PocketUi.choose(activity, label, choiceLabels.toArray(new String[0]), selected,
+            PocketUi.choose(activity, label, choiceLabels.toArray(new String[0]), selected[0],
                     which -> {
                         boolean ok = GameSettingsBridge.set(
                                 folder.getAbsolutePath(),
@@ -307,14 +311,35 @@ final class PauseMenu {
                                 choiceValues.get(which));
                         if (ok) {
                             changed.set(true);
+                            selected[0] = which;
                             MenuFeel.select(view);
-                            if (afterChange != null) afterChange.run();
+                            hold[0].value(displayValue(false, choiceLabels, choiceValues, which,
+                                    needsRestart));
+                            if (needsRestart && requestRestart != null) {
+                                requestRestart.run();
+                            }
                         } else {
                             Toast.makeText(activity, "Could not save setting",
                                     Toast.LENGTH_SHORT).show();
                         }
                     });
         }).chevron(activity).value(shown);
+        return hold[0];
+    }
+
+    private static String displayValue(boolean follows, List<String> choiceLabels,
+            List<String> choiceValues, int selected, boolean pendingRestart) {
+        String base;
+        if (follows && selected >= 0 && selected < choiceValues.size()
+                && "default".equals(choiceValues.get(selected))) {
+            base = "Default · " + (selected + 1 < choiceLabels.size()
+                    ? choiceLabels.get(selected + 1) : choiceLabels.get(selected));
+        } else if (selected >= 0 && selected < choiceLabels.size()) {
+            base = choiceLabels.get(selected);
+        } else {
+            base = "";
+        }
+        return pendingRestart ? PocketUi.joined(base, "Restart to apply") : base;
     }
 
     private static PocketUi.Setting actionRow(Game activity, String icon, String title,
