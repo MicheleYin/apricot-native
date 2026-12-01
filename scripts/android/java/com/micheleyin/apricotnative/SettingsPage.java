@@ -17,6 +17,7 @@ import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -108,6 +109,7 @@ final class SettingsPage {
     private final TextView noResults;
     private final Map<String, LinearLayout> sectionViews = new LinkedHashMap<>();
     private final Map<String, View> itemViews = new LinkedHashMap<>();
+    private final Map<String, PocketUi.Setting> settingRows = new LinkedHashMap<>();
     private final List<String> visibleSectionIds = new ArrayList<>();
     private final List<TextView> sectionButtons = new ArrayList<>();
     private final List<View> sidebarEntries = new ArrayList<>();
@@ -123,6 +125,7 @@ final class SettingsPage {
     private String query;
     private AlertDialog searchDialog;
     private AlertDialog drawerDialog;
+    private View resetAdvancedButton;
 
     private SettingsPage(Context context, Model model, Callbacks callbacks) {
         this.context = context;
@@ -177,10 +180,10 @@ final class SettingsPage {
                     PocketUi.gapBottom(context, PocketUi.SPACE_2));
         }
         if (model.showResetAdvanced) {
-            View reset = PocketUi.button(context, "Reset advanced settings only",
+            resetAdvancedButton = PocketUi.button(context, "Reset advanced settings only",
                     PocketUi.Kind.DANGER, view -> callbacks.onResetAdvanced());
-            reset.setEnabled(model.resetAdvancedEnabled);
-            content.addView(reset, PocketUi.gapBottom(context, PocketUi.SPACE_2));
+            resetAdvancedButton.setEnabled(model.resetAdvancedEnabled);
+            content.addView(resetAdvancedButton, PocketUi.gapBottom(context, PocketUi.SPACE_2));
         }
         if (!model.note.isEmpty()) {
             TextView note = PocketUi.small(context, model.note);
@@ -327,6 +330,14 @@ final class SettingsPage {
         return null;
     }
 
+    List<PageModels.Section> sections() {
+        return Collections.unmodifiableList(model.sections);
+    }
+
+    void setResetAdvancedEnabled(boolean enabled) {
+        if (resetAdvancedButton != null) resetAdvancedButton.setEnabled(enabled);
+    }
+
     PageModels.Item item(String sectionId, String itemId) {
         PageModels.Section section = section(sectionId);
         if (section == null || itemId == null) return null;
@@ -342,6 +353,47 @@ final class SettingsPage {
             return currentChoice((PageModels.Setting) item);
         }
         return "";
+    }
+
+    /**
+     * Updates one setting row in place (no page rebuild). Used after the host
+     * persists a new value so scroll position and focus stay put.
+     */
+    boolean applySettingValue(String sectionId, String settingId, String value,
+            boolean followsDefault) {
+        PageModels.Item item = item(sectionId, settingId);
+        if (!(item instanceof PageModels.Setting)) return false;
+        PageModels.Setting setting = (PageModels.Setting) item;
+        setting.value = value == null ? "" : value;
+        setting.followsDefault = followsDefault;
+        PocketUi.Setting row = settingRows.get(key(sectionId, settingId));
+        if (row != null) {
+            String label = currentChoice(setting);
+            row.value(label);
+            row.view.setContentDescription(setting.title + ": " + label);
+        }
+        return true;
+    }
+
+    /** Enables/disables an action row and refreshes its value line in place. */
+    boolean applyActionState(String sectionId, String actionId, boolean enabled,
+            String description) {
+        PageModels.Item item = item(sectionId, actionId);
+        if (!(item instanceof PageModels.Action)) return false;
+        PageModels.Action action = (PageModels.Action) item;
+        action.enabled = enabled;
+        if (description != null) action.description = description;
+        PocketUi.Setting row = settingRows.get(key(sectionId, actionId));
+        if (row != null) {
+            row.view.setEnabled(enabled);
+            row.view.setAlpha(enabled ? 1f : 0.55f);
+            if (description != null) row.value(description);
+        }
+        return true;
+    }
+
+    private static String key(String sectionId, String itemId) {
+        return sectionId + ":" + itemId;
     }
 
     /** Pop section → hub on tablet only (Peanuts). Sidebar / phone leave Settings. */
@@ -736,6 +788,7 @@ final class SettingsPage {
             row.view.setContentDescription(setting.title + ": " + currentChoice(setting));
             row.view.setEnabled(setting.enabled);
             row.view.setAlpha(setting.enabled ? 1f : 0.55f);
+            settingRows.put(key(section.id, item.id), row);
             rowView = row.view;
         } else if (item instanceof PageModels.Action) {
             PageModels.Action action = (PageModels.Action) item;
@@ -744,6 +797,7 @@ final class SettingsPage {
             if (!action.description.isEmpty()) row.value(action.description);
             row.view.setEnabled(action.enabled);
             row.view.setAlpha(action.enabled ? 1f : 0.55f);
+            settingRows.put(key(section.id, item.id), row);
             rowView = row.view;
         } else {
             PageModels.Info info = (PageModels.Info) item;
@@ -757,6 +811,7 @@ final class SettingsPage {
             row.view.setFocusableInTouchMode(false);
             row.view.setContentDescription(info.title
                     + (info.description.isEmpty() ? "" : ". " + info.description));
+            settingRows.put(key(section.id, item.id), row);
             rowView = row.view;
         }
         watchExplain(section.id, item.id, rowView);
@@ -795,6 +850,8 @@ final class SettingsPage {
                 .setTitle(setting.title)
                 .setSingleChoiceItems(labels, selected, (dialog, which) -> {
                     if (which >= 0 && which < setting.choices.size()) {
+                        // Host persists then calls applySettingValue so the row
+                        // updates without rebuilding the page.
                         callbacks.onSettingChanged(section.id, setting.id,
                                 setting.choices.get(which).value);
                     }

@@ -29,9 +29,9 @@ final class PageModels {
     abstract static class Item {
         final String id;
         final String title;
-        final String description;
+        String description;
         final String searchTerms;
-        final boolean enabled;
+        boolean enabled;
 
         Item(String id, String title, String description, String searchTerms, boolean enabled) {
             this.id = required(id, "id");
@@ -53,9 +53,10 @@ final class PageModels {
     }
 
     static final class Setting extends Item {
-        final String value;
+        /** Current selection; mutable so Settings can update a row without rebuilding. */
+        String value;
         final List<Choice> choices;
-        final boolean followsDefault;
+        boolean followsDefault;
 
         Setting(String id, String title, String description, String searchTerms,
                 String value, List<Choice> choices, boolean enabled, boolean followsDefault) {
