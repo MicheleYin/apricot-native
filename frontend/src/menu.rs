@@ -355,7 +355,15 @@ fn label(field: Field, settings: &Settings, game: &GameSettings, profile: &Profi
         Field::RightStick => ("Right stick", if settings.right_stick == RightStick::CStick { "C-stick" } else { "Touch cursor" }.into()),
         Field::ReverseTiltX => ("Reverse tilt X", if settings.reverse_tilt_x { "On" } else { "Off" }.into()),
         Field::ReverseTiltY => ("Reverse tilt Y", if settings.reverse_tilt_y { "On" } else { "Off" }.into()),
-        Field::TouchControls => ("Touch controls", if settings.touch_controls { "On" } else { "Off" }.into()),
+        Field::TouchControls => (
+            "Touch controls",
+            match settings.touch_controls {
+                crate::settings::TouchControls::Auto => "Auto",
+                crate::settings::TouchControls::On => "On",
+                crate::settings::TouchControls::Off => "Off",
+            }
+            .into(),
+        ),
         Field::EditControls => ("Edit touch controls", "→".into()),
         Field::Resume => ("Resume", String::new()),
         Field::Advanced => ("Advanced settings", "→".into()),
@@ -429,7 +437,17 @@ fn change(field: Field, by: isize, settings: &mut Settings, game: &mut GameSetti
         Field::RightStick => settings.right_stick = step(&[RightStick::Cursor, RightStick::CStick], settings.right_stick, by),
         Field::ReverseTiltX => settings.reverse_tilt_x = !settings.reverse_tilt_x,
         Field::ReverseTiltY => settings.reverse_tilt_y = !settings.reverse_tilt_y,
-        Field::TouchControls => settings.touch_controls = !settings.touch_controls,
+        Field::TouchControls => {
+            settings.touch_controls = step(
+                &[
+                    crate::settings::TouchControls::Auto,
+                    crate::settings::TouchControls::On,
+                    crate::settings::TouchControls::Off,
+                ],
+                settings.touch_controls,
+                by,
+            )
+        }
         Field::Toggle(index) => {
             let mut advanced = Advanced::of(game, profile);
             let setting = (TOGGLES[index].1)(&mut advanced);
@@ -495,7 +513,7 @@ fn help(field: Field, profile: &Profile) -> &str {
         Field::RightStick => "The touch cursor, or the C-stick with L2 and R2 as ZL and ZR for New 3DS games. R3 switches it in game.",
         Field::ReverseTiltX => "Holding L2, the right stick tilts the console. On tilts it the other way left and right.",
         Field::ReverseTiltY => "Holding L2, the right stick tilts the console. On tilts it the other way up and down.",
-        Field::TouchControls => "Buttons and a circle pad on the touch screen. They hide while a gamepad is used.",
+        Field::TouchControls => "Buttons and a circle pad on the touch screen. Auto hides them while a gamepad is connected or used.",
         Field::EditControls => "Move and size the touch controls, for the way the screen is held now. Done or FN to finish.",
         Field::Resume => "Back to the game. B or FN does the same.",
         Field::Advanced => "This game's switches for speed and for games that do not run right.",

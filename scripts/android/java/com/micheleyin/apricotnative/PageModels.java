@@ -193,6 +193,16 @@ final class PageModels {
     private PageModels() {
     }
 
+    /** Normalize touch_controls toml / prefs into Auto / true / false. */
+    static String touchControlsValue(String raw) {
+        if (raw == null || raw.isEmpty()) return "auto";
+        String v = raw.replace("\"", "").trim();
+        if ("auto".equalsIgnoreCase(v)) return "auto";
+        if ("false".equalsIgnoreCase(v) || "off".equalsIgnoreCase(v)) return "false";
+        if ("true".equalsIgnoreCase(v) || "on".equalsIgnoreCase(v)) return "true";
+        return "auto";
+    }
+
     /** The global settings shipped by Apricot Native, with current values supplied by the host. */
     static List<Section> deviceSettings(DeviceValues values) {
         return deviceSettings(values, BuildInfo.CARGO);
@@ -373,9 +383,22 @@ final class PageModels {
                         values.settingValue("reverse_tilt_y"),
                         choices("Off", "false", "On", "true"), "reverse tilt vertical", true),
                 setting("touch-controls", "Touch controls",
-                        "Buttons and a circle pad on the screen. They hide while a gamepad is used.",
-                        values.touchControls, choices("On", "true", "Off", "false"),
-                        "buttons circle pad gamepad", true)));
+                        "Buttons and a circle pad on the screen. Auto hides them while a gamepad is connected or used.",
+                        touchControlsValue(values.touchControls),
+                        choices("Auto", "auto", "On", "true", "Off", "false"),
+                        "buttons circle pad gamepad auto", true),
+                setting("panel-pad", "Controller: pause menu",
+                        "How a controller opens the in-game pause menu.",
+                        values.settingValue("panel_pad").isEmpty() ? "0" : values.settingValue("panel_pad"),
+                        choices(
+                                "Home / Back, or hold Select and Start", "0",
+                                "Home / Back only", "1",
+                                "Hold Select and Start only", "2",
+                                "Off", "3"),
+                        "controller pause menu home select start hold", true),
+                new Action("quick-menu-button", "Quick menu button",
+                        "Pick a controller button that opens the pause menu (useful on the AYN Thor).",
+                        "quick menu button controller thor pause", true)));
         sections.add(section("system", "3DS system", "console",
                 "Console name and aes_keys for .cia",
                 new Action("edit-console-name", "Console name",
