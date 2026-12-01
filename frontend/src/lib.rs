@@ -611,8 +611,26 @@ pub fn run(mut args: Vec<String>) {
                         opened_overlay = true;
                     } else {
                         match result.as_str() {
-                            "quit" => break,
+                            // PauseMenu / GameSettingsBridge writes settings.toml on the
+                            // UI thread while this process may still hold a stale copy.
+                            // Reload before quit/reset so the exit save does not clobber
+                            // those writes (Restart after Advanced was the usual case).
+                            "quit" => {
+                                reload_pause_settings(
+                                    &settings_path,
+                                    &game_path,
+                                    &mut settings,
+                                    &mut game,
+                                );
+                                break;
+                            }
                             "reset" => {
+                                reload_pause_settings(
+                                    &settings_path,
+                                    &game_path,
+                                    &mut settings,
+                                    &mut game,
+                                );
                                 exit_code = RESET;
                                 break;
                             }
@@ -1040,6 +1058,12 @@ pub fn run(mut args: Vec<String>) {
         let code = probe.report(&mut system, &path, title_id, !profile.name.is_empty(), frame_number, stopped);
         system.stop_gpu();
         std::process::exit(code);
+    }
+    // When the Android pause sheet is installed it is the writer of
+    // data/settings.toml (and may update config/settings.toml). Prefer disk
+    // over this process's copy so a Restart/Quit after in-game edits keeps them.
+    if PAUSE_UI_HANDLER.get().is_some() {
+        reload_pause_settings(&settings_path, &game_path, &mut settings, &mut game);
     }
     save_settings(&settings_path, &settings, global_controls);
     save_game_controls(&mut game, &settings, initial_game_controls);
