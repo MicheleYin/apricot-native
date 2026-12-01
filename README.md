@@ -269,7 +269,7 @@ row has a short help line.
   and more), aspect ratio, render resolution, smooth scaling, frame
   interpolation, shader and saving popups, rotation, and the paused menu
   on the bottom screen when a second screen is available
-- **Speed:** frame cap (15–120, kept per game), power (saver, balanced,
+- **Speed:** frame cap (15–60, kept per game), power (saver, balanced,
   performance), and **Performance HUD** — one On/Off toggle for a
   Peanuts-style dark pill (FPS, level-coloured frame bars, 1% low, SoC
   temp, battery, clock) while playing
