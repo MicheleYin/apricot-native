@@ -12,6 +12,20 @@ final class PageModels {
     static final List<String> ROM_EXTENSIONS = Collections.unmodifiableList(
             Arrays.asList(".3ds", ".cci", ".cia", ".zcci", ".zcia"));
 
+    /**
+     * Keys under Settings › Advanced / per-game Advanced, matching
+     * {@code frontend::game_settings::ADVANCED}.
+     */
+    static final List<String> ADVANCED_SETTING_KEYS = Collections.unmodifiableList(Arrays.asList(
+            "skip_bottom", "skip_right_eye", "frame_skip", "shown_only", "fast", "quick_checks",
+            "half_precision", "plain_math", "tile_copies", "gpu_clears", "gpu_arrays",
+            "trust_meshes", "trust_textures", "small_cache", "cull", "gpu_drawing",
+            "gpu_vertices", "gpu_transfers", "gpu_texture_copies", "in_place", "past_drawing",
+            "etc1", "etc1a4", "generic_shaders", "generic_lighting", "draw_ranges", "gpu_thread",
+            "realtime_gpu", "recompiled", "exact_events", "prewarm", "read_ahead",
+            "background_shaders", "stand_ins", "separable_shaders", "new3ds", "third_core",
+            "second_core"));
+
     abstract static class Item {
         final String id;
         final String title;
@@ -411,6 +425,8 @@ final class PageModels {
                         values.settingValue("show_saving"),
                         choices("Off", "false", "On", "true"), "saving popup", true)));
 
+        sections.add(advancedSection(values));
+
         sections.add(section("controls", "Controls", "controller",
                 "Touch, sticks, and face-button labels",
                 setting("touch_speed", "Touch cursor speed",
@@ -559,6 +575,84 @@ final class PageModels {
             result.add(new Choice(labelValuePairs[i], labelValuePairs[i + 1]));
         }
         return Collections.unmodifiableList(result);
+    }
+
+    private static final Map<String, String> ADVANCED_LABELS = advancedLabels();
+
+    private static Map<String, String> advancedLabels() {
+        Map<String, String> labels = new LinkedHashMap<>();
+        labels.put("skip_bottom", "Bottom screen skipping");
+        labels.put("skip_right_eye", "Skip the right eye");
+        labels.put("frame_skip", "Frame skip");
+        labels.put("shown_only", "Draw only shown frames");
+        labels.put("fast", "Speed hacks");
+        labels.put("quick_checks", "Quick surface checks");
+        labels.put("half_precision", "Half-precision color");
+        labels.put("plain_math", "Fast vertex math");
+        labels.put("tile_copies", "Depth tiles on the GPU");
+        labels.put("gpu_clears", "Clears on the GPU");
+        labels.put("gpu_arrays", "Vertex arrays on the GPU");
+        labels.put("trust_meshes", "Trust cached meshes");
+        labels.put("trust_textures", "Trust cached textures");
+        labels.put("small_cache", "Small texture cache");
+        labels.put("cull", "Hide scenery out of view");
+        labels.put("gpu_drawing", "GPU renderer");
+        labels.put("gpu_vertices", "GPU vertex shading");
+        labels.put("gpu_transfers", "GPU display transfers");
+        labels.put("gpu_texture_copies", "GPU drawn texture copies");
+        labels.put("in_place", "Drawn textures in place");
+        labels.put("past_drawing", "Textures past a drawing");
+        labels.put("etc1", "Compressed textures");
+        labels.put("etc1a4", "Compressed alpha textures");
+        labels.put("generic_shaders", "Generic shaders");
+        labels.put("generic_lighting", "Generic lighting");
+        labels.put("draw_ranges", "Vertex ranges");
+        labels.put("gpu_thread", "GPU thread");
+        labels.put("realtime_gpu", "Real-time GPU");
+        labels.put("recompiled", "Recompiled CPU");
+        labels.put("exact_events", "Exact event timing");
+        labels.put("prewarm", "Shader prewarm");
+        labels.put("read_ahead", "ROM read-ahead");
+        labels.put("background_shaders", "Background shader compiling");
+        labels.put("stand_ins", "Shader stand-ins");
+        labels.put("separable_shaders", "Separable shaders");
+        labels.put("new3ds", "New 3DS mode");
+        labels.put("third_core", "New 3DS third core");
+        labels.put("second_core", "3DS second core");
+        return Collections.unmodifiableMap(labels);
+    }
+
+    private static Section advancedSection(DeviceValues values) {
+        boolean override = "true".equalsIgnoreCase(values.settingValue("advanced_override"));
+        List<Item> items = new ArrayList<>();
+        for (String key : ADVANCED_SETTING_KEYS) {
+            String id = "advanced:" + key;
+            String label = ADVANCED_LABELS.get(key);
+            if (label == null) continue;
+            String value = values.settingValue(id);
+            List<Choice> choices;
+            if ("frame_skip".equals(key)) {
+                if (value.isEmpty()) value = "3";
+                choices = choices("Off", "0", "Up to 1", "1", "Up to 2", "2", "Up to 3", "3");
+            } else {
+                if (value.isEmpty()) value = "false";
+                choices = choices("Off", "false", "On", "true");
+            }
+            items.add(setting(id, label,
+                    "Default for every game that has no Advanced override of its own. "
+                            + "Change one value here to set global advanced defaults.",
+                    value, choices, "advanced " + key.replace('_', ' ') + " speed hack", true));
+        }
+        items.add(new Action("advanced-reset", "Reset advanced defaults",
+                override
+                        ? "Clear the global advanced block so every game without its own "
+                                + "override uses built-in (and title-profile) defaults again."
+                        : "No global advanced override is set. Built-in defaults already apply "
+                                + "unless a game overrides them.",
+                "reset advanced defaults global speed hacks",
+                override));
+        return new Section("advanced", "Advanced", "settings",
+                "Speed hacks for every game unless overridden", items);
     }
 
     private static Section section(String id, String title, Item... items) {

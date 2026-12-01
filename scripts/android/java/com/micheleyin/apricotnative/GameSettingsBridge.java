@@ -11,6 +11,7 @@ final class GameSettingsBridge {
     private static native String snapshotNative(String folder, String internalPath);
     private static native boolean setNative(String folder, String internalPath, String id, String value);
     private static native boolean resetNative(String folder);
+    private static native String globalAdvancedSnapshotNative(String internalPath);
 
     static String snapshot(String folder, String internalPath) {
         return snapshotNative(folder, internalPath);
@@ -22,5 +23,10 @@ final class GameSettingsBridge {
 
     static boolean reset(String folder) {
         return resetNative(folder);
+    }
+
+    /** Flattened global `[advanced]` defaults for Settings (`advanced:<key>` + `override`). */
+    static String globalAdvancedSnapshot(String internalPath) {
+        return globalAdvancedSnapshotNative(internalPath);
     }
 }

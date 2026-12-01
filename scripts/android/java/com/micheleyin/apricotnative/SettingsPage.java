@@ -88,7 +88,10 @@ final class SettingsPage {
         static Model device(PageModels.DeviceValues values, String selectedSectionId,
                 String searchQuery, String version, boolean startAtHub) {
             return new Model("Settings", "Applies to every game",
-                    "Changes take effect the next time a game starts. More settings are in the menu in game, the Menu button or Back, where Edit touch controls moves and sizes them.\n\nApricot Native "
+                    "Changes take effect the next time a game starts. Advanced defaults apply to "
+                            + "every game unless that game has its own Advanced override. More "
+                            + "settings are in the menu in game, the Menu button or Back, where "
+                            + "Edit touch controls moves and sizes them.\n\nApricot Native "
                             + version + " · Zakuro engine " + BuildInfo.ZAKURO_ENGINE,
                     searchQuery, selectedSectionId, PageModels.deviceSettings(values, version),
                     false, false, false, true, startAtHub);
@@ -992,6 +995,7 @@ final class SettingsPage {
         if ("storage".equals(sectionId)) return "storage";
         if ("display".equals(sectionId)) return "display";
         if ("performance".equals(sectionId)) return "gauge";
+        if ("advanced".equals(sectionId)) return "settings";
         if ("controls".equals(sectionId)) return "controller";
         if ("app".equals(sectionId)) return "settings";
         if ("system".equals(sectionId)) return "console";

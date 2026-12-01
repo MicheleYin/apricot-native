@@ -401,11 +401,11 @@ fn label(field: Field, settings: &Settings, game: &GameSettings, profile: &Profi
         Field::Quit => ("Quit", String::new()),
         Field::Toggle(index) => {
             let (name, setting, values, _) = TOGGLES[index];
-            let mut advanced = Advanced::of(game, profile);
+            let mut advanced = Advanced::of(game, profile, &settings.advanced);
             return (name.to_owned(), values[*setting(&mut advanced) as usize].to_owned());
         }
         Field::FrameSkip => {
-            let skip = Advanced::of(game, profile).frame_skip;
+            let skip = Advanced::of(game, profile, &settings.advanced).frame_skip;
             ("Frame skip", if skip == 0 { "Off".into() } else { format!("Up to {skip}") })
         }
         Field::Language => (
@@ -477,19 +477,21 @@ fn change(field: Field, by: isize, settings: &mut Settings, game: &mut GameSetti
             )
         }
         Field::Toggle(index) => {
-            let mut advanced = Advanced::of(game, profile);
+            let mut advanced = Advanced::of(game, profile, &settings.advanced);
             let setting = (TOGGLES[index].1)(&mut advanced);
             *setting = !*setting;
             game.advanced = Some(advanced);
         }
         Field::FrameSkip => {
-            let mut advanced = Advanced::of(game, profile);
+            let mut advanced = Advanced::of(game, profile, &settings.advanced);
             advanced.frame_skip = step(&[0, 1, 2, 3], advanced.frame_skip, by);
             game.advanced = Some(advanced);
         }
         Field::Language => game.language = Some((game.language.unwrap_or(zakuro_core::services::cfg::LANGUAGE_ENGLISH) as isize + by).rem_euclid(LANGUAGES.len() as isize) as u8),
         Field::Region => game.region = Some((game.region.unwrap_or(zakuro_core::services::cfg::REGION_USA) as isize + by).rem_euclid(REGIONS.len() as isize) as u8),
-        Field::Compatible => game.advanced = Some(Advanced::compatible(Advanced::of(game, profile))),
+        Field::Compatible => {
+            game.advanced = Some(Advanced::compatible(Advanced::of(game, profile, &settings.advanced)))
+        }
         Field::Defaults => game.advanced = None,
         Field::Map(index) => {
             let name = MAPPED[index].0;

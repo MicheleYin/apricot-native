@@ -27,15 +27,21 @@ fn choice(label: impl Into<String>, value: impl Into<String>) -> Choice {
 /// language / region / resolution / the rest need a game restart.
 fn requires_restart(id: &str) -> bool {
     match id {
-        "language" | "region" | "global:resolution" | "advanced-reset" => true,
-        _ if id.starts_with("advanced:") => {
-            !matches!(
-                &id["advanced:".len()..],
-                "skip_bottom" | "skip_right_eye" | "shown_only" | "frame_skip"
-            )
+        "language" | "region" | "global:resolution" | "advanced-reset"
+        | "global:advanced-reset" => true,
+        _ if id.starts_with("advanced:") => advanced_key_needs_restart(&id["advanced:".len()..]),
+        _ if id.starts_with("global:advanced:") => {
+            advanced_key_needs_restart(&id["global:advanced:".len()..])
         }
         _ => false,
     }
+}
+
+fn advanced_key_needs_restart(key: &str) -> bool {
+    !matches!(
+        key,
+        "skip_bottom" | "skip_right_eye" | "shown_only" | "frame_skip"
+    )
 }
 
 fn row(
@@ -589,7 +595,7 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
         ));
     }
 
-    let advanced = Advanced::of(&game, &profile);
+    let advanced = Advanced::of(&game, &profile, &global.advanced);
     for (key, label, is_bool) in ADVANCED {
         let value = advanced_value(&advanced, key).expect("known advanced setting");
         let choices = if is_bool {
@@ -724,7 +730,8 @@ pub fn set(folder: &Path, internal: &Path, id: &str, value: &str) -> Result<(), 
                 game.advanced = None;
             } else {
                 let key = &id["advanced:".len()..];
-                let mut advanced = Advanced::of(&game, &profile);
+                let global: Settings = settings::load(&internal.join("config").join("settings.toml"));
+                let mut advanced = Advanced::of(&game, &profile, &global.advanced);
                 if !set_advanced(&mut advanced, key, value) {
                     return Err("unknown advanced setting or invalid value".into());
                 }
@@ -870,10 +877,35 @@ fn set_global(internal: &Path, id: &str, value: &str) -> Result<(), String> {
                 _ => return Err("unknown touch_controls".into()),
             };
         }
+        "advanced-reset" if value == "default" => settings.advanced = None,
+        _ if id.starts_with("advanced:") => {
+            let key = &id["advanced:".len()..];
+            let mut advanced = settings.advanced.clone().unwrap_or_default();
+            if !set_advanced(&mut advanced, key, value) {
+                return Err("unknown advanced setting or invalid value".into());
+            }
+            settings.advanced = Some(advanced);
+        }
         _ => return Err("unknown global setting".into()),
     }
     settings::save(&path, &settings);
     Ok(())
+}
+
+/// Flattened global advanced values for the launcher Settings page
+/// (`advanced:<key>` → string), plus whether Settings has an explicit override.
+pub fn global_advanced_snapshot(internal: &Path) -> Result<String, String> {
+    let settings: Settings = settings::load(&internal.join("config").join("settings.toml"));
+    let advanced = settings.advanced.clone().unwrap_or_default();
+    let mut rows = serde_json::Map::new();
+    rows.insert("override".into(), json!(settings.advanced.is_some()));
+    for (key, _, _) in ADVANCED {
+        rows.insert(
+            format!("advanced:{key}"),
+            json!(advanced_value(&advanced, key).expect("known advanced setting")),
+        );
+    }
+    serde_json::to_string(&Value::Object(rows)).map_err(|error| error.to_string())
 }
 
 /// Removes only per-game settings; saves, shader data, the ROM and global config stay put.
@@ -933,6 +965,72 @@ mod tests {
         fn drop_fixture(&self) {
             fs::remove_dir_all(&self.0).unwrap();
         }
+    }
+
+    #[test]
+    fn global_advanced_applies_until_a_game_overrides_it() {
+        let fixture = Fixture::new();
+        let folder = fixture.folder();
+        let internal = &fixture.0;
+        set(
+            &folder,
+            internal,
+            "global:advanced:frame_skip",
+            "2",
+        )
+        .unwrap();
+        let encoded = global_advanced_snapshot(internal).unwrap();
+        let global: Value = serde_json::from_str(&encoded).unwrap();
+        assert_eq!(global["override"], true);
+        assert_eq!(global["advanced:frame_skip"], "2");
+
+        let before: Value = serde_json::from_str(&snapshot(&folder, internal).unwrap()).unwrap();
+        let frame_skip = before["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == "advanced:frame_skip")
+            .unwrap();
+        // Global wins over the profile's frame_skip = 1 while the game has no override.
+        assert_eq!(frame_skip["value"], "2");
+        assert_eq!(frame_skip["followsDefault"], true);
+
+        set(&folder, internal, "advanced:frame_skip", "3").unwrap();
+        let after: Value = serde_json::from_str(&snapshot(&folder, internal).unwrap()).unwrap();
+        let frame_skip = after["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == "advanced:frame_skip")
+            .unwrap();
+        assert_eq!(frame_skip["value"], "3");
+        assert_eq!(frame_skip["followsDefault"], false);
+
+        set(&folder, internal, "advanced-reset", "default").unwrap();
+        let reset: Value = serde_json::from_str(&snapshot(&folder, internal).unwrap()).unwrap();
+        let frame_skip = reset["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == "advanced:frame_skip")
+            .unwrap();
+        assert_eq!(frame_skip["value"], "2");
+        assert_eq!(frame_skip["followsDefault"], true);
+
+        set(&folder, internal, "global:advanced-reset", "default").unwrap();
+        let cleared = global_advanced_snapshot(internal).unwrap();
+        let global: Value = serde_json::from_str(&cleared).unwrap();
+        assert_eq!(global["override"], false);
+        let profile_again: Value =
+            serde_json::from_str(&snapshot(&folder, internal).unwrap()).unwrap();
+        let frame_skip = profile_again["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == "advanced:frame_skip")
+            .unwrap();
+        assert_eq!(frame_skip["value"], "1");
+        fixture.drop_fixture();
     }
 
     #[test]

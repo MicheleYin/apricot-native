@@ -93,7 +93,7 @@ public final class Launcher extends Activity {
     private static final int PICK_STORAGE_FOLDER = 7;
     private static final int PICK_GPU_DRIVER = 8;
     private static final String[] DEVICE_SECTIONS = {
-        "Library", "Storage", "Screen & display", "Performance", "Controls",
+        "Library", "Storage", "Screen & display", "Performance", "Advanced", "Controls",
         "3DS system", "App", "Help", "About"
     };
 
@@ -2809,7 +2809,7 @@ public final class Launcher extends Activity {
         }
         gameSettingsConfirmDialog = PocketUi.dialog(this)
                 .setTitle("Reset advanced settings only?")
-                .setMessage("This restores this game's advanced switches to its profile or built-in defaults. Other game settings are unchanged.")
+                .setMessage("This clears this game's advanced overrides so it follows Settings › Advanced (then the title profile, then built-in defaults). Other game settings are unchanged.")
                 .setPositiveButton("Reset advanced", (dialog, which) -> {
                     if (titleIsRunning(folder)) {
                         Toast.makeText(this, "Close this game before resetting its settings", Toast.LENGTH_LONG).show();
@@ -5085,6 +5085,14 @@ public final class Launcher extends Activity {
                         GpuDriver.remove(Launcher.this, id);
                         return "Removed custom GPU driver";
                     }, () -> showDevice(true));
+                } else if ("advanced-reset".equals(actionId)) {
+                    deviceSection = deviceSectionIndex("advanced");
+                    deviceNavFocused = false;
+                    deviceFocusSectionId = "advanced";
+                    deviceFocusItemId = "advanced-reset";
+                    deviceSettingFocusLabel = "Reset advanced defaults";
+                    applyDeviceSetting("advanced-reset", "default");
+                    showDevice(true);
                 }
             }
 
@@ -5207,10 +5215,11 @@ public final class Launcher extends Activity {
             case 1: return "storage";
             case 2: return "display";
             case 3: return "performance";
-            case 4: return "controls";
-            case 5: return "system";
-            case 6: return "app";
-            case 7: return "help";
+            case 4: return "advanced";
+            case 5: return "controls";
+            case 6: return "system";
+            case 7: return "app";
+            case 8: return "help";
             default: return "about";
         }
     }
@@ -5220,11 +5229,12 @@ public final class Launcher extends Activity {
         if ("storage".equals(id)) return 1;
         if ("display".equals(id)) return 2;
         if ("performance".equals(id)) return 3;
-        if ("controls".equals(id)) return 4;
-        if ("system".equals(id)) return 5;
-        if ("app".equals(id)) return 6;
-        if ("help".equals(id) || "diagnostics".equals(id)) return 7;
-        if ("about".equals(id)) return 8;
+        if ("advanced".equals(id)) return 4;
+        if ("controls".equals(id)) return 5;
+        if ("system".equals(id)) return 6;
+        if ("app".equals(id)) return 7;
+        if ("help".equals(id) || "diagnostics".equals(id)) return 8;
+        if ("about".equals(id)) return 9;
         return 0;
     }
 
@@ -5276,7 +5286,26 @@ public final class Launcher extends Activity {
         values.put("haptics", Haptics.hapticsOff(this) ? "false" : "true");
         values.put("motion", Motion.motionReduced(this) ? "false" : "true");
         values.put("panel_pad", String.valueOf(ControllerPrefs.panelPad(this)));
+        putGlobalAdvancedSerialized(values);
         return values;
+    }
+
+    /** Merge global `[advanced]` defaults from native into the device settings map. */
+    private void putGlobalAdvancedSerialized(Map<String, String> values) {
+        try {
+            Builder.ensureNative();
+            String encoded = GameSettingsBridge.globalAdvancedSnapshot(
+                    getFilesDir().getAbsolutePath());
+            if (encoded == null || encoded.isEmpty()) return;
+            JSONObject json = new JSONObject(encoded);
+            values.put("advanced_override", json.optBoolean("override", false) ? "true" : "false");
+            for (String key : PageModels.ADVANCED_SETTING_KEYS) {
+                String id = "advanced:" + key;
+                if (json.has(id)) values.put(id, json.optString(id, ""));
+            }
+        } catch (LinkageError | RuntimeException | org.json.JSONException ignored) {
+            // JDK / missing native: PageModels falls back to empty → built-in labels
+        }
     }
 
     private String serializedSetting(String key, String fallback) {
@@ -5390,6 +5419,28 @@ public final class Launcher extends Activity {
         } else if ("motion".equals(id)) {
             Motion.setMotionReduced(this, !"true".equals(value));
             Motion.refresh(this);
+        } else if (id != null && id.startsWith("advanced:")) {
+            try {
+                Builder.ensureNative();
+                if (!GameSettingsBridge.set(getFilesDir().getAbsolutePath(),
+                        getFilesDir().getAbsolutePath(), "global:" + id, value)) {
+                    Toast.makeText(this, "Could not save advanced setting", Toast.LENGTH_LONG)
+                            .show();
+                }
+            } catch (LinkageError | RuntimeException error) {
+                Toast.makeText(this, "Could not save advanced setting", Toast.LENGTH_LONG).show();
+            }
+        } else if ("advanced-reset".equals(id)) {
+            try {
+                Builder.ensureNative();
+                if (!GameSettingsBridge.set(getFilesDir().getAbsolutePath(),
+                        getFilesDir().getAbsolutePath(), "global:advanced-reset", "default")) {
+                    Toast.makeText(this, "Could not reset advanced defaults", Toast.LENGTH_LONG)
+                            .show();
+                }
+            } catch (LinkageError | RuntimeException error) {
+                Toast.makeText(this, "Could not reset advanced defaults", Toast.LENGTH_LONG).show();
+            }
         }
     }
 

@@ -239,6 +239,21 @@ pub extern "system" fn Java_com_micheleyin_apricotnative_GameSettingsBridge_rese
     if result { JNI_TRUE } else { 0 }
 }
 
+#[no_mangle]
+pub extern "system" fn Java_com_micheleyin_apricotnative_GameSettingsBridge_globalAdvancedSnapshotNative(
+    mut env: JNIEnv,
+    _class: JClass,
+    internal: JString,
+) -> jstring {
+    let result = (|| {
+        let internal: String = env.get_string(&internal).ok()?.into();
+        pocket_native::game_settings::global_advanced_snapshot(Path::new(&internal)).ok()
+    })();
+    result
+        .and_then(|text| env.new_string(text).ok())
+        .map_or(std::ptr::null_mut(), |text| text.into_raw())
+}
+
 /// Peanuts-style Bridge.frameTimes: oldest→newest present intervals in ms.
 #[no_mangle]
 pub extern "system" fn Java_com_micheleyin_apricotnative_FrameBridge_frameTimes(
