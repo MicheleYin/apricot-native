@@ -340,8 +340,9 @@ final class StatsView {
                 float x = left + i * (barWidth + gap);
                 canvas.drawRect(x, bottom - barHeight, x + barWidth, bottom, bar);
             }
-            if (aimMs != null) {
-                float y = bottom - Math.min(1f, aimMs / scale) * chartHeight;
+            // Target sits at half height: bars scale to 2× target (Peanuts bucket).
+            if (target > 0f) {
+                float y = bottom - 0.5f * chartHeight;
                 canvas.drawRect(left, y, width - 8f, y + 2f, aim);
             }
         }
