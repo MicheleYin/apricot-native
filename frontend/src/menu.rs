@@ -544,7 +544,7 @@ fn help(field: Field, profile: &Profile) -> &str {
             "Secondary display is on: this only swaps which panel shows which. Set Secondary display to Off (Android) for Big top / Side by side on one panel."
         }
         Field::Layout => "Where the screens go. A tap of L2 swaps them, FN or L3 with R1 switch to one big screen.",
-        Field::Aspect => "The screens' shape: as on the 3DS, by whole pixels, 4:3, 16:10, 16:9, stretch to fill, or the top one's sides cropped. On dual-screen, only keep-shape vs stretch-to-fill apply.",
+        Field::Aspect => "Shape of the screens: original, integer, ratios, stretch to fill, or crop. Dual-screen uses keep-shape or stretch only.",
         Field::Resolution => "How sharp the 3D is drawn, times the 3DS's own. Higher takes more GPU. Restart the game for it.",
         Field::Smooth => "Filters pixels when scaling to the panel. Off keeps sharp (sometimes uneven) pixels.",
         Field::Stretch => "With a screen on each display: letterbox to keep shape, or stretch one/both panels to fill (no bars, out of shape).",
