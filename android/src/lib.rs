@@ -64,6 +64,18 @@ pub extern "system" fn Java_com_micheleyin_apricotnative_Game_nativeControllerCo
     QUICK_KEY.store(quick_key.max(0), Ordering::Relaxed);
 }
 
+#[no_mangle]
+pub extern "system" fn Java_com_micheleyin_apricotnative_Game_nativePanelComboReset(
+    _env: JNIEnv,
+    _class: JClass,
+) {
+    if let Ok(mut guard) = PANEL_COMBO.lock() {
+        if let Some(combo) = guard.as_mut() {
+            *combo = PanelCombo::new(combo.how);
+        }
+    }
+}
+
 struct PanelCombo {
     how: i32,
     select: bool,

@@ -4,6 +4,7 @@ import android.app.NativeActivity;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.os.Bundle;
+import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -23,6 +24,7 @@ import java.util.concurrent.TimeUnit;
 public final class Game extends NativeActivity {
     private static native void nativePadConnected(boolean connected);
     private static native void nativeControllerConfig(int panelPad, int quickKey);
+    private static native void nativePanelComboReset();
 
     @Override
     protected void onCreate(Bundle state) {
@@ -93,6 +95,18 @@ public final class Game extends NativeActivity {
         super.onWindowFocusChanged(focused);
         if (focused) {
             hideBars();
+            // Peanuts GameActivity: joystick MotionEvents are batched to the
+            // next Choreographer frame by default (~16 ms late at 60 Hz). Ask
+            // the window for unbuffered dispatch so sticks/triggers reach the
+            // native input queue as they arrive (API 30+; our minSdk).
+            getWindow().getDecorView()
+                    .requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_JOYSTICK);
+        } else {
+            // Dialog / background: Select+Start releases may never arrive.
+            try {
+                nativePanelComboReset();
+            } catch (UnsatisfiedLinkError ignored) {
+            }
         }
     }
 
