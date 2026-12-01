@@ -87,8 +87,11 @@ impl HostArchive {
         HostArchive { root: base.join("sdmc"), missing_file: errors::FS_NOT_FOUND }
     }
 
+    /// True only when this archive was formatted (sidecar {@code .format} file).
+    /// An empty directory alone is not enough: Android used to pre-create the
+    /// save root before launch, which made new games skip FormatThisUserSaveData.
     pub fn exists(&self) -> bool {
-        self.root.is_dir()
+        self.format_path().is_file()
     }
 
     /// creates the archive empty, discarding anything already in it, both
@@ -109,17 +112,16 @@ impl HostArchive {
         if !self.exists() {
             return Err(errors::FS_NOT_FOUND_INVALID_STATE);
         }
-        std::fs::remove_dir_all(&self.root).map_err(io_error)?;
+        if self.root.exists() {
+            std::fs::remove_dir_all(&self.root).map_err(io_error)?;
+        }
         let _ = std::fs::remove_file(self.format_path());
         Ok(())
     }
 
     /// what the archive was formatted with, or None if it never was.
     pub fn format_info(&self) -> Option<FormatInfo> {
-        if !self.exists() {
-            return None;
-        }
-        let data = std::fs::read(self.format_path()).unwrap_or_default();
+        let data = std::fs::read(self.format_path()).ok()?;
         Some(FormatInfo::decode(&data).unwrap_or_default())
     }
 
@@ -355,6 +357,19 @@ mod tests {
         let archive = HostArchive::save_data(&base, 0x0004_0000_0011_C500);
         assert!(!archive.exists());
         assert_eq!(archive.format_info(), None);
+    }
+
+    #[test]
+    fn an_empty_directory_without_format_sidecar_is_unformatted() {
+        let base = scratch("empty-dir");
+        let archive = HostArchive::save_data(&base, 0x0004_0000_0012_3400);
+        std::fs::create_dir_all(&archive.root).unwrap();
+        assert!(archive.root.is_dir());
+        assert!(!archive.exists(), "pre-created empty save root must not count as formatted");
+        assert_eq!(archive.format_info(), None);
+        archive.format(FormatInfo::default()).unwrap();
+        assert!(archive.exists());
+        let _ = std::fs::remove_dir_all(base);
     }
 
     #[test]
