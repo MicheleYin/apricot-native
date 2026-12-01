@@ -297,10 +297,20 @@ final class LibraryPage {
 
     /**
      * Live-update the pinned build card and matching game card without rebuilding
-     * the whole list (peanuts {@code updateBuildCard}).
+     * the whole list (peanuts {@code updateBuildCard}). Rebuilding would re-run
+     * {@link PocketUi#enter} and flash every cover icon.
      */
     void updateLiveProgress(BuildProgress progress, String activeGameId, int percent,
             boolean indeterminate, String statusLabel, String detail) {
+        updateLiveProgress(progress, activeGameId, percent, indeterminate, statusLabel, detail,
+                null);
+    }
+
+    void updateLiveProgress(BuildProgress progress, String activeGameId, int percent,
+            boolean indeterminate, String statusLabel, String detail, String countLabel) {
+        if (countLabel != null && count != null) {
+            count.setText(countLabel);
+        }
         if (progress != null) {
             if (pinnedStatus != null) {
                 PocketUi.status(pinnedStatus, progress.status, PocketUi.accentColor(context));
