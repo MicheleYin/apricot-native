@@ -171,7 +171,7 @@ final class PauseMenu {
     private static void addSettingSections(Game activity, LinearLayout page, File folder,
             AtomicBoolean changed, Runnable requestRestart) {
         String encoded = GameSettingsBridge.snapshot(folder.getAbsolutePath(),
-                activity.getFilesDir().getAbsolutePath());
+                activity.getFilesDir().getAbsolutePath(), GpuDriver.selectedId(activity));
         if (encoded == null) {
             page.addView(PocketUi.small(activity, "Could not read settings for this game."),
                     PocketUi.gapTop(activity, PocketUi.SPACE_2));
@@ -212,7 +212,7 @@ final class PauseMenu {
     private static void showAdvanced(Game activity, File folder, AtomicBoolean changed,
             Runnable requestRestart) {
         String encoded = GameSettingsBridge.snapshot(folder.getAbsolutePath(),
-                activity.getFilesDir().getAbsolutePath());
+                activity.getFilesDir().getAbsolutePath(), GpuDriver.selectedId(activity));
         if (encoded == null) {
             Toast.makeText(activity, "Could not read advanced settings", Toast.LENGTH_SHORT)
                     .show();
@@ -352,9 +352,10 @@ final class PauseMenu {
     }
 
     private static String iconFor(String id, String section) {
-        if (id.contains("layout") || id.contains("aspect") || id.contains("resolution")
-                || id.contains("smooth") || "Picture".equals(section)) {
-            return "display";
+        if (id.contains("gpu") || id.contains("layout") || id.contains("aspect")
+                || id.contains("resolution") || id.contains("smooth")
+                || "Picture".equals(section)) {
+            return id.contains("gpu") ? "gauge" : "display";
         }
         if (id.contains("frame") || id.contains("power") || "Speed".equals(section)) {
             return "gauge";

@@ -211,13 +211,55 @@ fn poll_panel_hold(pad: &std::sync::Mutex<Pad>) {
 
 /// The launcher edits the exact typed settings files the game frontend reads.
 #[no_mangle]
-pub extern "system" fn Java_com_micheleyin_apricotnative_GameSettingsBridge_snapshotNative(mut env: JNIEnv, _class: JClass, folder: JString, internal: JString) -> jstring {
+pub extern "system" fn Java_com_micheleyin_apricotnative_GameSettingsBridge_snapshotNative(
+    mut env: JNIEnv,
+    _class: JClass,
+    folder: JString,
+    internal: JString,
+    global_gpu_driver: JString,
+) -> jstring {
     let result = (|| {
         let folder: String = env.get_string(&folder).ok()?.into();
         let internal: String = env.get_string(&internal).ok()?.into();
-        pocket_native::game_settings::snapshot(Path::new(&folder), Path::new(&internal)).ok()
+        let global_gpu_driver: String = env.get_string(&global_gpu_driver).ok()?.into();
+        pocket_native::game_settings::snapshot(
+            Path::new(&folder),
+            Path::new(&internal),
+            &global_gpu_driver,
+        )
+        .ok()
     })();
-    result.and_then(|text| env.new_string(text).ok()).map_or(std::ptr::null_mut(), |text| text.into_raw())
+    result
+        .and_then(|text| env.new_string(text).ok())
+        .map_or(std::ptr::null_mut(), |text| text.into_raw())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_micheleyin_apricotnative_GameSettingsBridge_resolveGpuNative(
+    mut env: JNIEnv,
+    _class: JClass,
+    folder: JString,
+    internal: JString,
+    global_gpu_driver: JString,
+) -> jstring {
+    let result = (|| {
+        let folder: String = env.get_string(&folder).ok()?.into();
+        let internal: String = env.get_string(&internal).ok()?.into();
+        let global_gpu_driver: String = env.get_string(&global_gpu_driver).ok()?.into();
+        let (backend, driver) = pocket_native::game_settings::resolve_gpu(
+            Path::new(&folder),
+            Path::new(&internal),
+            &global_gpu_driver,
+        )
+        .ok()?;
+        // Values are backend tokens / driver folder ids (no quotes).
+        Some(format!(
+            "{{\"backend\":\"{backend}\",\"driver\":\"{driver}\"}}"
+        ))
+    })();
+    result
+        .and_then(|text| env.new_string(text).ok())
+        .map_or(std::ptr::null_mut(), |text| text.into_raw())
 }
 
 #[no_mangle]
