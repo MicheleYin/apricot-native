@@ -69,7 +69,7 @@ pub type TextInputHandler = fn(
 pub type StatsUiHandler = fn() -> Result<bool, String>;
 
 /// Opens the pause-hosted Orchard Mist Settings sheet (Android PocketUi).
-/// Returns a host action: resume, changed, quit, reset, edit_controls, open_stats.
+/// Returns a host action: resume, changed, quit, reset, edit_controls.
 pub type PauseUiHandler = fn() -> Result<String, String>;
 
 static TEXT_INPUT_HANDLER: OnceLock<TextInputHandler> = OnceLock::new();
@@ -616,32 +616,6 @@ pub fn run(mut args: Vec<String>) {
                                 controls.start_editing();
                                 continue;
                             }
-                            "open_stats" => {
-                                let target = if settings.interpolate_to > 0 {
-                                    settings.interpolate_to
-                                } else {
-                                    settings.frame_cap
-                                };
-                                frame_bridge::set_rates(last_fps, target);
-                                if let Some(stats) = STATS_UI_HANDLER.get().copied() {
-                                    match stats() {
-                                        Ok(true) => {
-                                            reload_pause_settings(
-                                                &settings_path,
-                                                &game_path,
-                                                &mut settings,
-                                                &mut game,
-                                            );
-                                            apply_power(settings.power);
-                                        }
-                                        Ok(false) => {}
-                                        Err(error) => log::warn!(
-                                            "stats: Android stats UI failed ({error})"
-                                        ),
-                                    }
-                                }
-                                continue;
-                            }
                             "changed" => {
                                 reload_pause_settings(
                                     &settings_path,
@@ -737,37 +711,6 @@ pub fn run(mut args: Vec<String>) {
                     }
                     (typing, typing_drawn, naming) = (Some(keyboard::Keyboard::new(request, &keys, !fingers.is_empty())), false, true);
                     continue;
-                }
-                Action::OpenStats => {
-                    let target = if settings.interpolate_to > 0 {
-                        settings.interpolate_to
-                    } else {
-                        settings.frame_cap
-                    };
-                    frame_bridge::set_rates(last_fps, target);
-                    if let Some(handler) = STATS_UI_HANDLER.get().copied() {
-                        match handler() {
-                            Ok(changed) if changed => {
-                                let reloaded: Settings = settings::load(&settings_path);
-                                let reloaded_game: GameSettings = settings::load(&game_path);
-                                settings = reloaded;
-                                (settings.layout, settings.swapped) = (
-                                    reloaded_game.layout.unwrap_or(settings.layout),
-                                    reloaded_game.swapped.unwrap_or(settings.swapped),
-                                );
-                                settings.frame_cap =
-                                    reloaded_game.frame_cap.unwrap_or(settings.frame_cap);
-                                game = reloaded_game;
-                                apply_power(settings.power);
-                            }
-                            Ok(_) => {}
-                            Err(error) => log::warn!("stats: Android stats UI failed ({error})"),
-                        }
-                        menu_drawn = false;
-                        continue;
-                    }
-                    menu.open_stats();
-                    menu_drawn = false;
                 }
                 Action::Quit => break,
             }

@@ -74,7 +74,7 @@ public final class Game extends NativeActivity {
 
     /**
      * Pause-hosted Orchard Mist Settings sheet (PocketUi). Returns the host
-     * action: resume, changed, quit, reset, edit_controls, open_stats.
+     * action: resume, changed, quit, reset, edit_controls.
      */
     public String presentPauseMenu() {
         return PauseMenu.present();
