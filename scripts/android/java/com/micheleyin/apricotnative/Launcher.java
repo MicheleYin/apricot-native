@@ -111,14 +111,16 @@ public final class Launcher extends Activity {
     private static final class GameSettingInfo {
         final String section;
         final String label;
+        final String description;
         final String value;
         final boolean followsDefault;
         final List<String> choices;
 
-        GameSettingInfo(String section, String label, String value, boolean followsDefault,
-                List<String> choices) {
+        GameSettingInfo(String section, String label, String description, String value,
+                boolean followsDefault, List<String> choices) {
             this.section = section;
             this.label = label;
+            this.description = description == null ? "" : description;
             this.value = value;
             this.followsDefault = followsDefault;
             this.choices = choices;
@@ -160,6 +162,10 @@ public final class Launcher extends Activity {
     private boolean gameSettingsNavFocused;
     private String deviceFocusKey = "";
     private String deviceSettingFocusLabel = "";
+    /** SettingsPage row currently explained on the second display ({@code sectionId}). */
+    private String deviceFocusSectionId = "";
+    /** SettingsPage row currently explained on the second display ({@code itemId}). */
+    private String deviceFocusItemId = "";
     private String deviceSearchText = "";
     private String gameSettingsFocusId = "";
     private String gameSettingsSectionName = "";
@@ -1053,9 +1059,11 @@ public final class Launcher extends Activity {
             showDevice(false);
             return;
         }
-        DeviceSettingTag focused = deviceNavFocused
-                ? null : findDeviceSetting(devicePage, deviceFocusKey);
-        if (focused != null) {
+        boolean rowFocused = !deviceNavFocused && (
+                (!deviceFocusItemId.isEmpty() && deviceSettingsPage != null
+                        && deviceSettingsPage.item(deviceFocusSectionId, deviceFocusItemId) != null)
+                        || findDeviceSetting(devicePage, deviceFocusKey) != null);
+        if (rowFocused) {
             // Label: "Back to library"
             showDevice(false);
             return;
@@ -1063,16 +1071,23 @@ public final class Launcher extends Activity {
         // Label: "Back to hub"
         if (deviceSettingsPage != null && deviceSettingsPage.consumeBack()) {
             deviceAtHub = true;
+            deviceFocusSectionId = "";
+            deviceFocusItemId = "";
             updateLauncherSecondDisplay();
             return;
         }
         deviceAtHub = true;
         deviceNavFocused = false;
         deviceSettingFocusLabel = "";
+        deviceFocusSectionId = "";
+        deviceFocusItemId = "";
         showDevice(true);
     }
 
     private static String gameSettingExplainBody(GameSettingInfo focused) {
+        if (focused.description != null && !focused.description.isEmpty()) {
+            return focused.description;
+        }
         if (focused.choices == null || focused.choices.isEmpty()) {
             return "Setting for this game.";
         }
@@ -1176,6 +1191,19 @@ public final class Launcher extends Activity {
                         "", "", "Back to library", dimmed);
             }
             int section = Math.max(0, Math.min(deviceSection, DEVICE_SECTIONS.length - 1));
+            // SettingsPage path: explain the focused row (Peanuts SettingsPage.explainRow).
+            if (!deviceNavFocused && deviceSettingsPage != null
+                    && !deviceFocusItemId.isEmpty()) {
+                PageModels.Item item = deviceSettingsPage.item(
+                        deviceFocusSectionId, deviceFocusItemId);
+                PageModels.Section place = deviceSettingsPage.section(deviceFocusSectionId);
+                if (item != null && place != null) {
+                    return LauncherSecondDisplay.State.explain(item.title, place.title,
+                            item.description, deviceSettingsPage.valueLabel(item),
+                            "", "Back to library", dimmed);
+                }
+            }
+            // Legacy DeviceSettingTag path (showDeviceLegacy helpers).
             DeviceSettingTag focused = deviceNavFocused
                     ? null : findDeviceSetting(devicePage, deviceFocusKey);
             if (focused != null) {
@@ -1183,13 +1211,21 @@ public final class Launcher extends Activity {
                         DEVICE_SECTIONS[section], focused.description,
                         deviceSettingValue(focused), "", "Back to library", dimmed);
             }
+            PageModels.Section modelSection = deviceSettingsPage == null
+                    ? null : deviceSettingsPage.section(deviceSectionId());
             File root = configuredGameRoot();
-            String body = "Library".equals(DEVICE_SECTIONS[section])
-                    ? (games.size() + (games.size() == 1 ? " game discovered. " : " games discovered. ")
-                            + (root == null ? "Choose a packs folder to scan."
-                                    : "Packs folder: " + root.getPath()))
-                    : "Applies to every game. Apricot Native " + version();
-            return LauncherSecondDisplay.State.explain(DEVICE_SECTIONS[section],
+            String body;
+            if (modelSection != null && !modelSection.summary.isEmpty()) {
+                body = modelSection.summary;
+            } else if ("Library".equals(DEVICE_SECTIONS[section])) {
+                body = games.size() + (games.size() == 1 ? " game discovered. " : " games discovered. ")
+                        + (root == null ? "Choose a packs folder to scan."
+                                : "Packs folder: " + root.getPath());
+            } else {
+                body = "Applies to every game. Apricot Native " + version();
+            }
+            String title = modelSection != null ? modelSection.title : DEVICE_SECTIONS[section];
+            return LauncherSecondDisplay.State.explain(title,
                     "Settings", body, "", "", "Back to hub", dimmed);
         }
         if (selectedGame == null) {
@@ -1670,11 +1706,13 @@ public final class Launcher extends Activity {
                     choiceLabels.add(choiceLabel);
                 }
                 if (choices.isEmpty()) continue;
+                String description = "Default follows the global setting, this game's profile, or built-in defaults."
+                        + (choiceLabels.isEmpty() ? ""
+                                : " Choices: " + String.join(" · ", choiceLabels) + ".");
                 grouped.get(sectionTitle).add(new PageModels.Setting(id, label,
-                        "Default follows the global setting, this game's profile, or built-in defaults.",
-                        id + " " + label, value, choices, true, followsDefault));
+                        description, id + " " + label, value, choices, true, followsDefault));
                 gameSettingsRows.put(id, new GameSettingInfo(
-                        sectionTitle, label, value, followsDefault, choiceLabels));
+                        sectionTitle, label, description, value, followsDefault, choiceLabels));
                 gameSettingsFirstRow.putIfAbsent(sectionTitle, id);
                 includedRows.put(id, row);
             }
@@ -1751,6 +1789,16 @@ public final class Launcher extends Activity {
                     gameSettingsSection = Math.max(0,
                             new ArrayList<>(generatedByTitle.keySet()).indexOf(gameSettingsSectionName));
                     gameSettingsNavFocused = true;
+                    gameSettingsFocusId = "";
+                    updateLauncherSecondDisplay();
+                }
+
+                @Override public void onItemFocused(String sectionId, String itemId) {
+                    gameSettingsSectionName = titleByGenerated.get(sectionId);
+                    gameSettingsSection = Math.max(0,
+                            new ArrayList<>(generatedByTitle.keySet()).indexOf(gameSettingsSectionName));
+                    gameSettingsNavFocused = false;
+                    gameSettingsFocusId = itemId == null ? "" : itemId;
                     updateLauncherSecondDisplay();
                 }
 
@@ -2401,8 +2449,11 @@ public final class Launcher extends Activity {
                         choices.add(rowChoices.getJSONObject(choice).getString("label"));
                     }
                 }
+                String description = "Default follows the global setting, this game's profile, or built-in defaults."
+                        + (choices.isEmpty() ? ""
+                                : " Choices: " + String.join(" · ", choices) + ".");
                 gameSettingsRows.put(id, new GameSettingInfo(
-                        section, label, value, followsDefault, choices));
+                        section, label, description, value, followsDefault, choices));
                 gameSettingsFirstRow.putIfAbsent(section, id);
                 String shownValue = (followsDefault ? "Default · " : "") + value;
                 LinearLayout setting = new LinearLayout(this);
@@ -4800,6 +4851,10 @@ public final class Launcher extends Activity {
         if (!shown) {
             deviceAtHub = true;
             deviceSettingsPage = null;
+            deviceFocusSectionId = "";
+            deviceFocusItemId = "";
+            deviceSettingFocusLabel = "";
+            deviceNavFocused = false;
             showLibrary();
             return;
         }
@@ -4877,6 +4932,8 @@ public final class Launcher extends Activity {
                 deviceAtHub = false;
                 deviceSection = deviceSectionIndex(sectionId);
                 deviceNavFocused = false;
+                deviceFocusSectionId = sectionId == null ? "" : sectionId;
+                deviceFocusItemId = settingId == null ? "" : settingId;
                 deviceSettingFocusLabel = settingLabel(model.sections, sectionId, settingId);
                 applyDeviceSetting(settingId, value);
                 showDevice(true);
@@ -4887,6 +4944,8 @@ public final class Launcher extends Activity {
                     deviceAtHub = true;
                     deviceNavFocused = false;
                     deviceSettingFocusLabel = "";
+                    deviceFocusSectionId = "";
+                    deviceFocusItemId = "";
                     updateLauncherSecondDisplay();
                     return;
                 }
@@ -4894,6 +4953,18 @@ public final class Launcher extends Activity {
                 deviceSection = deviceSectionIndex(sectionId);
                 deviceNavFocused = true;
                 deviceSettingFocusLabel = "";
+                deviceFocusSectionId = sectionId == null ? "" : sectionId;
+                deviceFocusItemId = "";
+                updateLauncherSecondDisplay();
+            }
+
+            @Override public void onItemFocused(String sectionId, String itemId) {
+                deviceAtHub = false;
+                deviceSection = deviceSectionIndex(sectionId);
+                deviceNavFocused = false;
+                deviceFocusSectionId = sectionId == null ? "" : sectionId;
+                deviceFocusItemId = itemId == null ? "" : itemId;
+                deviceSettingFocusLabel = settingLabel(model.sections, sectionId, itemId);
                 updateLauncherSecondDisplay();
             }
 
@@ -4952,6 +5023,8 @@ public final class Launcher extends Activity {
                     if (which >= 0 && which < setting.choices.size()) {
                         deviceSection = deviceSectionIndex(sectionId);
                         deviceNavFocused = false;
+                        deviceFocusSectionId = sectionId;
+                        deviceFocusItemId = setting.id;
                         deviceSettingFocusLabel = setting.title;
                         applyDeviceSetting(setting.id, setting.choices.get(which).value);
                         dialog.dismiss();
@@ -5170,6 +5243,8 @@ public final class Launcher extends Activity {
                     putSetting("name", JSONObject.quote(name.getText().toString()));
                     deviceSection = deviceSectionIndex("system");
                     deviceNavFocused = false;
+                    deviceFocusSectionId = "system";
+                    deviceFocusItemId = "edit-console-name";
                     deviceSettingFocusLabel = "Console name";
                     showDevice(true);
                 })
