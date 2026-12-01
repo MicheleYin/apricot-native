@@ -543,6 +543,7 @@ pub fn run(mut args: Vec<String>) {
             } else {
                 menu.input(&keys, &mut settings, &mut game, &profile)
             };
+            input::MENU_OPEN.store(menu.open, std::sync::atomic::Ordering::Relaxed);
             held = keys.clone();
             match action {
                 Action::None => {}

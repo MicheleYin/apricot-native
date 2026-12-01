@@ -113,6 +113,8 @@ pub fn share() -> Arc<Mutex<Pad>> {
 pub static PAUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// A gamepad is connected (Android Pads.watch / JNI); used for touch-controls Auto.
 pub static PAD_CONNECTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// In-game pause menu is open (so a QuickButton that also moves the menu can pass through).
+pub static MENU_OPEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// the pad shared, when there is one.
 pub fn shared() -> Option<Arc<Mutex<Pad>>> {
