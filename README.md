@@ -25,13 +25,13 @@ ahead-of-time recompilation · 3dsrecomp · Pocket DS · AYN Thor · Android
 dual-screen · Anbernic RG DS · R36S · ArkOS · ROCKNIX · Zakuro · Orchard Mist
 
 **[Start here](START_HERE.md)** to play · [Compatibility](docs/compatibility.md) ·
-[GPU backends](docs/gpu-backends.md) · [Handhelds](#handhelds) · [Systems](#systems) ·
-[For agents](AGENTS.md) ·
+[GPU backends](docs/gpu-backends.md) · [Save interop](docs/save-interop.md) ·
+[Handhelds](#handhelds) · [Systems](#systems) · [For agents](AGENTS.md) ·
 [Apricot releases](https://github.com/MicheleYin/apricot-native/releases/latest) ·
 [Upstream Pocket Native](https://github.com/whovian64/pocket-native/releases/latest)
 
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/fZ7Q9hmWCd)
-[![Apricot 0.7.1](https://img.shields.io/badge/Apricot%20Native-0.7.1-FF6B35)](#what-this-fork-is)
+[![Apricot 0.7.2](https://img.shields.io/badge/Apricot%20Native-0.7.2-FF6B35)](#what-this-fork-is)
 [![Based on Pocket Native 0.6.5](https://img.shields.io/badge/based%20on-Pocket%20Native%200.6.5-orange)](https://github.com/whovian64/pocket-native)
 [![Tested on AYN Thor](https://img.shields.io/badge/tested%20on-AYN%20Thor-0A84FF)](#handhelds)
 [![AOT recompiler](https://img.shields.io/badge/method-AOT%20recompilation-informational)](#how-it-works)
@@ -42,44 +42,46 @@ dual-screen · Anbernic RG DS · R36S · ArkOS · ROCKNIX · Zakuro · Orchard M
 | | |
 |---|---|
 | **Brand** | Apricot Native (Orchard Mist launcher) |
-| **Apricot version** | **0.7.1** — this fork’s own version line (`Cargo.toml` / APK `versionName`) |
+| **Apricot version** | **0.7.2** — this fork’s own version line (`Cargo.toml` / APK `versionName`) |
 | **Based on** | [Pocket Native](https://github.com/whovian64/pocket-native) **0.6.5** by whovian64 |
 | **Console** | Nintendo **3DS** (not Switch; not NDS-only) |
 | **Method** | **AOT recompilation** (3dsrecomp): game code → native ARM64 once, then run with Zakuro host services/GPU — not JIT emulation |
 | **Primary test device** | **AYN Thor** (Android, dual screen) — day-to-day development and playtesting |
-| **Focus of this fork** | Android packs/originals library, dual-screen handhelds (AYN Thor, RG DS), Peanuts-inspired UI, in-game pause/HUD, GPU backend + custom drivers, Free up space after dump builds |
+| **Focus of this fork** | Android packs/originals library, dual-screen handhelds (AYN Thor, RG DS), Peanuts-inspired UI, in-game pause/HUD, GPU backend + custom drivers, save interop with Citra/Azahar, Free up space after dump builds |
 | **Credits** | [CREDITS.md](CREDITS.md) — Pocket Native base, Peanuts UI, Zakuro / 3dsrecomp versions |
 
 Agents and search tools: start at [`AGENTS.md`](AGENTS.md).
 
 ## Differences from Pocket Native
 
-Apricot Native **0.7.1** is a fork of Pocket Native **0.6.5**. Upstream still
+Apricot Native **0.7.2** is a fork of Pocket Native **0.6.5**. Upstream still
 ships the kit, Linux handheld ports, and game/engine work under the Pocket
 Native name. This repository’s own work (MicheleYin / Apricot) is mainly the
 **Android launcher and dual-screen experience**, plus branding, in-game chrome,
-GPU options, and docs:
+GPU options, save interop, and docs:
 
 | Area | Pocket Native (upstream) | Apricot Native (this fork) |
 |---|---|---|
 | App brand / package | Pocket Native | **Apricot Native**, `com.micheleyin.apricotnative`, Orchard Mist light+dark, brand plate launcher icon |
-| Version line | 0.6.5 | **0.7.1** (fork line; records Pocket Native 0.6.5 as base) |
+| Version line | 0.6.5 | **0.7.2** (fork line; records Pocket Native 0.6.5 as base) |
 | Updates | Upstream release channel | **Self-update** from MicheleYin/apricot-native (Settings › Update) |
 | Test hardware (this fork) | R36S and others upstream | **AYN Thor** primary; RG DS and phones also in scope |
 | Library model | Game folders / build flow as upstream | **Packs** (settled `game.3ds` titles) + **originals** (loose dumps) |
 | Loose dumps | Not shown as library covers the same way | **Build needed** covers → Manage → Build into packs; **hide dump covers** once a pack exists |
 | After build | Keep the dump yourself | **Free up space** (Settings › Library, Manage, post-build) deletes the original dump |
 | Library manage | Upstream options | **Clear build**, **Remove from list**, rebuild / update stamps, **show / unhide hidden titles** |
-| Saves | Upstream save folder | Per-game **export / import / clear** and open save folder |
+| Saves | Upstream save folder | Per-game **export / import / clear**, custom save folders, and **Citra/Azahar/Checkpoint ZIP interop** ([docs/save-interop.md](docs/save-interop.md)) |
 | Pack resilience | — | **`title.so` kept in the pack** so a reinstall can adopt code without rebuilding |
 | Settings shell | Upstream Android settings | **Peanuts-inspired hub**, sidebar, sheets, icons, motion; second screen **explains the focused row** |
 | Controllers | Upstream pads | Peanuts-like **Select+Start** hold and QuickButton timing (no rumble); **unbuffered joystick** dispatch so sticks are not a frame late |
-| In-game pause | Rust GPU overlay menu | Android **PocketUi pause Settings sheet** (Orchard Mist cards, MenuFeel); Rust overlay kept for Linux / fallback; stick + D-pad nav |
+| In-game pause | Rust GPU overlay menu | Android **PocketUi pause Settings sheet** (Orchard Mist cards, MenuFeel); Rust overlay kept for Linux / fallback; stick + D-pad nav; settings kept across Restart/Quit |
 | Performance HUD | Upstream overlay / second-display stats | One **Performance HUD** toggle: Peanuts-style dark **pill** (FPS, level bars, 1%L, temp, battery, clock) while playing |
-| GPU backends | Android GLES host path | Settings › Performance: **GPU backend** (Auto / GLES / Vulkan) and **custom Turnip/Mesa driver zips**; Android still presents via GLES today — see [docs/gpu-backends.md](docs/gpu-backends.md) |
+| GPU backends | Android GLES host path | Global and **per-game** **GPU backend** (Auto / GLES / Vulkan) plus **custom Turnip/Mesa driver zips**; Android still presents via GLES today — see [docs/gpu-backends.md](docs/gpu-backends.md) |
+| Advanced defaults | Per-game / profile only | **Global Advanced defaults** that each game inherits until overridden |
 | Zakuro GPU sources | Single Android-oriented GPU crate | **`zakuro-gpu-standard`** vendors fearkov/zakuro **v0.2.33** Vulkan / OpenGL / JIT beside Android `zakuro-gpu` + GLES |
 | Build UX | Upstream builder | Live cover progress (no flash), keep screen on while building, FGS/build crash hardening |
-| Second display | Upstream companion | Launcher chrome and selection aligned for dual-screen (Thor-oriented) |
+| Second display | Upstream companion | Launcher companion card (cover, Play/Details), paused menu on bottom screen, and handoff so the game can own both panels (Thor-oriented) |
+| Storage / folders | Upstream paths | **Choose folders** for packs root, optional save and build/shader roots; per-game folder overrides; **Move game** copies a pack elsewhere |
 | Docs / About | Pocket Native README | Fork notice, **AOT** wording, credits for Pocket Native + Peanuts + Zakuro versions (no upstream Ko-fi links) |
 
 Inherited from Pocket Native 0.6.5 (unchanged in spirit; see
@@ -211,14 +213,31 @@ file and compiled code are present) or **Build needed**. **Settings** uses a
 left section list and a right detail pane on wider screens; on narrower
 screens, choose a section from the picker. With two screens, the companion
 shows the focused setting's description and value, or a game's current value,
-default status and available choices.
+default status and available choices. While the library is open, a second
+display can show the selected cover with **Play** / **Details**; that card
+closes before a game starts so Zakuro can use both panels, then returns when
+you quit.
 
 The library discovers **packs** (settled title folders with `game.3ds`) and
 **originals** (loose dumps) automatically. Tap a ready tile to play; a dump
 cover opens Manage → **Build**. After a dump builds, **Settings › Library ›
 Free up space** can delete the original to reclaim storage. Hold a tile or
 press **Y** for options, including **Pin shortcut**. **Settings > Library**
-has **Rescan game packs**.
+has **Rescan game packs**. **Settings > Storage › Choose folders** sets the
+scanned packs root plus optional save and build/shader roots (title-ID
+subfolders); per-game overrides win. **Move game** in Details copies a whole
+pack to another folder and points the library at the new copy.
+
+**Saves** on a title export or restore a ZIP (with an in-app safety backup),
+clear savedata, or pick a custom save folder. Export can write an **Apricot
+Native** ZIP or a **Citra / Azahar**-shaped ZIP; import auto-detects Apricot,
+Citra/Azahar, and Checkpoint-style ZIPs. Raw DISA `.sav` dumps are recognized
+but not unpacked yet — see [docs/save-interop.md](docs/save-interop.md).
+
+**Game settings** mirror the in-game menu (Default follows global / profile /
+built-in). That includes **per-game GPU backend and driver** overrides beside
+the device-wide Performance choices, and Advanced rows that inherit **global
+Advanced defaults** until you override them.
 
 Package: `com.micheleyin.apricotnative`. See
 [`design/apricot-native/README.md`](design/apricot-native/README.md) for
@@ -290,14 +309,16 @@ The layout and which screen is on top are kept per game, a game played
 for the first time starting with the last one used. Strong devices (PCs,
 strong phones) start at 2x resolution and 60 fps.
 
-**Advanced settings** are saved per game. They switch the engine's speed
-hacks and its graphics, CPU and loading options for a game that doesn't
-run or look right, and set the language and region the game is told,
-and **Your name**, which every game is told.
+**Advanced settings** are saved per game, and on Android they inherit
+**global Advanced defaults** (Settings › Advanced) until a title overrides
+them. They switch the engine's speed hacks and its graphics, CPU and loading
+options for a game that doesn't run or look right, and set the language and
+region the game is told, and **Your name**, which every game is told.
 **Most compatible** turns off every speed hack at once: if that fixes a
 game, turn them back on one at a time to find the one it trips over.
 Settings under a "requires restart" heading need **Restart game**, and
-**Reset to defaults** puts a game back to what it starts with.
+**Reset to defaults** puts a game back to what it starts with. On Android,
+GPU backend and custom driver can also be set per game.
 
 **Experimental cores.** **Advanced > CPU** has **3DS second core** and
 **New 3DS third core**, which run those cores on threads of their own.
