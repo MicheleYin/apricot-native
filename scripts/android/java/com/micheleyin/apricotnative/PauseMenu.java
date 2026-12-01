@@ -156,7 +156,7 @@ final class PauseMenu {
                 })
                 .create();
         openDialog = dialog;
-        dialog.setOnShowListener(ignored -> {
+        PocketUi.onShow(dialog, ignored -> {
             MenuFeel.open(page);
             View positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
             if (positive != null) positive.requestFocus();
@@ -263,7 +263,7 @@ final class PauseMenu {
             AlertDialog sheet = PocketUi.sheet(activity, "Advanced", page)
                     .setPositiveButton("Done", null)
                     .create();
-            sheet.setOnShowListener(ignored -> MenuFeel.open(page));
+            PocketUi.onShow(sheet, ignored -> MenuFeel.open(page));
             sheet.show();
         } catch (Exception error) {
             Toast.makeText(activity, "Could not open advanced settings", Toast.LENGTH_SHORT)
@@ -298,29 +298,22 @@ final class PauseMenu {
         String icon = iconFor(id, row.getString("section"));
         return PocketUi.setting(activity, icon, label, view -> {
             MenuFeel.select(view);
-            PocketUi.dialog(activity)
-                    .setTitle(label)
-                    .setSingleChoiceItems(
-                            choiceLabels.toArray(new String[0]),
-                            selected,
-                            (dialog, which) -> {
-                                boolean ok = GameSettingsBridge.set(
-                                        folder.getAbsolutePath(),
-                                        activity.getFilesDir().getAbsolutePath(),
-                                        id,
-                                        choiceValues.get(which));
-                                if (ok) {
-                                    changed.set(true);
-                                    MenuFeel.select(view);
-                                    dialog.dismiss();
-                                    if (afterChange != null) afterChange.run();
-                                } else {
-                                    Toast.makeText(activity, "Could not save setting",
-                                            Toast.LENGTH_SHORT).show();
-                                }
-                            })
-                    .setNegativeButton("Cancel", null)
-                    .show();
+            PocketUi.choose(activity, label, choiceLabels.toArray(new String[0]), selected,
+                    which -> {
+                        boolean ok = GameSettingsBridge.set(
+                                folder.getAbsolutePath(),
+                                activity.getFilesDir().getAbsolutePath(),
+                                id,
+                                choiceValues.get(which));
+                        if (ok) {
+                            changed.set(true);
+                            MenuFeel.select(view);
+                            if (afterChange != null) afterChange.run();
+                        } else {
+                            Toast.makeText(activity, "Could not save setting",
+                                    Toast.LENGTH_SHORT).show();
+                        }
+                    });
         }).chevron(activity).value(shown);
     }
 
