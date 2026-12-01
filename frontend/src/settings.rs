@@ -366,6 +366,11 @@ pub struct GameSettings {
     pub layout: Option<Layout>,
     pub swapped: Option<bool>,
     pub frame_cap: Option<u32>,
+    /// GPU backend for this title only. Unset follows Settings › Performance.
+    pub gpu_backend: Option<GpuBackend>,
+    /// Vulkan driver folder id under `gpu_drivers/`, or `"system"` to force the
+    /// phone driver. Unset follows Settings › Performance. Install stays global.
+    pub gpu_driver: Option<String>,
     /// the game's own buttons: a 3DS button, by name, to the handheld's that
     /// presses it, the others as the controls set them.
     pub buttons: BTreeMap<String, Key>,
@@ -387,7 +392,18 @@ pub enum Key {
 
 impl Default for GameSettings {
     fn default() -> Self {
-        GameSettings { language: None, region: None, options: BTreeMap::new(), advanced: None, layout: None, swapped: None, frame_cap: None, buttons: BTreeMap::new() }
+        GameSettings {
+            language: None,
+            region: None,
+            options: BTreeMap::new(),
+            advanced: None,
+            layout: None,
+            swapped: None,
+            frame_cap: None,
+            gpu_backend: None,
+            gpu_driver: None,
+            buttons: BTreeMap::new(),
+        }
     }
 }
 

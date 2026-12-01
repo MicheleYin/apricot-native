@@ -104,7 +104,7 @@ final class InGameStats {
 
     private static void showGameSettings(Game activity, File folder, AtomicBoolean changed) {
         String encoded = GameSettingsBridge.snapshot(folder.getAbsolutePath(),
-                activity.getFilesDir().getAbsolutePath());
+                activity.getFilesDir().getAbsolutePath(), GpuDriver.selectedId(activity));
         if (encoded == null) {
             Toast.makeText(activity, "Could not read this game's settings", Toast.LENGTH_SHORT)
                     .show();

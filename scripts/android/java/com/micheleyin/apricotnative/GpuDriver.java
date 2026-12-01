@@ -85,8 +85,12 @@ final class GpuDriver {
     }
 
     static Info selected(Context context) {
-        String id = selectedId(context);
-        if (SYSTEM.equals(id)) return null;
+        return byId(context, selectedId(context));
+    }
+
+    /** Installed driver for {@code id}, or null for {@link #SYSTEM} / missing. */
+    static Info byId(Context context, String id) {
+        if (id == null || id.isEmpty() || SYSTEM.equals(id)) return null;
         for (Info info : installed(context)) {
             if (info.id().equals(id)) return info;
         }
