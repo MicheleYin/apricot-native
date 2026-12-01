@@ -162,28 +162,20 @@ final class InGameStats {
                     }
                     final int selected = selectedIndex;
                     String shown = follows ? "Default" : choiceLabels.get(selected);
-                    PocketUi.Setting setting = PocketUi.setting(activity, "⚙", label, view -> {
-                        PocketUi.dialog(activity)
-                                .setTitle(label)
-                                .setSingleChoiceItems(
-                                        choiceLabels.toArray(new String[0]),
-                                        selected,
-                                        (dialog, which) -> {
-                                            boolean ok = GameSettingsBridge.set(
-                                                    folder.getAbsolutePath(),
-                                                    activity.getFilesDir().getAbsolutePath(),
-                                                    id,
-                                                    choiceValues.get(which));
-                                            if (ok) {
-                                                changed.set(true);
-                                                dialog.dismiss();
-                                            } else {
-                                                Toast.makeText(activity, "Could not save setting",
-                                                        Toast.LENGTH_SHORT).show();
-                                            }
-                                        })
-                                .setNegativeButton("Cancel", null)
-                                .show();
+                    PocketUi.Setting setting = PocketUi.setting(activity, "settings", label, view -> {
+                        PocketUi.choose(activity, label, choiceLabels.toArray(new String[0]),
+                                selected, which -> {
+                                    boolean ok = GameSettingsBridge.set(
+                                            folder.getAbsolutePath(),
+                                            activity.getFilesDir().getAbsolutePath(),
+                                            id,
+                                            choiceValues.get(which));
+                                    if (ok) changed.set(true);
+                                    else {
+                                        Toast.makeText(activity, "Could not save setting",
+                                                Toast.LENGTH_SHORT).show();
+                                    }
+                                });
                     }).chevron(activity).value(shown);
                     card.addView(setting.view);
                 }
