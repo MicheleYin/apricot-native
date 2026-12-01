@@ -47,7 +47,7 @@ dual-screen · Anbernic RG DS · R36S · ArkOS · ROCKNIX · Zakuro · Orchard M
 | **Console** | Nintendo **3DS** (not Switch; not NDS-only) |
 | **Method** | **AOT recompilation** (3dsrecomp): game code → native ARM64 once, then run with Zakuro host services/GPU — not JIT emulation |
 | **Primary test device** | **AYN Thor** (Android, dual screen) — day-to-day development and playtesting |
-| **Focus of this fork** | Android packs/originals library, dual-screen handhelds (AYN Thor, RG DS), Peanuts-inspired UI, Free up space after dump builds |
+| **Focus of this fork** | Android packs/originals library, dual-screen handhelds (AYN Thor, RG DS), Peanuts-inspired UI, in-game pause/HUD, GPU backend + custom drivers, Free up space after dump builds |
 | **Credits** | [CREDITS.md](CREDITS.md) — Pocket Native base, Peanuts UI, Zakuro / 3dsrecomp versions |
 
 Agents and search tools: start at [`AGENTS.md`](AGENTS.md).
@@ -57,23 +57,30 @@ Agents and search tools: start at [`AGENTS.md`](AGENTS.md).
 Apricot Native **0.7.0** is a fork of Pocket Native **0.6.5**. Upstream still
 ships the kit, Linux handheld ports, and game/engine work under the Pocket
 Native name. This repository’s own work (MicheleYin / Apricot) is mainly the
-**Android launcher and dual-screen experience**, plus branding and docs:
+**Android launcher and dual-screen experience**, plus branding, in-game chrome,
+GPU options, and docs:
 
 | Area | Pocket Native (upstream) | Apricot Native (this fork) |
 |---|---|---|
-| App brand / package | Pocket Native | **Apricot Native**, `com.micheleyin.apricotnative`, Orchard Mist light+dark |
+| App brand / package | Pocket Native | **Apricot Native**, `com.micheleyin.apricotnative`, Orchard Mist light+dark, brand plate launcher icon |
 | Version line | 0.6.5 | **0.7.0** (fork line; records Pocket Native 0.6.5 as base) |
+| Updates | Upstream release channel | **Self-update** from MicheleYin/apricot-native (Settings › Update) |
 | Test hardware (this fork) | R36S and others upstream | **AYN Thor** primary; RG DS and phones also in scope |
 | Library model | Game folders / build flow as upstream | **Packs** (settled `game.3ds` titles) + **originals** (loose dumps) |
-| Loose dumps | Not shown as library covers the same way | **Build needed** covers → Manage → Build into packs |
+| Loose dumps | Not shown as library covers the same way | **Build needed** covers → Manage → Build into packs; **hide dump covers** once a pack exists |
 | After build | Keep the dump yourself | **Free up space** (Settings › Library, Manage, post-build) deletes the original dump |
-| Library manage | Upstream options | **Clear build**, **Remove from list**, rebuild / update stamps |
+| Library manage | Upstream options | **Clear build**, **Remove from list**, rebuild / update stamps, **show / unhide hidden titles** |
+| Saves | Upstream save folder | Per-game **export / import / clear** and open save folder |
 | Pack resilience | — | **`title.so` kept in the pack** so a reinstall can adopt code without rebuilding |
-| Settings shell | Upstream Android settings | **Peanuts-inspired hub**, sidebar, sheets, icons, motion |
-| In-game UI | Upstream menu | **Look** pause menu / design tokens; performance HUD on second display |
-| Build UX | Upstream builder | Live cover progress, keep screen on while building, FGS/build crash hardening |
+| Settings shell | Upstream Android settings | **Peanuts-inspired hub**, sidebar, sheets, icons, motion; second screen **explains the focused row** |
+| Controllers | Upstream pads | Peanuts-like **Select+Start** hold and QuickButton timing (no rumble) |
+| In-game pause | Rust GPU overlay menu | Android **PocketUi pause Settings sheet** (Orchard Mist cards, MenuFeel); Rust overlay kept for Linux / fallback; stick + D-pad nav |
+| Performance HUD | Upstream overlay / second-display stats | One **Performance HUD** toggle: Peanuts-style dark **pill** (FPS, level bars, 1%L, temp) while playing |
+| GPU backends | Android GLES host path | Settings › Performance: **GPU backend** (Auto / GLES / Vulkan) and **custom Turnip/Mesa driver zips**; Android still presents via GLES today — see [docs/gpu-backends.md](docs/gpu-backends.md) |
+| Zakuro GPU sources | Single Android-oriented GPU crate | **`zakuro-gpu-standard`** vendors fearkov/zakuro **v0.2.33** Vulkan / OpenGL / JIT beside Android `zakuro-gpu` + GLES |
+| Build UX | Upstream builder | Live cover progress (no flash), keep screen on while building, FGS/build crash hardening |
 | Second display | Upstream companion | Launcher chrome and selection aligned for dual-screen (Thor-oriented) |
-| Docs / About | Pocket Native README | Fork notice, **AOT** wording, credits for Pocket Native + Peanuts + Zakuro versions |
+| Docs / About | Pocket Native README | Fork notice, **AOT** wording, credits for Pocket Native + Peanuts + Zakuro versions (no upstream Ko-fi links) |
 
 Inherited from Pocket Native 0.6.5 (unchanged in spirit; see
 [upstream release notes](https://github.com/whovian64/pocket-native/releases/latest)):
