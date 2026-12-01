@@ -1,6 +1,5 @@
 package com.micheleyin.apricotnative;
 
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -14,16 +13,21 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
 /** Operations limited to one game's user savedata folder. */
 final class SaveArchive {
     private static final String MANIFEST = "__pocket_native_save__/manifest.txt";
     private static final String MANIFEST_DIR = "__pocket_native_save__";
-    private static final int MAX_ENTRIES = 20000;
     private static final long MAX_BYTES = 2L * 1024 * 1024 * 1024;
     private static final byte[] BUFFER = new byte[32768];
+    /** Default FormatInfo when a foreign save arrives without a Zakuro sidecar. */
+    private static final byte[] DEFAULT_FORMAT = new byte[] {
+            0x00, 0x00, 0x10, 0x00, // total_size 0x100000
+            0x64, 0x00, 0x00, 0x00, // directories 100
+            0x64, 0x00, 0x00, 0x00, // files 100
+            0x00, 0x00, 0x00, 0x00  // duplicate_data false + pad
+    };
 
     private SaveArchive() {}
 
@@ -33,6 +37,30 @@ final class SaveArchive {
             throw new IOException("the game folder does not have a 16-digit title ID");
         }
         return id.toUpperCase(java.util.Locale.ROOT);
+    }
+
+    /** Sidecar Zakuro uses to mark a SaveData archive as formatted. */
+    static File formatSidecar(File saveDirectory) {
+        return new File(saveDirectory.getParentFile(), saveDirectory.getName() + ".format");
+    }
+
+    /**
+     * Creates a FormatInfo sidecar when missing so HostArchive::exists stays
+     * true after foreign imports (and Apricot restores onto never-played packs).
+     */
+    static void ensureFormatSidecar(File saveDirectory) throws IOException {
+        File sidecar = formatSidecar(saveDirectory);
+        if (sidecar.isFile()) {
+            return;
+        }
+        File parent = sidecar.getParentFile();
+        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
+            throw new IOException("could not create the savedata folder for .format");
+        }
+        try (FileOutputStream output = new FileOutputStream(sidecar)) {
+            output.write(DEFAULT_FORMAT);
+            output.getFD().sync();
+        }
     }
 
     static File saveDirectory(File gameFolder) throws IOException {
@@ -168,7 +196,22 @@ final class SaveArchive {
     }
 
     static File restore(File gameFolder, File selectedSave, InputStream archive, File appFiles) throws IOException {
-        return restoreInternal(archive, gameFolder, selectedSave, appFiles);
+        File spool = spoolArchive(archive, appFiles, titleId(gameFolder));
+        try {
+            return restoreFile(spool, gameFolder, selectedSave, appFiles);
+        } finally {
+            //noinspection ResultOfMethodCallIgnored
+            spool.delete();
+        }
+    }
+
+    /**
+     * Restores from a spooled backup file (Apricot, Citra/Azahar, or Checkpoint ZIP)
+     * through {@link SaveInterop}.
+     */
+    static File restoreFile(File backupFile, File gameFolder, File selectedSave, File appFiles)
+            throws IOException {
+        return restoreInternal(backupFile, gameFolder, selectedSave, appFiles);
     }
 
     static File restoreBackup(File backup, File gameFolder, File appFiles) throws IOException {
@@ -176,9 +219,7 @@ final class SaveArchive {
     }
 
     static File restoreBackup(File backup, File gameFolder, File selectedSave, File appFiles) throws IOException {
-        try (InputStream input = new FileInputStream(backup)) {
-            return restoreInternal(input, gameFolder, selectedSave, appFiles);
-        }
+        return restoreInternal(backup, gameFolder, selectedSave, appFiles);
     }
 
     static File delete(File gameFolder, File appFiles) throws IOException {
@@ -199,11 +240,32 @@ final class SaveArchive {
         if (!save.renameTo(removed)) {
             throw new IOException("could not move the save aside after backing it up");
         }
+        File sidecar = formatSidecar(save);
+        File removedSidecar = null;
+        if (sidecar.isFile()) {
+            removedSidecar = uniqueSibling(savedata, ".pocket-native-delete-format-" + titleId(gameFolder));
+            if (!sidecar.renameTo(removedSidecar)) {
+                // Put the save folder back before failing.
+                if (!removed.renameTo(save)) {
+                    throw new IOException("could not move the .format sidecar aside; save left as "
+                            + removed.getName());
+                }
+                throw new IOException("could not move the .format sidecar aside after backing up");
+            }
+        }
         try {
             deleteTree(removed);
+            if (removedSidecar != null) {
+                //noinspection ResultOfMethodCallIgnored
+                removedSidecar.delete();
+            }
         } catch (IOException error) {
             try {
                 restoreBackupInto(backup, save, gameFolder);
+                if (removedSidecar != null && removedSidecar.isFile() && !formatSidecar(save).exists()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    removedSidecar.renameTo(formatSidecar(save));
+                }
             } catch (IOException restoreError) {
                 throw new IOException("deletion failed and the save could not be put back; safety backup: "
                         + backup.getName(), restoreError);
@@ -213,7 +275,8 @@ final class SaveArchive {
         return backup;
     }
 
-    private static File restoreInternal(InputStream archive, File gameFolder, File selectedSave, File appFiles) throws IOException {
+    private static File restoreInternal(File backupFile, File gameFolder, File selectedSave, File appFiles)
+            throws IOException {
         File save = saveDirectory(gameFolder, selectedSave);
         File savedata = save.getParentFile();
         if (!savedata.exists() && !savedata.mkdirs()) {
@@ -228,7 +291,7 @@ final class SaveArchive {
         }
         boolean installed = false;
         try {
-            extractArchive(archive, stage, titleId(gameFolder));
+            SaveInterop.extractInto(backupFile, stage, titleId(gameFolder));
             File backup = backup(gameFolder, selectedSave, appFiles);
             File previous = null;
             if (save.exists()) {
@@ -244,6 +307,7 @@ final class SaveArchive {
                 }
                 throw new IOException("could not put the restored save in place");
             }
+            ensureFormatSidecar(save);
             installed = true;
             if (previous != null) {
                 try {
@@ -267,20 +331,41 @@ final class SaveArchive {
             throw new IOException("could not prepare save recovery");
         }
         boolean installed = false;
-        try (InputStream input = new FileInputStream(backup)) {
-            extractArchive(input, stage, titleId(gameFolder));
+        try {
+            SaveInterop.extractInto(backup, stage, titleId(gameFolder));
             if (save.exists()) {
                 throw new IOException("the save path is already occupied");
             }
             if (!stage.renameTo(save)) {
                 throw new IOException("could not restore the safety backup");
             }
+            ensureFormatSidecar(save);
             installed = true;
         } finally {
             if (!installed && stage.exists()) {
                 deleteTreeQuietly(stage);
             }
         }
+    }
+
+    private static File spoolArchive(InputStream archive, File appFiles, String titleId) throws IOException {
+        File directory = new File(appFiles, "save-import-spool");
+        if (!directory.exists() && !directory.mkdirs()) {
+            throw new IOException("could not prepare save import staging");
+        }
+        File target = uniqueSibling(directory, ".pocket-native-import-" + titleId);
+        boolean complete = false;
+        try (FileOutputStream output = new FileOutputStream(target)) {
+            copy(archive, output, MAX_BYTES);
+            output.getFD().sync();
+            complete = true;
+        } finally {
+            if (!complete) {
+                //noinspection ResultOfMethodCallIgnored
+                target.delete();
+            }
+        }
+        return target;
     }
 
     private static void writeArchive(File save, String id, OutputStream output) throws IOException {
@@ -339,67 +424,6 @@ final class SaveArchive {
         }
     }
 
-    private static void extractArchive(InputStream input, File stage, String expectedId) throws IOException {
-        String root = stage.getCanonicalPath();
-        Set<String> names = new HashSet<>();
-        boolean foundManifest = false;
-        int entries = 0;
-        long bytes = 0;
-        try (ZipInputStream zip = new ZipInputStream(input)) {
-            ZipEntry entry;
-            while ((entry = zip.getNextEntry()) != null) {
-                if (++entries > MAX_ENTRIES) {
-                    throw new IOException("archive has too many entries");
-                }
-                String name = entry.getName();
-                if (MANIFEST.equals(name)) {
-                    if (foundManifest) {
-                        throw new IOException("archive has more than one manifest");
-                    }
-                    String manifest = new String(readLimited(zip, 256), StandardCharsets.UTF_8);
-                    String modern = "Apricot Native save archive\nTitle ID: " + expectedId + "\nFormat: 1\n";
-                    String legacy = "Pocket Native save archive\nTitle ID: " + expectedId + "\nFormat: 1\n";
-                    if (!manifest.equals(modern) && !manifest.equals(legacy)) {
-                        throw new IOException("archive is not an Apricot Native save for this game");
-                    }
-                    foundManifest = true;
-                    zip.closeEntry();
-                    continue;
-                }
-                if (name.equals(MANIFEST_DIR) || name.startsWith(MANIFEST_DIR + "/")) {
-                    throw new IOException("archive contains an unsupported reserved path");
-                }
-                validateEntryName(name, entry.isDirectory());
-                String normalized = entry.isDirectory() ? name.substring(0, name.length() - 1) : name;
-                if (!names.add(normalized)) {
-                    throw new IOException("archive contains duplicate paths");
-                }
-                File target = new File(stage, normalized);
-                String canonical = target.getCanonicalPath();
-                if (!canonical.startsWith(root + File.separator)) {
-                    throw new IOException("archive path escapes the save folder");
-                }
-                if (entry.isDirectory()) {
-                    if (!target.isDirectory() && !target.mkdirs()) {
-                        throw new IOException("could not create a save folder");
-                    }
-                } else {
-                    File parent = target.getParentFile();
-                    if (!parent.isDirectory() && !parent.mkdirs()) {
-                        throw new IOException("could not create a save folder");
-                    }
-                    try (OutputStream output = new FileOutputStream(target)) {
-                        bytes += copy(zip, output, MAX_BYTES - bytes);
-                    }
-                }
-                zip.closeEntry();
-            }
-        }
-        if (!foundManifest) {
-            throw new IOException("archive is missing its Apricot Native save manifest");
-        }
-    }
-
     private static void validateEntryName(String name, boolean directory) throws IOException {
         if (name.isEmpty() || name.startsWith("/") || name.indexOf('\\') >= 0
                 || name.indexOf(':') >= 0 || name.indexOf('\0') >= 0) {
@@ -414,18 +438,6 @@ final class SaveArchive {
                 throw new IOException("archive contains an unsafe path");
             }
         }
-    }
-
-    private static byte[] readLimited(InputStream input, int limit) throws IOException {
-        ByteArrayOutputStream output = new ByteArrayOutputStream();
-        int read;
-        while ((read = input.read(BUFFER, 0, Math.min(BUFFER.length, limit + 1 - output.size()))) != -1) {
-            output.write(BUFFER, 0, read);
-            if (output.size() > limit) {
-                throw new IOException("archive manifest is too large");
-            }
-        }
-        return output.toByteArray();
     }
 
     private static long copy(InputStream input, OutputStream output, long limit) throws IOException {

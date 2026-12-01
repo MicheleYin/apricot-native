@@ -240,10 +240,14 @@ settings** (**Update** when the pack was built with an older Apricot Native,
 or **Build** / **Rebuild**). Manage on a cover has the same Update setting.
 **Manage save**
 exports or restores a ZIP, or deletes that game's savedata; restore and
-delete make an in-app safety backup first. Export a copy somewhere outside
-the app to keep it if you uninstall Apricot Native. These actions touch only
-the selected save folder (by default `data/user/savedata/<title ID>`), not
-logs or other game data, and are unavailable while a game is running.
+delete make an in-app safety backup first. Export can write an Apricot Native
+ZIP or a Citra/Azahar-shaped ZIP. Import auto-detects Apricot, Citra/Azahar,
+and Checkpoint-style ZIPs (raw DISA `.sav` dumps are recognized but not
+unpacked yet — see [`docs/save-interop.md`](docs/save-interop.md)). Export a
+copy somewhere outside the app to keep it if you uninstall Apricot Native.
+These actions touch only the selected save folder (by default
+`data/user/savedata/<title ID>`), not logs or other game data, and are
+unavailable while a game is running.
 **Game folders** lets you select this title's existing game folder, save
 folder, and build/shader data folder. Picking a game folder changes which
 folder the library uses; it does not move it. When a selected save folder is

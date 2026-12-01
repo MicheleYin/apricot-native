@@ -139,6 +139,8 @@ public final class Launcher extends Activity {
     private volatile boolean saveFlowActive;
     private volatile boolean storageMoveActive;
     private File saveFlowGame;
+    private SaveInterop.Kind saveFlowExportKind = SaveInterop.Kind.APRICOT_NATIVE;
+    private File saveFlowImportSpool;
     private GameList list;
     private GridView gameGridView;
     private File selectedGame;
@@ -3444,13 +3446,13 @@ public final class Launcher extends Activity {
                 Toast.makeText(this, "There is no save to export", Toast.LENGTH_LONG).show();
                 return;
             }
-            startSaveExport(folder);
+            chooseSaveExportFormat(folder);
         }).chevron(this).value(hasSave
-                ? "Write a ZIP outside Apricot Native"
+                ? "Apricot Native or Citra/Azahar ZIP"
                 : "No savedata to export").view);
         actions.addView(PocketUi.setting(this, "save-down", "Import save", v ->
                 startSaveImport(folder)
-        ).chevron(this).value("Restore from an Apricot Native ZIP (current save is backed up first)").view,
+        ).chevron(this).value("Apricot, Citra/Azahar, or Checkpoint ZIP (current save is backed up first)").view,
                 PocketUi.gapTop(this, PocketUi.SPACE_1));
         if (latest != null) {
             actions.addView(PocketUi.setting(this, "history", "Restore last safety backup", v ->
@@ -3541,7 +3543,27 @@ public final class Launcher extends Activity {
         return saveDirectory(folder);
     }
 
-    private void startSaveExport(File folder) {
+    private void chooseSaveExportFormat(File folder) {
+        if (!saveAllowed()) {
+            return;
+        }
+        final String[] labels = {
+                SaveInterop.Kind.APRICOT_NATIVE.label,
+                SaveInterop.Kind.CITRA_AZAHAR.label
+        };
+        PocketUi.dialog(this)
+                .setTitle("Export save as")
+                .setItems(labels, (dialog, which) -> {
+                    SaveInterop.Kind kind = which == 1
+                            ? SaveInterop.Kind.CITRA_AZAHAR
+                            : SaveInterop.Kind.APRICOT_NATIVE;
+                    startSaveExport(folder, kind);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void startSaveExport(File folder, SaveInterop.Kind kind) {
         if (!saveAllowed()) {
             return;
         }
@@ -3551,11 +3573,13 @@ public final class Launcher extends Activity {
                 throw new IOException("there is no savedata to export");
             }
             saveFlowGame = folder;
+            saveFlowExportKind = kind;
             saveFlowActive = true;
             Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT)
                     .addCategory(Intent.CATEGORY_OPENABLE)
                     .setType("application/zip")
-                    .putExtra(Intent.EXTRA_TITLE, "Apricot-Native-save-" + SaveArchive.titleId(folder) + ".zip");
+                    .putExtra(Intent.EXTRA_TITLE,
+                            SaveInterop.exportFileName(kind, SaveArchive.titleId(folder)));
             startActivityForResult(create, SAVE_EXPORT);
         } catch (IOException | android.content.ActivityNotFoundException error) {
             cancelSaveFlow();
@@ -3573,7 +3597,7 @@ public final class Launcher extends Activity {
             saveFlowActive = true;
             Intent open = new Intent(Intent.ACTION_OPEN_DOCUMENT)
                     .addCategory(Intent.CATEGORY_OPENABLE)
-                    .setType("application/zip")
+                    .setType("*/*")
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             startActivityForResult(open, SAVE_IMPORT);
         } catch (IOException | android.content.ActivityNotFoundException error) {
@@ -3583,22 +3607,89 @@ public final class Launcher extends Activity {
     }
 
     private void confirmSaveImport(Uri uri, File folder) {
+        // Identify without cancelSaveFlow: the spool must survive until confirm/restore.
+        inBackground("Reading save", progress -> {
+            try {
+                if (gameProcess() != 0) {
+                    throw new IOException("close the running game before restoring its save");
+                }
+                checkedSaveDirectory(folder);
+                File spoolDir = new File(getFilesDir(), "save-import-spool");
+                if (!spoolDir.exists() && !spoolDir.mkdirs()) {
+                    throw new IOException("could not prepare save import staging");
+                }
+                File spool = new File(spoolDir, "import-" + SaveArchive.titleId(folder) + "-"
+                        + System.currentTimeMillis() + ".bin");
+                try (InputStream input = getContentResolver().openInputStream(uri);
+                        OutputStream output = new FileOutputStream(spool)) {
+                    if (input == null) {
+                        throw new IOException("could not open the selected archive");
+                    }
+                    byte[] buffer = new byte[32768];
+                    long total = 0;
+                    int read;
+                    while ((read = input.read(buffer)) != -1) {
+                        total += read;
+                        if (total > 2L * 1024 * 1024 * 1024) {
+                            throw new IOException("save archive is too large");
+                        }
+                        output.write(buffer, 0, read);
+                    }
+                    output.flush();
+                }
+                SaveInterop.Detection detected = SaveInterop.identify(spool);
+                if (detected.kind == SaveInterop.Kind.DISA_RAW
+                        || detected.kind == SaveInterop.Kind.UNKNOWN) {
+                    //noinspection ResultOfMethodCallIgnored
+                    spool.delete();
+                    throw new IOException(detected.detail != null
+                            ? detected.detail
+                            : "unrecognized save backup");
+                }
+                saveFlowImportSpool = spool;
+                final SaveInterop.Detection shown = detected;
+                runOnUiThread(() -> showSaveImportConfirm(folder, shown));
+                return null;
+            } catch (IOException error) {
+                runOnUiThread(this::cancelSaveFlow);
+                throw error;
+            }
+        });
+    }
+
+    private void showSaveImportConfirm(File folder, SaveInterop.Detection detected) {
+        if (saveFlowImportSpool == null || !saveFlowImportSpool.isFile()) {
+            cancelSaveFlow();
+            Toast.makeText(this, "The imported save could not be prepared", Toast.LENGTH_LONG).show();
+            return;
+        }
+        String checkpointNote = detected.kind == SaveInterop.Kind.CHECKPOINT
+                ? " Checkpoint-style ZIPs are assumed to belong to this game."
+                : "";
         PocketUi.dialog(this)
                 .setTitle("Restore save?")
-                .setMessage("Replace only data/user/savedata/" + folder.getName()
-                        + " with this Apricot Native ZIP for the same game? The current save is backed up inside Apricot Native first. "
-                        + "Use Export backup to keep a copy outside the app.")
+                .setMessage("Detected " + detected.detail + ". Replace only data/user/savedata/"
+                        + folder.getName() + " with this backup? The current save is backed up inside "
+                        + "Apricot Native first." + checkpointNote)
                 .setPositiveButton("Back up and restore", (dialog, which) -> runSaveWork("Restoring save", progress -> {
                     if (gameProcess() != 0) {
                         throw new IOException("close the running game before restoring its save");
                     }
                     checkedSaveDirectory(folder);
-                    try (InputStream input = getContentResolver().openInputStream(uri)) {
-                        if (input == null) {
-                            throw new IOException("could not open the selected archive");
-                        }
-                        File backup = SaveArchive.restore(folder, saveDirectory(folder), input, getFilesDir());
-                        return backup == null ? "Save restored" : "Save restored. Safety backup kept in Apricot Native.";
+                    File spool = saveFlowImportSpool;
+                    if (spool == null || !spool.isFile()) {
+                        throw new IOException("the imported save is no longer available");
+                    }
+                    try {
+                        File backup = SaveArchive.restoreFile(spool, folder, saveDirectory(folder), getFilesDir());
+                        return backup == null
+                                ? "Save restored (" + detected.kind.label + ")"
+                                : "Save restored (" + detected.kind.label
+                                        + "). Safety backup kept in Apricot Native.";
+                    } finally {
+                        //noinspection ResultOfMethodCallIgnored
+                        spool.delete();
+                        saveFlowImportSpool = null;
                     }
                 }))
                 .setNegativeButton("Cancel", (dialog, which) -> cancelSaveFlow())
@@ -3691,6 +3782,12 @@ public final class Launcher extends Activity {
     private void cancelSaveFlow() {
         saveFlowActive = false;
         saveFlowGame = null;
+        saveFlowExportKind = SaveInterop.Kind.APRICOT_NATIVE;
+        if (saveFlowImportSpool != null) {
+            //noinspection ResultOfMethodCallIgnored
+            saveFlowImportSpool.delete();
+            saveFlowImportSpool = null;
+        }
     }
 
     /**
@@ -4709,15 +4806,21 @@ public final class Launcher extends Activity {
             Uri saveUri = data.getData();
             File folder = saveFlowGame;
             if (request == SAVE_EXPORT) {
+                final SaveInterop.Kind exportKind = saveFlowExportKind;
                 runSaveWork("Exporting save", progress -> {
                     checkedSaveDirectory(folder);
                     try (OutputStream output = getContentResolver().openOutputStream(saveUri, "wt")) {
                         if (output == null) {
                             throw new IOException("the document provider did not open the backup");
                         }
-                        SaveArchive.export(folder, saveDirectory(folder), output);
+                        if (exportKind == SaveInterop.Kind.CITRA_AZAHAR) {
+                            SaveInterop.writeCitraZip(saveDirectory(folder),
+                                    SaveArchive.titleId(folder), output);
+                        } else {
+                            SaveArchive.export(folder, saveDirectory(folder), output);
+                        }
                     }
-                    return "Save backup exported";
+                    return "Save backup exported (" + exportKind.label + ")";
                 });
             } else {
                 confirmSaveImport(saveUri, folder);
