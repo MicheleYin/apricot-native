@@ -91,6 +91,7 @@ public final class Launcher extends Activity {
     private static final int SAVE_EXPORT = 5;
     private static final int SAVE_IMPORT = 6;
     private static final int PICK_STORAGE_FOLDER = 7;
+    private static final int PICK_GPU_DRIVER = 8;
     private static final String[] DEVICE_SECTIONS = {
         "Library", "Storage", "Screen & display", "Performance", "Controls",
         "3DS system", "App", "Help", "About"
@@ -3694,6 +3695,16 @@ public final class Launcher extends Activity {
             intent.putExtra("shader_data", shaderData.getPath());
         }
         intent.putExtra("orientation", prefs().getString("orientation", "auto"));
+        String gpuBackend = serializedSetting("gpu_backend", "\"auto\"");
+        intent.putExtra("gpu_backend", gpuBackend);
+        GpuDriver.Info gpuDriver = GpuDriver.selected(this);
+        if (gpuDriver != null) {
+            intent.putExtra("gpu_driver", gpuDriver.dir.getAbsolutePath());
+            intent.putExtra("gpu_driver_label", gpuDriver.label());
+        } else {
+            intent.putExtra("gpu_driver", GpuDriver.SYSTEM);
+            intent.putExtra("gpu_driver_label", "System");
+        }
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | (fresh ? Intent.FLAG_ACTIVITY_CLEAR_TASK : 0));
         ActivityOptions options = ActivityOptions.makeBasic();
         options.setLaunchDisplayId(Display.DEFAULT_DISPLAY);
@@ -4621,6 +4632,23 @@ public final class Launcher extends Activity {
                     showDevice(true);
                 }
             });
+            return;
+        }
+        if (request == PICK_GPU_DRIVER) {
+            inBackground("Installing GPU driver", progress -> {
+                InputStream in = getContentResolver().openInputStream(uri);
+                if (in == null) {
+                    throw new IOException("could not open the driver zip");
+                }
+                GpuDriver.Info installed = GpuDriver.install(Launcher.this, in);
+                GpuDriver.select(Launcher.this, installed.id());
+                putSetting("gpu_backend", "\"vulkan\"");
+                return "Installed and picked " + installed.label();
+            }, () -> {
+                deviceSection = deviceSectionIndex("performance");
+                deviceFocusItemId = "gpu_driver";
+                showDevice(true);
+            });
         }
     }
 
@@ -5005,7 +5033,8 @@ public final class Launcher extends Activity {
                         ? "Added — needed for .cia files and encrypted games"
                         : "Not added — needed for .cia files and encrypted games. Tap to add aes_keys.txt.",
                 LibraryExclusionIds.summary(hiddenCount),
-                serializedSettings);
+                serializedSettings,
+                GpuDriver.choices(this));
         SettingsPage.Model model = SettingsPage.Model.device(values,
                 deviceSectionId(), deviceSearchText, version(), deviceAtHub);
         SettingsPage.Callbacks callbacks = new SettingsPage.Callbacks() {
@@ -5036,6 +5065,26 @@ public final class Launcher extends Activity {
                     update();
                 } else if ("quick-menu-button".equals(actionId)) {
                     QuickButton.row(Launcher.this, () -> showDevice(true));
+                } else if ("install-gpu-driver".equals(actionId)) {
+                    Intent pick = openable();
+                    pick.setType("application/zip");
+                    try {
+                        startActivityForResult(pick, PICK_GPU_DRIVER);
+                    } catch (android.content.ActivityNotFoundException missing) {
+                        Toast.makeText(Launcher.this,
+                                "No file picker for driver zips", Toast.LENGTH_LONG).show();
+                    }
+                } else if ("remove-gpu-driver".equals(actionId)) {
+                    String id = GpuDriver.selectedId(Launcher.this);
+                    if (GpuDriver.SYSTEM.equals(id)) {
+                        Toast.makeText(Launcher.this, "No custom GPU driver is picked",
+                                Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    inBackground("Removing GPU driver", progress -> {
+                        GpuDriver.remove(Launcher.this, id);
+                        return "Removed custom GPU driver";
+                    }, () -> showDevice(true));
                 }
             }
 
@@ -5205,6 +5254,8 @@ public final class Launcher extends Activity {
         Map<String, String> values = new LinkedHashMap<>();
         boolean strong = strongSettingsDefaults();
         values.put("resolution", serializedSetting("resolution", strong ? "2.0" : "1.0"));
+        values.put("gpu_backend", serializedSetting("gpu_backend", "\"auto\""));
+        values.put("gpu_driver", GpuDriver.selectedId(this));
         values.put("frame_cap", serializedSetting("frame_cap", strong ? "60" : "30"));
         values.put("power", serializedSetting("power", "\"Performance\""));
         values.put("interpolate_to", serializedSetting("interpolate_to", "0"));
@@ -5274,6 +5325,15 @@ public final class Launcher extends Activity {
             prefs().edit().putBoolean("build_precache", "true".equals(value)).apply();
         } else if ("aspect".equals(id)) {
             putSetting("aspect", "\"" + value + "\"");
+        } else if ("gpu_backend".equals(id)) {
+            putSetting("gpu_backend", "\"" + value + "\"");
+            if ("vulkan".equals(value)) {
+                Toast.makeText(this,
+                        "Vulkan is prepared in Settings; Android still presents with OpenGL ES until the Presenter path lands.",
+                        Toast.LENGTH_LONG).show();
+            }
+        } else if ("gpu_driver".equals(id)) {
+            GpuDriver.select(this, value);
         } else if ("smooth".equals(id) || "resolution".equals(id)
                 || "frame_cap".equals(id) || "interpolate_to".equals(id)
                 || "show_fps".equals(id) || "show_performance".equals(id)

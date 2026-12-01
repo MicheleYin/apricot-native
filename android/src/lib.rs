@@ -281,9 +281,21 @@ fn android_main(app: AndroidApp) {
     let data = folder.join("data");
     let save = activity_extra(&app, "save").ok().flatten().map(PathBuf::from);
     let shader_data = activity_extra(&app, "shader_data").ok().flatten().map(PathBuf::from);
+    let gpu_backend = activity_extra(&app, "gpu_backend").ok().flatten();
+    let gpu_driver = activity_extra(&app, "gpu_driver").ok().flatten();
+    let gpu_driver_label = activity_extra(&app, "gpu_driver_label").ok().flatten();
     let _ = std::fs::create_dir_all(&data);
     let _ = std::fs::create_dir_all(own.join("config"));
-    set_up(&own, &folder, &data, save.as_deref(), shader_data.as_deref());
+    set_up(
+        &own,
+        &folder,
+        &data,
+        save.as_deref(),
+        shader_data.as_deref(),
+        gpu_backend.as_deref(),
+        gpu_driver.as_deref(),
+        gpu_driver_label.as_deref(),
+    );
     std::panic::set_hook(Box::new(|info| {
         log::error!("{info}");
         let _ = std::fs::write("data/panic.txt", info.to_string());
@@ -378,11 +390,37 @@ fn android_main(app: AndroidApp) {
 }
 
 /// the frontend's places and switches, as run.sh gives them on ArkOS.
-fn set_up(own: &Path, folder: &Path, data: &Path, save: Option<&Path>, shader_data: Option<&Path>) {
+fn set_up(
+    own: &Path,
+    folder: &Path,
+    data: &Path,
+    save: Option<&Path>,
+    shader_data: Option<&Path>,
+    gpu_backend: Option<&str>,
+    gpu_driver: Option<&str>,
+    gpu_driver_label: Option<&str>,
+) {
     let _ = std::env::set_current_dir(folder);
     std::env::set_var("POCKET_NATIVE_LOG", data.join("log.txt"));
     std::env::set_var("ZAKURO_FAST", "1");
     std::env::set_var("ZAKURO_DATA", data);
+    if let Some(backend) = gpu_backend.filter(|value| !value.is_empty()) {
+        std::env::set_var("ZAKURO_GPU_BACKEND", backend);
+    }
+    match gpu_driver.filter(|value| !value.is_empty() && *value != "system") {
+        Some(path) => {
+            std::env::set_var("ZAKURO_VK_DRIVER", path);
+            // Peanuts / Banana Native name for the same folder; kept for a
+            // future adrenotools ICD load beside Zakuro's Presenter path.
+            std::env::set_var("DM_VK_DRIVER", path);
+        }
+        None => {
+            std::env::set_var("ZAKURO_VK_DRIVER", "system");
+        }
+    }
+    if let Some(label) = gpu_driver_label.filter(|value| !value.is_empty()) {
+        log::info!("GPU driver (launcher): {label}");
+    }
     if let Some(save) = save {
         // Do not create the save archive root. HostArchive::exists is the
         // directory (and its .format sidecar); an empty pre-created folder is
