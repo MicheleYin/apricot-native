@@ -301,6 +301,11 @@ final class SettingsPage {
         return page;
     }
 
+    /** Detail-pane ScrollView rebuilt with the page; used to keep scroll after a setting change. */
+    ScrollView contentScroll() {
+        return scroll;
+    }
+
     boolean atHub() {
         return shell == SettingsShell.Mode.HUB && atHub;
     }

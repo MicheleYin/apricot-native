@@ -181,6 +181,7 @@ public final class Launcher extends Activity {
     /** Game page › Saves: export / import / clear / per-game save folder. */
     private boolean gameSavesPageVisible;
     private SettingsPage deviceSettingsPage;
+    private SettingsPage gameSettingsPage;
     private boolean deviceAtHub = true;
     private BananaBackgroundView bananaBackground;
     private AlertDialog deviceSettingChoiceDialog;
@@ -1512,6 +1513,7 @@ public final class Launcher extends Activity {
         gameOverviewVisible = true;
         gameSettingsPageVisible = false;
         gameSavesPageVisible = false;
+        gameSettingsPage = null;
         gamesPage.setVisibility(View.GONE);
         devicePage.setVisibility(View.VISIBLE);
         showBackChrome(name(folder), this::returnToGameLibrary);
@@ -1658,9 +1660,12 @@ public final class Launcher extends Activity {
             Toast.makeText(this, "Close this game before changing its settings", Toast.LENGTH_LONG).show();
             return;
         }
-        if (!gameSettingsPageVisible || gameSettingsFocusFolder == null
-                || !gameSettingsFocusFolder.equals(folder)
-                || !areaId.equals(activeGameSettingsArea)) {
+        boolean samePage = gameSettingsPageVisible && gameSettingsFocusFolder != null
+                && gameSettingsFocusFolder.equals(folder)
+                && areaId.equals(activeGameSettingsArea);
+        PagePlace keep = samePage && gameSettingsPage != null
+                ? PagePlace.of(gameSettingsPage.contentScroll()) : null;
+        if (!samePage) {
             gameSettingsSearchText = "";
             gameSettingsSectionName = "";
             gameSettingsFocusId = "";
@@ -1766,7 +1771,7 @@ public final class Launcher extends Activity {
             SettingsPage.Model model = new SettingsPage.Model(title, subtitle, note,
                     gameSettingsSearchText, selectedSectionId, sections, true, true,
                     snapshot.optBoolean("advancedOverride", false));
-            View settings = SettingsPage.create(this, model, new SettingsPage.Callbacks() {
+            gameSettingsPage = SettingsPage.bind(this, model, new SettingsPage.Callbacks() {
                 @Override public void onAction(String actionId) {}
 
                 @Override public void onSettingChanged(String sectionId, String settingId, String value) {
@@ -1822,6 +1827,7 @@ public final class Launcher extends Activity {
                     confirmResetAdvancedSettings(folder);
                 }
             });
+            View settings = gameSettingsPage.view();
             for (Map.Entry<String, JSONObject> entry : includedRows.entrySet()) {
                 GameSettingInfo info = gameSettingsRows.get(entry.getKey());
                 if (info == null) continue;
@@ -1861,24 +1867,29 @@ public final class Launcher extends Activity {
             devicePage.removeAllViews();
             devicePage.addView(settings, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            PocketUi.enter(settings);
-            settings.post(() -> {
-                View focus = null;
-                if (gameSettingsNavFocused) {
-                    focus = findFocusableText(settings, gameSettingsSectionName);
-                } else if (gameSettingsFocusId.startsWith("reset-")) {
-                    focus = findFocusableText(settings,
-                            "reset-advanced".equals(gameSettingsFocusId)
-                                    ? "Reset advanced settings only" : "Reset all game settings");
-                } else if (gameSettingsRows.containsKey(gameSettingsFocusId)) {
-                    GameSettingInfo row = gameSettingsRows.get(gameSettingsFocusId);
-                    focus = findFocusableDescription(settings, row.label + ":");
-                }
-                if (focus == null) focus = firstFocusable(settings);
-                if (focus != null) focus.requestFocus();
-            });
+            if (keep != null) {
+                keep.restore(gameSettingsPage.contentScroll());
+            } else {
+                PocketUi.enter(settings);
+                settings.post(() -> {
+                    View focus = null;
+                    if (gameSettingsNavFocused) {
+                        focus = findFocusableText(settings, gameSettingsSectionName);
+                    } else if (gameSettingsFocusId.startsWith("reset-")) {
+                        focus = findFocusableText(settings,
+                                "reset-advanced".equals(gameSettingsFocusId)
+                                        ? "Reset advanced settings only" : "Reset all game settings");
+                    } else if (gameSettingsRows.containsKey(gameSettingsFocusId)) {
+                        GameSettingInfo row = gameSettingsRows.get(gameSettingsFocusId);
+                        focus = findFocusableDescription(settings, row.label + ":");
+                    }
+                    if (focus == null) focus = firstFocusable(settings);
+                    if (focus != null) focus.requestFocus();
+                });
+            }
             updateLauncherSecondDisplay();
         } catch (org.json.JSONException | IllegalArgumentException error) {
+            gameSettingsPage = null;
             Toast.makeText(this, "Could not read this game's settings: " + error.getMessage(),
                     Toast.LENGTH_LONG).show();
             showLegacyGameSettingsFallback(folder);
@@ -1890,6 +1901,7 @@ public final class Launcher extends Activity {
         gameOverviewVisible = true;
         gameSettingsPageVisible = false;
         gameSavesPageVisible = false;
+        gameSettingsPage = null;
         if (devicePage.getVisibility() == View.VISIBLE) renderGameOverview();
         showGameSettingsLegacy(folder);
     }
@@ -3338,6 +3350,7 @@ public final class Launcher extends Activity {
         gameOverviewVisible = true;
         gameSettingsPageVisible = false;
         gameSavesPageVisible = true;
+        gameSettingsPage = null;
         gamesPage.setVisibility(View.GONE);
         devicePage.setVisibility(View.VISIBLE);
         showBackChrome("Saves · " + name(folder), () -> showGameDetails(folder));
@@ -4939,6 +4952,7 @@ public final class Launcher extends Activity {
         gameOverviewVisible = false;
         gameSettingsPageVisible = false;
         gameSavesPageVisible = false;
+        gameSettingsPage = null;
         activeGamePageFolder = null;
         devicePage.setVisibility(View.GONE);
         gamesPage.setVisibility(View.VISIBLE);
@@ -4992,6 +5006,7 @@ public final class Launcher extends Activity {
         if (!shown) {
             deviceAtHub = true;
             deviceSettingsPage = null;
+            gameSettingsPage = null;
             deviceFocusSectionId = "";
             deviceFocusItemId = "";
             deviceSettingFocusLabel = "";
@@ -4999,9 +5014,12 @@ public final class Launcher extends Activity {
             showLibrary();
             return;
         }
+        PagePlace keep = deviceSettingsPage != null && !deviceSettingsPage.atHub()
+                ? PagePlace.of(deviceSettingsPage.contentScroll()) : null;
         gameOverviewVisible = false;
         gameSettingsPageVisible = false;
         gameSavesPageVisible = false;
+        gameSettingsPage = null;
         activeGamePageFolder = null;
         devicePage.setVisibility(View.VISIBLE);
         gamesPage.setVisibility(View.GONE);
@@ -5164,22 +5182,27 @@ public final class Launcher extends Activity {
         }
         devicePage.removeAllViews();
         devicePage.addView(page);
-        PocketUi.enter(page);
-        page.post(() -> {
-            View focus = null;
-            if (deviceSettingsPage.atHub()) {
-                focus = firstFocusable(page);
-            } else {
-                focus = deviceNavFocused ? findFocusableText(page,
-                        DEVICE_SECTIONS[Math.max(0, Math.min(deviceSection, DEVICE_SECTIONS.length - 1))]) : null;
-                if (focus == null && deviceNavFocused) focus = findFocusableSpinner(page);
-                if (focus == null && !deviceSettingFocusLabel.isEmpty()) {
-                    focus = findFocusableDescription(page, deviceSettingFocusLabel + ":");
+        if (keep != null) {
+            keep.restore(deviceSettingsPage.contentScroll());
+        } else {
+            PocketUi.enter(page);
+            page.post(() -> {
+                View focus = null;
+                if (deviceSettingsPage.atHub()) {
+                    focus = firstFocusable(page);
+                } else {
+                    focus = deviceNavFocused ? findFocusableText(page,
+                            DEVICE_SECTIONS[Math.max(0, Math.min(deviceSection,
+                                    DEVICE_SECTIONS.length - 1))]) : null;
+                    if (focus == null && deviceNavFocused) focus = findFocusableSpinner(page);
+                    if (focus == null && !deviceSettingFocusLabel.isEmpty()) {
+                        focus = findFocusableDescription(page, deviceSettingFocusLabel + ":");
+                    }
+                    if (focus == null) focus = firstFocusable(page);
                 }
-                if (focus == null) focus = firstFocusable(page);
-            }
-            if (focus != null) focus.requestFocus();
-        });
+                if (focus != null) focus.requestFocus();
+            });
+        }
         updateLauncherSecondDisplay();
     }
 
