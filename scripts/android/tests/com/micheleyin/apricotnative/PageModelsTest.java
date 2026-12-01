@@ -172,8 +172,8 @@ public final class PageModelsTest {
         check(!((PageModels.Setting) item(sections, "display", "bottom-screen")).enabled
                 && !((PageModels.Setting) item(sections, "display", "screens")).enabled
                 && !((PageModels.Setting) item(sections, "display", "paused-menu-screen")).enabled
-                && !((PageModels.Setting) item(sections, "performance", "show_performance")).enabled,
-                "second-display settings are disabled when no second display exists");
+                && ((PageModels.Setting) item(sections, "performance", "show_performance")).enabled,
+                "second-display settings are disabled when no second display exists; Performance HUD stays available");
 
         List<PageModels.Section> withSecondDisplay = PageModels.deviceSettings(
                 new PageModels.DeviceValues("auto", "Original", "1.0", "true", "both", "main",

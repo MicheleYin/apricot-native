@@ -27,7 +27,6 @@ final class PauseMenu {
     static final String ACTION_QUIT = "quit";
     static final String ACTION_RESET = "reset";
     static final String ACTION_EDIT_CONTROLS = "edit_controls";
-    static final String ACTION_OPEN_STATS = "open_stats";
     static final String ACTION_CHANGED = "changed";
 
     private static Game screen;
@@ -116,11 +115,6 @@ final class PauseMenu {
                 "Back to the game", view -> {
                     MenuFeel.select(view);
                     finish(ACTION_RESUME, action, done);
-                }).view);
-        actions.addView(actionRow(activity, "gauge", "Performance monitor",
-                "Live FPS and this game's Graphics settings", view -> {
-                    MenuFeel.select(view);
-                    finish(ACTION_OPEN_STATS, action, done);
                 }).view);
         actions.addView(actionRow(activity, "controller", "Edit touch controls",
                 "Move and size the on-screen pad", view -> {
