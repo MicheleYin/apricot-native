@@ -20,6 +20,12 @@ public final class LibraryExclusionTest {
         check(two.size() == 2, "second id");
         Set<String> back = LibraryExclusionIds.withoutHidden(two, "0004000001234567");
         check(back.size() == 1 && back.contains("0004000007654321"), "unhide removes one");
+        check(LibraryExclusionIds.sorted(two).equals(
+                        java.util.Arrays.asList("0004000001234567", "0004000007654321")),
+                "sorted hidden ids");
+        check(LibraryExclusionIds.summary(0).contains("No games are hidden"), "empty summary");
+        check(LibraryExclusionIds.summary(1).contains("1 game is hidden"), "one hidden summary");
+        check(LibraryExclusionIds.summary(2).contains("2 games are hidden"), "many hidden summary");
 
         File work = java.nio.file.Files.createTempDirectory("pocket-build-cleanup").toFile();
         try {

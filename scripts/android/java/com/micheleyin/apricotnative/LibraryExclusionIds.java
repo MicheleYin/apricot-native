@@ -1,7 +1,9 @@
 package com.micheleyin.apricotnative;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
@@ -18,6 +20,19 @@ final class LibraryExclusionIds {
             }
         }
         return out;
+    }
+
+    /** Sorted uppercase title IDs for Settings › Library › Show hidden games. */
+    static List<String> sorted(Set<String> raw) {
+        List<String> out = new ArrayList<>(normalize(raw));
+        Collections.sort(out);
+        return out;
+    }
+
+    static String summary(int count) {
+        if (count <= 0) return "No games are hidden from the list.";
+        return count + " game" + (count == 1 ? " is" : "s are")
+                + " hidden (Remove from list). Open Show hidden games to list them again.";
     }
 
     static Set<String> withHidden(Set<String> current, String id) {
