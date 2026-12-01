@@ -42,6 +42,38 @@ pub enum Layout {
     BigBeside,
 }
 
+/// Azahar-style secondary display: both 3DS screens on the main panel, or one
+/// screen on a companion display (Thor Screen-2 / RG DS bottom).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum SecondaryDisplay {
+    /// Both screens on the activity display (docked / single-panel layouts).
+    Off,
+    /// Companion shows the bottom screen; main shows the top (default dual).
+    #[default]
+    Bottom,
+    /// Companion shows the top screen; main shows the bottom.
+    Top,
+}
+
+impl SecondaryDisplay {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SecondaryDisplay::Off => "off",
+            SecondaryDisplay::Bottom => "bottom",
+            SecondaryDisplay::Top => "top",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "off" | "both" => Some(SecondaryDisplay::Off),
+            "bottom" | "bottom-on-second" => Some(SecondaryDisplay::Bottom),
+            "top" => Some(SecondaryDisplay::Top),
+            _ => None,
+        }
+    }
+}
+
 /// the screens stretched over the display they are on rather than kept in
 /// shape, with a screen on each display.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -204,6 +236,9 @@ pub struct Settings {
     /// with a screen on each display, which of them fill their displays
     /// rather than keep their shape with bars.
     pub stretched: Stretch,
+    /// companion display assignment; synced with `config/one-screen` (Off).
+    #[serde(default)]
+    pub secondary_display: SecondaryDisplay,
     pub aspect: Aspect,
     /// how many times the console's resolution the GPU draws at, in
     /// quarters from 1 to 3.5, from the next start.
@@ -261,6 +296,7 @@ impl Default for Settings {
             swapped: false,
             smooth: true,
             stretched: Stretch::Off,
+            secondary_display: SecondaryDisplay::Bottom,
             aspect: Aspect::Original,
             resolution: if strong() { 2.0 } else { 1.0 },
             gpu_backend: GpuBackend::Auto,

@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use crate::profile::{self, Profile};
 use crate::settings::{
     self, Advanced, Aspect, Buttons, Cursor, Dpad, GameSettings, GpuBackend, Key, Layout, Power,
-    RightStick, Settings, Speed, Stick, Stretch, TouchControls, FRAME_CAPS,
+    RightStick, SecondaryDisplay, Settings, Speed, Stick, Stretch, TouchControls, FRAME_CAPS,
 };
 
 #[derive(Clone)]
@@ -159,6 +159,46 @@ fn title_profile(folder: &Path, titles: &Path) -> Profile {
         .and_then(|name| u64::from_str_radix(name, 16).ok())
         .and_then(|title_id| profile::find(titles, title_id))
         .unwrap_or_default()
+}
+
+/// Resolve Azahar-style secondary display: `config/one-screen` means Off;
+/// otherwise Top/Bottom follow the saved setting, with per-game swap as a hint
+/// when the setting is still the default Bottom.
+fn effective_secondary(
+    internal: &Path,
+    global: &Settings,
+    game: &GameSettings,
+) -> SecondaryDisplay {
+    if internal.join("config").join("one-screen").is_file()
+        || global.secondary_display == SecondaryDisplay::Off
+    {
+        return SecondaryDisplay::Off;
+    }
+    if global.secondary_display == SecondaryDisplay::Top {
+        return SecondaryDisplay::Top;
+    }
+    // Bottom (default dual): honour an explicit per-game swap as Top.
+    if game.swapped == Some(true) {
+        SecondaryDisplay::Top
+    } else {
+        SecondaryDisplay::Bottom
+    }
+}
+
+fn sync_one_screen_flag(internal: &Path, secondary: SecondaryDisplay) -> Result<(), String> {
+    let flag = internal.join("config").join("one-screen");
+    match secondary {
+        SecondaryDisplay::Off => {
+            if let Some(parent) = flag.parent() {
+                std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+            }
+            std::fs::File::create(&flag).map_err(|error| error.to_string())?;
+        }
+        SecondaryDisplay::Bottom | SecondaryDisplay::Top => {
+            let _ = std::fs::remove_file(&flag);
+        }
+    }
+    Ok(())
 }
 
 fn layouts() -> [(Layout, bool, &'static str, &'static str); 7] {
@@ -347,6 +387,22 @@ pub fn snapshot(folder: &Path, internal: &Path, global_gpu_driver: &str) -> Resu
                 .copied()
         })
         .unwrap_or(layouts()[0]);
+    // Azahar-style: Secondary display first, then Screen layout (layout applies on
+    // the main panel when secondary is Off; when On, dual path uses Top/Bottom).
+    let secondary = effective_secondary(internal, &global, &game);
+    rows.push(row(
+        "Picture",
+        "global:screens",
+        "Secondary display",
+        secondary.as_str(),
+        false,
+        vec![
+            choice("Off (both on main)", SecondaryDisplay::Off.as_str()),
+            choice("Bottom screen", SecondaryDisplay::Bottom.as_str()),
+            choice("Top screen", SecondaryDisplay::Top.as_str()),
+        ],
+    ));
+
     rows.push(row(
         "Picture",
         "layout",
@@ -382,8 +438,28 @@ pub fn snapshot(folder: &Path, internal: &Path, global_gpu_driver: &str) -> Resu
             choice("4:3", "FourThree"),
             choice("16:10", "SixteenTen"),
             choice("16:9", "SixteenNine"),
-            choice("Stretch", "Stretch"),
-            choice("Crop", "Crop"),
+            // Distinct from Stretch panels: fills the layout area, not per-display.
+            choice("Stretch to fill", "Stretch"),
+            choice("Crop (4:3 middle)", "Crop"),
+        ],
+    ));
+    // Dual-screen only (PauseMenu hides when no companion): letterbox vs stretch each panel.
+    rows.push(row(
+        "Picture",
+        "global:stretched",
+        "Stretch panels",
+        match global.stretched {
+            Stretch::Off => "Off",
+            Stretch::Top => "Top",
+            Stretch::Bottom => "Bottom",
+            Stretch::Both => "Both",
+        },
+        false,
+        vec![
+            choice("Letterbox (keep shape)", "Off"),
+            choice("Top panel only", "Top"),
+            choice("Bottom panel only", "Bottom"),
+            choice("Both panels", "Both"),
         ],
     ));
     let resolution = if (global.resolution - 1.0).abs() < 0.01 {
@@ -394,7 +470,7 @@ pub fn snapshot(folder: &Path, internal: &Path, global_gpu_driver: &str) -> Resu
     rows.push(row(
         "Picture",
         "global:resolution",
-        "Resolution",
+        "Render resolution",
         resolution,
         false,
         [
@@ -419,10 +495,13 @@ pub fn snapshot(folder: &Path, internal: &Path, global_gpu_driver: &str) -> Resu
     rows.push(row(
         "Picture",
         "global:smooth",
-        "Smooth scaling",
+        "Smooth filtering",
         if global.smooth { "true" } else { "false" },
         false,
-        vec![choice("On", "true"), choice("Off", "false")],
+        vec![
+            choice("On (softer)", "true"),
+            choice("Off (sharp pixels)", "false"),
+        ],
     ));
     rows.push(row(
         "Picture",
@@ -755,6 +834,10 @@ pub fn set(folder: &Path, internal: &Path, id: &str, value: &str) -> Result<(), 
     let game_path = game_settings_path(folder);
     let mut game: GameSettings = settings::load(&game_path);
     let profile = title_profile(folder, &internal.join("titles"));
+    // Secondary display needs the game folder (swap) and config (one-screen).
+    if id == "global:screens" {
+        return set_secondary_display(folder, internal, value);
+    }
     if let Some(global_id) = id.strip_prefix("global:") {
         return set_global(internal, global_id, value);
     }
@@ -897,6 +980,34 @@ pub fn set(folder: &Path, internal: &Path, id: &str, value: &str) -> Result<(), 
     settings::write_safely(&game_path, encoded.as_bytes()).map_err(|error| error.to_string())
 }
 
+/// Pause / in-game: secondary display plus per-game swap for Top vs Bottom.
+fn set_secondary_display(folder: &Path, internal: &Path, value: &str) -> Result<(), String> {
+    let secondary =
+        SecondaryDisplay::parse(value).ok_or_else(|| "unknown screens mode".to_string())?;
+    let path = internal.join("config").join("settings.toml");
+    let mut settings: Settings = settings::load(&path);
+    settings.secondary_display = secondary;
+    sync_one_screen_flag(internal, secondary)?;
+    settings::save(&path, &settings);
+
+    match secondary {
+        SecondaryDisplay::Off => Ok(()),
+        SecondaryDisplay::Bottom | SecondaryDisplay::Top => {
+            let game_path = game_settings_path(folder);
+            let mut game: GameSettings = settings::load(&game_path);
+            let layout = game.layout.unwrap_or(settings.layout);
+            game.layout = Some(layout);
+            game.swapped = Some(matches!(secondary, SecondaryDisplay::Top));
+            let encoded = toml::to_string(&game).map_err(|error| error.to_string())?;
+            game_path
+                .parent()
+                .map_or(Ok(()), std::fs::create_dir_all)
+                .map_err(|error| error.to_string())?;
+            settings::write_safely(&game_path, encoded.as_bytes()).map_err(|error| error.to_string())
+        }
+    }
+}
+
 fn set_global(internal: &Path, id: &str, value: &str) -> Result<(), String> {
     let path = internal.join("config").join("settings.toml");
     let mut settings: Settings = settings::load(&path);
@@ -912,6 +1023,15 @@ fn set_global(internal: &Path, id: &str, value: &str) -> Result<(), String> {
                 "Crop" => Aspect::Crop,
                 _ => return Err("unknown aspect".into()),
             };
+        }
+        "screens" => {
+            // Launcher path without a game folder (no per-game swap).
+            let secondary =
+                SecondaryDisplay::parse(value).ok_or_else(|| "unknown screens mode".to_string())?;
+            settings.secondary_display = secondary;
+            sync_one_screen_flag(internal, secondary)?;
+            settings::save(&path, &settings);
+            return Ok(());
         }
         "resolution" => {
             let scale = value.parse::<f32>().map_err(|_| "invalid resolution")?;
@@ -1248,6 +1368,70 @@ mod tests {
                 .unwrap()["requiresRestart"],
             true
         );
+        assert_eq!(
+            rows.iter()
+                .find(|row| row["id"] == "global:screens")
+                .unwrap()["value"],
+            "bottom"
+        );
+        assert_eq!(
+            rows.iter()
+                .find(|row| row["id"] == "global:screens")
+                .unwrap()["label"],
+            "Secondary display"
+        );
+        assert_eq!(
+            rows.iter()
+                .find(|row| row["id"] == "global:stretched")
+                .unwrap()["label"],
+            "Stretch panels"
+        );
+        assert_eq!(
+            rows.iter()
+                .find(|row| row["id"] == "global:stretched")
+                .unwrap()["value"],
+            "Off"
+        );
+        assert_eq!(
+            rows.iter()
+                .find(|row| row["id"] == "global:smooth")
+                .unwrap()["label"],
+            "Smooth filtering"
+        );
+        assert_eq!(
+            rows.iter()
+                .find(|row| row["id"] == "global:resolution")
+                .unwrap()["label"],
+            "Render resolution"
+        );
+        set(&folder, internal, "global:screens", "off").unwrap();
+        assert!(internal.join("config").join("one-screen").is_file());
+        let with_off: Value =
+            serde_json::from_str(&snapshot(&folder, internal, "system").unwrap()).unwrap();
+        assert_eq!(
+            with_off["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["id"] == "global:screens")
+                .unwrap()["value"],
+            "off"
+        );
+        set(&folder, internal, "global:screens", "top").unwrap();
+        assert!(!internal.join("config").join("one-screen").is_file());
+        let with_top: Value =
+            serde_json::from_str(&snapshot(&folder, internal, "system").unwrap()).unwrap();
+        assert_eq!(
+            with_top["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["id"] == "global:screens")
+                .unwrap()["value"],
+            "top"
+        );
+        set(&folder, internal, "global:screens", "bottom").unwrap();
+        assert!(!internal.join("config").join("one-screen").is_file());
         assert_eq!(
             rows.iter()
                 .find(|row| row["id"] == "option:test_option")

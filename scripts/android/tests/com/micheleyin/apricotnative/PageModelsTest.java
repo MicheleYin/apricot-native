@@ -33,7 +33,7 @@ public final class PageModelsTest {
         serializedSettings.put("advanced:skip_bottom", "true");
         serializedSettings.put("advanced:fast", "false");
         List<PageModels.Section> sections = PageModels.deviceSettings(new PageModels.DeviceValues(
-                "portrait", "SixteenNine", "2.5", "false", "bottom-on-second", "bottom",
+                "portrait", "SixteenNine", "2.5", "false", "bottom", "bottom",
                 "false", "/storage/games", "Total  ·  1.2 GB\n00040000  ·  800 MB",
                 "Selected game folder", false, serializedSettings));
 
@@ -149,8 +149,8 @@ public final class PageModelsTest {
                 "2.75", "3.0", "3.25", "3.5");
         setting(sections, "display", "smooth", "false", "true", "false");
         setting(sections, "display", "bottom-screen", "true", "true", "false");
-        setting(sections, "display", "screens", "bottom-on-second",
-                "bottom-on-second", "both");
+        setting(sections, "display", "screens", "bottom",
+                "off", "bottom", "top");
         setting(sections, "display", "paused-menu-screen", "bottom", "main", "bottom");
         setting(sections, "controls", "touch-controls", "false", "auto", "true", "false");
         setting(sections, "controls", "panel-pad", "0", "0", "1", "2", "3");
@@ -188,7 +188,7 @@ public final class PageModelsTest {
                 "second-display settings are disabled when no second display exists; Performance HUD stays available");
 
         List<PageModels.Section> withSecondDisplay = PageModels.deviceSettings(
-                new PageModels.DeviceValues("auto", "Original", "1.0", "true", "both", "main",
+                new PageModels.DeviceValues("auto", "Original", "1.0", "true", "off", "main",
                         "true", "Chosen folder", "Chosen folder discovery", true, false));
         check(((PageModels.Setting) item(withSecondDisplay, "display", "bottom-screen")).enabled
                 && "false".equals(((PageModels.Setting) item(withSecondDisplay, "display",
