@@ -2839,12 +2839,18 @@ public final class Launcher extends Activity {
     }
 
     private boolean handleSettingsControllerKey(AlertDialog dialog, int keyCode, KeyEvent event) {
+        // Match PocketUi.bindControllerBack / Peanuts PadFocus: consume B on both
+        // down and up, cancel only on up. Cancelling on down let the matching up
+        // reach the Activity and pop Settings / game details behind the dialog.
+        if (PocketUi.isBack(keyCode)) {
+            PocketUi.markBackConsumed(event);
+            if (event.getAction() == KeyEvent.ACTION_UP && event.getRepeatCount() == 0) {
+                dialog.cancel();
+            }
+            return true;
+        }
         if (event.getAction() != KeyEvent.ACTION_DOWN || event.getRepeatCount() != 0) {
             return false;
-        }
-        if (keyCode == KeyEvent.KEYCODE_BUTTON_B) {
-            dialog.cancel();
-            return true;
         }
         if (keyCode != KeyEvent.KEYCODE_BUTTON_A) {
             return false;
@@ -6509,9 +6515,11 @@ public final class Launcher extends Activity {
             }
         }
         // Consume B/Back above the library so KEYCODE_BACK (pads often map B here)
-        // cannot finish the activity under predictive back.
+        // cannot finish the activity under predictive back. When a choice dialog
+        // already handled this same press, do not also pop Settings / game details.
         if (PocketUi.isBack(keyCode) && pageOverlay) {
-            if (event.getAction() == KeyEvent.ACTION_UP && event.getRepeatCount() == 0) {
+            if (event.getAction() == KeyEvent.ACTION_UP && event.getRepeatCount() == 0
+                    && !PocketUi.backConsumedByDialog(event)) {
                 navigateUp();
             }
             return true;
