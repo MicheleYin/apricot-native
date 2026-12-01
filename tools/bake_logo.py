@@ -63,14 +63,19 @@ def main(colour_png, mono_png, plate_png=None):
     (out / "colour.rgba").write_bytes(struct.pack("<HH", *small.size) + small.tobytes())
     sized(plate, 512).save(out / "pocket-native.png", optimize=True)
     sized(plate, 512).save(out / "apricot-native.png", optimize=True)
+    # Brand plate field — same as @color/icon_background in the APK.
+    plate_bg = (0x18, 0x17, 0x1C, 255)
     for density, side in ANDROID.items():
         folder = ROOT / "scripts" / "android" / "res" / f"mipmap-{density}"
         folder.mkdir(parents=True, exist_ok=True)
         square(plate, side).save(folder / "ic_launcher.png", optimize=True)
-        # 108 dp, the logo filling the middle 72 dp a launcher shows
-        canvas = Image.new("RGBA", (side * 9 // 4,) * 2)
-        logo = square(colour, side * 9 // 4 * 70 // 108)
-        canvas.paste(logo, ((canvas.width - logo.width) // 2,) * 2, logo)
+        # Adaptive layer is 108 dp. Paint the brand plate onto an opaque field so
+        # the plate's own rounded mask does not show as a second frame; fruit
+        # fills most of the canvas so launcher masks match the brand-board JPG.
+        canvas_side = side * 9 // 4
+        canvas = Image.new("RGBA", (canvas_side, canvas_side), plate_bg)
+        logo = square(plate, canvas_side * 96 // 108)
+        canvas.paste(logo, ((canvas_side - logo.width) // 2,) * 2, logo)
         canvas.save(folder / "ic_launcher_foreground.png", optimize=True)
 
 
