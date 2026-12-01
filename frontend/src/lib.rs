@@ -68,8 +68,13 @@ pub type TextInputHandler = fn(
 /// Returns true when settings may have changed and should be reloaded.
 pub type StatsUiHandler = fn() -> Result<bool, String>;
 
+/// Opens the pause-hosted Orchard Mist Settings sheet (Android PocketUi).
+/// Returns a host action: resume, changed, quit, reset, edit_controls, open_stats.
+pub type PauseUiHandler = fn() -> Result<String, String>;
+
 static TEXT_INPUT_HANDLER: OnceLock<TextInputHandler> = OnceLock::new();
 static STATS_UI_HANDLER: OnceLock<StatsUiHandler> = OnceLock::new();
+static PAUSE_UI_HANDLER: OnceLock<PauseUiHandler> = OnceLock::new();
 
 pub fn set_text_input_handler(handler: TextInputHandler) {
     if TEXT_INPUT_HANDLER.set(handler).is_err() {
@@ -80,6 +85,12 @@ pub fn set_text_input_handler(handler: TextInputHandler) {
 pub fn set_stats_ui_handler(handler: StatsUiHandler) {
     if STATS_UI_HANDLER.set(handler).is_err() {
         log::warn!("stats: an Android stats UI handler is already installed");
+    }
+}
+
+pub fn set_pause_ui_handler(handler: PauseUiHandler) {
+    if PAUSE_UI_HANDLER.set(handler).is_err() {
+        log::warn!("pause: an Android pause UI handler is already installed");
     }
 }
 
@@ -166,6 +177,23 @@ fn apply_power(power: Power) {
 
 /// global display defaults stay global; these three fields are per-game
 /// overrides only when explicitly changed in the game menu.
+fn reload_pause_settings(
+    settings_path: &std::path::Path,
+    game_path: &std::path::Path,
+    settings: &mut Settings,
+    game: &mut GameSettings,
+) {
+    let reloaded: Settings = settings::load(settings_path);
+    let reloaded_game: GameSettings = settings::load(game_path);
+    *settings = reloaded;
+    (settings.layout, settings.swapped) = (
+        reloaded_game.layout.unwrap_or(settings.layout),
+        reloaded_game.swapped.unwrap_or(settings.swapped),
+    );
+    settings.frame_cap = reloaded_game.frame_cap.unwrap_or(settings.frame_cap);
+    *game = reloaded_game;
+}
+
 fn save_settings(settings_path: &std::path::Path, settings: &Settings, global_controls: (Layout, bool, u32)) {
     let mut global = settings.clone();
     (global.layout, global.swapped, global.frame_cap) = global_controls;
@@ -555,13 +583,106 @@ pub fn run(mut args: Vec<String>) {
         }
 
         if menu.open || tapped {
+            // Android: PocketUi pause sheet (same chrome as launcher Settings).
+            // Linux handhelds keep the Rust GPU overlay. FN/Back while the sheet
+            // is open is handled in Game.java (PauseMenu.cancelOpen).
+            let mut opened_overlay = false;
+            if !menu.open && tapped {
+                if let Some(handler) = PAUSE_UI_HANDLER.get().copied() {
+                    input::MENU_OPEN.store(true, std::sync::atomic::Ordering::Relaxed);
+                    held = keys.clone();
+                    let result = match handler() {
+                        Ok(action) => action,
+                        Err(error) => {
+                            log::warn!("pause: Android sheet failed ({error}); using overlay");
+                            String::new()
+                        }
+                    };
+                    input::MENU_OPEN.store(false, std::sync::atomic::Ordering::Relaxed);
+                    if result.is_empty() {
+                        menu.show();
+                        menu_drawn = false;
+                        opened_overlay = true;
+                    } else {
+                        match result.as_str() {
+                            "quit" => break,
+                            "reset" => {
+                                exit_code = RESET;
+                                break;
+                            }
+                            "edit_controls" => {
+                                save_settings(&settings_path, &settings, global_controls);
+                                (overlay, status) = (None, None);
+                                controls.start_editing();
+                                continue;
+                            }
+                            "open_stats" => {
+                                let target = if settings.interpolate_to > 0 {
+                                    settings.interpolate_to
+                                } else {
+                                    settings.frame_cap
+                                };
+                                frame_bridge::set_rates(last_fps, target);
+                                if let Some(stats) = STATS_UI_HANDLER.get().copied() {
+                                    match stats() {
+                                        Ok(true) => {
+                                            reload_pause_settings(
+                                                &settings_path,
+                                                &game_path,
+                                                &mut settings,
+                                                &mut game,
+                                            );
+                                            apply_power(settings.power);
+                                        }
+                                        Ok(false) => {}
+                                        Err(error) => log::warn!(
+                                            "stats: Android stats UI failed ({error})"
+                                        ),
+                                    }
+                                }
+                                continue;
+                            }
+                            "changed" => {
+                                reload_pause_settings(
+                                    &settings_path,
+                                    &game_path,
+                                    &mut settings,
+                                    &mut game,
+                                );
+                                apply_options(&mut system, &game, &profile, &base_drops);
+                                let advanced = Advanced::of(&game, &profile);
+                                (most_skipped, shown_only) = (
+                                    fixed_skip.unwrap_or(advanced.frame_skip),
+                                    advanced.shown_only,
+                                );
+                                apply_power(settings.power);
+                                save_settings(&settings_path, &settings, global_controls);
+                                save_game_controls(&mut game, &settings, initial_game_controls);
+                                settings::save(&game_path, &game);
+                                (overlay, status, next) = (None, None, Instant::now());
+                                continue;
+                            }
+                            _ => {
+                                save_settings(&settings_path, &settings, global_controls);
+                                save_game_controls(&mut game, &settings, initial_game_controls);
+                                settings::save(&game_path, &game);
+                                (overlay, status, next) = (None, None, Instant::now());
+                                continue;
+                            }
+                        }
+                    }
+                }
+            }
             // FN / Android Back (mapped to FN) and L3+R2: one step back while the
             // menu is open — subpage → Main → resume — matching B (peanuts).
+            // Opening the overlay on this same tap uses Redraw (not step_back).
             let action = if !menu.open {
                 menu.show();
                 Action::Redraw
-            } else if tapped {
+            } else if tapped && !opened_overlay {
                 menu.step_back(&profile)
+            } else if opened_overlay {
+                Action::Redraw
             } else if menu_touch_edge && settings.menu_bottom_screen && zakuro_gpu::second_window() {
                 let (x, y) = second_touch.unwrap();
                 menu.touch(x * PANEL.0 as f32, y * PANEL.1 as f32, &mut settings, &mut game, &profile)
