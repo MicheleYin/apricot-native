@@ -21,6 +21,9 @@ import java.util.concurrent.TimeUnit;
  * comes in the "game" extra, which android_main reads.
  */
 public final class Game extends NativeActivity {
+    private static native void nativePadConnected(boolean connected);
+    private static native void nativeControllerConfig(int panelPad, int quickKey);
+
     @Override
     protected void onCreate(Bundle state) {
         String orientation = getIntent().getStringExtra("orientation");
@@ -43,6 +46,19 @@ public final class Game extends NativeActivity {
         hideBars();
         GameKeyboard.screen(this);
         InGameStats.screen(this);
+        int panelPad = getIntent().getIntExtra("panel_pad", ControllerPrefs.panelPad(this));
+        int quickKey = getIntent().getIntExtra("quick_key", ControllerPrefs.quickKey(this));
+        try {
+            nativeControllerConfig(panelPad, quickKey);
+            Pads.watch(getApplicationContext(), () -> {
+                try {
+                    nativePadConnected(Pads.connected(Game.this));
+                } catch (UnsatisfiedLinkError ignored) {
+                }
+            });
+            nativePadConnected(Pads.connected(this));
+        } catch (UnsatisfiedLinkError ignored) {
+        }
     }
 
     public Bundle requestTextInput(String hint, String initial, int maxLength, String[] buttons,

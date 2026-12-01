@@ -23,7 +23,8 @@ mod builder;
 
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicPtr, AtomicU8, Ordering};
+use std::sync::Mutex;
 use std::time::Duration;
 
 use android_activity::input::{Axis, InputEvent, KeyAction, Keycode, MotionAction};
@@ -33,6 +34,137 @@ use jni::sys::{jboolean, jfloat, jint, jstring, JNI_TRUE};
 use jni::{JNIEnv, JavaVM, NativeMethod};
 
 use pocket_native::input::{self, Pad, A, B, DOWN, FN, L1, L2, L3, LEFT, R1, R2, R3, RIGHT, SELECT, START, UP, X, Y};
+
+/// Peanuts PadPanel.OPEN_*: Home/Back and/or Select+Start hold.
+const OPEN_BOTH: i32 = 0;
+const OPEN_HOME: i32 = 1;
+const OPEN_MINUS_PLUS: i32 = 2;
+const OPEN_OFF: i32 = 3;
+static PANEL_PAD: AtomicI32 = AtomicI32::new(OPEN_BOTH);
+static QUICK_KEY: AtomicI32 = AtomicI32::new(0);
+
+#[no_mangle]
+pub extern "system" fn Java_com_micheleyin_apricotnative_Game_nativePadConnected(
+    _env: JNIEnv,
+    _class: JClass,
+    connected: jboolean,
+) {
+    input::PAD_CONNECTED.store(connected != 0, Ordering::Relaxed);
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_micheleyin_apricotnative_Game_nativeControllerConfig(
+    _env: JNIEnv,
+    _class: JClass,
+    panel_pad: jint,
+    quick_key: jint,
+) {
+    let how = if (0..=3).contains(&panel_pad) { panel_pad } else { OPEN_BOTH };
+    PANEL_PAD.store(how, Ordering::Relaxed);
+    QUICK_KEY.store(quick_key.max(0), Ordering::Relaxed);
+}
+
+struct PanelCombo {
+    how: i32,
+    select: bool,
+    start: bool,
+    eat_select: bool,
+    eat_start: bool,
+    since_ms: i64,
+}
+
+impl PanelCombo {
+    fn new(how: i32) -> Self {
+        Self {
+            how,
+            select: false,
+            start: false,
+            eat_select: false,
+            eat_start: false,
+            since_ms: -1,
+        }
+    }
+
+    fn home(&self) -> bool {
+        self.how == OPEN_BOTH || self.how == OPEN_HOME
+    }
+
+    fn pair(&self) -> bool {
+        self.how == OPEN_BOTH || self.how == OPEN_MINUS_PLUS
+    }
+
+    /// 0 pass, 1 eat, 2 toggle FN on release / hold fire.
+    fn key(&mut self, code: i32, down: bool, repeat: i32, t_ms: i64) -> i32 {
+        // KEYCODE_BUTTON_MODE = 110
+        if code == 110 {
+            return if !self.home() {
+                0
+            } else if down {
+                1
+            } else {
+                2
+            };
+        }
+        if (code != 109 && code != 108) || !self.pair() {
+            return 0;
+        }
+        let sel = code == 109;
+        if !down {
+            let eat = if sel { self.eat_select } else { self.eat_start };
+            if sel {
+                self.select = false;
+                self.eat_select = false;
+            } else {
+                self.start = false;
+                self.eat_start = false;
+            }
+            self.since_ms = -1;
+            return if eat { 1 } else { 0 };
+        }
+        if if sel { self.eat_select } else { self.eat_start } {
+            return 1;
+        }
+        if repeat > 0 {
+            return 0;
+        }
+        if sel {
+            self.select = true;
+        } else {
+            self.start = true;
+        }
+        if self.select && self.start && self.since_ms < 0 {
+            self.since_ms = t_ms;
+        }
+        0
+    }
+
+    fn fire(&mut self, t_ms: i64) -> bool {
+        if self.since_ms < 0 || !self.select || !self.start || t_ms < self.since_ms + 500 {
+            return false;
+        }
+        self.since_ms = -1;
+        self.eat_select = true;
+        self.eat_start = true;
+        true
+    }
+}
+
+static PANEL_COMBO: Mutex<Option<PanelCombo>> = Mutex::new(None);
+
+fn panel_combo() -> std::sync::MutexGuard<'static, Option<PanelCombo>> {
+    let mut g = PANEL_COMBO.lock().unwrap();
+    let how = PANEL_PAD.load(Ordering::Relaxed);
+    match g.as_ref() {
+        Some(c) if c.how == how => {}
+        _ => *g = Some(PanelCombo::new(how)),
+    }
+    g
+}
+
+fn tap_fn(pad: &mut Pad) {
+    // One-frame FN via let_go (unioned into keys for a frame, then cleared).
+    pad.let_go.insert(FN);
+}
 
 /// The launcher edits the exact typed settings files the game frontend reads.
 #[no_mangle]
@@ -287,10 +419,59 @@ fn set_up(own: &Path, folder: &Path, data: &Path, save: Option<&Path>, shader_da
 fn handle(event: &InputEvent, pad: &std::sync::Mutex<Pad>, size: (i32, i32)) -> InputStatus {
     match event {
         InputEvent::KeyEvent(key) => {
-            let Some(code) = button(key.key_code()) else { return InputStatus::Unhandled };
+            let keycode = key.key_code();
+            let raw = keycode_raw(keycode);
+            let down = matches!(key.action(), KeyAction::Down);
+            let up = matches!(key.action(), KeyAction::Up);
+            let now_ms = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis() as i64)
+                .unwrap_or(0);
+
+            // Quick-menu key (Peanuts QuickButton): tap FN, do not pass to the game.
+            let quick = QUICK_KEY.load(Ordering::Relaxed);
+            if quick != 0 && raw == quick {
+                if up {
+                    let mut pad = pad.lock().unwrap();
+                    tap_fn(&mut pad);
+                    pad.pad_used = true;
+                }
+                return InputStatus::Handled;
+            }
+
+            // Panel open combo: Home/Mode and/or Select+Start hold.
+            {
+                let mut guard = panel_combo();
+                let combo = guard.as_mut().unwrap();
+                let outcome = combo.key(raw, down, 0, now_ms);
+                if combo.fire(now_ms) {
+                    let mut pad = pad.lock().unwrap();
+                    tap_fn(&mut pad);
+                    pad.pad_used = true;
+                    return InputStatus::Handled;
+                }
+                if outcome == 1 {
+                    return InputStatus::Handled;
+                }
+                if outcome == 2 {
+                    let mut pad = pad.lock().unwrap();
+                    tap_fn(&mut pad);
+                    pad.pad_used = true;
+                    return InputStatus::Handled;
+                }
+            }
+
+            // Back / Mode / Menu → FN only when panel prefs allow Home opens.
+            let how = PANEL_PAD.load(Ordering::Relaxed);
+            let home_opens = how == OPEN_BOTH || how == OPEN_HOME;
+            if matches!(keycode, Keycode::ButtonMode | Keycode::Menu | Keycode::Back) && !home_opens {
+                return InputStatus::Unhandled;
+            }
+
+            let Some(code) = button(keycode) else { return InputStatus::Unhandled };
             let mut pad = pad.lock().unwrap();
             // a phone's own back and menu keys leave the touch controls up
-            pad.pad_used |= !matches!(key.key_code(), Keycode::Back | Keycode::Menu);
+            pad.pad_used |= !matches!(keycode, Keycode::Back | Keycode::Menu);
             match key.action() {
                 KeyAction::Down => {
                     pad.keys.insert(code);
@@ -368,6 +549,33 @@ fn handle(event: &InputEvent, pad: &std::sync::Mutex<Pad>, size: (i32, i32)) -> 
 /// set once the d-pad has come as keys, after which the hat's axes no
 /// longer let go of keys the d-pad holds.
 static HATS_AS_KEYS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Android {@code KeyEvent} keyCode integers used by QuickButton / PadPanel.
+fn keycode_raw(key: Keycode) -> i32 {
+    // Values match android.view.KeyEvent; android_activity's Keycode is the same enum.
+    match key {
+        Keycode::Back => 4,
+        Keycode::DpadUp => 19,
+        Keycode::DpadDown => 20,
+        Keycode::DpadLeft => 21,
+        Keycode::DpadRight => 22,
+        Keycode::ButtonA => 96,
+        Keycode::ButtonB => 97,
+        Keycode::ButtonX => 99,
+        Keycode::ButtonY => 100,
+        Keycode::ButtonL1 => 102,
+        Keycode::ButtonR1 => 103,
+        Keycode::ButtonL2 => 104,
+        Keycode::ButtonR2 => 105,
+        Keycode::ButtonThumbl => 106,
+        Keycode::ButtonThumbr => 107,
+        Keycode::ButtonStart => 108,
+        Keycode::ButtonSelect => 109,
+        Keycode::ButtonMode => 110,
+        Keycode::Menu => 82,
+        _ => -1,
+    }
+}
 
 /// an Android key as the R36S numbers it, which the frontend goes by.
 fn button(key: Keycode) -> Option<u16> {

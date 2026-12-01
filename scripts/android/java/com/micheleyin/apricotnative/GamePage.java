@@ -140,7 +140,43 @@ final class GamePage {
         new Area(AREA_ADVANCED, "Advanced", "Advanced per-game settings.", "settings", true, false)
     };
 
+    /** Tag on the primary Play / Build action for Y-to-Play (Peanuts GamePage.playKey). */
+    static final Object PLAY_TAG = new Object();
+
     private GamePage() {
+    }
+
+    /** Area ids in hub order (for L1 / R1 stepping). */
+    static String[] areaIds() {
+        String[] ids = new String[AREAS.length];
+        for (int i = 0; i < AREAS.length; i++) ids[i] = AREAS[i].id;
+        return ids;
+    }
+
+    /**
+     * Next area after {@code current} by {@code delta} (±1). Returns null when
+     * {@code current} is unknown. Peanuts {@code GamePage.step}.
+     */
+    static String stepArea(String current, int delta) {
+        if (current == null || delta == 0) return null;
+        int index = -1;
+        for (int i = 0; i < AREAS.length; i++) {
+            if (AREAS[i].id.equals(current)) {
+                index = i;
+                break;
+            }
+        }
+        if (index < 0) return null;
+        int next = index + delta;
+        if (next < 0 || next >= AREAS.length) return AREAS[index].id;
+        return AREAS[next].id;
+    }
+
+    static String areaTitle(String areaId) {
+        for (Area area : AREAS) {
+            if (area.id.equals(areaId)) return area.title;
+        }
+        return areaId == null ? "" : areaId;
     }
 
     static View create(Context context, Model model, Callbacks callbacks) {
@@ -249,6 +285,9 @@ final class GamePage {
         PocketUi.Action primary = PocketUi.action(context, primaryIcon, primaryLabel,
                 PocketUi.Kind.PRIMARY, view -> callbacks.onPrimaryAction(model.id));
         primary.setEnabled(!model.building);
+        primary.setTag(PLAY_TAG);
+        primary.setContentDescription(primaryLabel
+                + (model.ready && !model.building ? ". Press Y on a controller to play." : ""));
         details.addView(primary, PocketUi.gapTop(context, PocketUi.GAP));
         return overview;
     }
