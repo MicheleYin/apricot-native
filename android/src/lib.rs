@@ -597,8 +597,9 @@ static HATS_AS_KEYS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBo
 
 /// Android {@code KeyEvent} keyCode integers used by QuickButton / PadPanel.
 fn keycode_raw(key: Keycode) -> i32 {
-    // android_activity::Keycode is #[repr(u32)] with AKEYCODE_* values.
-    key as u32 as i32
+    // IntoPrimitive: Keycode has a catch-all variant, so `as u32` is rejected.
+    let code: u32 = key.into();
+    code as i32
 }
 
 /// an Android key as the R36S numbers it, which the frontend goes by.
