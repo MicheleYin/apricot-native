@@ -45,8 +45,9 @@ public final class PageModelsTest {
                 "quick-menu-button")),
                 "Controls keeps Touch Auto/On/Off, pause chords, and quick-menu button");
         check(itemIds(sections, "library").equals(Arrays.asList(
-                "game-discovery", "rescan-games", "free-up-space", "build_precache")),
-                "Library exposes rescan, free up space, and precache; Build is per-game only");
+                "game-discovery", "rescan-games", "free-up-space",
+                "hidden-games-summary", "manage-hidden-games", "build_precache")),
+                "Library exposes rescan, free up space, hidden games, and precache; Build is per-game only");
         check(item(sections, "library", "rescan-games") instanceof PageModels.Action
                 && item(sections, "library", "rescan-games").description.contains("without building"),
                 "library rescan lists games without building");
@@ -54,6 +55,14 @@ public final class PageModelsTest {
                 && item(sections, "library", "free-up-space").description.toLowerCase()
                         .contains("original dump"),
                 "library Free up space deletes built games' original dumps");
+        check(item(sections, "library", "hidden-games-summary") instanceof PageModels.Info
+                && item(sections, "library", "hidden-games-summary").description
+                        .contains("No games are hidden"),
+                "library reports when nothing is hidden");
+        check(item(sections, "library", "manage-hidden-games") instanceof PageModels.Action
+                && item(sections, "library", "manage-hidden-games").description.toLowerCase()
+                        .contains("show one title or all"),
+                "library can open the hidden-games sheet");
         setting(sections, "library", "build_precache", "true", "true", "false");
         check(item(sections, "storage", "choose-packs-folder") instanceof PageModels.Action
                 && item(sections, "storage", "choose-originals-folder") instanceof PageModels.Action
