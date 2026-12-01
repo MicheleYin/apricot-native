@@ -23,7 +23,7 @@ Android About screen and `BuildInfo.java` show:
 
 | What | Version in this tree | Notes |
 |---|---|---|
-| **Apricot Native** (app) | **0.7.1** (Cargo.toml) | This fork’s version — not Pocket Native’s |
+| **Apricot Native** (app) | **0.7.2** (Cargo.toml) | This fork’s version — not Pocket Native’s |
 | Based on Pocket Native | **0.6.5** (`BuildInfo.POCKET_NATIVE_BASE`) | Upstream release this tree diverged from |
 | **Zakuro host** (`engine/` crates `zakuro-*`) | same as Apricot Cargo.toml | [fearkov/zakuro](https://github.com/fearkov/zakuro) |
 | **Zakuro GPU (standard)** (`engine/gpu-standard`) | fearkov/zakuro **v0.2.33** | Desktop Vulkan / OpenGL / JIT; Android stays on `zakuro-gpu` + GLES |
