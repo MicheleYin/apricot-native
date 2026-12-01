@@ -160,11 +160,14 @@ final class DisplayScreens {
     /**
      * Clip-on / add-on top screen: when the player chose to put the 3DS bottom on the
      * second display, treat an unknown-size cable screen as the device add-on (peanuts
-     * Swap screens). Pocket maps that to Screens = "Bottom on the second".
+     * Swap screens). Pocket maps that to Screens = "Bottom on the second", stored as the
+     * absence of {@code files/config/one-screen} (same path {@code Launcher} and the
+     * game process use — not a root-level {@code one_screen} typo).
      */
     private static boolean clipOnSetup(Context context) {
         try {
-            return !new java.io.File(context.getFilesDir(), "one_screen").exists();
+            return !new java.io.File(new java.io.File(context.getFilesDir(), "config"),
+                    "one-screen").exists();
         } catch (RuntimeException ignored) {
             return true;
         }

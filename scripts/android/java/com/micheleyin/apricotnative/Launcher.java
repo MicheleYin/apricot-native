@@ -3814,6 +3814,11 @@ public final class Launcher extends Activity {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | (fresh ? Intent.FLAG_ACTIVITY_CLEAR_TASK : 0));
         ActivityOptions options = ActivityOptions.makeBasic();
         options.setLaunchDisplayId(Display.DEFAULT_DISPLAY);
+        // Game runs in :game; dismiss the launcher companion Presentation so
+        // SecondScreen can attach to Screen-2 (hide() alone keeps ownership).
+        if (launcherSecondDisplay != null) {
+            launcherSecondDisplay.releaseForGame();
+        }
         startActivity(intent, options.toBundle());
         RecentGames.recordLaunch(this, folder, name(folder));
     }
@@ -5575,7 +5580,12 @@ public final class Launcher extends Activity {
                 } catch (IOException ignored) {
                 }
             }
-
+            // Role detection (clip-on vs TV) reads config/one-screen; refresh companion.
+            ensureLauncherSecondDisplay();
+            if (launcherSecondDisplay != null) {
+                launcherSecondDisplay.settingChanged();
+            }
+            updateLauncherSecondDisplay();
         } else if ("paused-menu-screen".equals(id)) {
             putSetting("menu_bottom_screen", "bottom".equals(value) ? "true" : "false");
         } else if ("haptics".equals(id)) {

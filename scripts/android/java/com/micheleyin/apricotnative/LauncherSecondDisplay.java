@@ -198,8 +198,20 @@ final class LauncherSecondDisplay {
             } catch (RuntimeException ignored) {
             }
         }
+        // Keep the Presentation for brief overlays/dialogs (hide only). A game
+        // in :game must call {@link #releaseForGame()} before startActivity so
+        // SecondScreen can own the display — hide() alone leaves the window
+        // attached and InvalidDisplayException on the game Presentation.
         hidePanel();
         activeActivity = null;
+    }
+
+    /**
+     * Drop the companion Presentation so the game process can show
+     * {@link SecondScreen} on the same device display.
+     */
+    void releaseForGame() {
+        dismissPanel();
     }
 
     void destroy() {

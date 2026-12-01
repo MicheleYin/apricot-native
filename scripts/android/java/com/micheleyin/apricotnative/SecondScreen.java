@@ -42,6 +42,14 @@ public final class SecondScreen implements SurfaceHolder.Callback, View.OnTouchL
         activity.runOnUiThread(new Runnable() {
             @Override
             public void run() {
+                Presentation previous = shown;
+                shown = null;
+                if (previous != null) {
+                    try {
+                        previous.dismiss();
+                    } catch (RuntimeException ignored) {
+                    }
+                }
                 Presentation presentation = new Presentation(activity, target);
                 SurfaceView view = new SurfaceView(presentation.getContext());
                 SecondScreen screen = new SecondScreen();
