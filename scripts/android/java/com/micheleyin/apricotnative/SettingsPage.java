@@ -6,6 +6,7 @@ import android.content.Context;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
@@ -31,6 +32,8 @@ final class SettingsPage {
         void onAction(String actionId);
         void onSettingChanged(String sectionId, String settingId, String value);
         void onSectionSelected(String sectionId);
+        /** Peanuts BottomScreen.explain: D-pad focus or a tap on a settings row. */
+        default void onItemFocused(String sectionId, String itemId) {}
         void onSearchChanged(String query);
         void onResetAll();
         void onResetAdvanced();
@@ -301,6 +304,36 @@ final class SettingsPage {
 
     SettingsShell.Mode shell() {
         return shell;
+    }
+
+    /** Section currently shown in the detail pane, or null. */
+    String selectedSectionId() {
+        return selectedSection;
+    }
+
+    PageModels.Section section(String sectionId) {
+        if (sectionId == null) return null;
+        for (PageModels.Section section : model.sections) {
+            if (section.id.equals(sectionId)) return section;
+        }
+        return null;
+    }
+
+    PageModels.Item item(String sectionId, String itemId) {
+        PageModels.Section section = section(sectionId);
+        if (section == null || itemId == null) return null;
+        for (PageModels.Item item : section.items) {
+            if (item.id.equals(itemId)) return item;
+        }
+        return null;
+    }
+
+    /** Value line shown on the second screen for a setting, else empty. */
+    String valueLabel(PageModels.Item item) {
+        if (item instanceof PageModels.Setting) {
+            return currentChoice((PageModels.Setting) item);
+        }
+        return "";
     }
 
     /** Pop section → hub on tablet only (Peanuts). Sidebar / phone leave Settings. */
@@ -686,6 +719,7 @@ final class SettingsPage {
 
     private View createItem(PageModels.Section section, PageModels.Item item) {
         String emoji = emojiFor(section.id, item.id);
+        View rowView;
         if (item instanceof PageModels.Setting) {
             PageModels.Setting setting = (PageModels.Setting) item;
             PocketUi.Setting row = PocketUi.setting(context, emoji, setting.title, view ->
@@ -694,29 +728,51 @@ final class SettingsPage {
             row.view.setContentDescription(setting.title + ": " + currentChoice(setting));
             row.view.setEnabled(setting.enabled);
             row.view.setAlpha(setting.enabled ? 1f : 0.55f);
-            return row.view;
-        }
-        if (item instanceof PageModels.Action) {
+            rowView = row.view;
+        } else if (item instanceof PageModels.Action) {
             PageModels.Action action = (PageModels.Action) item;
             PocketUi.Setting row = PocketUi.setting(context, emoji, action.title, view ->
                     callbacks.onAction(action.id)).chevron(context);
             if (!action.description.isEmpty()) row.value(action.description);
             row.view.setEnabled(action.enabled);
             row.view.setAlpha(action.enabled ? 1f : 0.55f);
-            return row.view;
+            rowView = row.view;
+        } else {
+            PageModels.Info info = (PageModels.Info) item;
+            // Read-only, but focusable: Help / About (and other Info rows) must
+            // take D-pad / keyboard focus inside the list card. Disabling focus
+            // left the section with nothing to land on after the hub or sidebar.
+            PocketUi.Setting row = PocketUi.setting(context, emoji, info.title, view -> { });
+            if (!info.description.isEmpty()) row.value(info.description);
+            row.view.setClickable(false);
+            row.view.setFocusable(true);
+            row.view.setFocusableInTouchMode(false);
+            row.view.setContentDescription(info.title
+                    + (info.description.isEmpty() ? "" : ". " + info.description));
+            rowView = row.view;
         }
-        PageModels.Info info = (PageModels.Info) item;
-        // Read-only, but focusable: Help / About (and other Info rows) must
-        // take D-pad / keyboard focus inside the list card. Disabling focus
-        // left the section with nothing to land on after the hub or sidebar.
-        PocketUi.Setting row = PocketUi.setting(context, emoji, info.title, view -> { });
-        if (!info.description.isEmpty()) row.value(info.description);
-        row.view.setClickable(false);
-        row.view.setFocusable(true);
-        row.view.setFocusableInTouchMode(false);
-        row.view.setContentDescription(info.title
-                + (info.description.isEmpty() ? "" : ". " + info.description));
-        return row.view;
+        watchExplain(section.id, item.id, rowView);
+        return rowView;
+    }
+
+    /**
+     * Peanuts SettingsPage.watch: focus or a tap updates the second-display
+     * explanation for this row (BottomScreen.explain / LauncherSecondDisplay).
+     */
+    private void watchExplain(String sectionId, String itemId, View row) {
+        row.setOnFocusChangeListener((view, focused) -> {
+            if (focused) notifyItemFocused(sectionId, itemId);
+        });
+        row.setOnTouchListener((view, event) -> {
+            if (event.getActionMasked() == MotionEvent.ACTION_UP) {
+                notifyItemFocused(sectionId, itemId);
+            }
+            return false;
+        });
+    }
+
+    private void notifyItemFocused(String sectionId, String itemId) {
+        if (callbacks != null) callbacks.onItemFocused(sectionId, itemId);
     }
 
     private void choose(PageModels.Section section, PageModels.Setting setting) {

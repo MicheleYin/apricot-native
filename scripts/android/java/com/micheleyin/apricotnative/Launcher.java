@@ -111,14 +111,16 @@ public final class Launcher extends Activity {
     private static final class GameSettingInfo {
         final String section;
         final String label;
+        final String description;
         final String value;
         final boolean followsDefault;
         final List<String> choices;
 
-        GameSettingInfo(String section, String label, String value, boolean followsDefault,
-                List<String> choices) {
+        GameSettingInfo(String section, String label, String description, String value,
+                boolean followsDefault, List<String> choices) {
             this.section = section;
             this.label = label;
+            this.description = description == null ? "" : description;
             this.value = value;
             this.followsDefault = followsDefault;
             this.choices = choices;
@@ -160,6 +162,10 @@ public final class Launcher extends Activity {
     private boolean gameSettingsNavFocused;
     private String deviceFocusKey = "";
     private String deviceSettingFocusLabel = "";
+    /** SettingsPage row currently explained on the second display ({@code sectionId}). */
+    private String deviceFocusSectionId = "";
+    /** SettingsPage row currently explained on the second display ({@code itemId}). */
+    private String deviceFocusItemId = "";
     private String deviceSearchText = "";
     private String gameSettingsFocusId = "";
     private String gameSettingsSectionName = "";
@@ -1053,9 +1059,11 @@ public final class Launcher extends Activity {
             showDevice(false);
             return;
         }
-        DeviceSettingTag focused = deviceNavFocused
-                ? null : findDeviceSetting(devicePage, deviceFocusKey);
-        if (focused != null) {
+        boolean rowFocused = !deviceNavFocused && (
+                (!deviceFocusItemId.isEmpty() && deviceSettingsPage != null
+                        && deviceSettingsPage.item(deviceFocusSectionId, deviceFocusItemId) != null)
+                        || findDeviceSetting(devicePage, deviceFocusKey) != null);
+        if (rowFocused) {
             // Label: "Back to library"
             showDevice(false);
             return;
@@ -1063,16 +1071,23 @@ public final class Launcher extends Activity {
         // Label: "Back to hub"
         if (deviceSettingsPage != null && deviceSettingsPage.consumeBack()) {
             deviceAtHub = true;
+            deviceFocusSectionId = "";
+            deviceFocusItemId = "";
             updateLauncherSecondDisplay();
             return;
         }
         deviceAtHub = true;
         deviceNavFocused = false;
         deviceSettingFocusLabel = "";
+        deviceFocusSectionId = "";
+        deviceFocusItemId = "";
         showDevice(true);
     }
 
     private static String gameSettingExplainBody(GameSettingInfo focused) {
+        if (focused.description != null && !focused.description.isEmpty()) {
+            return focused.description;
+        }
         if (focused.choices == null || focused.choices.isEmpty()) {
             return "Setting for this game.";
         }
@@ -1176,6 +1191,19 @@ public final class Launcher extends Activity {
                         "", "", "Back to library", dimmed);
             }
             int section = Math.max(0, Math.min(deviceSection, DEVICE_SECTIONS.length - 1));
+            // SettingsPage path: explain the focused row (Peanuts SettingsPage.explainRow).
+            if (!deviceNavFocused && deviceSettingsPage != null
+                    && !deviceFocusItemId.isEmpty()) {
+                PageModels.Item item = deviceSettingsPage.item(
+                        deviceFocusSectionId, deviceFocusItemId);
+                PageModels.Section place = deviceSettingsPage.section(deviceFocusSectionId);
+                if (item != null && place != null) {
+                    return LauncherSecondDisplay.State.explain(item.title, place.title,
+                            item.description, deviceSettingsPage.valueLabel(item),
+                            "", "Back to library", dimmed);
+                }
+            }
+            // Legacy DeviceSettingTag path (showDeviceLegacy helpers).
             DeviceSettingTag focused = deviceNavFocused
                     ? null : findDeviceSetting(devicePage, deviceFocusKey);
             if (focused != null) {
@@ -1183,13 +1211,21 @@ public final class Launcher extends Activity {
                         DEVICE_SECTIONS[section], focused.description,
                         deviceSettingValue(focused), "", "Back to library", dimmed);
             }
+            PageModels.Section modelSection = deviceSettingsPage == null
+                    ? null : deviceSettingsPage.section(deviceSectionId());
             File root = configuredGameRoot();
-            String body = "Library".equals(DEVICE_SECTIONS[section])
-                    ? (games.size() + (games.size() == 1 ? " game discovered. " : " games discovered. ")
-                            + (root == null ? "Choose a packs folder to scan."
-                                    : "Packs folder: " + root.getPath()))
-                    : "Applies to every game. Apricot Native " + version();
-            return LauncherSecondDisplay.State.explain(DEVICE_SECTIONS[section],
+            String body;
+            if (modelSection != null && !modelSection.summary.isEmpty()) {
+                body = modelSection.summary;
+            } else if ("Library".equals(DEVICE_SECTIONS[section])) {
+                body = games.size() + (games.size() == 1 ? " game discovered. " : " games discovered. ")
+                        + (root == null ? "Choose a packs folder to scan."
+                                : "Packs folder: " + root.getPath());
+            } else {
+                body = "Applies to every game. Apricot Native " + version();
+            }
+            String title = modelSection != null ? modelSection.title : DEVICE_SECTIONS[section];
+            return LauncherSecondDisplay.State.explain(title,
                     "Settings", body, "", "", "Back to hub", dimmed);
         }
         if (selectedGame == null) {
@@ -1670,11 +1706,13 @@ public final class Launcher extends Activity {
                     choiceLabels.add(choiceLabel);
                 }
                 if (choices.isEmpty()) continue;
+                String description = "Default follows the global setting, this game's profile, or built-in defaults."
+                        + (choiceLabels.isEmpty() ? ""
+                                : " Choices: " + String.join(" · ", choiceLabels) + ".");
                 grouped.get(sectionTitle).add(new PageModels.Setting(id, label,
-                        "Default follows the global setting, this game's profile, or built-in defaults.",
-                        id + " " + label, value, choices, true, followsDefault));
+                        description, id + " " + label, value, choices, true, followsDefault));
                 gameSettingsRows.put(id, new GameSettingInfo(
-                        sectionTitle, label, value, followsDefault, choiceLabels));
+                        sectionTitle, label, description, value, followsDefault, choiceLabels));
                 gameSettingsFirstRow.putIfAbsent(sectionTitle, id);
                 includedRows.put(id, row);
             }
@@ -1717,9 +1755,12 @@ public final class Launcher extends Activity {
             showBackChrome(title, () -> showGameDetails(folder));
             String note = "Default follows the global setting, this game's profile, or built-in defaults. "
                     + "Changes apply to this game only. Apricot Native " + version()
-                    + "\nD-pad: move · A / Enter: choose · B / Back: return.";
+                    + "\nD-pad: move · A / Enter: choose · B / Back: return · L1 / R1: other area · Y: Play.";
             if (GamePage.AREA_GRAPHICS.equals(areaId)) {
                 note += "\nGraphics groups Picture (layout) and Speed (frame cap). Aspect, resolution, and interpolation stay global under Settings.";
+            }
+            if (GamePage.AREA_CONTROLS.equals(areaId)) {
+                note += "\nUse Button mapping below to capture controller buttons for each 3DS face / shoulder key.";
             }
             SettingsPage.Model model = new SettingsPage.Model(title, subtitle, note,
                     gameSettingsSearchText, selectedSectionId, sections, true, true,
@@ -1748,6 +1789,16 @@ public final class Launcher extends Activity {
                     gameSettingsSection = Math.max(0,
                             new ArrayList<>(generatedByTitle.keySet()).indexOf(gameSettingsSectionName));
                     gameSettingsNavFocused = true;
+                    gameSettingsFocusId = "";
+                    updateLauncherSecondDisplay();
+                }
+
+                @Override public void onItemFocused(String sectionId, String itemId) {
+                    gameSettingsSectionName = titleByGenerated.get(sectionId);
+                    gameSettingsSection = Math.max(0,
+                            new ArrayList<>(generatedByTitle.keySet()).indexOf(gameSettingsSectionName));
+                    gameSettingsNavFocused = false;
+                    gameSettingsFocusId = itemId == null ? "" : itemId;
                     updateLauncherSecondDisplay();
                 }
 
@@ -1784,6 +1835,26 @@ public final class Launcher extends Activity {
                         updateLauncherSecondDisplay();
                         chooseGameSetting(folder, settingId, info.label, row);
                     });
+                }
+            }
+            if (GamePage.AREA_CONTROLS.equals(areaId) && settings instanceof ViewGroup) {
+                ViewGroup host = (ViewGroup) settings;
+                View map = PocketUi.action(this, "controller", "Button mapping",
+                        PocketUi.Kind.TONAL, v -> ButtonMapUi.forGame(Launcher.this,
+                                folder.getAbsolutePath(), getFilesDir().getAbsolutePath(),
+                                name(folder),
+                                () -> showGameSettingsPage(folder, areaId)));
+                LinearLayout.LayoutParams mapParams = PocketUi.fill();
+                mapParams.setMargins(PocketUi.dp(this, PocketUi.SPACE_5),
+                        PocketUi.dp(this, PocketUi.SPACE_2),
+                        PocketUi.dp(this, PocketUi.SPACE_5),
+                        PocketUi.dp(this, PocketUi.SPACE_2));
+                // Prefer inserting under the scroll content when present.
+                View content = host.getChildCount() > 0 ? host.getChildAt(0) : host;
+                if (content instanceof ViewGroup) {
+                    ((ViewGroup) content).addView(map, 0, mapParams);
+                } else {
+                    host.addView(map, mapParams);
                 }
             }
             devicePage.removeAllViews();
@@ -2378,8 +2449,11 @@ public final class Launcher extends Activity {
                         choices.add(rowChoices.getJSONObject(choice).getString("label"));
                     }
                 }
+                String description = "Default follows the global setting, this game's profile, or built-in defaults."
+                        + (choices.isEmpty() ? ""
+                                : " Choices: " + String.join(" · ", choices) + ".");
                 gameSettingsRows.put(id, new GameSettingInfo(
-                        section, label, value, followsDefault, choices));
+                        section, label, description, value, followsDefault, choices));
                 gameSettingsFirstRow.putIfAbsent(section, id);
                 String shownValue = (followsDefault ? "Default · " : "") + value;
                 LinearLayout setting = new LinearLayout(this);
@@ -3599,6 +3673,8 @@ public final class Launcher extends Activity {
         }
         Intent intent = new Intent(this, Game.class);
         intent.putExtra("game", folder.getAbsolutePath());
+        intent.putExtra("panel_pad", ControllerPrefs.panelPad(this));
+        intent.putExtra("quick_key", ControllerPrefs.quickKey(this));
         intent.putExtra("save", save.getPath());
         File shaderData = shaderDataDirectory(folder);
         if (shaderData != null) {
@@ -3921,12 +3997,16 @@ public final class Launcher extends Activity {
         }
     };
 
-    /** Push Builder progress into Build page, library cards, game page, and second screen. */
+    /**
+     * Push Builder progress into library cards, game page, and second screen.
+     * Live ticks update existing views in place (Peanuts {@code updateBuildCard});
+     * a full {@link #updateGameList()} rebuild only when the set of cards changes —
+     * otherwise covers flash as {@link PocketUi#enter} re-runs on every percent tick.
+     */
     private void publishLiveBuildProgress(boolean structureChanged) {
-        if (structureChanged || libraryFilter == LibraryReadiness.FILTER_BUILDING
-                || libraryPage == null) {
+        if (libraryPage == null || structureChanged || !isBuildProgressVisible()) {
             updateGameList();
-        } else if (isBuildProgressVisible()) {
+        } else {
             String activeId = activeBuildLibraryId();
             int percent = liveBuildPercent();
             String statusLabel = percent >= 0
@@ -3934,15 +4014,37 @@ public final class Launcher extends Activity {
                     : (buildCurrentStatus.isEmpty() ? "Building" : buildCurrentStatus);
             String detail = !buildProgressNote.isEmpty() ? buildProgressNote : buildCurrentStatus;
             libraryPage.updateLiveProgress(pinnedBuildProgress(), activeId, percent,
-                    buildCurrentIndeterminate, statusLabel, detail);
+                    buildCurrentIndeterminate, statusLabel, detail, buildingCountLabel());
             styleLibraryFilterChips();
-        } else {
-            updateGameList();
         }
         if (gameOverviewVisible) {
-            renderGameOverview();
+            if (structureChanged) {
+                renderGameOverview();
+            } else {
+                updateGameOverviewBuildProgress();
+            }
         }
         updateLauncherSecondDisplay();
+    }
+
+    /** In-place game-page build strip / status (avoids re-decoding the cover every tick). */
+    private void updateGameOverviewBuildProgress() {
+        File folder = activeGamePageFolder;
+        if (folder == null || devicePage == null) return;
+        boolean buildingGame = isLibraryGameBuilding(folder.getName());
+        if (!buildingGame) {
+            renderGameOverview();
+            return;
+        }
+        int livePercent = isActiveBuildTarget(folder.getName()) ? liveBuildPercent() : -1;
+        String launchStatus = livePercent >= 0
+                ? PocketUi.joined("Building", livePercent + " %")
+                : (buildCurrentStatus.isEmpty() ? "Building…" : buildCurrentStatus);
+        String detail = !buildProgressNote.isEmpty() ? buildProgressNote : buildCurrentStatus;
+        if (!GamePage.updateLiveBuild(devicePage, launchStatus, detail, livePercent,
+                buildCurrentIndeterminate || livePercent < 0)) {
+            renderGameOverview();
+        }
     }
 
     private static String dumpBuildKey(File entry) {
@@ -4775,6 +4877,10 @@ public final class Launcher extends Activity {
         if (!shown) {
             deviceAtHub = true;
             deviceSettingsPage = null;
+            deviceFocusSectionId = "";
+            deviceFocusItemId = "";
+            deviceSettingFocusLabel = "";
+            deviceNavFocused = false;
             showLibrary();
             return;
         }
@@ -4803,7 +4909,7 @@ public final class Launcher extends Activity {
                 setting("smooth", "true"),
                 oneScreen().exists() ? "both" : "bottom-on-second",
                 "true".equals(setting("menu_bottom_screen", "false")) ? "bottom" : "main",
-                setting("touch_controls", "true"),
+                PageModels.touchControlsValue(setting("touch_controls", "\"auto\"")),
                 storageSummary(),
                 storageUsageSummary(),
                 gameRoot == null
@@ -4843,6 +4949,8 @@ public final class Launcher extends Activity {
                     startActivityForResult(openable(), PICK_KEYS);
                 } else if ("check-app-update".equals(actionId)) {
                     update();
+                } else if ("quick-menu-button".equals(actionId)) {
+                    QuickButton.row(Launcher.this, () -> showDevice(true));
                 }
             }
 
@@ -4850,6 +4958,8 @@ public final class Launcher extends Activity {
                 deviceAtHub = false;
                 deviceSection = deviceSectionIndex(sectionId);
                 deviceNavFocused = false;
+                deviceFocusSectionId = sectionId == null ? "" : sectionId;
+                deviceFocusItemId = settingId == null ? "" : settingId;
                 deviceSettingFocusLabel = settingLabel(model.sections, sectionId, settingId);
                 applyDeviceSetting(settingId, value);
                 showDevice(true);
@@ -4860,6 +4970,8 @@ public final class Launcher extends Activity {
                     deviceAtHub = true;
                     deviceNavFocused = false;
                     deviceSettingFocusLabel = "";
+                    deviceFocusSectionId = "";
+                    deviceFocusItemId = "";
                     updateLauncherSecondDisplay();
                     return;
                 }
@@ -4867,6 +4979,18 @@ public final class Launcher extends Activity {
                 deviceSection = deviceSectionIndex(sectionId);
                 deviceNavFocused = true;
                 deviceSettingFocusLabel = "";
+                deviceFocusSectionId = sectionId == null ? "" : sectionId;
+                deviceFocusItemId = "";
+                updateLauncherSecondDisplay();
+            }
+
+            @Override public void onItemFocused(String sectionId, String itemId) {
+                deviceAtHub = false;
+                deviceSection = deviceSectionIndex(sectionId);
+                deviceNavFocused = false;
+                deviceFocusSectionId = sectionId == null ? "" : sectionId;
+                deviceFocusItemId = itemId == null ? "" : itemId;
+                deviceSettingFocusLabel = settingLabel(model.sections, sectionId, itemId);
                 updateLauncherSecondDisplay();
             }
 
@@ -4925,6 +5049,8 @@ public final class Launcher extends Activity {
                     if (which >= 0 && which < setting.choices.size()) {
                         deviceSection = deviceSectionIndex(sectionId);
                         deviceNavFocused = false;
+                        deviceFocusSectionId = sectionId;
+                        deviceFocusItemId = setting.id;
                         deviceSettingFocusLabel = setting.title;
                         applyDeviceSetting(setting.id, setting.choices.get(which).value);
                         dialog.dismiss();
@@ -5013,6 +5139,7 @@ public final class Launcher extends Activity {
         values.put("name", serializedSetting("name", "\"\""));
         values.put("haptics", Haptics.hapticsOff(this) ? "false" : "true");
         values.put("motion", Motion.motionReduced(this) ? "false" : "true");
+        values.put("panel_pad", String.valueOf(ControllerPrefs.panelPad(this)));
         return values;
     }
 
@@ -5067,8 +5194,25 @@ public final class Launcher extends Activity {
                 || "show_fps".equals(id) || "show_performance".equals(id)
                 || "show_clock".equals(id) || "show_building".equals(id)
                 || "show_saving".equals(id) || "reverse_tilt_x".equals(id)
-                || "reverse_tilt_y".equals(id) || "touch-controls".equals(id)) {
-            putSetting("touch-controls".equals(id) ? "touch_controls" : id, value);
+                || "reverse_tilt_y".equals(id)) {
+            putSetting(id, value);
+        } else if ("touch-controls".equals(id)) {
+            String mode = PageModels.touchControlsValue(value);
+            if ("auto".equals(mode)) {
+                putSetting("touch_controls", "\"auto\"");
+            } else {
+                putSetting("touch_controls", mode);
+            }
+            ControllerPrefs.touchMode(this,
+                    "false".equals(mode) ? ControllerPrefs.TOUCH_OFF
+                            : "true".equals(mode) ? ControllerPrefs.TOUCH_ON
+                            : ControllerPrefs.TOUCH_AUTO);
+        } else if ("panel-pad".equals(id)) {
+            try {
+                ControllerPrefs.panelPad(this, Integer.parseInt(value));
+            } catch (NumberFormatException ignored) {
+                ControllerPrefs.panelPad(this, PadPanel.OPEN_BOTH);
+            }
         } else if ("power".equals(id) || "touch_speed".equals(id)
                 || "cursor".equals(id) || "buttons".equals(id)
                 || "left_stick".equals(id) || "dpad".equals(id)
@@ -5125,6 +5269,8 @@ public final class Launcher extends Activity {
                     putSetting("name", JSONObject.quote(name.getText().toString()));
                     deviceSection = deviceSectionIndex("system");
                     deviceNavFocused = false;
+                    deviceFocusSectionId = "system";
+                    deviceFocusItemId = "edit-console-name";
                     deviceSettingFocusLabel = "Console name";
                     showDevice(true);
                 })
@@ -5299,10 +5445,25 @@ public final class Launcher extends Activity {
                 "paused menu overlay second display bottom screen");
 
         LinearLayout controlsGroup = groups.get("Controls");
-        addSearchable(controlsGroup, choice("Touch controls", "Buttons and a circle pad on the screen. They hide while a gamepad is used.",
-                new String[] {"On", "Off"}, "false".equals(setting("touch_controls", "true")) ? 1 : 0, true,
-                which -> putSetting("touch_controls", which == 0 ? "true" : "false")),
-                "touch controls buttons circle pad gamepad");
+        String touchMode = PageModels.touchControlsValue(setting("touch_controls", "\"auto\""));
+        int touchWhich = "false".equals(touchMode) ? 2 : "true".equals(touchMode) ? 1 : 0;
+        addSearchable(controlsGroup, choice("Touch controls",
+                "Buttons and a circle pad on the screen. Auto hides them while a gamepad is connected or used.",
+                new String[] {"Auto", "On", "Off"}, touchWhich, true,
+                which -> {
+                    String value = which == 2 ? "false" : which == 1 ? "true" : "\"auto\"";
+                    putSetting("touch_controls", value);
+                    ControllerPrefs.touchMode(Launcher.this, which);
+                }),
+                "touch controls buttons circle pad gamepad auto");
+        addSearchable(controlsGroup, choice("Controller: pause menu",
+                "How a controller opens the in-game pause menu.",
+                PadPanel.OPEN_NAMES, ControllerPrefs.panelPad(this), true,
+                which -> ControllerPrefs.panelPad(Launcher.this, which)),
+                "controller pause menu home select start hold");
+        addSearchable(controlsGroup, PocketUi.action(this, "controller", "Quick menu button",
+                PocketUi.Kind.TONAL, v -> QuickButton.row(Launcher.this, null)),
+                "quick menu button controller thor pause");
 
         LinearLayout diagnosticsGroup = groups.get("Diagnostics");
         Button copyLogs = button("Copy game logs to Downloads", v -> copyLogs());
@@ -6180,6 +6341,31 @@ public final class Launcher extends Activity {
         boolean pageOverlay = LauncherNav.hasOverlay(gameSettingsPageVisible, gameOverviewVisible,
                 devicePage.getVisibility() == View.VISIBLE)
                 || (manageSheetDialog != null && manageSheetDialog.isShowing());
+        // L1 / R1 step game areas (Peanuts GamePage.step / PadFocus.tabStep).
+        int areaStep = PadFocus.tabStep(keyCode);
+        if (areaStep != 0 && gameSettingsPageVisible && activeGamePageFolder != null
+                && activeGameSettingsArea != null
+                && event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+            String next = GamePage.stepArea(activeGameSettingsArea, areaStep);
+            if (next != null && !next.equals(activeGameSettingsArea)) {
+                Haptics.play(devicePage, Haptics.Word.CLICK);
+                routeGameArea(activeGamePageFolder, next);
+            }
+            return true;
+        }
+        // Y plays / builds from the game overview (Peanuts playKey).
+        if (keyCode == KeyEvent.KEYCODE_BUTTON_Y && gameOverviewVisible
+                && activeGamePageFolder != null
+                && devicePage.getVisibility() == View.VISIBLE
+                && !gameSettingsPageVisible && !gameSavesPageVisible) {
+            if (event.getAction() == KeyEvent.ACTION_UP && event.getRepeatCount() == 0) {
+                View play = findTagged(devicePage, GamePage.PLAY_TAG);
+                if (play != null && play.isShown() && play.isEnabled()) {
+                    play.performClick();
+                }
+            }
+            return true;
+        }
         if (pageOverlay && event.getAction() == KeyEvent.ACTION_DOWN
                 && event.getRepeatCount() == 0 && keyCode == KeyEvent.KEYCODE_BUTTON_A) {
             View focused = getCurrentFocus();
@@ -6197,6 +6383,19 @@ public final class Launcher extends Activity {
             return true;
         }
         return super.dispatchKeyEvent(event);
+    }
+
+    private static View findTagged(View root, Object tag) {
+        if (root == null) return null;
+        if (tag.equals(root.getTag())) return root;
+        if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) root;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View found = findTagged(group.getChildAt(i), tag);
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     // ---- updating
