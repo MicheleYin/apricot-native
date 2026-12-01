@@ -1,7 +1,8 @@
 //! the menu a tap of FN / Back opens: the game pauses under it; D-pad or left
 //! stick moves and changes values, A picks, B or FN goes one step back (a
-//! subpage to Main, Main to the game). Sheet colours match PocketUi Orchard
-//! Mist (launcher Settings cards), not peanuts Look greys.
+//! subpage to Main, Main to the game). On Android the host prefers the
+//! PocketUi `PauseMenu` sheet; this GPU overlay remains for Linux handhelds
+//! and as a fallback. Sheet colours match PocketUi Orchard Mist.
 
 use std::collections::HashSet;
 
