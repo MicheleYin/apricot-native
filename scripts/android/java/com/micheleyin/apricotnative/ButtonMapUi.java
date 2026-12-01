@@ -1,0 +1,140 @@
+package com.micheleyin.apricotnative;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.view.InputDevice;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+/**
+ * Press-to-capture button mapping for 3DS buttons (Peanuts {@code PadMapUi} feel).
+ * Saves through {@link GameSettingsBridge} as {@code button:A} … values.
+ */
+final class ButtonMapUi {
+    private static final String[] TARGETS = {
+            "A", "B", "X", "Y", "L", "R", "Start", "Select"
+    };
+
+    private ButtonMapUi() {}
+
+    static void forGame(Activity a, String folderPath, String internalPath, String gameName,
+            Runnable done) {
+        LinearLayout box = new LinearLayout(a);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.addView(PocketUi.small(a,
+                "For " + gameName + ". Tap a 3DS button, then press the controller button for it. "
+                        + "Applies from the next start."));
+        PocketUi.Setting[] rows = new PocketUi.Setting[TARGETS.length];
+        String[] assigned = new String[TARGETS.length];
+        for (int i = 0; i < TARGETS.length; i++) {
+            assigned[i] = "Default";
+        }
+        Runnable refresh = () -> {
+            for (int i = 0; i < TARGETS.length; i++) {
+                rows[i].value("Controller: " + assigned[i]);
+            }
+        };
+        for (int i = 0; i < TARGETS.length; i++) {
+            final int index = i;
+            rows[i] = PocketUi.setting(a, "controller", "3DS " + TARGETS[i], v ->
+                    capture(a, TARGETS[index], key -> {
+                        assigned[index] = key;
+                        refresh.run();
+                    })).chevron(a);
+            box.addView(rows[i].view, PocketUi.gapTop(a, PocketUi.SPACE_2));
+        }
+        refresh.run();
+        PocketUi.dialog(a)
+                .setTitle("Button mapping")
+                .setView(box)
+                .setPositiveButton("Save", (d, w) -> {
+                    boolean ok = true;
+                    for (int i = 0; i < TARGETS.length; i++) {
+                        if ("Default".equals(assigned[i])) continue;
+                        if (!GameSettingsBridge.set(folderPath, internalPath,
+                                "button:" + TARGETS[i], assigned[i])) {
+                            ok = false;
+                        }
+                    }
+                    Toast.makeText(a, ok ? "Button mapping saved" : "Could not save mapping",
+                            Toast.LENGTH_SHORT).show();
+                    if (done != null) done.run();
+                })
+                .setNeutralButton("Reset to default", (d, w) -> {
+                    boolean ok = true;
+                    for (String target : TARGETS) {
+                        if (!GameSettingsBridge.set(folderPath, internalPath,
+                                "button:" + target, "default")) {
+                            ok = false;
+                        }
+                    }
+                    Toast.makeText(a, ok ? "Mapping reset" : "Could not reset mapping",
+                            Toast.LENGTH_SHORT).show();
+                    if (done != null) done.run();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private static void capture(Activity a, String target, java.util.function.Consumer<String> picked) {
+        FrameLayout f = new FrameLayout(a);
+        TextView t = PocketUi.small(a, "Press the controller button for 3DS " + target + ".");
+        t.setTextSize(16);
+        f.addView(t);
+        f.setFocusable(true);
+        f.setFocusableInTouchMode(true);
+        AlertDialog d = PocketUi.dialog(a)
+                .setTitle("3DS " + target)
+                .setView(f)
+                .setNegativeButton("Cancel", null)
+                .create();
+        boolean[] done = {false};
+        java.util.function.Consumer<String> take = key -> {
+            if (done[0] || key == null) return;
+            done[0] = true;
+            picked.accept(key);
+            d.dismiss();
+        };
+        d.setOnKeyListener((x, code, e) -> {
+            String key = keyName(code);
+            if (key == null) return false;
+            if (e.getAction() == KeyEvent.ACTION_UP) take.accept(key);
+            return true;
+        });
+        f.setOnGenericMotionListener((v, e) -> {
+            if ((e.getSource() & InputDevice.SOURCE_JOYSTICK) != InputDevice.SOURCE_JOYSTICK
+                    || e.getAction() != MotionEvent.ACTION_MOVE) {
+                return false;
+            }
+            if (Math.max(e.getAxisValue(MotionEvent.AXIS_LTRIGGER),
+                    e.getAxisValue(MotionEvent.AXIS_BRAKE)) > 0.5f) {
+                take.accept("L");
+            } else if (Math.max(e.getAxisValue(MotionEvent.AXIS_RTRIGGER),
+                    e.getAxisValue(MotionEvent.AXIS_GAS)) > 0.5f) {
+                take.accept("R");
+            }
+            return true;
+        });
+        d.setOnShowListener(x -> f.requestFocus());
+        d.show();
+    }
+
+    /** Handheld Key name for GameSettingsBridge, or null if not a mappable pad key. */
+    static String keyName(int code) {
+        switch (code) {
+            case KeyEvent.KEYCODE_BUTTON_A: return "A";
+            case KeyEvent.KEYCODE_BUTTON_B: return "B";
+            case KeyEvent.KEYCODE_BUTTON_X: return "X";
+            case KeyEvent.KEYCODE_BUTTON_Y: return "Y";
+            case KeyEvent.KEYCODE_BUTTON_L1: return "L";
+            case KeyEvent.KEYCODE_BUTTON_R1: return "R";
+            case KeyEvent.KEYCODE_BUTTON_SELECT: return "Select";
+            case KeyEvent.KEYCODE_BUTTON_START: return "Start";
+            default: return null;
+        }
+    }
+}

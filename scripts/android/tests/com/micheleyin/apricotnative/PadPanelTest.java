@@ -1,0 +1,42 @@
+package com.micheleyin.apricotnative;
+
+/** JVM checks for pause-menu open chords (Peanuts PadPanel). */
+public final class PadPanelTest {
+    public static void main(String[] args) {
+        PadPanel.Combo both = new PadPanel.Combo(PadPanel.OPEN_BOTH);
+        check(both.homeOpens(), "OPEN_BOTH opens on Home");
+        check(both.key(PadPanel.KEY_MODE, true, 0, 0) == PadPanel.EAT, "Home down is eaten");
+        check(both.key(PadPanel.KEY_MODE, false, 0, 0) == PadPanel.TOGGLE, "Home up toggles");
+
+        PadPanel.Combo pair = new PadPanel.Combo(PadPanel.OPEN_MINUS_PLUS);
+        check(!pair.homeOpens(), "OPEN_MINUS_PLUS does not open on Home");
+        check(pair.key(PadPanel.KEY_MODE, false, 0, 0) == PadPanel.PASS, "Home passes when pair-only");
+        check(pair.key(PadPanel.KEY_SELECT, true, 0, 1000) == PadPanel.PASS, "Select down passes");
+        check(pair.key(PadPanel.KEY_START, true, 0, 1000) == PadPanel.PASS, "Start down passes");
+        check(pair.due() == 1000 + PadPanel.HOLD_MS, "hold due is 500 ms after both down");
+        check(!pair.fire(1000 + 400), "hold not fired early");
+        check(pair.fire(1000 + PadPanel.HOLD_MS), "hold fires at 500 ms");
+        check(pair.key(PadPanel.KEY_SELECT, false, 0, 2000) == PadPanel.EAT, "Select up eaten after fire");
+
+        PadPanel.Combo off = new PadPanel.Combo(PadPanel.OPEN_OFF);
+        check(!off.homeOpens(), "OPEN_OFF does not open on Home");
+        check(off.key(PadPanel.KEY_SELECT, true, 0, 0) == PadPanel.PASS, "Select ignored when off");
+
+        check(GamePage.stepArea(GamePage.AREA_GRAPHICS, 1).equals(GamePage.AREA_PROFILE_OPTIONS),
+                "L1/R1 steps graphics → game options");
+        check(GamePage.stepArea(GamePage.AREA_ADVANCED, 1).equals(GamePage.AREA_ADVANCED),
+                "step past last area stays");
+        check(GamePage.stepArea(GamePage.AREA_GRAPHICS, -1).equals(GamePage.AREA_GRAPHICS),
+                "step before first area stays");
+        check(ButtonMapUi.keyName(96).equals("A"), "capture maps BUTTON_A (96) to A");
+        check(ButtonMapUi.keyName(97).equals("B"), "capture maps BUTTON_B (97) to B");
+        check(PageModels.touchControlsValue("true").equals("true"), "touch true");
+        check(PageModels.touchControlsValue("\"auto\"").equals("auto"), "touch auto");
+        check(PageModels.touchControlsValue("false").equals("false"), "touch false");
+        System.out.println("PadPanelTest OK");
+    }
+
+    private static void check(boolean ok, String message) {
+        if (!ok) throw new AssertionError(message);
+    }
+}

@@ -111,6 +111,8 @@ pub fn share() -> Arc<Mutex<Pad>> {
 /// set while the program around the frontend is away, an Android app in the
 /// background: the game holds still until it is back.
 pub static PAUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// A gamepad is connected (Android Pads.watch / JNI); used for touch-controls Auto.
+pub static PAD_CONNECTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// the pad shared, when there is one.
 pub fn shared() -> Option<Arc<Mutex<Pad>>> {

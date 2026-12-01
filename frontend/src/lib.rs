@@ -448,7 +448,11 @@ pub fn run(mut args: Vec<String>) {
         }
         // the touch controls hold keys and the circle pad as the gamepad
         // would, and the fingers on none of them touch the screens
-        let on_screen = (settings.touch_controls && !pad_used).then(|| controls.hold(&font, zakuro_gpu::layout_size(), layout::shown(&settings), &fingers));
+        let pad_connected = input::PAD_CONNECTED.load(std::sync::atomic::Ordering::Relaxed);
+        let on_screen = settings
+            .touch_controls
+            .show(pad_used, pad_connected)
+            .then(|| controls.hold(&font, zakuro_gpu::layout_size(), layout::shown(&settings), &fingers));
         let screen_touch = match &on_screen {
             Some(held) => {
                 keys.extend(&held.keys);

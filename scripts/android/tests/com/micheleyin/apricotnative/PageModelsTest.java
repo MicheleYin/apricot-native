@@ -41,8 +41,9 @@ public final class PageModelsTest {
                 "Performance exposes only supported serialized settings");
         check(itemIds(sections, "controls").equals(Arrays.asList(
                 "touch_speed", "cursor", "buttons", "left_stick", "dpad", "right_stick",
-                "reverse_tilt_x", "reverse_tilt_y", "touch-controls")),
-                "Controls keeps Touch controls and exposes the serialized global controls");
+                "reverse_tilt_x", "reverse_tilt_y", "touch-controls", "panel-pad",
+                "quick-menu-button")),
+                "Controls keeps Touch Auto/On/Off, pause chords, and quick-menu button");
         check(itemIds(sections, "library").equals(Arrays.asList(
                 "game-discovery", "rescan-games", "free-up-space", "build_precache")),
                 "Library exposes rescan, free up space, and precache; Build is per-game only");
@@ -118,7 +119,10 @@ public final class PageModelsTest {
         setting(sections, "display", "screens", "bottom-on-second",
                 "bottom-on-second", "both");
         setting(sections, "display", "paused-menu-screen", "bottom", "main", "bottom");
-        setting(sections, "controls", "touch-controls", "false", "true", "false");
+        setting(sections, "controls", "touch-controls", "false", "auto", "true", "false");
+        setting(sections, "controls", "panel-pad", "0", "0", "1", "2", "3");
+        check(item(sections, "controls", "quick-menu-button") instanceof PageModels.Action,
+                "Controls has a Quick menu button action");
         setting(sections, "performance", "frame_cap", "60", "20", "30", "60");
         setting(sections, "performance", "power", "Performance",
                 "Saver", "Balanced", "Performance");
