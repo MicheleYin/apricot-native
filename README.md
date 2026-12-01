@@ -75,7 +75,7 @@ GPU options, and docs:
 | Settings shell | Upstream Android settings | **Peanuts-inspired hub**, sidebar, sheets, icons, motion; second screen **explains the focused row** |
 | Controllers | Upstream pads | Peanuts-like **Select+Start** hold and QuickButton timing (no rumble) |
 | In-game pause | Rust GPU overlay menu | Android **PocketUi pause Settings sheet** (Orchard Mist cards, MenuFeel); Rust overlay kept for Linux / fallback; stick + D-pad nav |
-| Performance HUD | Upstream overlay / second-display stats | One **Performance HUD** toggle: Peanuts-style dark **pill** (FPS, level bars, 1%L, temp) while playing |
+| Performance HUD | Upstream overlay / second-display stats | One **Performance HUD** toggle: Peanuts-style dark **pill** (FPS, level bars, 1%L, temp, battery, clock) while playing |
 | GPU backends | Android GLES host path | Settings › Performance: **GPU backend** (Auto / GLES / Vulkan) and **custom Turnip/Mesa driver zips**; Android still presents via GLES today — see [docs/gpu-backends.md](docs/gpu-backends.md) |
 | Zakuro GPU sources | Single Android-oriented GPU crate | **`zakuro-gpu-standard`** vendors fearkov/zakuro **v0.2.33** Vulkan / OpenGL / JIT beside Android `zakuro-gpu` + GLES |
 | Build UX | Upstream builder | Live cover progress (no flash), keep screen on while building, FGS/build crash hardening |
@@ -267,13 +267,12 @@ row has a short help line.
 
 - **Picture:** layout (big top, side by side, one screen, original size
   and more), aspect ratio, render resolution, smooth scaling, frame
-  interpolation, fps counter, clock and battery, shader and saving popups,
-  rotation, and the paused menu on the bottom screen when a second screen
-  is available
-- **Speed:** frame cap (20, 30 or 60, kept per game), power (saver,
-  balanced, performance), and **Performance HUD** — one On/Off toggle for
-  a Peanuts-style dark pill (FPS, level-coloured frame bars, 1% low, SoC
-  temp) while playing
+  interpolation, shader and saving popups, rotation, and the paused menu
+  on the bottom screen when a second screen is available
+- **Speed:** frame cap (15–120, kept per game), power (saver, balanced,
+  performance), and **Performance HUD** — one On/Off toggle for a
+  Peanuts-style dark pill (FPS, level-coloured frame bars, 1% low, SoC
+  temp, battery, clock) while playing
 - **This game:** options from the game's profile, where it has some
 - **Controls:** touch cursor speed, the touch cursor shown or hidden
   (on two screens Auto shows it only while the stick moves it), Nintendo

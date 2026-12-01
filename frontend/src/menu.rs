@@ -41,8 +41,6 @@ const STICK_RIGHT: u8 = 4;
 const HUD_TEXT: [u8; 3] = [245, 241, 234];
 const HUD_QUIET: [u8; 3] = [168, 154, 140];
 const HUD_WELL: [u8; 3] = [28, 34, 31];
-const HUD_BAD: [u8; 3] = [255, 150, 112];
-
 /// the face sizes in the font, the list's and the small one.
 const BIG: usize = 0;
 const SMALL: usize = 1;
@@ -56,10 +54,8 @@ enum Field {
     Smooth,
     Stretch,
     Interpolate,
-    ShowFps,
     MenuBottomScreen,
     ShowPerformance,
-    ShowClock,
     ShowBuilding,
     ShowSaving,
     Rotation,
@@ -274,9 +270,7 @@ fn sections(page: Page, profile: &Profile) -> Vec<(&'static str, Vec<Field>)> {
                     Field::Smooth,
                     Field::Stretch,
                     Field::Interpolate,
-                    Field::ShowFps,
                     Field::MenuBottomScreen,
-                    Field::ShowClock,
                     Field::ShowBuilding,
                     Field::ShowSaving,
                     Field::Rotation,
@@ -348,10 +342,8 @@ fn label(field: Field, settings: &Settings, game: &GameSettings, profile: &Profi
             .into(),
         ),
         Field::Interpolate => ("Frame interpolation", if settings.interpolate_to == 0 { "Off".into() } else { format!("Up to {} fps", settings.interpolate_to) }),
-        Field::ShowFps => ("Show fps", if settings.show_fps { "On" } else { "Off" }.into()),
         Field::MenuBottomScreen => ("Menu on bottom screen", if settings.menu_bottom_screen { "On" } else { "Off" }.into()),
         Field::ShowPerformance => ("Performance HUD", if settings.show_performance { "On" } else { "Off" }.into()),
-        Field::ShowClock => ("Clock and battery", if settings.show_clock { "On" } else { "Off" }.into()),
         Field::ShowBuilding => ("Shader popup", if settings.show_building { "On" } else { "Off" }.into()),
         Field::ShowSaving => ("Saving popup", if settings.show_saving { "On" } else { "Off" }.into()),
         Field::Rotation => {
@@ -453,10 +445,8 @@ fn change(field: Field, by: isize, settings: &mut Settings, game: &mut GameSetti
             settings.stretched = Stretch::ALL[(at + by).rem_euclid(Stretch::ALL.len() as isize) as usize];
         }
         Field::Interpolate => settings.interpolate_to = step(&[0, 30, 60], settings.interpolate_to, by),
-        Field::ShowFps => settings.show_fps = !settings.show_fps,
         Field::MenuBottomScreen => settings.menu_bottom_screen = !settings.menu_bottom_screen,
         Field::ShowPerformance => settings.show_performance = !settings.show_performance,
-        Field::ShowClock => settings.show_clock = !settings.show_clock,
         Field::ShowBuilding => settings.show_building = !settings.show_building,
         Field::ShowSaving => settings.show_saving = !settings.show_saving,
         Field::Rotation => settings.rotation = step(&[Rotation::Auto, Rotation::Clockwise, Rotation::CounterClockwise, Rotation::Off], settings.rotation, by),
@@ -531,10 +521,8 @@ fn help(field: Field, profile: &Profile) -> &str {
         Field::Smooth => "Smooths the picture as it is scaled up. Off is sharper, with uneven pixels.",
         Field::Stretch => "With a screen on each display, the screens stretched over theirs: no bars, but out of shape.",
         Field::Interpolate => "Fills in pictures halfway between a game's, up to 30 or 60 a second.",
-        Field::ShowFps => "Displays fps and temperature in the corner of the main screen.",
         Field::MenuBottomScreen => "Puts the paused menu on the bottom screen, when a second screen is available.",
-        Field::ShowPerformance => "Peanuts-style performance pill: FPS, frame bars and 1% low while playing.",
-        Field::ShowClock => "The battery and a 12-hour clock, in the bottom left corner.",
+        Field::ShowPerformance => "Peanuts-style performance pill: FPS, frame bars, 1% low, temp, battery and clock while playing.",
         Field::ShowBuilding => "The box in the top left corner while new shaders build. Off hides it, they still build.",
         Field::ShowSaving => "The word in the top right corner while the game saves, to leave the power on. Off hides it.",
         Field::Rotation => "Turns the picture for a screen that shows it the wrong way round. Takes effect when the game starts again.",
@@ -932,13 +920,10 @@ pub fn preparing(canvas: &mut Canvas, (width, height): (u32, u32), done: usize, 
     }
 }
 
-/// what the bottom corners show while the game runs: the frame rate and the
-/// temperature at the right, the battery and the time at the left.
+/// Top-corner notices while the game runs (shader build / saving / hotkey).
+/// FPS, battery and clock live on the Performance HUD pill instead.
 #[derive(PartialEq)]
 pub struct Status {
-    fps: Option<String>,
-    battery: Option<i64>,
-    clock: Option<String>,
     /// what a hotkey just did, at the top.
     pub note: Option<&'static str>,
     /// how many shaders are still building, at the top left, and how many
@@ -951,25 +936,17 @@ pub struct Status {
 
 impl Status {
     /// none when the settings show nothing.
-    pub fn now(settings: &Settings, fps: u32, note: Option<&'static str>, building: Option<(usize, (usize, usize))>, saving: bool) -> Option<Status> {
-        let read = |path: &str| std::fs::read_to_string(path).ok().and_then(|text| text.trim().parse::<i64>().ok());
+    pub fn now(settings: &Settings, _fps: u32, note: Option<&'static str>, building: Option<(usize, (usize, usize))>, saving: bool) -> Option<Status> {
         let status = Status {
-            fps: settings.show_fps.then(|| match read("/sys/class/thermal/thermal_zone0/temp") {
-                Some(milli) => format!("{fps} fps · {}°C", milli / 1000),
-                None => format!("{fps} fps"),
-            }),
-            battery: settings.show_clock.then(battery).flatten(),
-            clock: settings.show_clock.then(clock),
             note,
             building: building.filter(|_| settings.show_building),
             saving: saving && settings.show_saving,
         };
-        (status.fps.is_some() || status.clock.is_some() || note.is_some() || status.building.is_some() || status.saving).then_some(status)
+        (note.is_some() || status.building.is_some() || status.saving).then_some(status)
     }
 
     pub fn draw(&self, canvas: &mut Canvas, (width, height): (u32, u32)) {
-        let (width, height) = (width as f32, height as f32);
-        let (top, bottom) = (height - 32.0, height - 8.0);
+        let (width, _height) = (width as f32, height as f32);
         let backing = rgba([0, 0, 0], 160);
         if let Some(note) = self.note {
             let half = canvas.measure(BIG, note) / 2.0 + 6.0;
@@ -991,56 +968,11 @@ impl Status {
             canvas.fill([width - 20.0 - canvas.measure(BIG, "Saving"), 8.0, width - 8.0, 32.0], backing);
             canvas.text(BIG, "Saving", width - 14.0, 11.0, rgba(HUD_TEXT, 255), true);
         }
-        if let Some(line) = &self.fps {
-            canvas.fill([width - 20.0 - canvas.measure(BIG, line), top, width - 8.0, bottom], backing);
-            canvas.text(BIG, line, width - 14.0, top + 3.0, rgba(HUD_TEXT, 255), true);
-        }
-        let Some(clock) = &self.clock else { return };
-        let mut x = 14.0;
-        let mut drawn = Vec::new();
-        if let Some(battery) = self.battery {
-            let color = rgba(if battery <= 15 { HUD_BAD } else { HUD_TEXT }, 255);
-            let y = top + 7.0;
-            drawn.push(([x, y, x + 22.0, y + 11.0], 1.5, color));
-            drawn.push(([x + 22.0, y + 3.5, x + 24.0, y + 7.5], 0.0, color));
-            drawn.push(([x + 3.0, y + 3.0, x + 3.0 + 16.0 * battery.clamp(0, 100) as f32 / 100.0, y + 8.0], 0.0, color));
-            x += 30.0;
-        }
-        let text = match self.battery {
-            Some(battery) => format!("{battery}%   {clock}"),
-            None => clock.clone(),
-        };
-        canvas.fill([8.0, top, x + canvas.measure(BIG, &text) + 6.0, bottom], backing);
-        for (area, outline, color) in drawn {
-            if outline > 0.0 { canvas.outline(area, outline, color) } else { canvas.fill(area, color) }
-        }
-        canvas.text(BIG, &text, x, top + 3.0, rgba(HUD_TEXT, 255), false);
     }
 }
 
 /// the battery's percentage, from whichever power supply is the battery:
 /// battery on the R36S, named another way on others, Knulli's among them.
-fn battery() -> Option<i64> {
-    static CAPACITY: std::sync::OnceLock<Option<std::path::PathBuf>> = std::sync::OnceLock::new();
-    let capacity = CAPACITY.get_or_init(|| {
-        let supplies = std::fs::read_dir("/sys/class/power_supply").ok()?;
-        let battery = supplies.flatten().map(|supply| supply.path()).find(|supply| std::fs::read_to_string(supply.join("type")).is_ok_and(|kind| kind.trim() == "Battery"))?;
-        Some(battery.join("capacity"))
-    });
-    std::fs::read_to_string(capacity.as_ref()?).ok()?.trim().parse().ok()
-}
-
-fn clock() -> String {
-    // SAFETY: time and localtime_r fill a tm of this function's
-    let tm = unsafe {
-        let now = libc::time(std::ptr::null_mut());
-        let mut tm: libc::tm = std::mem::zeroed();
-        libc::localtime_r(&now, &mut tm);
-        tm
-    };
-    format!("{}:{:02} {}", (tm.tm_hour + 11) % 12 + 1, tm.tm_min, if tm.tm_hour < 12 { "AM" } else { "PM" })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
