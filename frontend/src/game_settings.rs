@@ -6,8 +6,8 @@ use serde_json::{json, Value};
 
 use crate::profile::{self, Profile};
 use crate::settings::{
-    self, Advanced, Aspect, Buttons, Cursor, Dpad, GameSettings, Key, Layout, Power, RightStick,
-    Settings, Speed, Stick, Stretch, TouchControls, FRAME_CAPS,
+    self, Advanced, Aspect, Buttons, Cursor, Dpad, GameSettings, GpuBackend, Key, Layout, Power,
+    RightStick, Settings, Speed, Stick, Stretch, TouchControls, FRAME_CAPS,
 };
 
 #[derive(Clone)]
@@ -27,14 +27,99 @@ fn choice(label: impl Into<String>, value: impl Into<String>) -> Choice {
 /// language / region / resolution / the rest need a game restart.
 fn requires_restart(id: &str) -> bool {
     match id {
-        "language" | "region" | "global:resolution" | "advanced-reset"
-        | "global:advanced-reset" => true,
+        "language" | "region" | "gpu_backend" | "gpu_driver" | "global:resolution"
+        | "advanced-reset" | "global:advanced-reset" => true,
         _ if id.starts_with("advanced:") => advanced_key_needs_restart(&id["advanced:".len()..]),
         _ if id.starts_with("global:advanced:") => {
             advanced_key_needs_restart(&id["global:advanced:".len()..])
         }
         _ => false,
     }
+}
+
+/// Installed custom Vulkan drivers under `files/gpu_drivers/<id>/` (id, label).
+fn installed_gpu_drivers(internal: &Path) -> Vec<(String, String)> {
+    let root = internal.join("gpu_drivers");
+    let Ok(entries) = std::fs::read_dir(&root) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
+        }
+        let Some(id) = path.file_name().and_then(|name| name.to_str()) else {
+            continue;
+        };
+        if id.starts_with('.') {
+            continue;
+        }
+        let meta_path = path.join("meta.json");
+        let Ok(raw) = std::fs::read_to_string(&meta_path) else {
+            continue;
+        };
+        let Ok(meta) = serde_json::from_str::<Value>(&raw) else {
+            continue;
+        };
+        let library = meta
+            .get("libraryName")
+            .and_then(|value| value.as_str())
+            .unwrap_or("");
+        if library.is_empty() || !path.join(library).is_file() {
+            continue;
+        }
+        let name = meta
+            .get("name")
+            .and_then(|value| value.as_str())
+            .unwrap_or(id);
+        let version = meta
+            .get("driverVersion")
+            .and_then(|value| value.as_str())
+            .unwrap_or("");
+        let label = if version.is_empty() {
+            name.to_owned()
+        } else {
+            format!("{name} ({version})")
+        };
+        out.push((id.to_owned(), label));
+    }
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out
+}
+
+/// Resolve the Settings driver id against installed folders; unknown → system.
+fn sanitize_driver_id(id: &str, installed: &[(String, String)]) -> String {
+    if id.is_empty() || id == "system" {
+        return "system".into();
+    }
+    if installed.iter().any(|(candidate, _)| candidate == id) {
+        id.to_owned()
+    } else {
+        "system".into()
+    }
+}
+
+/// Effective GPU backend and driver id for the next game start.
+/// `global_gpu_driver` is the Settings pick (`system` or an installed folder id).
+pub fn resolve_gpu(
+    folder: &Path,
+    internal: &Path,
+    global_gpu_driver: &str,
+) -> Result<(String, String), String> {
+    let game: GameSettings = settings::load(&game_settings_path(folder));
+    let global: Settings = settings::load(&internal.join("config").join("settings.toml"));
+    let installed = installed_gpu_drivers(internal);
+    let backend = game
+        .gpu_backend
+        .unwrap_or(global.gpu_backend)
+        .as_str()
+        .to_owned();
+    let driver = match game.gpu_driver.as_deref() {
+        None => sanitize_driver_id(global_gpu_driver, &installed),
+        Some(id) => sanitize_driver_id(id, &installed),
+    };
+    Ok((backend, driver))
 }
 
 fn advanced_key_needs_restart(key: &str) -> bool {
@@ -237,7 +322,8 @@ const ADVANCED: [(&str, &str, bool); 38] = [
 ];
 
 /// A typed JSON view of the same TOML `GameSettings` the game menu loads.
-pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
+/// `global_gpu_driver` is the Settings › GPU driver pick (`system` or folder id).
+pub fn snapshot(folder: &Path, internal: &Path, global_gpu_driver: &str) -> Result<String, String> {
     let game_path = game_settings_path(folder);
     let game: GameSettings = settings::load(&game_path);
     let profile = title_profile(folder, &internal.join("titles"));
@@ -365,6 +451,44 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
         if global.show_saving { "true" } else { "false" },
         false,
         vec![choice("Off", "false"), choice("On", "true")],
+    ));
+
+    let backend = game.gpu_backend.unwrap_or(global.gpu_backend);
+    rows.push(row(
+        "Picture",
+        "gpu_backend",
+        "GPU backend",
+        backend.as_str(),
+        game.gpu_backend.is_none(),
+        vec![
+            choice("Default", "default"),
+            choice("Auto", "auto"),
+            choice("OpenGL ES", "gles"),
+            choice("Vulkan", "vulkan"),
+        ],
+    ));
+    let installed = installed_gpu_drivers(internal);
+    let driver = match game.gpu_driver.as_deref() {
+        None => sanitize_driver_id(global_gpu_driver, &installed),
+        Some(id) => sanitize_driver_id(id, &installed),
+    };
+    rows.push(row(
+        "Picture",
+        "gpu_driver",
+        "GPU driver",
+        driver,
+        game.gpu_driver.is_none(),
+        std::iter::once(choice("Default", "default"))
+            .chain(std::iter::once(choice(
+                "System (the phone's own driver)",
+                "system",
+            )))
+            .chain(
+                installed
+                    .into_iter()
+                    .map(|(id, label)| choice(label, id)),
+            )
+            .collect(),
     ));
 
     let cap = game.frame_cap.unwrap_or(global.frame_cap);
@@ -658,6 +782,31 @@ pub fn set(folder: &Path, internal: &Path, id: &str, value: &str) -> Result<(), 
                     return Err("invalid frame cap".into());
                 }
                 Some(cap)
+            };
+        }
+        "gpu_backend" => {
+            game.gpu_backend = if value == "default" {
+                None
+            } else {
+                Some(match value {
+                    "auto" => GpuBackend::Auto,
+                    "gles" => GpuBackend::Gles,
+                    "vulkan" => GpuBackend::Vulkan,
+                    _ => return Err("unknown gpu backend".into()),
+                })
+            };
+        }
+        "gpu_driver" => {
+            game.gpu_driver = if value == "default" {
+                None
+            } else if value == "system" {
+                Some("system".into())
+            } else {
+                let installed = installed_gpu_drivers(internal);
+                if !installed.iter().any(|(id, _)| id == value) {
+                    return Err("unknown gpu driver".into());
+                }
+                Some(value.to_owned())
             };
         }
         "language" => {
@@ -984,7 +1133,8 @@ mod tests {
         assert_eq!(global["override"], true);
         assert_eq!(global["advanced:frame_skip"], "2");
 
-        let before: Value = serde_json::from_str(&snapshot(&folder, internal).unwrap()).unwrap();
+        let before: Value =
+            serde_json::from_str(&snapshot(&folder, internal, "system").unwrap()).unwrap();
         let frame_skip = before["rows"]
             .as_array()
             .unwrap()
@@ -996,7 +1146,8 @@ mod tests {
         assert_eq!(frame_skip["followsDefault"], true);
 
         set(&folder, internal, "advanced:frame_skip", "3").unwrap();
-        let after: Value = serde_json::from_str(&snapshot(&folder, internal).unwrap()).unwrap();
+        let after: Value =
+            serde_json::from_str(&snapshot(&folder, internal, "system").unwrap()).unwrap();
         let frame_skip = after["rows"]
             .as_array()
             .unwrap()
@@ -1007,7 +1158,8 @@ mod tests {
         assert_eq!(frame_skip["followsDefault"], false);
 
         set(&folder, internal, "advanced-reset", "default").unwrap();
-        let reset: Value = serde_json::from_str(&snapshot(&folder, internal).unwrap()).unwrap();
+        let reset: Value =
+            serde_json::from_str(&snapshot(&folder, internal, "system").unwrap()).unwrap();
         let frame_skip = reset["rows"]
             .as_array()
             .unwrap()
@@ -1022,7 +1174,7 @@ mod tests {
         let global: Value = serde_json::from_str(&cleared).unwrap();
         assert_eq!(global["override"], false);
         let profile_again: Value =
-            serde_json::from_str(&snapshot(&folder, internal).unwrap()).unwrap();
+            serde_json::from_str(&snapshot(&folder, internal, "system").unwrap()).unwrap();
         let frame_skip = profile_again["rows"]
             .as_array()
             .unwrap()
@@ -1038,7 +1190,8 @@ mod tests {
         let fixture = Fixture::new();
         let folder = fixture.folder();
         let internal = &fixture.0;
-        let before: Value = serde_json::from_str(&snapshot(&folder, internal).unwrap()).unwrap();
+        let before: Value =
+            serde_json::from_str(&snapshot(&folder, internal, "system").unwrap()).unwrap();
         let rows = before["rows"].as_array().unwrap();
         assert_eq!(
             rows.iter().find(|row| row["id"] == "layout").unwrap()["section"],
@@ -1117,7 +1270,8 @@ mod tests {
         set(&folder, internal, "frame_cap", "30").unwrap();
         set(&folder, internal, "option:test_option", "false").unwrap();
         set(&folder, internal, "advanced:frame_skip", "3").unwrap();
-        let after: Value = serde_json::from_str(&snapshot(&folder, internal).unwrap()).unwrap();
+        let after: Value =
+            serde_json::from_str(&snapshot(&folder, internal, "system").unwrap()).unwrap();
         let rows = after["rows"].as_array().unwrap();
         assert_eq!(
             rows.iter().find(|row| row["id"] == "frame_cap").unwrap()["value"],
@@ -1147,7 +1301,7 @@ mod tests {
         assert_eq!(frame_skip["followsDefault"], false);
         set(&folder, internal, "advanced-reset", "default").unwrap();
         let reset_advanced: Value =
-            serde_json::from_str(&snapshot(&folder, internal).unwrap()).unwrap();
+            serde_json::from_str(&snapshot(&folder, internal, "system").unwrap()).unwrap();
         let frame_skip = reset_advanced["rows"]
             .as_array()
             .unwrap()
@@ -1156,6 +1310,86 @@ mod tests {
             .unwrap();
         assert_eq!(frame_skip["value"], "1");
         assert_eq!(frame_skip["followsDefault"], true);
+        fixture.drop_fixture();
+    }
+
+    #[test]
+    fn per_game_gpu_defaults_to_settings_then_overrides() {
+        let fixture = Fixture::new();
+        let folder = fixture.folder();
+        let internal = &fixture.0;
+        fs::write(
+            internal.join("config/settings.toml"),
+            "frame_cap = 60\ngpu_backend = \"vulkan\"\n",
+        )
+        .unwrap();
+        let driver_dir = internal.join("gpu_drivers/turnip");
+        fs::create_dir_all(&driver_dir).unwrap();
+        fs::write(
+            driver_dir.join("meta.json"),
+            r#"{"name":"Turnip","driverVersion":"1","libraryName":"lib.so"}"#,
+        )
+        .unwrap();
+        fs::write(driver_dir.join("lib.so"), "so").unwrap();
+
+        let before: Value =
+            serde_json::from_str(&snapshot(&folder, internal, "turnip").unwrap()).unwrap();
+        let rows = before["rows"].as_array().unwrap();
+        let backend = rows.iter().find(|row| row["id"] == "gpu_backend").unwrap();
+        assert_eq!(backend["value"], "vulkan");
+        assert_eq!(backend["followsDefault"], true);
+        assert_eq!(backend["requiresRestart"], true);
+        let driver = rows.iter().find(|row| row["id"] == "gpu_driver").unwrap();
+        assert_eq!(driver["value"], "turnip");
+        assert_eq!(driver["followsDefault"], true);
+        assert_eq!(driver["requiresRestart"], true);
+        let driver_choices: Vec<&str> = driver["choices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|choice| choice["value"].as_str().unwrap())
+            .collect();
+        assert_eq!(driver_choices, vec!["default", "system", "turnip"]);
+
+        set(&folder, internal, "gpu_backend", "gles").unwrap();
+        set(&folder, internal, "gpu_driver", "system").unwrap();
+        let after: Value =
+            serde_json::from_str(&snapshot(&folder, internal, "turnip").unwrap()).unwrap();
+        let rows = after["rows"].as_array().unwrap();
+        assert_eq!(
+            rows.iter().find(|row| row["id"] == "gpu_backend").unwrap()["value"],
+            "gles"
+        );
+        assert_eq!(
+            rows.iter().find(|row| row["id"] == "gpu_backend").unwrap()["followsDefault"],
+            false
+        );
+        assert_eq!(
+            rows.iter().find(|row| row["id"] == "gpu_driver").unwrap()["value"],
+            "system"
+        );
+        assert_eq!(
+            rows.iter().find(|row| row["id"] == "gpu_driver").unwrap()["followsDefault"],
+            false
+        );
+
+        let (launch_backend, launch_driver) =
+            resolve_gpu(&folder, internal, "turnip").unwrap();
+        assert_eq!(launch_backend, "gles");
+        assert_eq!(launch_driver, "system");
+
+        set(&folder, internal, "gpu_backend", "default").unwrap();
+        set(&folder, internal, "gpu_driver", "default").unwrap();
+        let (backend, driver) = resolve_gpu(&folder, internal, "turnip").unwrap();
+        assert_eq!(backend, "vulkan");
+        assert_eq!(driver, "turnip");
+
+        // Missing installed id falls through to system.
+        set(&folder, internal, "gpu_driver", "turnip").unwrap();
+        fs::remove_dir_all(internal.join("gpu_drivers")).unwrap();
+        let (_, driver) = resolve_gpu(&folder, internal, "turnip").unwrap();
+        assert_eq!(driver, "system");
+
         fixture.drop_fixture();
     }
 
@@ -1186,7 +1420,8 @@ mod tests {
             "shader"
         );
         assert_eq!(fs::read_to_string(&global).unwrap(), "frame_cap = 60\n");
-        let reset: Value = serde_json::from_str(&snapshot(&folder, internal).unwrap()).unwrap();
+        let reset: Value =
+            serde_json::from_str(&snapshot(&folder, internal, "system").unwrap()).unwrap();
         let cap = reset["rows"]
             .as_array()
             .unwrap()
