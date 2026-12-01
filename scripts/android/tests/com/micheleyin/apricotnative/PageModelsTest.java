@@ -39,8 +39,8 @@ public final class PageModelsTest {
                 "global settings hub includes App, Help, and About");
         check(itemIds(sections, "performance").equals(Arrays.asList(
                 "gpu_backend", "gpu_driver", "install-gpu-driver", "remove-gpu-driver",
-                "frame_cap", "power", "interpolate_to", "show_fps", "show_performance",
-                "show_clock", "show_building", "show_saving")),
+                "frame_cap", "power", "interpolate_to", "show_performance",
+                "show_building", "show_saving")),
                 "Performance exposes GPU backend/driver rows and supported serialized settings");
         check(itemIds(sections, "controls").equals(Arrays.asList(
                 "touch_speed", "cursor", "buttons", "left_stick", "dpad", "right_stick",
@@ -156,9 +156,7 @@ public final class PageModelsTest {
         setting(sections, "performance", "power", "Performance",
                 "Saver", "Balanced", "Performance");
         setting(sections, "performance", "interpolate_to", "0", "0", "30", "60");
-        setting(sections, "performance", "show_fps", "false", "false", "true");
         setting(sections, "performance", "show_performance", "true", "false", "true");
-        setting(sections, "performance", "show_clock", "true", "false", "true");
         setting(sections, "performance", "show_building", "true", "false", "true");
         setting(sections, "performance", "show_saving", "false", "false", "true");
         setting(sections, "controls", "touch_speed", "Normal", "Slow", "Normal", "Fast");

@@ -346,22 +346,6 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
     ));
     rows.push(row(
         "Picture",
-        "global:show_fps",
-        "Show FPS",
-        if global.show_fps { "true" } else { "false" },
-        false,
-        vec![choice("Off", "false"), choice("On", "true")],
-    ));
-    rows.push(row(
-        "Picture",
-        "global:show_clock",
-        "Clock and battery",
-        if global.show_clock { "true" } else { "false" },
-        false,
-        vec![choice("Off", "false"), choice("On", "true")],
-    ));
-    rows.push(row(
-        "Picture",
         "global:show_building",
         "Shader popup",
         if global.show_building { "true" } else { "false" },
@@ -415,7 +399,7 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
         if global.show_performance { "true" } else { "false" },
         false,
         vec![choice("Off", "false"), choice("On", "true")],
-    ));
+    )); // FPS, battery and clock are drawn on this pill — no separate toggles.
 
     rows.push(row(
         "Controls",

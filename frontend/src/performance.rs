@@ -76,7 +76,8 @@ impl FrameHistory {
     ) {
         let (screen_w, screen_h) = size;
         let height = (screen_h as f32 * 0.075).clamp(28.0, 40.0);
-        let width = (screen_w as f32 * 0.55).clamp(200.0, 340.0);
+        // Wider than the Peanuts base pill: FPS + bars + 1%L + temp + battery + clock.
+        let width = (screen_w as f32 * 0.62).clamp(220.0, 400.0);
         if (screen_w as f32) < width + 12.0 || (screen_h as f32) < height + 12.0 {
             return;
         }
@@ -152,6 +153,22 @@ impl FrameHistory {
             }
         }
 
+        // Phone group: SoC temp, battery, clock (replaces the old corner overlays).
+        let edge = right - height * 0.35;
+        let mut phone_started = false;
+        let battery = battery_percent();
+        let clock = clock_text();
+        let has_phone = temp_c.is_some() || battery.is_some() || !clock.is_empty();
+        if has_phone && !phone_started && x + 20.0 < edge {
+            canvas.fill(
+                [x, top + height * 0.28, x + 1.0, bottom - height * 0.28],
+                rgba(SEP, 115),
+            );
+            x += 8.0;
+            phone_started = true;
+        }
+        let _ = phone_started;
+
         if let Some(temp) = temp_c {
             let temp_level = if temp >= 80 {
                 2
@@ -160,13 +177,8 @@ impl FrameHistory {
             } else {
                 0
             };
-            if x + 28.0 < right - height * 0.35 {
-                canvas.fill(
-                    [x, top + height * 0.28, x + 1.0, bottom - height * 0.28],
-                    rgba(SEP, 115),
-                );
-                x += 8.0;
-                let temp_text = format!("{temp}°");
+            let temp_text = format!("{temp}°");
+            if x + canvas.measure(SMALL, &temp_text) + 6.0 < edge {
                 canvas.text(
                     SMALL,
                     &temp_text,
@@ -175,7 +187,35 @@ impl FrameHistory {
                     rgba(secondary_rgb(temp_level), 255),
                     false,
                 );
+                x += canvas.measure(SMALL, &temp_text) + 6.0;
             }
+        }
+
+        if let Some(battery) = battery {
+            let bat_level = if battery <= 15 { 2 } else { 0 };
+            let bat_text = format!("{battery}%");
+            if x + canvas.measure(SMALL, &bat_text) + 6.0 < edge {
+                canvas.text(
+                    SMALL,
+                    &bat_text,
+                    x,
+                    text_y + 1.0,
+                    rgba(secondary_rgb(bat_level), 255),
+                    false,
+                );
+                x += canvas.measure(SMALL, &bat_text) + 6.0;
+            }
+        }
+
+        if x + canvas.measure(SMALL, &clock) + 4.0 < edge {
+            canvas.text(
+                SMALL,
+                &clock,
+                x,
+                text_y + 1.0,
+                rgba(SECONDARY, 255),
+                false,
+            );
         }
 
         let _ = target_fps; // reserved: pill shows live fps; aim colours use median
@@ -235,6 +275,36 @@ pub fn soc_temp_c() -> Option<i32> {
     let raw = fs::read_to_string("/sys/class/thermal/thermal_zone0/temp").ok()?;
     let milli = raw.trim().parse::<i64>().ok()?;
     Some((milli / 1000) as i32)
+}
+
+/// Battery charge percent from sysfs, when a Battery supply exists.
+pub fn battery_percent() -> Option<i64> {
+    static CAPACITY: std::sync::OnceLock<Option<std::path::PathBuf>> = std::sync::OnceLock::new();
+    let capacity = CAPACITY.get_or_init(|| {
+        let supplies = fs::read_dir("/sys/class/power_supply").ok()?;
+        let battery = supplies.flatten().map(|supply| supply.path()).find(|supply| {
+            fs::read_to_string(supply.join("type")).is_ok_and(|kind| kind.trim() == "Battery")
+        })?;
+        Some(battery.join("capacity"))
+    });
+    fs::read_to_string(capacity.as_ref()?).ok()?.trim().parse().ok()
+}
+
+/// Local 12-hour clock for the performance pill.
+pub fn clock_text() -> String {
+    // SAFETY: time and localtime_r fill a tm of this function's
+    let tm = unsafe {
+        let now = libc::time(std::ptr::null_mut());
+        let mut tm: libc::tm = std::mem::zeroed();
+        libc::localtime_r(&now, &mut tm);
+        tm
+    };
+    format!(
+        "{}:{:02} {}",
+        (tm.tm_hour + 11) % 12 + 1,
+        tm.tm_min,
+        if tm.tm_hour < 12 { "AM" } else { "PM" }
+    )
 }
 
 fn level_rgb(level: i32) -> [u8; 3] {
