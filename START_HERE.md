@@ -225,8 +225,9 @@ The buttons you need right away:
 - **A tap of FN** opens the menu and pauses the game. No FN button? Press
   **L3 and R2** together.
 - **FN + Start** quits (**L3 + Start** without FN).
-- The **right stick** moves a cursor over the bottom screen, **R2**
-  touches it. Only one stick? **Controls > Left stick > Touch cursor**.
+- The **right stick** is the **C-stick** by default (**L2** / **R2** as
+  **ZL** / **ZR**). **R3** switches it to a touch cursor over the bottom
+  screen. Only one stick? **Controls > Left stick > Touch cursor**.
 
 The full list of controls is in the [README](README.md#controls).
 

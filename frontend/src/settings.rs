@@ -272,7 +272,7 @@ pub struct Settings {
     /// the d-pad as the circle pad or the touch cursor, for handhelds short
     /// of sticks.
     pub dpad: Dpad,
-    /// the right stick as the touch cursor or the C-stick, R3 switching it.
+    /// the right stick as the C-stick (default) or touch cursor; R3 switches.
     pub right_stick: RightStick,
     /// tilting with L2 and the right stick the other way, left and right
     /// or up and down.
@@ -315,7 +315,7 @@ impl Default for Settings {
             buttons: Buttons::Nintendo,
             left_stick: Stick::CirclePad,
             dpad: Dpad::Dpad,
-            right_stick: RightStick::Cursor,
+            right_stick: RightStick::CStick,
             reverse_tilt_x: false,
             reverse_tilt_y: false,
             touch_controls: TouchControls::default_for_platform(),
@@ -566,8 +566,8 @@ impl Default for Advanced {
             background_shaders: true,
             stand_ins: !small,
             separable_shaders: false,
-            new3ds: false,
-            third_core: false,
+            new3ds: true,
+            third_core: true,
             second_core: false,
         }
     }

@@ -431,54 +431,54 @@ final class PageModels {
         sections.add(advancedSection(values));
 
         sections.add(section("controls", "Controls", "controller",
-                "Touch, sticks, and face-button labels",
+                "C-stick / ZL / ZR, sticks, touch, and how to open pause",
                 setting("touch_speed", "Touch cursor speed",
-                        "How fast the right stick moves the touch cursor.",
+                        "Only when Right stick is Touch cursor: how fast that stick moves the cursor over the bottom screen.",
                         values.settingValue("touch_speed"),
                         choices("Slow", "Slow", "Normal", "Normal", "Fast", "Fast"),
-                        "touch cursor speed", true),
+                        "touch cursor speed right stick", true),
                 setting("cursor", "Touch cursor",
-                        "Whether the touch cursor is drawn over the bottom screen.",
+                        "When the stick is in Touch cursor mode, whether that pointer is drawn on the bottom screen. Auto hides it on two screens until you move it.",
                         values.settingValue("cursor"),
                         choices("Auto", "Auto", "Shown", "Shown", "Hidden", "Hidden"),
                         "touch cursor visibility", true),
                 setting("buttons", "A/B layout",
-                        "Choose Nintendo or Xbox face-button labels.",
+                        "Nintendo puts A on the right and B below; Xbox swaps those face labels for the same physical pads.",
                         values.settingValue("buttons"),
                         choices("Nintendo", "Nintendo", "Xbox", "Xbox"),
                         "a b button layout nintendo xbox", true),
                 setting("left_stick", "Left stick",
-                        "Choose what the left stick controls.",
+                        "Usually the circle pad. Set to D-pad or Touch cursor on one-stick handhelds.",
                         values.settingValue("left_stick"),
                         choices("Circle pad", "CirclePad", "D-pad", "Dpad",
                                 "Touch cursor", "Touch"),
                         "left stick circle pad dpad touch cursor", true),
                 setting("dpad", "D-pad",
-                        "Choose what the D-pad controls.",
+                        "Usually the D-pad. Can act as circle pad or touch cursor. In-game: FN+Select (or L3+Select) cycles this.",
                         values.settingValue("dpad"),
                         choices("D-pad", "Dpad", "Circle pad", "CirclePad",
                                 "Touch cursor", "Touch"),
-                        "dpad circle pad touch cursor", true),
+                        "dpad circle pad touch cursor select", true),
                 setting("right_stick", "Right stick",
-                        "Use the right stick as the touch cursor or the C-stick.",
+                        "Default: C-stick for New 3DS (L2 = ZL, R2 = ZR). Switch to Touch cursor for bottom-screen pointing (then R2 touches). R3 toggles this while playing.",
                         values.settingValue("right_stick"),
-                        choices("Touch cursor", "Cursor", "C-stick", "CStick"),
-                        "right stick touch cursor c-stick", true),
+                        choices("C-stick + ZL/ZR", "CStick", "Touch cursor", "Cursor"),
+                        "right stick c-stick zl zr touch cursor r3 new 3ds", true),
                 setting("reverse_tilt_x", "Reverse tilt X",
-                        "Reverses the horizontal direction while tilting.",
+                        "In Touch cursor mode, hold L2 and move the right stick to tilt the console. On reverses left/right. (In C-stick mode L2 is ZL, so tilt uses the device gyro instead.)",
                         values.settingValue("reverse_tilt_x"),
-                        choices("Off", "false", "On", "true"), "reverse tilt horizontal", true),
+                        choices("Off", "false", "On", "true"), "reverse tilt horizontal l2", true),
                 setting("reverse_tilt_y", "Reverse tilt Y",
-                        "Reverses the vertical direction while tilting.",
+                        "In Touch cursor mode, hold L2 and move the right stick to tilt. On reverses up/down.",
                         values.settingValue("reverse_tilt_y"),
-                        choices("Off", "false", "On", "true"), "reverse tilt vertical", true),
+                        choices("Off", "false", "On", "true"), "reverse tilt vertical l2", true),
                 setting("touch-controls", "Touch controls",
-                        "Buttons and a circle pad on the screen. Auto hides them while a gamepad is connected or used.",
+                        "On-screen buttons, circle pad, C-stick, ZL and ZR. Auto hides them while a gamepad is connected or used. Edit layout from the in-game pause menu.",
                         touchControlsValue(values.touchControls),
                         choices("Auto", "auto", "On", "true", "Off", "false"),
-                        "buttons circle pad gamepad auto", true),
+                        "buttons circle pad c-stick zl zr gamepad auto", true),
                 setting("panel-pad", "Controller: pause menu",
-                        "How a controller opens the in-game pause menu.",
+                        "How a gamepad opens the in-game Settings sheet: Android Back/Home, hold Select+Start, both, or neither. Separates pause from the 3DS Start/Select buttons.",
                         values.settingValue("panel_pad").isEmpty() ? "0" : values.settingValue("panel_pad"),
                         choices(
                                 "Home / Back, or hold Select and Start", "0",
@@ -487,7 +487,7 @@ final class PageModels {
                                 "Off", "3"),
                         "controller pause menu home select start hold", true),
                 new Action("quick-menu-button", "Quick menu button",
-                        "Pick a controller button that opens the pause menu (useful on the AYN Thor).",
+                        "Optional extra pad button that opens pause (handy on AYN Thor when Home/Back is awkward).",
                         "quick menu button controller thor pause", true)));
         sections.add(section("system", "3DS system", "console",
                 "Console name and aes_keys for .cia",
@@ -517,12 +517,20 @@ final class PageModels {
                         choices("On", "true", "Off", "false"),
                         "motion animation reduced feel", true)));
         sections.add(section("help", "Help", "info",
-                "Readiness tips, Back behaviour, and logs",
+                "Shortcuts, Back behaviour, readiness, and logs",
+                new Info("help-shortcuts", "In-game shortcuts",
+                        "Open pause: Back / on-screen Menu, or hold Select+Start (see Controls › pause). "
+                                + "R3: C-stick ↔ touch cursor (C-stick mode: L2=ZL, R2=ZR). "
+                                + "FN+L1 (or L3+L1): swap screens. FN+R1 (or L3+R1): one big screen. "
+                                + "FN+Select (or L3+Select): cycle D-pad job. "
+                                + "In touch-cursor mode only: R2 touches, tap L2 swaps screens, hold L2+right stick tilts. "
+                                + "Quit only from pause › Quit.",
+                        "shortcuts hotkeys pause r3 c-stick zl zr fn l2 l3 select start help"),
                 new Info("help-ready", "Ready vs build needed",
                         "Ready games already have a pack. Build needed is a loose dump or an unfinished title — once a dump is built into a pack, only the pack cover stays (the original dump is not listed again). Settings › Library › Free up space can delete the dump file to reclaim storage.",
                         "ready build needed packs originals free up space duplicate dump help"),
                 new Info("help-back", "Back and B",
-                        "Back or controller B pops one sheet or page. Leave a running game from the pause menu Quit row.",
+                        "Back or controller B pops one sheet or page. Leave a running game from the pause menu Quit row — Back alone does not quit the game.",
                         "back button b navigate up quit help"),
                 new Action("copy-logs", "Copy game logs to Downloads",
                         "Copy the latest game logs and Android exit details.",
@@ -581,6 +589,7 @@ final class PageModels {
     }
 
     private static final Map<String, String> ADVANCED_LABELS = advancedLabels();
+    private static final Map<String, String> ADVANCED_HELP = advancedHelp();
 
     private static Map<String, String> advancedLabels() {
         Map<String, String> labels = new LinkedHashMap<>();
@@ -625,6 +634,29 @@ final class PageModels {
         return Collections.unmodifiableMap(labels);
     }
 
+    private static Map<String, String> advancedHelp() {
+        Map<String, String> help = new LinkedHashMap<>();
+        help.put("new3ds",
+                "On by default: games with a New 3DS mode get the extra memory and features. "
+                        + "Turn Off if a title is slower or wrong as New 3DS. Restart the game after changing.");
+        help.put("third_core",
+                "On by default with New 3DS mode: runs the third CPU core on its own thread. "
+                        + "Helps most on 6+ cores; try Off on 4-core devices. Restart after changing.");
+        help.put("second_core",
+                "Runs the regular 3DS second core on its own thread. Off by default; try On for a slow title. "
+                        + "Restart after changing.");
+        return Collections.unmodifiableMap(help);
+    }
+
+    private static String advancedHelpText(String key) {
+        String specific = ADVANCED_HELP.get(key);
+        if (specific != null) {
+            return specific;
+        }
+        return "Default for every game that has no Advanced override of its own. "
+                + "Change one value here to set global advanced defaults.";
+    }
+
     private static Section advancedSection(DeviceValues values) {
         boolean override = "true".equalsIgnoreCase(values.settingValue("advanced_override"));
         List<Item> items = new ArrayList<>();
@@ -638,13 +670,14 @@ final class PageModels {
                 if (value.isEmpty()) value = "3";
                 choices = choices("Off", "0", "Up to 1", "1", "Up to 2", "2", "Up to 3", "3");
             } else {
-                if (value.isEmpty()) value = "false";
+                if (value.isEmpty()) {
+                    // Match Advanced::default — New 3DS mode / third core on.
+                    value = ("new3ds".equals(key) || "third_core".equals(key)) ? "true" : "false";
+                }
                 choices = choices("Off", "false", "On", "true");
             }
-            items.add(setting(id, label,
-                    "Default for every game that has no Advanced override of its own. "
-                            + "Change one value here to set global advanced defaults.",
-                    value, choices, "advanced " + key.replace('_', ' ') + " speed hack", true));
+            items.add(setting(id, label, advancedHelpText(key),
+                    value, choices, "advanced " + key.replace('_', ' ') + " speed hack new 3ds", true));
         }
         items.add(new Action("advanced-reset", "Reset advanced defaults",
                 override
