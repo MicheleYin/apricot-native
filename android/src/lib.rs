@@ -166,6 +166,37 @@ fn tap_fn(pad: &mut Pad) {
     pad.let_go.insert(FN);
 }
 
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+/// Peanuts {@code QuickButton.moves}: D-pad / face / shoulders / ± keep menu jobs.
+fn quick_moves(code: i32) -> bool {
+    matches!(
+        code,
+        19 | 20 | 21 | 22 // DPAD_*
+            | 96 | 97 | 99 | 100 // A B X Y
+            | 102 | 103 // L1 R1
+            | 108 | 109 // Start Select
+    )
+}
+
+fn poll_panel_hold(pad: &std::sync::Mutex<Pad>) {
+    let mut guard = panel_combo();
+    let Some(combo) = guard.as_mut() else { return };
+    if !combo.fire(now_ms()) {
+        return;
+    }
+    let mut pad = pad.lock().unwrap();
+    pad.keys.remove(&SELECT);
+    pad.keys.remove(&START);
+    tap_fn(&mut pad);
+    pad.pad_used = true;
+}
+
 /// The launcher edits the exact typed settings files the game frontend reads.
 #[no_mangle]
 pub extern "system" fn Java_com_micheleyin_apricotnative_GameSettingsBridge_snapshotNative(mut env: JNIEnv, _class: JClass, folder: JString, internal: JString) -> jstring {
@@ -335,6 +366,9 @@ fn android_main(app: AndroidApp) {
         if let (Ok(mut events), Some(size)) = (app.input_events_iter(), size) {
             while events.next(|event| handle(event, &pad, size)) {}
         }
+        // Peanuts posts Select+Start hold to a Handler; poll every frame so it
+        // fires at HOLD_MS without waiting for another key event.
+        poll_panel_hold(&pad);
         // run only returns when it panicked, it ends the process otherwise
         if game.is_finished() {
             finish(1);
@@ -423,34 +457,45 @@ fn handle(event: &InputEvent, pad: &std::sync::Mutex<Pad>, size: (i32, i32)) -> 
             let raw = keycode_raw(keycode);
             let down = matches!(key.action(), KeyAction::Down);
             let up = matches!(key.action(), KeyAction::Up);
-            let now_ms = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_millis() as i64)
-                .unwrap_or(0);
+            let repeat = key.repeat_count();
+            let t_ms = now_ms();
 
-            // Quick-menu key (Peanuts QuickButton): tap FN, do not pass to the game.
+            // Quick-menu key (Peanuts QuickButton): fire on DOWN; while the
+            // pause menu is open, a moves() key still navigates the menu.
             let quick = QUICK_KEY.load(Ordering::Relaxed);
             if quick != 0 && raw == quick {
-                if up {
-                    let mut pad = pad.lock().unwrap();
-                    tap_fn(&mut pad);
-                    pad.pad_used = true;
+                let menu_open = input::MENU_OPEN.load(Ordering::Relaxed);
+                if menu_open && quick_moves(quick) {
+                    // fall through to pad mapping for menu navigation
+                } else {
+                    if down && repeat == 0 {
+                        let mut pad = pad.lock().unwrap();
+                        tap_fn(&mut pad);
+                        pad.pad_used = true;
+                    }
+                    return InputStatus::Handled;
                 }
-                return InputStatus::Handled;
             }
 
             // Panel open combo: Home/Mode and/or Select+Start hold.
             {
                 let mut guard = panel_combo();
                 let combo = guard.as_mut().unwrap();
-                let outcome = combo.key(raw, down, 0, now_ms);
-                if combo.fire(now_ms) {
+                let outcome = combo.key(raw, down, repeat, t_ms);
+                if combo.fire(t_ms) {
                     let mut pad = pad.lock().unwrap();
+                    pad.keys.remove(&SELECT);
+                    pad.keys.remove(&START);
                     tap_fn(&mut pad);
                     pad.pad_used = true;
                     return InputStatus::Handled;
                 }
                 if outcome == 1 {
+                    // Eaten Select/Start release after a hold: clear stuck pad keys.
+                    if up && (raw == 108 || raw == 109) {
+                        let mut pad = pad.lock().unwrap();
+                        pad.keys.remove(if raw == 109 { &SELECT } else { &START });
+                    }
                     return InputStatus::Handled;
                 }
                 if outcome == 2 {
@@ -552,29 +597,8 @@ static HATS_AS_KEYS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBo
 
 /// Android {@code KeyEvent} keyCode integers used by QuickButton / PadPanel.
 fn keycode_raw(key: Keycode) -> i32 {
-    // Values match android.view.KeyEvent; android_activity's Keycode is the same enum.
-    match key {
-        Keycode::Back => 4,
-        Keycode::DpadUp => 19,
-        Keycode::DpadDown => 20,
-        Keycode::DpadLeft => 21,
-        Keycode::DpadRight => 22,
-        Keycode::ButtonA => 96,
-        Keycode::ButtonB => 97,
-        Keycode::ButtonX => 99,
-        Keycode::ButtonY => 100,
-        Keycode::ButtonL1 => 102,
-        Keycode::ButtonR1 => 103,
-        Keycode::ButtonL2 => 104,
-        Keycode::ButtonR2 => 105,
-        Keycode::ButtonThumbl => 106,
-        Keycode::ButtonThumbr => 107,
-        Keycode::ButtonStart => 108,
-        Keycode::ButtonSelect => 109,
-        Keycode::ButtonMode => 110,
-        Keycode::Menu => 82,
-        _ => -1,
-    }
+    // android_activity::Keycode is #[repr(u32)] with AKEYCODE_* values.
+    key as u32 as i32
 }
 
 /// an Android key as the R36S numbers it, which the frontend goes by.

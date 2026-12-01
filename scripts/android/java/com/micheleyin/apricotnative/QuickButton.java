@@ -73,6 +73,15 @@ final class QuickButton {
         }
     }
 
+    /** Peanuts {@code QuickButton.moves}: while the pause menu is open these keep navigating it. */
+    static boolean moves(int k) {
+        return games(k)
+                && k != KeyEvent.KEYCODE_BUTTON_L2
+                && k != KeyEvent.KEYCODE_BUTTON_R2
+                && k != KeyEvent.KEYCODE_BUTTON_THUMBL
+                && k != KeyEvent.KEYCODE_BUTTON_THUMBR;
+    }
+
     static String refused(int k) {
         if (k == KeyEvent.KEYCODE_BUTTON_MODE) {
             return "Home / Mode already opens the pause menu.";

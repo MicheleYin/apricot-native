@@ -30,6 +30,9 @@ public final class PadPanelTest {
                 "step before first area stays");
         check(ButtonMapUi.keyName(96).equals("A"), "capture maps BUTTON_A (96) to A");
         check(ButtonMapUi.keyName(97).equals("B"), "capture maps BUTTON_B (97) to B");
+        check(QuickButton.moves(19), "D-pad up (19) moves the menu");
+        check(QuickButton.moves(96), "A (96) moves the menu");
+        check(!QuickButton.moves(104), "L2 (104) does not move the menu");
         check(PageModels.touchControlsValue("true").equals("true"), "touch true");
         check(PageModels.touchControlsValue("\"auto\"").equals("auto"), "touch auto");
         check(PageModels.touchControlsValue("false").equals("false"), "touch false");
