@@ -4354,6 +4354,87 @@ public final class Launcher extends Activity {
      * Settings › Library › Free up space: delete original dumps of games already
      * built into packs (Peanuts-style).
      */
+    /**
+     * Settings › Library: list titles hidden by Remove from list and show
+     * one or all again without deleting packs.
+     */
+    private void showHiddenGames() {
+        List<String> ids = LibraryExclusionIds.sorted(LibraryExclusion.hidden(prefs()));
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        AlertDialog[] dialog = new AlertDialog[1];
+        if (ids.isEmpty()) {
+            box.addView(PocketUi.small(this,
+                    "No games are hidden. Remove from list on a game page hides a title here without deleting its pack."),
+                    PocketUi.gapBottom(this, PocketUi.SPACE_2));
+        } else {
+            box.addView(PocketUi.small(this,
+                    "These titles stay on disk but are left out of the library. Show again lists the pack cover."),
+                    PocketUi.gapBottom(this, PocketUi.SPACE_2));
+            for (String id : ids) {
+                String title = hiddenGameTitle(id);
+                box.addView(PocketUi.setting(this, "library", title, v -> {
+                            LibraryExclusion.unhide(prefs(), id);
+                            refresh();
+                            Toast.makeText(this, title + " shown again", Toast.LENGTH_SHORT).show();
+                            if (dialog[0] != null) dialog[0].dismiss();
+                            showDevice(true);
+                            showHiddenGames();
+                        })
+                        .value(id).chevron(this).view,
+                        PocketUi.gapBottom(this, PocketUi.SPACE_2));
+            }
+            box.addView(PocketUi.button(this, "Show all again", PocketUi.Kind.TONAL, v -> {
+                int cleared = LibraryExclusion.clearAll(prefs());
+                refresh();
+                Toast.makeText(this, cleared + " game" + (cleared == 1 ? "" : "s")
+                        + " shown again", Toast.LENGTH_SHORT).show();
+                if (dialog[0] != null) dialog[0].dismiss();
+                showDevice(true);
+            }), PocketUi.gapTop(this, PocketUi.SPACE_2));
+        }
+        dialog[0] = PocketUi.sheet(this, "Hidden games", box)
+                .setPositiveButton("Done", null)
+                .show();
+        updateLauncherSecondDisplay();
+    }
+
+    /** Display name for a hidden title ID (pack folder or profile when present). */
+    private String hiddenGameTitle(String id) {
+        if (id == null || id.isEmpty()) return "";
+        File root = configuredGameRoot();
+        if (root != null) {
+            File pack = new File(root, id);
+            if (!pack.isDirectory()) {
+                // Prefs store uppercase IDs; folder names may differ in case.
+                File[] children = root.listFiles();
+                if (children != null) {
+                    for (File child : children) {
+                        if (child.isDirectory() && id.equalsIgnoreCase(child.getName())) {
+                            pack = child;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (pack.isDirectory() && new File(pack, "game.3ds").isFile()) {
+                return name(pack);
+            }
+        }
+        File profile = new File(new File(new File(getFilesDir(), "titles"), id), "profile.toml");
+        if (profile.isFile()) {
+            try {
+                for (String line : new String(readAll(profile), StandardCharsets.UTF_8).split("\n")) {
+                    if (line.startsWith("name = \"") && line.trim().endsWith("\"")) {
+                        return line.trim().substring(8, line.trim().length() - 1);
+                    }
+                }
+            } catch (IOException ignored) {
+            }
+        }
+        return id;
+    }
+
     private void freeUpSpace() {
         List<FreeableDump> ready = freeableOriginalDumps();
         LinearLayout box = new LinearLayout(this);
@@ -4902,6 +4983,7 @@ public final class Launcher extends Activity {
         boolean secondDisplay = DisplayScreens.available(this);
         File gameRoot = configuredGameRoot();
         Map<String, String> serializedSettings = deviceSerializedSettings();
+        int hiddenCount = LibraryExclusion.hidden(prefs()).size();
         PageModels.DeviceValues values = new PageModels.DeviceValues(
                 prefs().getString("orientation", "auto"),
                 setting("aspect", "\"Original\"").replace("\"", ""),
@@ -4922,6 +5004,7 @@ public final class Launcher extends Activity {
                 keysFile().isFile()
                         ? "Added — needed for .cia files and encrypted games"
                         : "Not added — needed for .cia files and encrypted games. Tap to add aes_keys.txt.",
+                LibraryExclusionIds.summary(hiddenCount),
                 serializedSettings);
         SettingsPage.Model model = SettingsPage.Model.device(values,
                 deviceSectionId(), deviceSearchText, version(), deviceAtHub);
@@ -4933,6 +5016,8 @@ public final class Launcher extends Activity {
                             Toast.LENGTH_SHORT).show();
                 } else if ("free-up-space".equals(actionId)) {
                     freeUpSpace();
+                } else if ("manage-hidden-games".equals(actionId)) {
+                    showHiddenGames();
                 } else if ("choose-packs-folder".equals(actionId)) {
                     requestFolderSelection("game_root", null);
                 } else if ("choose-originals-folder".equals(actionId)) {
@@ -5340,23 +5425,12 @@ public final class Launcher extends Activity {
         freeUp.setMinimumHeight(dp(PocketUi.CONTROL_MIN));
         addSearchable(libraryGroup, freeUp,
                 "free up space delete original dump rom 3ds cia storage");
-        int hiddenCount = LibraryExclusion.hidden(prefs()).size();
-        TextView hiddenSummary = PocketUi.body(this, hiddenCount == 0
-                ? "No games are hidden from the list."
-                : hiddenCount + " game" + (hiddenCount == 1 ? " is" : "s are")
-                + " hidden (Remove from list). Show them again to list their packs.");
+        int legacyHiddenCount = LibraryExclusion.hidden(prefs()).size();
+        TextView hiddenSummary = PocketUi.body(this, LibraryExclusionIds.summary(legacyHiddenCount));
         hiddenSummary.setTextColor(PocketUi.mutedColor(this));
         addSearchable(libraryGroup, hiddenSummary, "hidden remove from list restore packs");
-        if (hiddenCount > 0) {
-            Button restoreHidden = button("Show hidden games again", v -> {
-                int cleared = LibraryExclusion.clearAll(prefs());
-                refresh();
-                Toast.makeText(this, cleared + " game" + (cleared == 1 ? "" : "s")
-                        + " shown again", Toast.LENGTH_SHORT).show();
-                showDevice(true);
-            });
-            addSearchable(libraryGroup, restoreHidden, "show hidden restore remove from list");
-        }
+        Button restoreHidden = button("Show hidden games", v -> showHiddenGames());
+        addSearchable(libraryGroup, restoreHidden, "show hidden restore unhide remove from list");
 
         LinearLayout storageGroup = groups.get("Storage");
         TextView storageSummaryView = PocketUi.body(this, storageSummary());
