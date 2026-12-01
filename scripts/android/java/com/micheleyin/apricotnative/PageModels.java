@@ -338,15 +338,15 @@ final class PageModels {
                 choices("On", "true", "Off", "false"),
                 "bottom screen second display launcher companion android",
                 values.secondDisplayAvailable));
-        display.add(setting("screens", "Screens",
+        display.add(setting("screens", "Secondary display",
                 values.secondDisplayAvailable
-                        ? "Bottom on the second: one 3DS screen per panel. Both on this display: "
-                                + "single-panel layouts (Big top, Side by side, …) on the main "
-                                + "screen — use when docked to a monitor or you want both together."
+                        ? "Azahar-style: Off keeps both 3DS screens on the main panel (layouts "
+                                + "apply — docked monitor). Bottom or Top puts that screen on the "
+                                + "companion display."
                         : "For handhelds with a second display. This one has one.",
-                values.screens, choices("Bottom on the second", "bottom-on-second",
-                        "Both on this display", "both"),
-                "second display bottom both screens docked monitor layout",
+                values.screens, choices("Off (both on main)", "off",
+                        "Bottom screen", "bottom", "Top screen", "top"),
+                "secondary display azahar companion bottom top docked monitor layout",
                 values.secondDisplayAvailable));
         display.add(setting("paused-menu-screen", "Paused menu screen",
                 values.secondDisplayAvailable

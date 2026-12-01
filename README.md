@@ -300,14 +300,14 @@ row has a short help line.
   directions, the touch controls on Android, and **Button mapping**
 - **Game:** resume, advanced settings, reset, quit
 
-On a dual-screen handheld (AYN Thor, RG DS), **Screens** chooses
-**Bottom on the second** (one 3DS screen per panel) or **Both on this
-display** (both on the main/top panel — useful when docked to a monitor).
-While the second display is active, the pause sheet shows **Screen order**
-(swap) instead of the full layout list, plus **Fill each display**;
-single-panel layouts return after **Both on this display**. The Performance
-HUD prefers the bottom display when one is available. The pause sheet can
-open on the bottom screen too when that option is on.
+On a dual-screen handheld (AYN Thor, RG DS), **Secondary display** is
+Azahar-style: **Off (both on main)** enables full **Screen layout** (Big
+top, Side by side, …) on the main/top panel — useful when docked;
+**Bottom screen** / **Top screen** put that 3DS screen on the companion.
+While secondary is on, layout choices are kept for when you turn it Off;
+**Fill each display** still applies. The Performance HUD prefers the
+bottom display when one is available. The pause sheet can open on the
+bottom screen too when that option is on.
 
 The layout and which screen is on top are kept per game, a game played
 for the first time starting with the last one used. Strong devices (PCs,

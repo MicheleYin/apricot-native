@@ -36,8 +36,8 @@ public final class SecondScreen implements SurfaceHolder.Callback, View.OnTouchL
 
     /**
      * Dismisses the companion Presentation so both 3DS screens can share the
-     * activity display (docked / Screens → Both on this display). Safe no-op
-     * when nothing is showing; surfaceDestroyed clears the native second window.
+     * activity display (Secondary display → Off). Safe no-op when nothing is
+     * showing; surfaceDestroyed clears the native second window.
      */
     public static void hide() {
         Presentation previous = shown;

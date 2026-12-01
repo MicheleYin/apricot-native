@@ -444,8 +444,8 @@ fn label(field: Field, settings: &Settings, game: &GameSettings, profile: &Profi
 
 fn change(field: Field, by: isize, settings: &mut Settings, game: &mut GameSettings, profile: &Profile) {
     match field {
-        // Dual-screen / DualStack: only swap order is visible; single-panel layouts
-        // need both screens on one window (Android Screens → Both on this display).
+        // Dual-screen / DualStack: only swap order is live; single-panel layouts
+        // need Secondary display Off (Android) so both screens share one window.
         Field::Layout if dual_panel() => {
             if by != 0 {
                 settings.swapped = !settings.swapped;
@@ -538,7 +538,7 @@ fn change(field: Field, by: isize, settings: &mut Settings, game: &mut GameSetti
 fn help(field: Field, profile: &Profile) -> &str {
     match field {
         Field::Layout if dual_panel() => {
-            "Dual-screen: one 3DS screen per panel. This only swaps which panel shows which. Use both screens on one display for Big top / Side by side."
+            "Secondary display is on: this only swaps which panel shows which. Set Secondary display to Off (Android) for Big top / Side by side on one panel."
         }
         Field::Layout => "Where the screens go. A tap of L2 swaps them, FN or L3 with R1 switch to one big screen.",
         Field::Aspect => "The screens' shape: as on the 3DS, by whole pixels, 4:3, 16:10, 16:9, stretched, or the top one's sides cropped.",

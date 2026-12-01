@@ -170,14 +170,13 @@ final class PauseMenu {
 
     private static String pictureHint(boolean secondAvailable, boolean dualActive) {
         if (dualActive) {
-            return "Second display is active: one 3DS screen per panel. "
-                    + "Screens → Both on this display puts both on the main panel "
-                    + "(layouts like Big top / Side by side). Screen order only swaps.";
+            return "Like Azahar: Secondary display puts one 3DS screen on the companion. "
+                    + "Off (both on main) enables Screen layout (Big top, Side by side, …) "
+                    + "— useful when docked. Top/Bottom choose which screen is on the second panel.";
         }
         if (secondAvailable) {
-            return "Both screens are on this display, so Screen layout applies. "
-                    + "Screens can send the bottom screen to the second panel. "
-                    + "Live settings apply on resume; others ask to restart.";
+            return "Secondary display is Off, so Screen layout applies on this panel. "
+                    + "Set Secondary to Bottom or Top screen to use the companion display.";
         }
         return "Same Orchard Mist cards as the launcher. Live settings apply on resume; "
                 + "others ask to restart.";
@@ -230,9 +229,9 @@ final class PauseMenu {
     }
 
     /**
-     * Dual-screen sessions only honour swap / fill / aspect for picture placement.
-     * Single-panel layouts need Screens → Both on this display. Hide dual-only rows
-     * on one-screen devices.
+     * Azahar-shaped Picture rows: Secondary display only when a companion exists;
+     * Screen layout stays the full list (applies when secondary is Off). Fill each
+     * display only while a second window is live.
      */
     private static void adaptPictureRows(JSONArray rows, boolean secondAvailable,
             boolean dualActive) throws Exception {
@@ -244,30 +243,17 @@ final class PauseMenu {
                 continue;
             }
             if ("global:stretched".equals(id)) {
-                // Fill-each-display only affects a live second window / DualStack.
                 row.put("hide", !dualActive);
                 continue;
             }
-            if (!"layout".equals(id) || !dualActive) {
-                continue;
+            if ("layout".equals(id) && dualActive) {
+                // Keep full layout choices (saved for Off / docked); note they are idle now.
+                String label = row.optString("label", "Screen layout");
+                if (!label.contains("when Off")) {
+                    row.put("label", "Screen layout (when Off)");
+                }
             }
-            row.put("label", "Screen order");
-            String current = row.optString("value", "big-top");
-            boolean swapped = "swapped".equals(current) || "bottom-only".equals(current);
-            row.put("value", swapped ? "swapped" : "big-top");
-            row.put("followsDefault", false);
-            JSONArray choices = new JSONArray();
-            choices.put(choiceJson("Top on this display", "big-top"));
-            choices.put(choiceJson("Bottom on this display", "swapped"));
-            row.put("choices", choices);
         }
-    }
-
-    private static JSONObject choiceJson(String label, String value) throws Exception {
-        JSONObject choice = new JSONObject();
-        choice.put("label", label);
-        choice.put("value", value);
-        return choice;
     }
 
     private static void showAdvanced(Game activity, File folder, AtomicBoolean changed,
@@ -384,11 +370,13 @@ final class PauseMenu {
                             if (needsRestart && requestRestart != null) {
                                 requestRestart.run();
                             } else if ("global:screens".equals(id) && action != null && done != null) {
-                                Toast.makeText(activity,
-                                        "both".equals(choiceValues.get(which))
-                                                ? "Both screens on this display"
-                                                : "Bottom screen on the second display",
-                                        Toast.LENGTH_SHORT).show();
+                                String mode = choiceValues.get(which);
+                                String toast = "off".equals(mode) || "both".equals(mode)
+                                        ? "Secondary off — both screens on main"
+                                        : "top".equals(mode)
+                                                ? "Top screen on the secondary display"
+                                                : "Bottom screen on the secondary display";
+                                Toast.makeText(activity, toast, Toast.LENGTH_SHORT).show();
                                 // Close so layout::shown reloads with/without second_window.
                                 finish(ACTION_CHANGED, action, done);
                             }
@@ -401,9 +389,9 @@ final class PauseMenu {
         return hold[0];
     }
 
-    /** Match launcher Screens: flag file plus show/hide the companion Presentation. */
+    /** Match Azahar secondary: Off dismisses companion; Bottom/Top show it. */
     private static void applyScreensLive(Game activity, String value) {
-        if ("both".equals(value)) {
+        if ("off".equals(value) || "both".equals(value)) {
             SecondScreen.hide();
         } else if (DisplayScreens.available(activity)) {
             SecondScreen.show(activity);
