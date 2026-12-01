@@ -300,9 +300,9 @@ final class StatsView {
 
         FrameGraphView(Context context) {
             super(context);
-            bar.setColor(0xFFCD8930);
-            aim.setColor(0xFF704E28);
-            back.setColor(0xFFFFF0C2);
+            // Peanuts StatsView / HistogramSpan: dark well, level-coloured bars.
+            aim.setColor(0xFF4CAF50);
+            back.setColor(0xFF1C1610);
         }
 
         void setSamples(float[] samples, Float aimMs) {
@@ -322,9 +322,9 @@ final class StatsView {
             int start = Math.max(0, samples.length - 60);
             int count = samples.length - start;
             float target = aimMs == null ? 0f : aimMs;
-            float scale = Math.max(1f, target * 1.5f);
-            for (int i = start; i < samples.length; i++) {
-                scale = Math.max(scale, samples[i]);
+            if (!(target > 0f)) {
+                Float median = FrameStats.medianMs(samples);
+                if (median != null) target = median;
             }
             float gap = count > 1 ? 1f : 0f;
             float barWidth = (width - 16f - gap * (count - 1)) / count;
@@ -333,7 +333,10 @@ final class StatsView {
             float chartHeight = height - 16f;
             for (int i = 0; i < count; i++) {
                 float ms = samples[start + i];
-                float barHeight = Math.min(1f, ms / scale) * chartHeight;
+                int lv = FrameStats.level(ms, target);
+                int bk = FrameStats.bucket(ms, target);
+                float barHeight = chartHeight * (bk + 1) / (float) FrameStats.BUCKETS;
+                bar.setColor(FrameStats.barColor(lv));
                 float x = left + i * (barWidth + gap);
                 canvas.drawRect(x, bottom - barHeight, x + barWidth, bottom, bar);
             }

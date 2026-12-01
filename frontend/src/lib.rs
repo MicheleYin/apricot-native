@@ -963,7 +963,13 @@ pub fn run(mut args: Vec<String>) {
             if settings.show_performance {
                 if last_performance_draw.elapsed() >= Duration::from_millis(250) {
                     let mut canvas = Canvas::new(&font, PANEL);
-                    frame_history.draw(&mut canvas, PANEL, last_fps, target);
+                    frame_history.draw(
+                        &mut canvas,
+                        PANEL,
+                        last_fps,
+                        target,
+                        performance::soc_temp_c(),
+                    );
                     let mut drawn = canvas.finish();
                     drawn.bottom = zakuro_gpu::second_window() || zakuro_gpu::stacked();
                     performance_overlay = Some(Arc::new(drawn));
