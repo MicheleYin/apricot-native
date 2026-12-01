@@ -151,7 +151,8 @@ public final class PageModelsTest {
         check(item(sections, "performance", "remove-gpu-driver") instanceof PageModels.Action
                 && !item(sections, "performance", "remove-gpu-driver").enabled,
                 "Remove GPU driver stays off when System is picked");
-        setting(sections, "performance", "frame_cap", "60", "20", "30", "60");
+        setting(sections, "performance", "frame_cap", "60",
+                "15", "20", "30", "40", "45", "60", "90", "120");
         setting(sections, "performance", "power", "Performance",
                 "Saver", "Balanced", "Performance");
         setting(sections, "performance", "interpolate_to", "0", "0", "30", "60");
