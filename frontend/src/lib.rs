@@ -541,7 +541,7 @@ pub fn run(mut args: Vec<String>) {
                 let (x, y) = second_touch.unwrap();
                 menu.touch(x * PANEL.0 as f32, y * PANEL.1 as f32, &mut settings, &mut game, &profile)
             } else {
-                menu.input(&keys, &mut settings, &mut game, &profile)
+                menu.input(&keys, &axes, &mut settings, &mut game, &profile)
             };
             input::MENU_OPEN.store(menu.open, std::sync::atomic::Ordering::Relaxed);
             held = keys.clone();
