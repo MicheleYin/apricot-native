@@ -3814,8 +3814,8 @@ public final class Launcher extends Activity {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | (fresh ? Intent.FLAG_ACTIVITY_CLEAR_TASK : 0));
         ActivityOptions options = ActivityOptions.makeBasic();
         options.setLaunchDisplayId(Display.DEFAULT_DISPLAY);
-        // Game runs in :game; dismiss the launcher companion Presentation so
-        // SecondScreen can attach to Screen-2 (hide() alone keeps ownership).
+        // Peanuts: BottomScreen stays hidden until Companion.tell → handOff.
+        // Apricot: dismiss so :game SecondScreen can take Screen-2 (see releaseForGame).
         if (launcherSecondDisplay != null) {
             launcherSecondDisplay.releaseForGame();
         }
@@ -5580,7 +5580,7 @@ public final class Launcher extends Activity {
                 } catch (IOException ignored) {
                 }
             }
-            // Role detection (clip-on vs TV) reads config/one-screen; refresh companion.
+            // In-game SecondScreen reads config/one-screen; refresh companion chrome.
             ensureLauncherSecondDisplay();
             if (launcherSecondDisplay != null) {
                 launcherSecondDisplay.settingChanged();
