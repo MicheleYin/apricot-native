@@ -108,6 +108,8 @@ final class PageModels {
         final boolean buildPrecache;
         /** Status line for aes_keys.txt (added / needed). */
         final String consoleKeysStatus;
+        /** How many titles Remove from list has hidden (packs stay on disk). */
+        final String hiddenGamesSummary;
         /** Current values keyed by the serialized fields in frontend::settings::Settings. */
         final Map<String, String> serializedSettings;
 
@@ -116,7 +118,7 @@ final class PageModels {
                 String storageSummary, String gameRootSummary, boolean secondDisplayAvailable) {
             this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
                     storageSummary, "No game data measured yet", gameRootSummary, "",
-                    secondDisplayAvailable, true, true, null, Collections.emptyMap());
+                    secondDisplayAvailable, true, true, null, null, Collections.emptyMap());
         }
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
@@ -125,7 +127,7 @@ final class PageModels {
                 boolean bottomScreen) {
             this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
                     storageSummary, "No game data measured yet", gameRootSummary, "",
-                    secondDisplayAvailable, bottomScreen, true, null, Collections.emptyMap());
+                    secondDisplayAvailable, bottomScreen, true, null, null, Collections.emptyMap());
         }
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
@@ -134,7 +136,7 @@ final class PageModels {
                 boolean secondDisplayAvailable, Map<String, String> serializedSettings) {
             this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
                     storageSummary, storageUsageSummary, gameRootSummary, "",
-                    secondDisplayAvailable, true, true, null, serializedSettings);
+                    secondDisplayAvailable, true, true, null, null, serializedSettings);
         }
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
@@ -144,7 +146,7 @@ final class PageModels {
                 Map<String, String> serializedSettings) {
             this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
                     storageSummary, storageUsageSummary, gameRootSummary, "",
-                    secondDisplayAvailable, bottomScreen, true, null, serializedSettings);
+                    secondDisplayAvailable, bottomScreen, true, null, null, serializedSettings);
         }
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
@@ -154,7 +156,7 @@ final class PageModels {
                 Map<String, String> serializedSettings) {
             this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
                     storageSummary, storageUsageSummary, gameRootSummary, originalsSummary,
-                    secondDisplayAvailable, bottomScreen, true, null, serializedSettings);
+                    secondDisplayAvailable, bottomScreen, true, null, null, serializedSettings);
         }
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
@@ -162,6 +164,18 @@ final class PageModels {
                 String storageSummary, String storageUsageSummary, String gameRootSummary,
                 String originalsSummary, boolean secondDisplayAvailable, boolean bottomScreen,
                 boolean buildPrecache, String consoleKeysStatus,
+                Map<String, String> serializedSettings) {
+            this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
+                    storageSummary, storageUsageSummary, gameRootSummary, originalsSummary,
+                    secondDisplayAvailable, bottomScreen, buildPrecache, consoleKeysStatus, null,
+                    serializedSettings);
+        }
+
+        DeviceValues(String orientation, String aspect, String resolution, String smooth,
+                String screens, String pausedMenuScreen, String touchControls,
+                String storageSummary, String storageUsageSummary, String gameRootSummary,
+                String originalsSummary, boolean secondDisplayAvailable, boolean bottomScreen,
+                boolean buildPrecache, String consoleKeysStatus, String hiddenGamesSummary,
                 Map<String, String> serializedSettings) {
             this.orientation = or(orientation, "auto");
             this.aspect = or(aspect, "Original");
@@ -181,6 +195,8 @@ final class PageModels {
             this.buildPrecache = buildPrecache;
             this.consoleKeysStatus = or(consoleKeysStatus,
                     "Console keys: none, needed for .cia files and encrypted games");
+            this.hiddenGamesSummary = or(hiddenGamesSummary,
+                    "No games are hidden from the list.");
             this.serializedSettings = Collections.unmodifiableMap(new LinkedHashMap<>(
                     serializedSettings == null ? Collections.emptyMap() : serializedSettings));
         }
@@ -226,6 +242,11 @@ final class PageModels {
                 new Action("free-up-space", "Free up space",
                         "Delete the original dump of a game that is already built. The pack stays; the game keeps playing.",
                         "free up space delete original dump rom 3ds cia storage", true),
+                new Info("hidden-games-summary", "Hidden games", values.hiddenGamesSummary,
+                        "hidden remove from list restore packs unhide show again"),
+                new Action("manage-hidden-games", "Show hidden games",
+                        "Titles removed from the list without deleting packs. Open to show one title or all again.",
+                        "show hidden games restore unhide remove from list packs", true),
                 setting("build_precache", "Precache shaders",
                         "Works out the shaders a game's 3D models need so the first start builds them ahead of time instead of while you play. That first start takes longer.",
                         values.buildPrecache ? "true" : "false",
