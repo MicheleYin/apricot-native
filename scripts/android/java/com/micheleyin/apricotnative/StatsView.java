@@ -133,6 +133,7 @@ final class StatsView {
                 })
                 .create();
         openDialog = dialog;
+        PocketUi.onShow(dialog, null);
         dialog.show();
         refresh(activity, fpsLine, pace, graph, tiles, config);
     }
@@ -193,13 +194,11 @@ final class StatsView {
     private static void showFrameCapPicker(Activity activity, Host host) {
         final String[] labels = {"20 FPS", "30 FPS", "60 FPS"};
         final int[] values = {20, 30, 60};
-        PocketUi.dialog(activity)
-                .setTitle("Frame cap")
-                .setItems(labels, (dialog, which) -> {
-                    if (host != null) host.setFrameCap(values[which]);
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
+        PocketUi.choose(activity, "Frame cap", labels, -1, which -> {
+            if (host != null && which >= 0 && which < values.length) {
+                host.setFrameCap(values[which]);
+            }
+        });
     }
 
     private interface PresetPick {
@@ -215,14 +214,11 @@ final class StatsView {
             labels[i] = StatsConfig.label(presets[i]);
             if (presets[i] == current) selected = i;
         }
-        PocketUi.dialog(activity)
-                .setTitle("Stats layout")
-                .setSingleChoiceItems(labels, selected, (dialog, which) -> {
-                    if (pick != null) pick.onChosen(presets[which]);
-                    dialog.dismiss();
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
+        PocketUi.choose(activity, "Stats layout", labels, selected, which -> {
+            if (pick != null && which >= 0 && which < presets.length) {
+                pick.onChosen(presets[which]);
+            }
+        });
     }
 
     private static String readSocTemp() {

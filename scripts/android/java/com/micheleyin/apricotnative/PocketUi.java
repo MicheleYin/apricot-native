@@ -6,6 +6,7 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
+import android.view.ContextThemeWrapper;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -651,12 +652,26 @@ final class PocketUi {
     }
 
     /**
+     * Theme for dialogs even when the host activity is not {@code Theme.Pocket}
+     * (NativeActivity {@code Game} uses fullscreen system chrome). Ensures
+     * Orchard Mist {@code Theme.Pocket.Dialog} wraps the sheet, not the old
+     * Material/system alert look around PocketUi cards.
+     */
+    static Context dialogContext(Context context) {
+        if (context == null) return null;
+        int theme = context.getResources().getIdentifier(
+                "Theme.Pocket", "style", context.getPackageName());
+        if (theme == 0) return context;
+        return new ContextThemeWrapper(context, theme);
+    }
+
+    /**
      * AlertDialog builder that always installs B / Back → cancel (peanuts PadFocus).
      * Prefer this over {@code new AlertDialog.Builder} in the launcher and game UI.
      */
     static final class DialogBuilder extends AlertDialog.Builder {
         DialogBuilder(Context context) {
-            super(context);
+            super(dialogContext(context));
         }
 
         @Override public AlertDialog create() {
@@ -666,8 +681,11 @@ final class PocketUi {
         }
 
         @Override public AlertDialog show() {
-            AlertDialog dialog = super.show();
-            bindControllerBack(dialog);
+            AlertDialog dialog = create();
+            // Apply mist chrome after buttons exist; callers using create() +
+            // setOnShowListener should call applyDialogChrome themselves.
+            dialog.setOnShowListener(ignored -> applyDialogChrome(dialog));
+            dialog.show();
             return dialog;
         }
     }
@@ -676,13 +694,86 @@ final class PocketUi {
         return new DialogBuilder(context);
     }
 
+    /**
+     * After show: mist card window, apricot primary buttons, muted cancel.
+     * Call from any custom {@code OnShowListener} (create → setOnShow → show).
+     */
+    static void applyDialogChrome(AlertDialog dialog) {
+        if (dialog == null) return;
+        Context context = dialog.getContext();
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(
+                    round(context, surface(context), RADIUS_LIST, outline(context), 1));
+        }
+        int titleId = context.getResources().getIdentifier("alertTitle", "id", "android");
+        if (titleId != 0) {
+            View title = dialog.findViewById(titleId);
+            if (title instanceof TextView) {
+                TextView titleView = (TextView) title;
+                titleView.setTextColor(textColor(context));
+                titleView.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            }
+        }
+        Button positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        if (positive != null) positive.setTextColor(accentColor(context));
+        Button negative = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
+        if (negative != null) negative.setTextColor(mutedColor(context));
+        Button neutral = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+        if (neutral != null) neutral.setTextColor(mutedColor(context));
+    }
+
+    /** Chains mist chrome with a caller OnShowListener (in-game sheets). */
+    static void onShow(AlertDialog dialog, android.content.DialogInterface.OnShowListener extra) {
+        dialog.setOnShowListener(shown -> {
+            applyDialogChrome(dialog);
+            if (extra != null) extra.onShow(shown);
+        });
+    }
+
     static AlertDialog.Builder sheet(Activity activity, CharSequence title, View content) {
         ScrollView scroll = new ScrollView(activity);
         scroll.setFillViewport(true);
         scroll.setClipToPadding(false);
         padDialog(content);
         scroll.addView(content);
+        // Page / cards already mist-coloured; keep sheet body on the same surface.
+        scroll.setBackgroundColor(background(activity));
         return dialog(activity).setTitle(title).setView(scroll);
+    }
+
+    /**
+     * Single-choice picker as Orchard Mist rows (not the stock AlertDialog list).
+     * Used by the in-game pause sheet so choice dialogs match list cards.
+     */
+    interface ChoicePick {
+        void onChosen(int index);
+    }
+
+    static void choose(Activity activity, CharSequence title, String[] labels, int selected,
+            ChoicePick pick) {
+        LinearLayout page = page(activity);
+        page.addView(heading(activity, title == null ? "Choose" : title.toString()));
+        LinearLayout card = listCard(activity);
+        final AlertDialog[] open = {null};
+        for (int i = 0; i < labels.length; i++) {
+            final int index = i;
+            boolean on = index == selected;
+            Setting row = setting(activity, on ? "check" : "settings", labels[i], view -> {
+                MenuFeel.select(view);
+                if (open[0] != null) open[0].dismiss();
+                if (pick != null) pick.onChosen(index);
+            }).chevron(activity);
+            if (on) row.value("Selected");
+            card.addView(row.view);
+        }
+        page.addView(card, gapTop(activity, SPACE_2));
+        AlertDialog dialog = sheet(activity, title, page)
+                .setNegativeButton("Cancel", null)
+                .create();
+        open[0] = dialog;
+        onShow(dialog, ignored -> MenuFeel.open(page));
+        dialog.show();
     }
 
     /** Label with a middle-dot separator, matching peanuts {@code PUi.joined}. */
@@ -758,7 +849,7 @@ final class PocketUi {
                 .setPositiveButton(yes, (ignored, which) -> action.run())
                 .setNegativeButton("Cancel", null)
                 .create();
-        dialog.setOnShowListener(ignored -> {
+        onShow(dialog, ignored -> {
             Button positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
             if (positive != null) positive.setTextColor(dangerColor(activity));
             Button negative = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
