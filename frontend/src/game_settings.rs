@@ -654,7 +654,7 @@ pub fn set(folder: &Path, internal: &Path, id: &str, value: &str) -> Result<(), 
                 None
             } else {
                 let cap = value.parse::<u32>().map_err(|_| "invalid frame cap")?;
-                if cap == 0 {
+                if !FRAME_CAPS.contains(&cap) {
                     return Err("invalid frame cap".into());
                 }
                 Some(cap)
@@ -1071,7 +1071,7 @@ mod tests {
             .collect();
         assert_eq!(
             frame_choices,
-            vec!["default", "15", "20", "30", "40", "45", "60", "90", "120"]
+            vec!["default", "15", "20", "30", "40", "45", "60"]
         );
         assert_eq!(
             rows.iter()
