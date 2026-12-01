@@ -400,7 +400,7 @@ final class PageModels {
                         values.settingValue("show_fps"), choices("Off", "false", "On", "true"),
                         "fps temperature", true),
                 setting("show_performance", "Performance HUD",
-                        "Live FPS, frame-time graph and 1% low while playing. Uses the second screen when one is available.",
+                        "Peanuts-style performance pill: live FPS, colour-coded frame bars and 1% low while playing.",
                         values.settingValue("show_performance"),
                         choices("Off", "false", "On", "true"), "performance hud", true),
                 setting("show_clock", "Clock and battery",

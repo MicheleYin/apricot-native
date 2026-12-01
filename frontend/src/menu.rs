@@ -531,7 +531,7 @@ fn help(field: Field, profile: &Profile) -> &str {
         Field::Interpolate => "Fills in pictures halfway between a game's, up to 30 or 60 a second.",
         Field::ShowFps => "Displays fps and temperature in the corner of the main screen.",
         Field::MenuBottomScreen => "Puts the paused menu on the bottom screen, when a second screen is available.",
-        Field::ShowPerformance => "Live FPS, frame graph and 1% low while playing. Uses the second screen when available.",
+        Field::ShowPerformance => "Peanuts-style performance pill: FPS, frame bars and 1% low while playing.",
         Field::ShowClock => "The battery and a 12-hour clock, in the bottom left corner.",
         Field::ShowBuilding => "The box in the top left corner while new shaders build. Off hides it, they still build.",
         Field::ShowSaving => "The word in the top right corner while the game saves, to leave the power on. Off hides it.",
