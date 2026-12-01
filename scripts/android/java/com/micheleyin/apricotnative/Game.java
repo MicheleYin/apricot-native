@@ -4,6 +4,7 @@ import android.app.NativeActivity;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.os.Bundle;
+import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -23,6 +24,7 @@ import java.util.concurrent.TimeUnit;
 public final class Game extends NativeActivity {
     private static native void nativePadConnected(boolean connected);
     private static native void nativeControllerConfig(int panelPad, int quickKey);
+    private static native void nativePanelComboReset();
 
     @Override
     protected void onCreate(Bundle state) {
@@ -46,6 +48,7 @@ public final class Game extends NativeActivity {
         hideBars();
         GameKeyboard.screen(this);
         InGameStats.screen(this);
+        PauseMenu.screen(this);
         int panelPad = getIntent().getIntExtra("panel_pad", ControllerPrefs.panelPad(this));
         int quickKey = getIntent().getIntExtra("quick_key", ControllerPrefs.quickKey(this));
         try {
@@ -71,10 +74,19 @@ public final class Game extends NativeActivity {
         return InGameStats.present();
     }
 
+    /**
+     * Pause-hosted Orchard Mist Settings sheet (PocketUi). Returns the host
+     * action: resume, changed, quit, reset, edit_controls.
+     */
+    public String presentPauseMenu() {
+        return PauseMenu.present();
+    }
+
     @Override
     protected void onDestroy() {
         GameKeyboard.gone(this);
         InGameStats.gone(this);
+        PauseMenu.gone(this);
         super.onDestroy();
     }
 
@@ -83,6 +95,18 @@ public final class Game extends NativeActivity {
         super.onWindowFocusChanged(focused);
         if (focused) {
             hideBars();
+            // Peanuts GameActivity: joystick MotionEvents are batched to the
+            // next Choreographer frame by default (~16 ms late at 60 Hz). Ask
+            // the window for unbuffered dispatch so sticks/triggers reach the
+            // native input queue as they arrive (API 30+; our minSdk).
+            getWindow().getDecorView()
+                    .requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_JOYSTICK);
+        } else {
+            // Dialog / background: Select+Start releases may never arrive.
+            try {
+                nativePanelComboReset();
+            } catch (UnsatisfiedLinkError ignored) {
+            }
         }
     }
 
@@ -96,6 +120,7 @@ public final class Game extends NativeActivity {
     public void onBackPressed() {
         if (GameKeyboard.cancelOpen()) return;
         if (StatsView.cancelOpen()) return;
+        if (PauseMenu.cancelOpen()) return;
         // Do not call super: finishing here exits to the launcher instead of one
         // step back in the pause menu / overlays (peanuts GameActivity.onBackPressed).
     }
@@ -103,9 +128,11 @@ public final class Game extends NativeActivity {
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         if (PocketUi.isBack(event.getKeyCode())
-                && (GameKeyboard.isOpen() || StatsView.isOpen())) {
+                && (GameKeyboard.isOpen() || StatsView.isOpen() || PauseMenu.isOpen())) {
             if (event.getAction() == KeyEvent.ACTION_UP && event.getRepeatCount() == 0) {
-                if (!GameKeyboard.cancelOpen()) StatsView.cancelOpen();
+                if (!GameKeyboard.cancelOpen() && !StatsView.cancelOpen()) {
+                    PauseMenu.cancelOpen();
+                }
             }
             return true;
         }

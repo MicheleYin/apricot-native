@@ -12,12 +12,26 @@ final class PageModels {
     static final List<String> ROM_EXTENSIONS = Collections.unmodifiableList(
             Arrays.asList(".3ds", ".cci", ".cia", ".zcci", ".zcia"));
 
+    /**
+     * Keys under Settings › Advanced / per-game Advanced, matching
+     * {@code frontend::game_settings::ADVANCED}.
+     */
+    static final List<String> ADVANCED_SETTING_KEYS = Collections.unmodifiableList(Arrays.asList(
+            "skip_bottom", "skip_right_eye", "frame_skip", "shown_only", "fast", "quick_checks",
+            "half_precision", "plain_math", "tile_copies", "gpu_clears", "gpu_arrays",
+            "trust_meshes", "trust_textures", "small_cache", "cull", "gpu_drawing",
+            "gpu_vertices", "gpu_transfers", "gpu_texture_copies", "in_place", "past_drawing",
+            "etc1", "etc1a4", "generic_shaders", "generic_lighting", "draw_ranges", "gpu_thread",
+            "realtime_gpu", "recompiled", "exact_events", "prewarm", "read_ahead",
+            "background_shaders", "stand_ins", "separable_shaders", "new3ds", "third_core",
+            "second_core"));
+
     abstract static class Item {
         final String id;
         final String title;
-        final String description;
+        String description;
         final String searchTerms;
-        final boolean enabled;
+        boolean enabled;
 
         Item(String id, String title, String description, String searchTerms, boolean enabled) {
             this.id = required(id, "id");
@@ -39,9 +53,10 @@ final class PageModels {
     }
 
     static final class Setting extends Item {
-        final String value;
+        /** Current selection; mutable so Settings can update a row without rebuilding. */
+        String value;
         final List<Choice> choices;
-        final boolean followsDefault;
+        boolean followsDefault;
 
         Setting(String id, String title, String description, String searchTerms,
                 String value, List<Choice> choices, boolean enabled, boolean followsDefault) {
@@ -108,15 +123,19 @@ final class PageModels {
         final boolean buildPrecache;
         /** Status line for aes_keys.txt (added / needed). */
         final String consoleKeysStatus;
+        /** How many titles Remove from list has hidden (packs stay on disk). */
+        final String hiddenGamesSummary;
         /** Current values keyed by the serialized fields in frontend::settings::Settings. */
         final Map<String, String> serializedSettings;
+        /** System + installed custom Vulkan drivers (Turnip/Mesa zips). */
+        final List<Choice> gpuDriverChoices;
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
                 String screens, String pausedMenuScreen, String touchControls,
                 String storageSummary, String gameRootSummary, boolean secondDisplayAvailable) {
             this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
                     storageSummary, "No game data measured yet", gameRootSummary, "",
-                    secondDisplayAvailable, true, true, null, Collections.emptyMap());
+                    secondDisplayAvailable, true, true, null, null, Collections.emptyMap(), null);
         }
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
@@ -125,7 +144,8 @@ final class PageModels {
                 boolean bottomScreen) {
             this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
                     storageSummary, "No game data measured yet", gameRootSummary, "",
-                    secondDisplayAvailable, bottomScreen, true, null, Collections.emptyMap());
+                    secondDisplayAvailable, bottomScreen, true, null, null, Collections.emptyMap(),
+                    null);
         }
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
@@ -134,7 +154,7 @@ final class PageModels {
                 boolean secondDisplayAvailable, Map<String, String> serializedSettings) {
             this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
                     storageSummary, storageUsageSummary, gameRootSummary, "",
-                    secondDisplayAvailable, true, true, null, serializedSettings);
+                    secondDisplayAvailable, true, true, null, null, serializedSettings, null);
         }
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
@@ -144,7 +164,8 @@ final class PageModels {
                 Map<String, String> serializedSettings) {
             this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
                     storageSummary, storageUsageSummary, gameRootSummary, "",
-                    secondDisplayAvailable, bottomScreen, true, null, serializedSettings);
+                    secondDisplayAvailable, bottomScreen, true, null, null, serializedSettings,
+                    null);
         }
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
@@ -154,7 +175,8 @@ final class PageModels {
                 Map<String, String> serializedSettings) {
             this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
                     storageSummary, storageUsageSummary, gameRootSummary, originalsSummary,
-                    secondDisplayAvailable, bottomScreen, true, null, serializedSettings);
+                    secondDisplayAvailable, bottomScreen, true, null, null, serializedSettings,
+                    null);
         }
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
@@ -163,6 +185,30 @@ final class PageModels {
                 String originalsSummary, boolean secondDisplayAvailable, boolean bottomScreen,
                 boolean buildPrecache, String consoleKeysStatus,
                 Map<String, String> serializedSettings) {
+            this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
+                    storageSummary, storageUsageSummary, gameRootSummary, originalsSummary,
+                    secondDisplayAvailable, bottomScreen, buildPrecache, consoleKeysStatus, null,
+                    serializedSettings, null);
+        }
+
+        DeviceValues(String orientation, String aspect, String resolution, String smooth,
+                String screens, String pausedMenuScreen, String touchControls,
+                String storageSummary, String storageUsageSummary, String gameRootSummary,
+                String originalsSummary, boolean secondDisplayAvailable, boolean bottomScreen,
+                boolean buildPrecache, String consoleKeysStatus, String hiddenGamesSummary,
+                Map<String, String> serializedSettings) {
+            this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
+                    storageSummary, storageUsageSummary, gameRootSummary, originalsSummary,
+                    secondDisplayAvailable, bottomScreen, buildPrecache, consoleKeysStatus,
+                    hiddenGamesSummary, serializedSettings, null);
+        }
+
+        DeviceValues(String orientation, String aspect, String resolution, String smooth,
+                String screens, String pausedMenuScreen, String touchControls,
+                String storageSummary, String storageUsageSummary, String gameRootSummary,
+                String originalsSummary, boolean secondDisplayAvailable, boolean bottomScreen,
+                boolean buildPrecache, String consoleKeysStatus, String hiddenGamesSummary,
+                Map<String, String> serializedSettings, List<Choice> gpuDriverChoices) {
             this.orientation = or(orientation, "auto");
             this.aspect = or(aspect, "Original");
             this.resolution = or(resolution, "1.0");
@@ -181,8 +227,15 @@ final class PageModels {
             this.buildPrecache = buildPrecache;
             this.consoleKeysStatus = or(consoleKeysStatus,
                     "Console keys: none, needed for .cia files and encrypted games");
+            this.hiddenGamesSummary = or(hiddenGamesSummary,
+                    "No games are hidden from the list.");
             this.serializedSettings = Collections.unmodifiableMap(new LinkedHashMap<>(
                     serializedSettings == null ? Collections.emptyMap() : serializedSettings));
+            List<Choice> drivers = gpuDriverChoices == null || gpuDriverChoices.isEmpty()
+                    ? Collections.singletonList(new Choice(
+                            "System (the phone's own driver)", "system"))
+                    : gpuDriverChoices;
+            this.gpuDriverChoices = Collections.unmodifiableList(new ArrayList<>(drivers));
         }
 
         String settingValue(String serializedKey) {
@@ -226,6 +279,11 @@ final class PageModels {
                 new Action("free-up-space", "Free up space",
                         "Delete the original dump of a game that is already built. The pack stays; the game keeps playing.",
                         "free up space delete original dump rom 3ds cia storage", true),
+                new Info("hidden-games-summary", "Hidden games", values.hiddenGamesSummary,
+                        "hidden remove from list restore packs unhide show again"),
+                new Action("manage-hidden-games", "Show hidden games",
+                        "Titles removed from the list without deleting packs. Open to show one title or all again.",
+                        "show hidden games restore unhide remove from list packs", true),
                 setting("build_precache", "Precache shaders",
                         "Works out the shaders a game's 3D models need so the first start builds them ahead of time instead of while you play. That first start takes longer.",
                         values.buildPrecache ? "true" : "false",
@@ -300,12 +358,47 @@ final class PageModels {
                 : "Orientation, shape, and sharpness";
         sections.add(new Section("display", "Screen & display", screensIcon, screensSummary, display));
 
+        String gpuBackend = values.settingValue("gpu_backend");
+        if (gpuBackend.isEmpty()) gpuBackend = "auto";
+        String gpuDriver = values.settingValue("gpu_driver");
+        if (gpuDriver.isEmpty()) gpuDriver = "system";
+        boolean vulkanPicked = "vulkan".equalsIgnoreCase(gpuBackend);
         sections.add(section("performance", "Performance", "gauge",
-                "Frame cap, power, and on-screen meters",
+                "GPU backend, frame cap, power, and meters",
+                setting("gpu_backend", "GPU backend",
+                        "How the 3D picture is drawn. Auto uses OpenGL ES on Android today. "
+                                + "Vulkan is the upstream Zakuro path (zakuro-gpu-standard); "
+                                + "pick it to prepare for that backend. OpenGL ES is the current "
+                                + "Android renderer.",
+                        gpuBackend,
+                        choices("Auto", "auto", "OpenGL ES", "gles", "Vulkan", "vulkan"),
+                        "gpu backend vulkan opengl gles renderer ash", true),
+                setting("gpu_driver", "GPU driver",
+                        vulkanPicked
+                                ? "Vulkan driver games start with: the phone's own, or an installed "
+                                        + "Turnip/Mesa zip. Applies at the next start once Vulkan "
+                                        + "presentation is wired."
+                                : "Custom drivers (Turnip/Mesa) apply when GPU backend is Vulkan. "
+                                        + "OpenGL ES always uses the system GLES driver.",
+                        gpuDriver, values.gpuDriverChoices,
+                        "gpu driver turnip mesa vulkan system custom adrenotools", true),
+                new Action("install-gpu-driver", "Install GPU driver…",
+                        "Install a Vulkan driver zip (meta.json + libraryName .so), as Eden and "
+                                + "other Android emulators use. Needed for Turnip and similar "
+                                + "custom drivers when the backend is Vulkan.",
+                        "install gpu driver zip turnip mesa meta.json", true),
+                new Action("remove-gpu-driver", "Remove picked GPU driver",
+                        "system".equals(gpuDriver)
+                                ? "No custom driver is picked. Install one first, or pick System."
+                                : "Deletes the app's copy of the picked custom driver. Games then "
+                                        + "use the system Vulkan driver.",
+                        "remove gpu driver uninstall turnip",
+                        !"system".equals(gpuDriver)),
                 setting("frame_cap", "Frame cap",
                         "The most pictures shown a second. Lower lasts longer and runs cooler.",
                         values.settingValue("frame_cap"),
-                        choices("20 fps", "20", "30 fps", "30", "60 fps", "60"),
+                        choices("15 fps", "15", "20 fps", "20", "30 fps", "30",
+                                "40 fps", "40", "45 fps", "45", "60 fps", "60"),
                         "frame rate pictures per second", true),
                 setting("power", "Power",
                         "How fast the CPU and GPU run. Performance is fastest and warmest, Saver lasts longest.",
@@ -318,19 +411,11 @@ final class PageModels {
                         values.settingValue("interpolate_to"),
                         choices("Off", "0", "Up to 30 fps", "30", "Up to 60 fps", "60"),
                         "frame interpolation fps", true),
-                setting("show_fps", "Show FPS",
-                        "Displays FPS and temperature in the corner of the main screen.",
-                        values.settingValue("show_fps"), choices("Off", "false", "On", "true"),
-                        "fps temperature", true),
                 setting("show_performance", "Performance HUD",
-                        "Shows live performance information on a second display, when one is available.",
+                        "Peanuts-style performance pill: FPS, frame bars, 1% low, temp, battery and clock while playing.",
                         values.settingValue("show_performance"),
-                        choices("Off", "false", "On", "true"), "performance hud",
-                        values.secondDisplayAvailable),
-                setting("show_clock", "Clock and battery",
-                        "Shows the battery and the time under the screens.",
-                        values.settingValue("show_clock"), choices("Off", "false", "On", "true"),
-                        "clock battery", true),
+                        choices("Off", "false", "On", "true"),
+                        "performance hud fps battery clock temperature", true),
                 setting("show_building", "Shader popup",
                         "Shows a popup while new shaders build.",
                         values.settingValue("show_building"),
@@ -339,6 +424,8 @@ final class PageModels {
                         "Shows a notice while the game saves.",
                         values.settingValue("show_saving"),
                         choices("Off", "false", "On", "true"), "saving popup", true)));
+
+        sections.add(advancedSection(values));
 
         sections.add(section("controls", "Controls", "controller",
                 "Touch, sticks, and face-button labels",
@@ -488,6 +575,84 @@ final class PageModels {
             result.add(new Choice(labelValuePairs[i], labelValuePairs[i + 1]));
         }
         return Collections.unmodifiableList(result);
+    }
+
+    private static final Map<String, String> ADVANCED_LABELS = advancedLabels();
+
+    private static Map<String, String> advancedLabels() {
+        Map<String, String> labels = new LinkedHashMap<>();
+        labels.put("skip_bottom", "Bottom screen skipping");
+        labels.put("skip_right_eye", "Skip the right eye");
+        labels.put("frame_skip", "Frame skip");
+        labels.put("shown_only", "Draw only shown frames");
+        labels.put("fast", "Speed hacks");
+        labels.put("quick_checks", "Quick surface checks");
+        labels.put("half_precision", "Half-precision color");
+        labels.put("plain_math", "Fast vertex math");
+        labels.put("tile_copies", "Depth tiles on the GPU");
+        labels.put("gpu_clears", "Clears on the GPU");
+        labels.put("gpu_arrays", "Vertex arrays on the GPU");
+        labels.put("trust_meshes", "Trust cached meshes");
+        labels.put("trust_textures", "Trust cached textures");
+        labels.put("small_cache", "Small texture cache");
+        labels.put("cull", "Hide scenery out of view");
+        labels.put("gpu_drawing", "GPU renderer");
+        labels.put("gpu_vertices", "GPU vertex shading");
+        labels.put("gpu_transfers", "GPU display transfers");
+        labels.put("gpu_texture_copies", "GPU drawn texture copies");
+        labels.put("in_place", "Drawn textures in place");
+        labels.put("past_drawing", "Textures past a drawing");
+        labels.put("etc1", "Compressed textures");
+        labels.put("etc1a4", "Compressed alpha textures");
+        labels.put("generic_shaders", "Generic shaders");
+        labels.put("generic_lighting", "Generic lighting");
+        labels.put("draw_ranges", "Vertex ranges");
+        labels.put("gpu_thread", "GPU thread");
+        labels.put("realtime_gpu", "Real-time GPU");
+        labels.put("recompiled", "Recompiled CPU");
+        labels.put("exact_events", "Exact event timing");
+        labels.put("prewarm", "Shader prewarm");
+        labels.put("read_ahead", "ROM read-ahead");
+        labels.put("background_shaders", "Background shader compiling");
+        labels.put("stand_ins", "Shader stand-ins");
+        labels.put("separable_shaders", "Separable shaders");
+        labels.put("new3ds", "New 3DS mode");
+        labels.put("third_core", "New 3DS third core");
+        labels.put("second_core", "3DS second core");
+        return Collections.unmodifiableMap(labels);
+    }
+
+    private static Section advancedSection(DeviceValues values) {
+        boolean override = "true".equalsIgnoreCase(values.settingValue("advanced_override"));
+        List<Item> items = new ArrayList<>();
+        for (String key : ADVANCED_SETTING_KEYS) {
+            String id = "advanced:" + key;
+            String label = ADVANCED_LABELS.get(key);
+            if (label == null) continue;
+            String value = values.settingValue(id);
+            List<Choice> choices;
+            if ("frame_skip".equals(key)) {
+                if (value.isEmpty()) value = "3";
+                choices = choices("Off", "0", "Up to 1", "1", "Up to 2", "2", "Up to 3", "3");
+            } else {
+                if (value.isEmpty()) value = "false";
+                choices = choices("Off", "false", "On", "true");
+            }
+            items.add(setting(id, label,
+                    "Default for every game that has no Advanced override of its own. "
+                            + "Change one value here to set global advanced defaults.",
+                    value, choices, "advanced " + key.replace('_', ' ') + " speed hack", true));
+        }
+        items.add(new Action("advanced-reset", "Reset advanced defaults",
+                override
+                        ? "Clear the global advanced block so every game without its own "
+                                + "override uses built-in (and title-profile) defaults again."
+                        : "No global advanced override is set. Built-in defaults already apply "
+                                + "unless a game overrides them.",
+                "reset advanced defaults global speed hacks",
+                override));
+        return new Section("advanced", "Advanced", "settings",
+                "Speed hacks for every game unless overridden", items);
     }
 
     private static Section section(String id, String title, Item... items) {

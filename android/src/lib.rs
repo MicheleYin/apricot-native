@@ -64,6 +64,18 @@ pub extern "system" fn Java_com_micheleyin_apricotnative_Game_nativeControllerCo
     QUICK_KEY.store(quick_key.max(0), Ordering::Relaxed);
 }
 
+#[no_mangle]
+pub extern "system" fn Java_com_micheleyin_apricotnative_Game_nativePanelComboReset(
+    _env: JNIEnv,
+    _class: JClass,
+) {
+    if let Ok(mut guard) = PANEL_COMBO.lock() {
+        if let Some(combo) = guard.as_mut() {
+            *combo = PanelCombo::new(combo.how);
+        }
+    }
+}
+
 struct PanelCombo {
     how: i32,
     select: bool,
@@ -227,6 +239,21 @@ pub extern "system" fn Java_com_micheleyin_apricotnative_GameSettingsBridge_rese
     if result { JNI_TRUE } else { 0 }
 }
 
+#[no_mangle]
+pub extern "system" fn Java_com_micheleyin_apricotnative_GameSettingsBridge_globalAdvancedSnapshotNative(
+    mut env: JNIEnv,
+    _class: JClass,
+    internal: JString,
+) -> jstring {
+    let result = (|| {
+        let internal: String = env.get_string(&internal).ok()?.into();
+        pocket_native::game_settings::global_advanced_snapshot(Path::new(&internal)).ok()
+    })();
+    result
+        .and_then(|text| env.new_string(text).ok())
+        .map_or(std::ptr::null_mut(), |text| text.into_raw())
+}
+
 /// Peanuts-style Bridge.frameTimes: oldest→newest present intervals in ms.
 #[no_mangle]
 pub extern "system" fn Java_com_micheleyin_apricotnative_FrameBridge_frameTimes(
@@ -281,9 +308,21 @@ fn android_main(app: AndroidApp) {
     let data = folder.join("data");
     let save = activity_extra(&app, "save").ok().flatten().map(PathBuf::from);
     let shader_data = activity_extra(&app, "shader_data").ok().flatten().map(PathBuf::from);
+    let gpu_backend = activity_extra(&app, "gpu_backend").ok().flatten();
+    let gpu_driver = activity_extra(&app, "gpu_driver").ok().flatten();
+    let gpu_driver_label = activity_extra(&app, "gpu_driver_label").ok().flatten();
     let _ = std::fs::create_dir_all(&data);
     let _ = std::fs::create_dir_all(own.join("config"));
-    set_up(&own, &folder, &data, save.as_deref(), shader_data.as_deref());
+    set_up(
+        &own,
+        &folder,
+        &data,
+        save.as_deref(),
+        shader_data.as_deref(),
+        gpu_backend.as_deref(),
+        gpu_driver.as_deref(),
+        gpu_driver_label.as_deref(),
+    );
     std::panic::set_hook(Box::new(|info| {
         log::error!("{info}");
         let _ = std::fs::write("data/panic.txt", info.to_string());
@@ -324,6 +363,7 @@ fn android_main(app: AndroidApp) {
     VM.store(app.vm_as_ptr(), Ordering::Relaxed);
     pocket_native::set_text_input_handler(android_text_input);
     pocket_native::set_stats_ui_handler(android_stats_ui);
+    pocket_native::set_pause_ui_handler(android_pause_ui);
     let _ = pocket_native::BEFORE_EXIT.set(finish);
     {
         let pad = pad.clone();
@@ -378,14 +418,48 @@ fn android_main(app: AndroidApp) {
 }
 
 /// the frontend's places and switches, as run.sh gives them on ArkOS.
-fn set_up(own: &Path, folder: &Path, data: &Path, save: Option<&Path>, shader_data: Option<&Path>) {
+fn set_up(
+    own: &Path,
+    folder: &Path,
+    data: &Path,
+    save: Option<&Path>,
+    shader_data: Option<&Path>,
+    gpu_backend: Option<&str>,
+    gpu_driver: Option<&str>,
+    gpu_driver_label: Option<&str>,
+) {
     let _ = std::env::set_current_dir(folder);
     std::env::set_var("POCKET_NATIVE_LOG", data.join("log.txt"));
     std::env::set_var("ZAKURO_FAST", "1");
     std::env::set_var("ZAKURO_DATA", data);
+    if let Some(backend) = gpu_backend.filter(|value| !value.is_empty()) {
+        std::env::set_var("ZAKURO_GPU_BACKEND", backend);
+    }
+    match gpu_driver.filter(|value| !value.is_empty() && *value != "system") {
+        Some(path) => {
+            std::env::set_var("ZAKURO_VK_DRIVER", path);
+            // Peanuts / Banana Native name for the same folder; kept for a
+            // future adrenotools ICD load beside Zakuro's Presenter path.
+            std::env::set_var("DM_VK_DRIVER", path);
+        }
+        None => {
+            std::env::set_var("ZAKURO_VK_DRIVER", "system");
+        }
+    }
+    if let Some(label) = gpu_driver_label.filter(|value| !value.is_empty()) {
+        log::info!("GPU driver (launcher): {label}");
+    }
     if let Some(save) = save {
-        if let Err(error) = std::fs::create_dir_all(save) {
-            log::error!("could not prepare selected save folder {}: {error}", save.display());
+        // Do not create the save archive root. HostArchive::exists is the
+        // directory (and its .format sidecar); an empty pre-created folder is
+        // treated as already formatted, so new games never call
+        // FormatThisUserSaveData and then fail to open save files. Upstream
+        // Pocket Native never pre-creates savedata. Parents may be created so
+        // a user-chosen folder under a new root can still format on first use.
+        if let Some(parent) = save.parent() {
+            if let Err(error) = std::fs::create_dir_all(parent) {
+                log::error!("could not prepare save parent {}: {error}", parent.display());
+            }
         }
         std::env::set_var("ZAKURO_SAVEDATA", save);
     }
@@ -711,6 +785,32 @@ fn android_stats_ui() -> Result<bool, String> {
         let _ = env.exception_describe();
         let _ = env.exception_clear();
         return Err("the Android performance monitor failed".into());
+    }
+    result.map_err(|error| error.to_string())
+}
+
+fn android_pause_ui() -> Result<String, String> {
+    let vm_ptr = VM.load(Ordering::Relaxed);
+    let activity_ptr = ACTIVITY.load(Ordering::Relaxed);
+    if vm_ptr.is_null() || activity_ptr.is_null() {
+        return Err("the game screen is not available".into());
+    }
+    // SAFETY: android_main stored the VM and activity for the activity lifetime.
+    let vm = unsafe { JavaVM::from_raw(vm_ptr.cast()).map_err(|error| error.to_string())? };
+    let activity = unsafe { JObject::from_raw(activity_ptr.cast()) };
+    let mut env = vm.attach_current_thread_permanently().map_err(|error| error.to_string())?;
+    let result = (|| -> jni::errors::Result<String> {
+        let value = env.call_method(&activity, "presentPauseMenu", "()Ljava/lang/String;", &[])?
+            .l()?;
+        if value.is_null() {
+            return Ok("resume".into());
+        }
+        Ok(env.get_string(&value.into())?.into())
+    })();
+    if env.exception_check().unwrap_or(false) {
+        let _ = env.exception_describe();
+        let _ = env.exception_clear();
+        return Err("the Android pause menu failed".into());
     }
     result.map_err(|error| error.to_string())
 }

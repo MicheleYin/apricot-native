@@ -198,7 +198,7 @@ final class GameKeyboard {
         PocketUi.bindControllerBack(dialog);
         dialog.setOnCancelListener(ignored -> finish(request,
                 result(field.getText().toString(), 0, true)));
-        dialog.setOnShowListener(ignored -> {
+        PocketUi.onShow(dialog, ignored -> {
             field.requestFocus();
             if (dialog.getWindow() != null) {
                 dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE

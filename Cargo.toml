@@ -5,6 +5,8 @@ members = [
     "engine/fs",
     "engine/cpu",
     "engine/gpu",
+    # fearkov/zakuro desktop GPU (Vulkan / OpenGL / JIT); Android uses engine/gpu + gles
+    "engine/gpu-standard",
     "engine/core",
     "recompiler",
     "recompiler/abi",
@@ -31,6 +33,7 @@ recomp-abi    = { path = "recompiler/abi" }
 log = "0.4"
 thiserror = "2"
 bitflags = "2"
+serde = { version = "1", features = ["derive"] }
 rayon = "1"
 memmap2 = "0.9"
 bytemuck = { version = "1", features = ["derive"] }
@@ -45,6 +48,8 @@ debug = true
 [profile.dev.package.zakuro-cpu]
 opt-level = 3
 [profile.dev.package.zakuro-gpu]
+opt-level = 3
+[profile.dev.package.zakuro-gpu-standard]
 opt-level = 3
 [profile.dev.package.zakuro-core]
 opt-level = 2

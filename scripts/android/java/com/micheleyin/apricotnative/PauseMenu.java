@@ -1,0 +1,392 @@
+package com.micheleyin.apricotnative;
+
+import android.app.AlertDialog;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.Toast;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+
+/**
+ * Pause-hosted Settings sheet for the running game: PocketUi cards matching
+ * the launcher, instead of the Rust GPU overlay. Blocks the game thread until
+ * dismissed; returns an action for the host ({@code resume}, {@code quit}, …).
+ */
+final class PauseMenu {
+    static final String ACTION_RESUME = "resume";
+    static final String ACTION_QUIT = "quit";
+    static final String ACTION_RESET = "reset";
+    static final String ACTION_EDIT_CONTROLS = "edit_controls";
+    static final String ACTION_CHANGED = "changed";
+
+    private static Game screen;
+    private static final AtomicBoolean OPEN = new AtomicBoolean(false);
+    private static AlertDialog openDialog;
+
+    private PauseMenu() {}
+
+    static void screen(Game activity) {
+        screen = activity;
+    }
+
+    static void gone(Game activity) {
+        if (screen == activity) screen = null;
+    }
+
+    static boolean isOpen() {
+        return OPEN.get();
+    }
+
+    /** Cancel the pause sheet (Back / B). True when it was open. */
+    static boolean cancelOpen() {
+        AlertDialog dialog = openDialog;
+        if (dialog == null || !OPEN.get()) return false;
+        dialog.dismiss();
+        return true;
+    }
+
+    /**
+     * Shows the pause Settings sheet. Called from the game thread; blocks until
+     * dismissed. Returns the host action to apply.
+     */
+    static String present() {
+        Game activity = screen;
+        if (activity == null) return ACTION_RESUME;
+        if (!OPEN.compareAndSet(false, true)) return ACTION_RESUME;
+
+        CountDownLatch done = new CountDownLatch(1);
+        AtomicReference<String> action = new AtomicReference<>(ACTION_RESUME);
+        AtomicBoolean changed = new AtomicBoolean(false);
+        activity.runOnUiThread(() -> {
+            try {
+                show(activity, changed, action, done);
+            } catch (RuntimeException error) {
+                OPEN.set(false);
+                openDialog = null;
+                action.set(ACTION_RESUME);
+                done.countDown();
+            }
+        });
+        try {
+            done.await();
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+            OPEN.set(false);
+            openDialog = null;
+        }
+        String result = action.get();
+        if (changed.get() && ACTION_RESUME.equals(result)) {
+            return ACTION_CHANGED;
+        }
+        return result;
+    }
+
+    private static void show(Game activity, AtomicBoolean changed,
+            AtomicReference<String> action, CountDownLatch done) {
+        File folder = gameFolder(activity);
+        String title = folder == null ? "Settings" : folder.getName();
+        LinearLayout page = PocketUi.page(activity);
+        page.addView(PocketUi.heading(activity, "Settings"));
+        page.addView(PocketUi.small(activity,
+                        PocketUi.joined("Paused", title)),
+                PocketUi.gapTop(activity, PocketUi.SPACE_2));
+        page.addView(PocketUi.small(activity,
+                        "Same Orchard Mist cards as the launcher. Live settings apply on resume; others ask to restart."),
+                PocketUi.gapTop(activity, PocketUi.SPACE_2));
+
+        Runnable requestRestart = () -> confirmDanger(activity, "Restart to apply?",
+                "This setting needs a restart. Unsaved progress is lost.", "Restart",
+                () -> finish(ACTION_RESET, action, done));
+
+        if (folder != null) {
+            addSettingSections(activity, page, folder, changed, requestRestart);
+        }
+
+        page.addView(PocketUi.section(activity, "Game"),
+                PocketUi.gapTop(activity, PocketUi.SECTION_GAP));
+        LinearLayout actions = PocketUi.listCard(activity);
+        actions.addView(actionRow(activity, "play", "Resume",
+                "Back to the game", view -> {
+                    MenuFeel.select(view);
+                    finish(ACTION_RESUME, action, done);
+                }).view);
+        actions.addView(actionRow(activity, "controller", "Edit touch controls",
+                "Move and size the on-screen pad", view -> {
+                    MenuFeel.select(view);
+                    finish(ACTION_EDIT_CONTROLS, action, done);
+                }).view);
+        if (folder != null) {
+            actions.addView(actionRow(activity, "settings", "Advanced…",
+                    "Speed hacks and graphics that need a restart", view -> {
+                        MenuFeel.select(view);
+                        showAdvanced(activity, folder, changed, requestRestart);
+                    }).view);
+        }
+        actions.addView(actionRow(activity, "refresh", "Restart",
+                "Reload this game; unsaved progress is lost", view -> {
+                    MenuFeel.select(view);
+                    confirmDanger(activity, "Restart?",
+                            "Unsaved progress is lost.", "Restart",
+                            () -> finish(ACTION_RESET, action, done));
+                }).view);
+        actions.addView(actionRow(activity, "close", "Quit",
+                "Leave the game; unsaved progress is lost", view -> {
+                    MenuFeel.select(view);
+                    confirmDanger(activity, "Quit?",
+                            "Unsaved progress is lost.", "Quit",
+                            () -> finish(ACTION_QUIT, action, done));
+                }).view);
+        page.addView(actions, PocketUi.gapTop(activity, PocketUi.SPACE_2));
+
+        AlertDialog dialog = PocketUi.sheet(activity, "Settings", page)
+                .setPositiveButton("Resume", (ignored, which) -> {
+                    action.set(changed.get() ? ACTION_CHANGED : ACTION_RESUME);
+                })
+                .setOnDismissListener(ignored -> {
+                    openDialog = null;
+                    OPEN.set(false);
+                    MenuFeel.back(page);
+                    done.countDown();
+                })
+                .create();
+        openDialog = dialog;
+        PocketUi.onShow(dialog, ignored -> {
+            MenuFeel.open(page);
+            View positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+            if (positive != null) positive.requestFocus();
+        });
+        dialog.show();
+    }
+
+    private static void addSettingSections(Game activity, LinearLayout page, File folder,
+            AtomicBoolean changed, Runnable requestRestart) {
+        String encoded = GameSettingsBridge.snapshot(folder.getAbsolutePath(),
+                activity.getFilesDir().getAbsolutePath());
+        if (encoded == null) {
+            page.addView(PocketUi.small(activity, "Could not read settings for this game."),
+                    PocketUi.gapTop(activity, PocketUi.SPACE_2));
+            return;
+        }
+        try {
+            JSONObject snapshot = new JSONObject(encoded);
+            JSONArray rows = snapshot.getJSONArray("rows");
+            Map<String, List<JSONObject>> grouped = new LinkedHashMap<>();
+            for (int i = 0; i < rows.length(); i++) {
+                JSONObject row = rows.getJSONObject(i);
+                String section = row.getString("section");
+                if (!("Picture".equals(section) || "Speed".equals(section)
+                        || "Profile options".equals(section)
+                        || "Controls".equals(section))) {
+                    continue;
+                }
+                String id = row.getString("id");
+                // Button remaps stay on Advanced / Buttons; keep the pause sheet light.
+                if (id.startsWith("button:")) continue;
+                grouped.computeIfAbsent(section, key -> new ArrayList<>()).add(row);
+            }
+            for (Map.Entry<String, List<JSONObject>> entry : grouped.entrySet()) {
+                page.addView(PocketUi.section(activity, entry.getKey()),
+                        PocketUi.gapTop(activity, PocketUi.SECTION_GAP));
+                LinearLayout card = PocketUi.listCard(activity);
+                for (JSONObject row : entry.getValue()) {
+                    card.addView(settingRow(activity, folder, row, changed, requestRestart).view);
+                }
+                page.addView(card, PocketUi.gapTop(activity, PocketUi.SPACE_2));
+            }
+        } catch (Exception error) {
+            page.addView(PocketUi.small(activity, "Could not build the settings list."),
+                    PocketUi.gapTop(activity, PocketUi.SPACE_2));
+        }
+    }
+
+    private static void showAdvanced(Game activity, File folder, AtomicBoolean changed,
+            Runnable requestRestart) {
+        String encoded = GameSettingsBridge.snapshot(folder.getAbsolutePath(),
+                activity.getFilesDir().getAbsolutePath());
+        if (encoded == null) {
+            Toast.makeText(activity, "Could not read advanced settings", Toast.LENGTH_SHORT)
+                    .show();
+            return;
+        }
+        try {
+            JSONObject snapshot = new JSONObject(encoded);
+            JSONArray rows = snapshot.getJSONArray("rows");
+            LinearLayout page = PocketUi.page(activity);
+            page.addView(PocketUi.heading(activity, "Advanced"));
+            page.addView(PocketUi.small(activity,
+                            "Most of these need a restart. Reset advanced clears this game's "
+                                    + "overrides so Settings › Advanced applies again."),
+                    PocketUi.gapTop(activity, PocketUi.SPACE_2));
+            Map<String, List<JSONObject>> grouped = new LinkedHashMap<>();
+            for (int i = 0; i < rows.length(); i++) {
+                JSONObject row = rows.getJSONObject(i);
+                String section = row.getString("section");
+                if (!("Advanced".equals(section) || "Profile".equals(section)
+                        || "Controls".equals(section))) {
+                    continue;
+                }
+                if ("Controls".equals(section) && !row.getString("id").startsWith("button:")) {
+                    continue;
+                }
+                grouped.computeIfAbsent(section, key -> new ArrayList<>()).add(row);
+            }
+            for (Map.Entry<String, List<JSONObject>> entry : grouped.entrySet()) {
+                page.addView(PocketUi.section(activity, entry.getKey()),
+                        PocketUi.gapTop(activity, PocketUi.SECTION_GAP));
+                LinearLayout sectionCard = PocketUi.listCard(activity);
+                for (JSONObject row : entry.getValue()) {
+                    sectionCard.addView(
+                            settingRow(activity, folder, row, changed, requestRestart).view);
+                }
+                page.addView(sectionCard, PocketUi.gapTop(activity, PocketUi.SPACE_2));
+            }
+            page.addView(PocketUi.button(activity, "Reset advanced settings only",
+                    PocketUi.Kind.DANGER, view -> {
+                        MenuFeel.select(view);
+                        boolean ok = GameSettingsBridge.set(folder.getAbsolutePath(),
+                                activity.getFilesDir().getAbsolutePath(),
+                                "advanced-reset", "default");
+                        if (ok) {
+                            changed.set(true);
+                            Toast.makeText(activity, "Advanced settings reset",
+                                    Toast.LENGTH_SHORT).show();
+                            if (requestRestart != null) requestRestart.run();
+                        } else {
+                            Toast.makeText(activity, "Could not reset advanced settings",
+                                    Toast.LENGTH_SHORT).show();
+                        }
+                    }), PocketUi.gapTop(activity, PocketUi.SPACE_4));
+            AlertDialog sheet = PocketUi.sheet(activity, "Advanced", page)
+                    .setPositiveButton("Done", null)
+                    .create();
+            PocketUi.onShow(sheet, ignored -> MenuFeel.open(page));
+            sheet.show();
+        } catch (Exception error) {
+            Toast.makeText(activity, "Could not open advanced settings", Toast.LENGTH_SHORT)
+                    .show();
+        }
+    }
+
+    private static PocketUi.Setting settingRow(Game activity, File folder, JSONObject row,
+            AtomicBoolean changed, Runnable requestRestart) throws Exception {
+        String id = row.getString("id");
+        String label = row.getString("label");
+        String value = row.getString("value");
+        boolean follows = row.optBoolean("followsDefault", false);
+        boolean needsRestart = row.optBoolean("requiresRestart", false);
+        JSONArray choices = row.getJSONArray("choices");
+        List<String> choiceLabels = new ArrayList<>();
+        List<String> choiceValues = new ArrayList<>();
+        int selectedIndex = 0;
+        for (int c = 0; c < choices.length(); c++) {
+            JSONObject choice = choices.getJSONObject(c);
+            choiceLabels.add(choice.getString("label"));
+            String choiceValue = choice.getString("value");
+            choiceValues.add(choiceValue);
+            if (choiceValue.equals(value) || (follows && "default".equals(choiceValue))) {
+                selectedIndex = c;
+            }
+        }
+        final int[] selected = { selectedIndex };
+        String shown = displayValue(follows, choiceLabels, choiceValues, selected[0], false);
+        String icon = iconFor(id, row.getString("section"));
+        PocketUi.Setting[] hold = new PocketUi.Setting[1];
+        hold[0] = PocketUi.setting(activity, icon, label, view -> {
+            MenuFeel.select(view);
+            PocketUi.choose(activity, label, choiceLabels.toArray(new String[0]), selected[0],
+                    which -> {
+                        boolean ok = GameSettingsBridge.set(
+                                folder.getAbsolutePath(),
+                                activity.getFilesDir().getAbsolutePath(),
+                                id,
+                                choiceValues.get(which));
+                        if (ok) {
+                            changed.set(true);
+                            selected[0] = which;
+                            MenuFeel.select(view);
+                            hold[0].value(displayValue(false, choiceLabels, choiceValues, which,
+                                    needsRestart));
+                            if (needsRestart && requestRestart != null) {
+                                requestRestart.run();
+                            }
+                        } else {
+                            Toast.makeText(activity, "Could not save setting",
+                                    Toast.LENGTH_SHORT).show();
+                        }
+                    });
+        }).chevron(activity).value(shown);
+        return hold[0];
+    }
+
+    private static String displayValue(boolean follows, List<String> choiceLabels,
+            List<String> choiceValues, int selected, boolean pendingRestart) {
+        String base;
+        if (follows && selected >= 0 && selected < choiceValues.size()
+                && "default".equals(choiceValues.get(selected))) {
+            base = "Default · " + (selected + 1 < choiceLabels.size()
+                    ? choiceLabels.get(selected + 1) : choiceLabels.get(selected));
+        } else if (selected >= 0 && selected < choiceLabels.size()) {
+            base = choiceLabels.get(selected);
+        } else {
+            base = "";
+        }
+        return pendingRestart ? PocketUi.joined(base, "Restart to apply") : base;
+    }
+
+    private static PocketUi.Setting actionRow(Game activity, String icon, String title,
+            String description, View.OnClickListener listener) {
+        PocketUi.Setting row = PocketUi.setting(activity, icon, title, listener)
+                .chevron(activity);
+        row.view.setContentDescription(title + ". " + description);
+        return row;
+    }
+
+    private static String iconFor(String id, String section) {
+        if (id.contains("layout") || id.contains("aspect") || id.contains("resolution")
+                || id.contains("smooth") || "Picture".equals(section)) {
+            return "display";
+        }
+        if (id.contains("frame") || id.contains("power") || "Speed".equals(section)) {
+            return "gauge";
+        }
+        if (id.contains("stick") || id.contains("button") || id.contains("cursor")
+                || id.contains("touch") || "Controls".equals(section)) {
+            return "controller";
+        }
+        if ("Advanced".equals(section)) return "settings";
+        return "settings";
+    }
+
+    private static void confirmDanger(Game activity, String title, String message, String yes,
+            Runnable action) {
+        PocketUi.confirmDanger(activity, title, message, yes, () -> {
+            MenuFeel.select(activity.getWindow().getDecorView());
+            action.run();
+        });
+    }
+
+    private static void finish(String result, AtomicReference<String> action, CountDownLatch done) {
+        action.set(result);
+        AlertDialog dialog = openDialog;
+        if (dialog != null) dialog.dismiss();
+        else {
+            OPEN.set(false);
+            done.countDown();
+        }
+    }
+
+    private static File gameFolder(Game activity) {
+        String path = activity.getIntent().getStringExtra("game");
+        return path == null ? null : new File(path);
+    }
+}

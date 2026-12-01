@@ -5,7 +5,10 @@ use std::path::{Path, PathBuf};
 use serde_json::{json, Value};
 
 use crate::profile::{self, Profile};
-use crate::settings::{self, Advanced, GameSettings, Key, Layout, Settings};
+use crate::settings::{
+    self, Advanced, Aspect, Buttons, Cursor, Dpad, GameSettings, Key, Layout, Power, RightStick,
+    Settings, Speed, Stick, Stretch, TouchControls, FRAME_CAPS,
+};
 
 #[derive(Clone)]
 struct Choice {
@@ -18,6 +21,27 @@ fn choice(label: impl Into<String>, value: impl Into<String>) -> Choice {
         label: label.into(),
         value: value.into(),
     }
+}
+
+/// Matches the in-game Advanced menu: only a few advanced flags apply live;
+/// language / region / resolution / the rest need a game restart.
+fn requires_restart(id: &str) -> bool {
+    match id {
+        "language" | "region" | "global:resolution" | "advanced-reset"
+        | "global:advanced-reset" => true,
+        _ if id.starts_with("advanced:") => advanced_key_needs_restart(&id["advanced:".len()..]),
+        _ if id.starts_with("global:advanced:") => {
+            advanced_key_needs_restart(&id["global:advanced:".len()..])
+        }
+        _ => false,
+    }
+}
+
+fn advanced_key_needs_restart(key: &str) -> bool {
+    !matches!(
+        key,
+        "skip_bottom" | "skip_right_eye" | "shown_only" | "frame_skip"
+    )
 }
 
 fn row(
@@ -34,6 +58,7 @@ fn row(
         "label": label,
         "value": value.into(),
         "followsDefault": follows_default,
+        "requiresRestart": requires_restart(id),
         "choices": choices.into_iter().map(|choice| json!({"label": choice.label, "value": choice.value})).collect::<Vec<_>>(),
     })
 }
@@ -251,8 +276,99 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
             .collect(),
     ));
 
+    rows.push(row(
+        "Picture",
+        "global:aspect",
+        "Aspect ratio",
+        match global.aspect {
+            Aspect::Original => "Original",
+            Aspect::Integer => "Integer",
+            Aspect::FourThree => "FourThree",
+            Aspect::SixteenTen => "SixteenTen",
+            Aspect::SixteenNine => "SixteenNine",
+            Aspect::Stretch => "Stretch",
+            Aspect::Crop => "Crop",
+        },
+        false,
+        vec![
+            choice("Original", "Original"),
+            choice("Integer scale", "Integer"),
+            choice("4:3", "FourThree"),
+            choice("16:10", "SixteenTen"),
+            choice("16:9", "SixteenNine"),
+            choice("Stretch", "Stretch"),
+            choice("Crop", "Crop"),
+        ],
+    ));
+    let resolution = if (global.resolution - 1.0).abs() < 0.01 {
+        "1.0".into()
+    } else {
+        format!("{}", global.resolution)
+    };
+    rows.push(row(
+        "Picture",
+        "global:resolution",
+        "Resolution",
+        resolution,
+        false,
+        [
+            1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75, 3.0, 3.25, 3.5,
+        ]
+        .into_iter()
+        .map(|scale: f32| {
+            let value = if (scale - 1.0).abs() < 0.01 {
+                "1.0".into()
+            } else {
+                format!("{scale}")
+            };
+            let label = if (scale - 1.0).abs() < 0.01 {
+                "Native".into()
+            } else {
+                format!("{scale}x")
+            };
+            choice(label, value)
+        })
+        .collect(),
+    ));
+    rows.push(row(
+        "Picture",
+        "global:smooth",
+        "Smooth scaling",
+        if global.smooth { "true" } else { "false" },
+        false,
+        vec![choice("On", "true"), choice("Off", "false")],
+    ));
+    rows.push(row(
+        "Picture",
+        "global:interpolate_to",
+        "Frame interpolation",
+        global.interpolate_to.to_string(),
+        false,
+        vec![
+            choice("Off", "0"),
+            choice("Up to 30 fps", "30"),
+            choice("Up to 60 fps", "60"),
+        ],
+    ));
+    rows.push(row(
+        "Picture",
+        "global:show_building",
+        "Shader popup",
+        if global.show_building { "true" } else { "false" },
+        false,
+        vec![choice("Off", "false"), choice("On", "true")],
+    ));
+    rows.push(row(
+        "Picture",
+        "global:show_saving",
+        "Saving popup",
+        if global.show_saving { "true" } else { "false" },
+        false,
+        vec![choice("Off", "false"), choice("On", "true")],
+    ));
+
     let cap = game.frame_cap.unwrap_or(global.frame_cap);
-    let mut caps = vec![20, 30, 60];
+    let mut caps: Vec<u32> = FRAME_CAPS.to_vec();
     if !caps.contains(&cap) {
         caps.push(cap);
         caps.sort_unstable();
@@ -269,6 +385,105 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
                     .map(|cap| choice(format!("{cap} FPS"), cap.to_string())),
             )
             .collect(),
+    ));
+    rows.push(row(
+        "Speed",
+        "global:power",
+        "Power",
+        format!("{:?}", global.power),
+        false,
+        vec![
+            choice("Saver", "Saver"),
+            choice("Balanced", "Balanced"),
+            choice("Performance", "Performance"),
+        ],
+    ));
+    rows.push(row(
+        "Speed",
+        "global:show_performance",
+        "Performance HUD",
+        if global.show_performance { "true" } else { "false" },
+        false,
+        vec![choice("Off", "false"), choice("On", "true")],
+    )); // FPS, battery and clock are drawn on this pill — no separate toggles.
+
+    rows.push(row(
+        "Controls",
+        "global:touch_speed",
+        "Touch cursor speed",
+        format!("{:?}", global.touch_speed),
+        false,
+        vec![
+            choice("Slow", "Slow"),
+            choice("Normal", "Normal"),
+            choice("Fast", "Fast"),
+        ],
+    ));
+    rows.push(row(
+        "Controls",
+        "global:cursor",
+        "Touch cursor",
+        format!("{:?}", global.cursor),
+        false,
+        vec![
+            choice("Auto", "Auto"),
+            choice("Shown", "Shown"),
+            choice("Hidden", "Hidden"),
+        ],
+    ));
+    rows.push(row(
+        "Controls",
+        "global:buttons",
+        "A/B layout",
+        format!("{:?}", global.buttons),
+        false,
+        vec![choice("Nintendo", "Nintendo"), choice("Xbox", "Xbox")],
+    ));
+    rows.push(row(
+        "Controls",
+        "global:left_stick",
+        "Left stick",
+        match global.left_stick {
+            Stick::CirclePad => "CirclePad",
+            Stick::Dpad => "Dpad",
+            Stick::Touch => "Touch",
+        },
+        false,
+        vec![
+            choice("Circle pad", "CirclePad"),
+            choice("D-pad", "Dpad"),
+            choice("Touch cursor", "Touch"),
+        ],
+    ));
+    rows.push(row(
+        "Controls",
+        "global:dpad",
+        "D-pad",
+        match global.dpad {
+            Dpad::Dpad => "Dpad",
+            Dpad::CirclePad => "CirclePad",
+            Dpad::Touch => "Touch",
+        },
+        false,
+        vec![
+            choice("D-pad", "Dpad"),
+            choice("Circle pad", "CirclePad"),
+            choice("Touch cursor", "Touch"),
+        ],
+    ));
+    rows.push(row(
+        "Controls",
+        "global:right_stick",
+        "Right stick",
+        match global.right_stick {
+            RightStick::Cursor => "Cursor",
+            RightStick::CStick => "CStick",
+        },
+        false,
+        vec![
+            choice("Touch cursor", "Cursor"),
+            choice("C-stick", "CStick"),
+        ],
     ));
 
     let language_names = [
@@ -380,7 +595,7 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
         ));
     }
 
-    let advanced = Advanced::of(&game, &profile);
+    let advanced = Advanced::of(&game, &profile, &global.advanced);
     for (key, label, is_bool) in ADVANCED {
         let value = advanced_value(&advanced, key).expect("known advanced setting");
         let choices = if is_bool {
@@ -416,6 +631,9 @@ pub fn set(folder: &Path, internal: &Path, id: &str, value: &str) -> Result<(), 
     let game_path = game_settings_path(folder);
     let mut game: GameSettings = settings::load(&game_path);
     let profile = title_profile(folder, &internal.join("titles"));
+    if let Some(global_id) = id.strip_prefix("global:") {
+        return set_global(internal, global_id, value);
+    }
     match id {
         "layout" => {
             if value == "default" {
@@ -436,7 +654,7 @@ pub fn set(folder: &Path, internal: &Path, id: &str, value: &str) -> Result<(), 
                 None
             } else {
                 let cap = value.parse::<u32>().map_err(|_| "invalid frame cap")?;
-                if cap == 0 {
+                if !FRAME_CAPS.contains(&cap) {
                     return Err("invalid frame cap".into());
                 }
                 Some(cap)
@@ -512,7 +730,8 @@ pub fn set(folder: &Path, internal: &Path, id: &str, value: &str) -> Result<(), 
                 game.advanced = None;
             } else {
                 let key = &id["advanced:".len()..];
-                let mut advanced = Advanced::of(&game, &profile);
+                let global: Settings = settings::load(&internal.join("config").join("settings.toml"));
+                let mut advanced = Advanced::of(&game, &profile, &global.advanced);
                 if !set_advanced(&mut advanced, key, value) {
                     return Err("unknown advanced setting or invalid value".into());
                 }
@@ -527,6 +746,166 @@ pub fn set(folder: &Path, internal: &Path, id: &str, value: &str) -> Result<(), 
         .map_or(Ok(()), std::fs::create_dir_all)
         .map_err(|error| error.to_string())?;
     settings::write_safely(&game_path, encoded.as_bytes()).map_err(|error| error.to_string())
+}
+
+fn set_global(internal: &Path, id: &str, value: &str) -> Result<(), String> {
+    let path = internal.join("config").join("settings.toml");
+    let mut settings: Settings = settings::load(&path);
+    match id {
+        "aspect" => {
+            settings.aspect = match value {
+                "Original" => Aspect::Original,
+                "Integer" => Aspect::Integer,
+                "FourThree" => Aspect::FourThree,
+                "SixteenTen" => Aspect::SixteenTen,
+                "SixteenNine" => Aspect::SixteenNine,
+                "Stretch" => Aspect::Stretch,
+                "Crop" => Aspect::Crop,
+                _ => return Err("unknown aspect".into()),
+            };
+        }
+        "resolution" => {
+            let scale = value.parse::<f32>().map_err(|_| "invalid resolution")?;
+            if !(1.0..=3.5).contains(&scale) {
+                return Err("invalid resolution".into());
+            }
+            settings.resolution = scale;
+        }
+        "smooth" => {
+            settings.smooth = value
+                .parse::<bool>()
+                .map_err(|_| "invalid smooth value")?;
+        }
+        "interpolate_to" => {
+            let fps = value.parse::<u32>().map_err(|_| "invalid interpolate_to")?;
+            if fps != 0 && fps != 30 && fps != 60 {
+                return Err("invalid interpolate_to".into());
+            }
+            settings.interpolate_to = fps;
+        }
+        "show_fps" => {
+            settings.show_fps = value.parse::<bool>().map_err(|_| "invalid show_fps")?;
+        }
+        "show_performance" => {
+            settings.show_performance = value
+                .parse::<bool>()
+                .map_err(|_| "invalid show_performance")?;
+        }
+        "show_clock" => {
+            settings.show_clock = value
+                .parse::<bool>()
+                .map_err(|_| "invalid show_clock")?;
+        }
+        "show_building" => {
+            settings.show_building = value
+                .parse::<bool>()
+                .map_err(|_| "invalid show_building")?;
+        }
+        "show_saving" => {
+            settings.show_saving = value
+                .parse::<bool>()
+                .map_err(|_| "invalid show_saving")?;
+        }
+        "power" => {
+            settings.power = match value {
+                "Saver" => Power::Saver,
+                "Balanced" => Power::Balanced,
+                "Performance" => Power::Performance,
+                _ => return Err("unknown power".into()),
+            };
+        }
+        "touch_speed" => {
+            settings.touch_speed = match value {
+                "Slow" => Speed::Slow,
+                "Normal" => Speed::Normal,
+                "Fast" => Speed::Fast,
+                _ => return Err("unknown touch_speed".into()),
+            };
+        }
+        "cursor" => {
+            settings.cursor = match value {
+                "Auto" => Cursor::Auto,
+                "Shown" => Cursor::Shown,
+                "Hidden" => Cursor::Hidden,
+                _ => return Err("unknown cursor".into()),
+            };
+        }
+        "buttons" => {
+            settings.buttons = match value {
+                "Nintendo" => Buttons::Nintendo,
+                "Xbox" => Buttons::Xbox,
+                _ => return Err("unknown buttons".into()),
+            };
+        }
+        "left_stick" => {
+            settings.left_stick = match value {
+                "CirclePad" => Stick::CirclePad,
+                "Dpad" => Stick::Dpad,
+                "Touch" => Stick::Touch,
+                _ => return Err("unknown left_stick".into()),
+            };
+        }
+        "dpad" => {
+            settings.dpad = match value {
+                "Dpad" => Dpad::Dpad,
+                "CirclePad" => Dpad::CirclePad,
+                "Touch" => Dpad::Touch,
+                _ => return Err("unknown dpad".into()),
+            };
+        }
+        "right_stick" => {
+            settings.right_stick = match value {
+                "Cursor" => RightStick::Cursor,
+                "CStick" => RightStick::CStick,
+                _ => return Err("unknown right_stick".into()),
+            };
+        }
+        "stretched" => {
+            settings.stretched = match value {
+                "Off" => Stretch::Off,
+                "Top" => Stretch::Top,
+                "Bottom" => Stretch::Bottom,
+                "Both" => Stretch::Both,
+                _ => return Err("unknown stretched".into()),
+            };
+        }
+        "touch_controls" => {
+            settings.touch_controls = match value {
+                "auto" => TouchControls::Auto,
+                "true" | "on" => TouchControls::On,
+                "false" | "off" => TouchControls::Off,
+                _ => return Err("unknown touch_controls".into()),
+            };
+        }
+        "advanced-reset" if value == "default" => settings.advanced = None,
+        _ if id.starts_with("advanced:") => {
+            let key = &id["advanced:".len()..];
+            let mut advanced = settings.advanced.clone().unwrap_or_default();
+            if !set_advanced(&mut advanced, key, value) {
+                return Err("unknown advanced setting or invalid value".into());
+            }
+            settings.advanced = Some(advanced);
+        }
+        _ => return Err("unknown global setting".into()),
+    }
+    settings::save(&path, &settings);
+    Ok(())
+}
+
+/// Flattened global advanced values for the launcher Settings page
+/// (`advanced:<key>` → string), plus whether Settings has an explicit override.
+pub fn global_advanced_snapshot(internal: &Path) -> Result<String, String> {
+    let settings: Settings = settings::load(&internal.join("config").join("settings.toml"));
+    let advanced = settings.advanced.clone().unwrap_or_default();
+    let mut rows = serde_json::Map::new();
+    rows.insert("override".into(), json!(settings.advanced.is_some()));
+    for (key, _, _) in ADVANCED {
+        rows.insert(
+            format!("advanced:{key}"),
+            json!(advanced_value(&advanced, key).expect("known advanced setting")),
+        );
+    }
+    serde_json::to_string(&Value::Object(rows)).map_err(|error| error.to_string())
 }
 
 /// Removes only per-game settings; saves, shader data, the ROM and global config stay put.
@@ -589,6 +968,72 @@ mod tests {
     }
 
     #[test]
+    fn global_advanced_applies_until_a_game_overrides_it() {
+        let fixture = Fixture::new();
+        let folder = fixture.folder();
+        let internal = &fixture.0;
+        set(
+            &folder,
+            internal,
+            "global:advanced:frame_skip",
+            "2",
+        )
+        .unwrap();
+        let encoded = global_advanced_snapshot(internal).unwrap();
+        let global: Value = serde_json::from_str(&encoded).unwrap();
+        assert_eq!(global["override"], true);
+        assert_eq!(global["advanced:frame_skip"], "2");
+
+        let before: Value = serde_json::from_str(&snapshot(&folder, internal).unwrap()).unwrap();
+        let frame_skip = before["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == "advanced:frame_skip")
+            .unwrap();
+        // Global wins over the profile's frame_skip = 1 while the game has no override.
+        assert_eq!(frame_skip["value"], "2");
+        assert_eq!(frame_skip["followsDefault"], true);
+
+        set(&folder, internal, "advanced:frame_skip", "3").unwrap();
+        let after: Value = serde_json::from_str(&snapshot(&folder, internal).unwrap()).unwrap();
+        let frame_skip = after["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == "advanced:frame_skip")
+            .unwrap();
+        assert_eq!(frame_skip["value"], "3");
+        assert_eq!(frame_skip["followsDefault"], false);
+
+        set(&folder, internal, "advanced-reset", "default").unwrap();
+        let reset: Value = serde_json::from_str(&snapshot(&folder, internal).unwrap()).unwrap();
+        let frame_skip = reset["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == "advanced:frame_skip")
+            .unwrap();
+        assert_eq!(frame_skip["value"], "2");
+        assert_eq!(frame_skip["followsDefault"], true);
+
+        set(&folder, internal, "global:advanced-reset", "default").unwrap();
+        let cleared = global_advanced_snapshot(internal).unwrap();
+        let global: Value = serde_json::from_str(&cleared).unwrap();
+        assert_eq!(global["override"], false);
+        let profile_again: Value =
+            serde_json::from_str(&snapshot(&folder, internal).unwrap()).unwrap();
+        let frame_skip = profile_again["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == "advanced:frame_skip")
+            .unwrap();
+        assert_eq!(frame_skip["value"], "1");
+        fixture.drop_fixture();
+    }
+
+    #[test]
     fn snapshot_resolves_profile_and_global_defaults_then_persists_overrides() {
         let fixture = Fixture::new();
         let folder = fixture.folder();
@@ -609,6 +1054,45 @@ mod tests {
         );
         assert_eq!(
             rows.iter().find(|row| row["id"] == "frame_cap").unwrap()["followsDefault"],
+            true
+        );
+        assert_eq!(
+            rows.iter().find(|row| row["id"] == "frame_cap").unwrap()["requiresRestart"],
+            false
+        );
+        let frame_choices: Vec<&str> = rows
+            .iter()
+            .find(|row| row["id"] == "frame_cap")
+            .unwrap()["choices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|choice| choice["value"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            frame_choices,
+            vec!["default", "15", "20", "30", "40", "45", "60"]
+        );
+        assert_eq!(
+            rows.iter()
+                .find(|row| row["id"] == "advanced:frame_skip")
+                .unwrap()["requiresRestart"],
+            false
+        );
+        assert_eq!(
+            rows.iter()
+                .find(|row| row["id"] == "advanced:fast")
+                .unwrap()["requiresRestart"],
+            true
+        );
+        assert_eq!(
+            rows.iter().find(|row| row["id"] == "language").unwrap()["requiresRestart"],
+            true
+        );
+        assert_eq!(
+            rows.iter()
+                .find(|row| row["id"] == "global:resolution")
+                .unwrap()["requiresRestart"],
             true
         );
         assert_eq!(

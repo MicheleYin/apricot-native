@@ -133,6 +133,7 @@ final class StatsView {
                 })
                 .create();
         openDialog = dialog;
+        PocketUi.onShow(dialog, null);
         dialog.show();
         refresh(activity, fpsLine, pace, graph, tiles, config);
     }
@@ -191,15 +192,15 @@ final class StatsView {
     }
 
     private static void showFrameCapPicker(Activity activity, Host host) {
-        final String[] labels = {"20 FPS", "30 FPS", "60 FPS"};
-        final int[] values = {20, 30, 60};
-        PocketUi.dialog(activity)
-                .setTitle("Frame cap")
-                .setItems(labels, (dialog, which) -> {
-                    if (host != null) host.setFrameCap(values[which]);
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
+        final String[] labels = {
+                "15 FPS", "20 FPS", "30 FPS", "40 FPS", "45 FPS", "60 FPS"
+            };
+        final int[] values = {15, 20, 30, 40, 45, 60};
+        PocketUi.choose(activity, "Frame cap", labels, -1, which -> {
+            if (host != null && which >= 0 && which < values.length) {
+                host.setFrameCap(values[which]);
+            }
+        });
     }
 
     private interface PresetPick {
@@ -215,14 +216,11 @@ final class StatsView {
             labels[i] = StatsConfig.label(presets[i]);
             if (presets[i] == current) selected = i;
         }
-        PocketUi.dialog(activity)
-                .setTitle("Stats layout")
-                .setSingleChoiceItems(labels, selected, (dialog, which) -> {
-                    if (pick != null) pick.onChosen(presets[which]);
-                    dialog.dismiss();
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
+        PocketUi.choose(activity, "Stats layout", labels, selected, which -> {
+            if (pick != null && which >= 0 && which < presets.length) {
+                pick.onChosen(presets[which]);
+            }
+        });
     }
 
     private static String readSocTemp() {
@@ -300,9 +298,9 @@ final class StatsView {
 
         FrameGraphView(Context context) {
             super(context);
-            bar.setColor(0xFFCD8930);
-            aim.setColor(0xFF704E28);
-            back.setColor(0xFFFFF0C2);
+            // Peanuts StatsView / HistogramSpan: dark well, level-coloured bars.
+            aim.setColor(0xFF4CAF50);
+            back.setColor(0xFF1C1610);
         }
 
         void setSamples(float[] samples, Float aimMs) {
@@ -322,9 +320,9 @@ final class StatsView {
             int start = Math.max(0, samples.length - 60);
             int count = samples.length - start;
             float target = aimMs == null ? 0f : aimMs;
-            float scale = Math.max(1f, target * 1.5f);
-            for (int i = start; i < samples.length; i++) {
-                scale = Math.max(scale, samples[i]);
+            if (!(target > 0f)) {
+                Float median = FrameStats.medianMs(samples);
+                if (median != null) target = median;
             }
             float gap = count > 1 ? 1f : 0f;
             float barWidth = (width - 16f - gap * (count - 1)) / count;
@@ -333,12 +331,16 @@ final class StatsView {
             float chartHeight = height - 16f;
             for (int i = 0; i < count; i++) {
                 float ms = samples[start + i];
-                float barHeight = Math.min(1f, ms / scale) * chartHeight;
+                int lv = FrameStats.level(ms, target);
+                int bk = FrameStats.bucket(ms, target);
+                float barHeight = chartHeight * (bk + 1) / (float) FrameStats.BUCKETS;
+                bar.setColor(FrameStats.barColor(lv));
                 float x = left + i * (barWidth + gap);
                 canvas.drawRect(x, bottom - barHeight, x + barWidth, bottom, bar);
             }
-            if (aimMs != null) {
-                float y = bottom - Math.min(1f, aimMs / scale) * chartHeight;
+            // Target sits at half height: bars scale to 2× target (Peanuts bucket).
+            if (target > 0f) {
+                float y = bottom - 0.5f * chartHeight;
                 canvas.drawRect(left, y, width - 8f, y + 2f, aim);
             }
         }
