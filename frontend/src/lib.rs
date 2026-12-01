@@ -134,7 +134,13 @@ fn external_text_input(request: &zakuro_core::services::keyboard::Request) -> Op
 /// takes up the game's options: the draws they leave out, on top of
 /// ZAKURO_DROP_DRAWS, the bottom screen's rate and skipping, and the right
 /// eye's.
-fn apply_options(system: &mut System, game: &GameSettings, profile: &Profile, base: &str) {
+fn apply_options(
+    system: &mut System,
+    game: &GameSettings,
+    profile: &Profile,
+    base: &str,
+    global_advanced: &Option<Advanced>,
+) {
     let mut rules = vec![base.to_owned()];
     let mut full_rate = false;
     for option in &profile.options {
@@ -146,7 +152,7 @@ fn apply_options(system: &mut System, game: &GameSettings, profile: &Profile, ba
     }
     zakuro_gpu::set_drops(&rules.join(","));
     system.set_bottom_full_rate(full_rate);
-    let advanced = Advanced::of(game, profile);
+    let advanced = Advanced::of(game, profile, global_advanced);
     system.set_skip_bottom(advanced.skip_bottom);
     system.set_skip_right_eye(advanced.skip_right_eye);
 }
@@ -256,10 +262,10 @@ pub fn run(mut args: Vec<String>) {
         zakuro_core::services::cfg::REGION_USA
     };
     let profile = profile::find(&profile::titles_dir(), title_id_of(&path)).unwrap_or_default();
-    let advanced = Advanced::of(&game, &profile);
-    advanced.export();
     let settings_path = settings::config_dir().join("settings.toml");
     let mut settings: Settings = settings::load(&settings_path);
+    let advanced = Advanced::of(&game, &profile, &settings.advanced);
+    advanced.export();
     let global_controls = (settings.layout, settings.swapped, settings.frame_cap);
     // the old default, which games put in every name field
     if settings.name == "Zakuro" {
@@ -343,7 +349,7 @@ pub fn run(mut args: Vec<String>) {
     let title = if profile.name.is_empty() { format!("{title_id:016X}") } else { profile.name.clone() };
     log::info!("Apricot Native {}, {title}, {} options", env!("CARGO_PKG_VERSION"), profile.options.len());
     let base_drops = std::env::var("ZAKURO_DROP_DRAWS").unwrap_or_default();
-    apply_options(&mut system, &game, &profile, &base_drops);
+    apply_options(&mut system, &game, &profile, &base_drops, &settings.advanced);
     let mut probe = probing.then(|| probe::Probe::new(title_id, args.get(1).and_then(|frames| frames.parse().ok()).unwrap_or(3600)));
     if probe.is_none() {
         apply_power(settings.power);
@@ -623,8 +629,8 @@ pub fn run(mut args: Vec<String>) {
                                     &mut settings,
                                     &mut game,
                                 );
-                                apply_options(&mut system, &game, &profile, &base_drops);
-                                let advanced = Advanced::of(&game, &profile);
+                                apply_options(&mut system, &game, &profile, &base_drops, &settings.advanced);
+                                let advanced = Advanced::of(&game, &profile, &settings.advanced);
                                 (most_skipped, shown_only) = (
                                     fixed_skip.unwrap_or(advanced.frame_skip),
                                     advanced.shown_only,
@@ -669,8 +675,8 @@ pub fn run(mut args: Vec<String>) {
                 Action::None => {}
                 Action::Redraw => menu_drawn = false,
                 Action::Changed => {
-                    apply_options(&mut system, &game, &profile, &base_drops);
-                    let advanced = Advanced::of(&game, &profile);
+                    apply_options(&mut system, &game, &profile, &base_drops, &settings.advanced);
+                    let advanced = Advanced::of(&game, &profile, &settings.advanced);
                     (most_skipped, shown_only) = (fixed_skip.unwrap_or(advanced.frame_skip), advanced.shown_only);
                     apply_power(settings.power);
                     menu_drawn = false;

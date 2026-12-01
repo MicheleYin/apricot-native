@@ -28,15 +28,28 @@ public final class PageModelsTest {
         serializedSettings.put("name", "Player");
         serializedSettings.put("gpu_backend", "auto");
         serializedSettings.put("gpu_driver", "system");
+        serializedSettings.put("advanced_override", "true");
+        serializedSettings.put("advanced:frame_skip", "2");
+        serializedSettings.put("advanced:skip_bottom", "true");
+        serializedSettings.put("advanced:fast", "false");
         List<PageModels.Section> sections = PageModels.deviceSettings(new PageModels.DeviceValues(
                 "portrait", "SixteenNine", "2.5", "false", "bottom-on-second", "bottom",
                 "false", "/storage/games", "Total  ·  1.2 GB\n00040000  ·  800 MB",
                 "Selected game folder", false, serializedSettings));
 
         check(sectionIds(sections).equals(Arrays.asList(
-                "library", "storage", "display", "performance", "controls", "system",
+                "library", "storage", "display", "performance", "advanced", "controls", "system",
                 "app", "help", "about")),
-                "global settings hub includes App, Help, and About");
+                "global settings hub includes Advanced, App, Help, and About");
+        check(itemIds(sections, "advanced").containsAll(Arrays.asList(
+                "advanced:frame_skip", "advanced:skip_bottom", "advanced:fast", "advanced-reset")),
+                "Advanced exposes global speed-hack defaults and a reset action");
+        setting(sections, "advanced", "advanced:frame_skip", "2", "0", "1", "2", "3");
+        setting(sections, "advanced", "advanced:skip_bottom", "true", "false", "true");
+        setting(sections, "advanced", "advanced:fast", "false", "false", "true");
+        check(item(sections, "advanced", "advanced-reset") instanceof PageModels.Action
+                && item(sections, "advanced", "advanced-reset").enabled,
+                "Reset advanced defaults is enabled when a global override exists");
         check(itemIds(sections, "performance").equals(Arrays.asList(
                 "gpu_backend", "gpu_driver", "install-gpu-driver", "remove-gpu-driver",
                 "frame_cap", "power", "interpolate_to", "show_performance",

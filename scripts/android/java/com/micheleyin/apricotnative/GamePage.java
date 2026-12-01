@@ -137,7 +137,9 @@ final class GamePage {
                 "saves", false, false),
         new Area(AREA_FILES, "Files", "Game, save, and build data folders.", "storage", false, true),
         new Area(AREA_HELP, "Help", "Game logs, diagnostics, and report.", "info", false, false),
-        new Area(AREA_ADVANCED, "Advanced", "Advanced per-game settings.", "settings", true, false)
+        new Area(AREA_ADVANCED, "Advanced",
+                "Per-game advanced overrides. Without an override, Settings › Advanced applies.",
+                "settings", true, false)
     };
 
     /** Tag on the primary Play / Build action for Y-to-Play (Peanuts GamePage.playKey). */

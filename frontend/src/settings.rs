@@ -249,6 +249,9 @@ pub struct Settings {
     pub touch_controls: TouchControls,
     /// the owner's name games are told.
     pub name: String,
+    /// Global advanced speed hacks: used by every game that has no per-game
+    /// advanced override (then the title profile, then built-in defaults).
+    pub advanced: Option<Advanced>,
 }
 
 impl Default for Settings {
@@ -281,6 +284,7 @@ impl Default for Settings {
             reverse_tilt_y: false,
             touch_controls: TouchControls::default_for_platform(),
             name: "Player".into(),
+            advanced: None,
         }
     }
 }
@@ -518,10 +522,18 @@ impl Default for Advanced {
 }
 
 impl Advanced {
-    /// what a game runs with: the player's settings, else its profile's, else
-    /// the defaults.
-    pub fn of(game: &GameSettings, profile: &crate::profile::Profile) -> Advanced {
-        game.advanced.clone().or_else(|| profile.advanced.clone()).unwrap_or_default()
+    /// What a game runs with: per-game override, else global Settings advanced,
+    /// else the title profile's, else built-in defaults.
+    pub fn of(
+        game: &GameSettings,
+        profile: &crate::profile::Profile,
+        global: &Option<Advanced>,
+    ) -> Advanced {
+        game.advanced
+            .clone()
+            .or_else(|| global.clone())
+            .or_else(|| profile.advanced.clone())
+            .unwrap_or_default()
     }
 
     /// these with every speed hack a game could trip over off, and those that

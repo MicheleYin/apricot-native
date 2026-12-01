@@ -224,7 +224,8 @@ final class PauseMenu {
             LinearLayout page = PocketUi.page(activity);
             page.addView(PocketUi.heading(activity, "Advanced"));
             page.addView(PocketUi.small(activity,
-                            "Most of these need a restart. Reset advanced clears this game's overrides."),
+                            "Most of these need a restart. Reset advanced clears this game's "
+                                    + "overrides so Settings › Advanced applies again."),
                     PocketUi.gapTop(activity, PocketUi.SPACE_2));
             Map<String, List<JSONObject>> grouped = new LinkedHashMap<>();
             for (int i = 0; i < rows.length(); i++) {
