@@ -1672,7 +1672,7 @@ public final class Launcher extends Activity {
             gameSettingsNavFocused = false;
         }
         String encoded = GameSettingsBridge.snapshot(folder.getAbsolutePath(),
-                getFilesDir().getAbsolutePath());
+                getFilesDir().getAbsolutePath(), GpuDriver.selectedId(this));
         if (encoded == null) {
             Toast.makeText(this, "Could not read this game's settings", Toast.LENGTH_LONG).show();
             showLegacyGameSettingsFallback(folder);
@@ -1763,7 +1763,9 @@ public final class Launcher extends Activity {
                     + "Changes apply to this game only. Apricot Native " + version()
                     + "\nD-pad: move · A / Enter: choose · B / Back: return · L1 / R1: other area · Y: Play.";
             if (GamePage.AREA_GRAPHICS.equals(areaId)) {
-                note += "\nGraphics groups Picture (layout) and Speed (frame cap). Aspect, resolution, and interpolation stay global under Settings.";
+                note += "\nGraphics groups Picture (layout, GPU backend / driver) and Speed (frame cap). "
+                        + "Default for GPU follows Settings › Performance. Aspect, resolution, and "
+                        + "interpolation stay global under Settings. Install drivers there too.";
             }
             if (GamePage.AREA_CONTROLS.equals(areaId)) {
                 note += "\nUse Button mapping below to capture controller buttons for each 3DS face / shoulder key.";
@@ -2419,7 +2421,8 @@ public final class Launcher extends Activity {
             Toast.makeText(this, "Close this game before changing its settings", Toast.LENGTH_LONG).show();
             return;
         }
-        String encoded = GameSettingsBridge.snapshot(folder.getAbsolutePath(), getFilesDir().getAbsolutePath());
+        String encoded = GameSettingsBridge.snapshot(folder.getAbsolutePath(),
+                getFilesDir().getAbsolutePath(), GpuDriver.selectedId(this));
         if (encoded == null) {
             Toast.makeText(this, "Could not read this game's settings", Toast.LENGTH_LONG).show();
             return;
@@ -2829,7 +2832,7 @@ public final class Launcher extends Activity {
     private void refreshGameSettingsRowsInPlace(File folder) {
         if (gameSettingsPage == null || folder == null) return;
         String encoded = GameSettingsBridge.snapshot(folder.getAbsolutePath(),
-                getFilesDir().getAbsolutePath());
+                getFilesDir().getAbsolutePath(), GpuDriver.selectedId(this));
         if (encoded == null) return;
         try {
             JSONObject snapshot = new JSONObject(encoded);
@@ -3786,8 +3789,21 @@ public final class Launcher extends Activity {
         }
         intent.putExtra("orientation", prefs().getString("orientation", "auto"));
         String gpuBackend = serializedSetting("gpu_backend", "\"auto\"");
+        String gpuDriverId = GpuDriver.selectedId(this);
+        try {
+            Builder.ensureNative();
+            String resolved = GameSettingsBridge.resolveGpu(folder.getAbsolutePath(),
+                    getFilesDir().getAbsolutePath(), gpuDriverId);
+            if (resolved != null) {
+                JSONObject gpu = new JSONObject(resolved);
+                gpuBackend = gpu.optString("backend", gpuBackend);
+                gpuDriverId = gpu.optString("driver", gpuDriverId);
+            }
+        } catch (Exception | LinkageError ignored) {
+            // Fall back to global Settings when the bridge is unavailable.
+        }
         intent.putExtra("gpu_backend", gpuBackend);
-        GpuDriver.Info gpuDriver = GpuDriver.selected(this);
+        GpuDriver.Info gpuDriver = GpuDriver.byId(this, gpuDriverId);
         if (gpuDriver != null) {
             intent.putExtra("gpu_driver", gpuDriver.dir.getAbsolutePath());
             intent.putExtra("gpu_driver_label", gpuDriver.label());
