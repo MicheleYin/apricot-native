@@ -3997,12 +3997,16 @@ public final class Launcher extends Activity {
         }
     };
 
-    /** Push Builder progress into Build page, library cards, game page, and second screen. */
+    /**
+     * Push Builder progress into library cards, game page, and second screen.
+     * Live ticks update existing views in place (Peanuts {@code updateBuildCard});
+     * a full {@link #updateGameList()} rebuild only when the set of cards changes —
+     * otherwise covers flash as {@link PocketUi#enter} re-runs on every percent tick.
+     */
     private void publishLiveBuildProgress(boolean structureChanged) {
-        if (structureChanged || libraryFilter == LibraryReadiness.FILTER_BUILDING
-                || libraryPage == null) {
+        if (libraryPage == null || structureChanged || !isBuildProgressVisible()) {
             updateGameList();
-        } else if (isBuildProgressVisible()) {
+        } else {
             String activeId = activeBuildLibraryId();
             int percent = liveBuildPercent();
             String statusLabel = percent >= 0
@@ -4010,15 +4014,37 @@ public final class Launcher extends Activity {
                     : (buildCurrentStatus.isEmpty() ? "Building" : buildCurrentStatus);
             String detail = !buildProgressNote.isEmpty() ? buildProgressNote : buildCurrentStatus;
             libraryPage.updateLiveProgress(pinnedBuildProgress(), activeId, percent,
-                    buildCurrentIndeterminate, statusLabel, detail);
+                    buildCurrentIndeterminate, statusLabel, detail, buildingCountLabel());
             styleLibraryFilterChips();
-        } else {
-            updateGameList();
         }
         if (gameOverviewVisible) {
-            renderGameOverview();
+            if (structureChanged) {
+                renderGameOverview();
+            } else {
+                updateGameOverviewBuildProgress();
+            }
         }
         updateLauncherSecondDisplay();
+    }
+
+    /** In-place game-page build strip / status (avoids re-decoding the cover every tick). */
+    private void updateGameOverviewBuildProgress() {
+        File folder = activeGamePageFolder;
+        if (folder == null || devicePage == null) return;
+        boolean buildingGame = isLibraryGameBuilding(folder.getName());
+        if (!buildingGame) {
+            renderGameOverview();
+            return;
+        }
+        int livePercent = isActiveBuildTarget(folder.getName()) ? liveBuildPercent() : -1;
+        String launchStatus = livePercent >= 0
+                ? PocketUi.joined("Building", livePercent + " %")
+                : (buildCurrentStatus.isEmpty() ? "Building…" : buildCurrentStatus);
+        String detail = !buildProgressNote.isEmpty() ? buildProgressNote : buildCurrentStatus;
+        if (!GamePage.updateLiveBuild(devicePage, launchStatus, detail, livePercent,
+                buildCurrentIndeterminate || livePercent < 0)) {
+            renderGameOverview();
+        }
     }
 
     private static String dumpBuildKey(File entry) {
