@@ -340,11 +340,14 @@ final class PageModels {
                 values.secondDisplayAvailable));
         display.add(setting("screens", "Screens",
                 values.secondDisplayAvailable
-                        ? "With a second display, the bottom screen can go on it by itself."
+                        ? "Bottom on the second: one 3DS screen per panel. Both on this display: "
+                                + "single-panel layouts (Big top, Side by side, …) on the main "
+                                + "screen — use when docked to a monitor or you want both together."
                         : "For handhelds with a second display. This one has one.",
                 values.screens, choices("Bottom on the second", "bottom-on-second",
-                        "Both on this one", "both"),
-                "second display bottom both screens", values.secondDisplayAvailable));
+                        "Both on this display", "both"),
+                "second display bottom both screens docked monitor layout",
+                values.secondDisplayAvailable));
         display.add(setting("paused-menu-screen", "Paused menu screen",
                 values.secondDisplayAvailable
                         ? "Show the in-game menu over the bottom screen while paused. Both game screens stay in place; B, Back or Menu resumes the game."

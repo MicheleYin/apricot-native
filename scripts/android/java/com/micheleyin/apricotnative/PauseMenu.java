@@ -95,11 +95,12 @@ final class PauseMenu {
             AtomicReference<String> action, CountDownLatch done) {
         File folder = gameFolder(activity);
         String title = folder == null ? "Settings" : folder.getName();
+        boolean secondAvailable = DisplayScreens.available(activity);
+        boolean dualActive = SecondScreen.isShowing();
         LinearLayout page = PocketUi.page(activity);
         // Dialog title is already "Settings"; keep only the paused subtitle here.
         page.addView(PocketUi.small(activity, PocketUi.joined("Paused", title)));
-        page.addView(PocketUi.small(activity,
-                        "Same Orchard Mist cards as the launcher. Live settings apply on resume; others ask to restart."),
+        page.addView(PocketUi.small(activity, pictureHint(secondAvailable, dualActive)),
                 PocketUi.gapTop(activity, PocketUi.SPACE_2));
 
         Runnable requestRestart = () -> confirmDanger(activity, "Restart to apply?",
@@ -107,7 +108,8 @@ final class PauseMenu {
                 () -> finish(ACTION_RESET, action, done));
 
         if (folder != null) {
-            addSettingSections(activity, page, folder, changed, requestRestart);
+            addSettingSections(activity, page, folder, changed, requestRestart, action, done,
+                    secondAvailable, dualActive);
         }
 
         page.addView(PocketUi.section(activity, "Game"),
@@ -166,8 +168,25 @@ final class PauseMenu {
         dialog.show();
     }
 
+    private static String pictureHint(boolean secondAvailable, boolean dualActive) {
+        if (dualActive) {
+            return "Second display is active: one 3DS screen per panel. "
+                    + "Screens → Both on this display puts both on the main panel "
+                    + "(layouts like Big top / Side by side). Screen order only swaps.";
+        }
+        if (secondAvailable) {
+            return "Both screens are on this display, so Screen layout applies. "
+                    + "Screens can send the bottom screen to the second panel. "
+                    + "Live settings apply on resume; others ask to restart.";
+        }
+        return "Same Orchard Mist cards as the launcher. Live settings apply on resume; "
+                + "others ask to restart.";
+    }
+
     private static void addSettingSections(Game activity, LinearLayout page, File folder,
-            AtomicBoolean changed, Runnable requestRestart) {
+            AtomicBoolean changed, Runnable requestRestart,
+            AtomicReference<String> action, CountDownLatch done,
+            boolean secondAvailable, boolean dualActive) {
         String encoded = GameSettingsBridge.snapshot(folder.getAbsolutePath(),
                 activity.getFilesDir().getAbsolutePath(), GpuDriver.selectedId(activity));
         if (encoded == null) {
@@ -178,9 +197,11 @@ final class PauseMenu {
         try {
             JSONObject snapshot = new JSONObject(encoded);
             JSONArray rows = snapshot.getJSONArray("rows");
+            adaptPictureRows(rows, secondAvailable, dualActive);
             Map<String, List<JSONObject>> grouped = new LinkedHashMap<>();
             for (int i = 0; i < rows.length(); i++) {
                 JSONObject row = rows.getJSONObject(i);
+                if (row.optBoolean("hide", false)) continue;
                 String section = row.getString("section");
                 if (!("Picture".equals(section) || "Speed".equals(section)
                         || "Profile options".equals(section)
@@ -197,7 +218,8 @@ final class PauseMenu {
                         PocketUi.gapTop(activity, PocketUi.SECTION_GAP));
                 LinearLayout card = PocketUi.listCard(activity);
                 for (JSONObject row : entry.getValue()) {
-                    card.addView(settingRow(activity, folder, row, changed, requestRestart).view);
+                    card.addView(settingRow(activity, folder, row, changed, requestRestart,
+                            action, done).view);
                 }
                 page.addView(card, PocketUi.gapTop(activity, PocketUi.SPACE_2));
             }
@@ -205,6 +227,47 @@ final class PauseMenu {
             page.addView(PocketUi.small(activity, "Could not build the settings list."),
                     PocketUi.gapTop(activity, PocketUi.SPACE_2));
         }
+    }
+
+    /**
+     * Dual-screen sessions only honour swap / fill / aspect for picture placement.
+     * Single-panel layouts need Screens → Both on this display. Hide dual-only rows
+     * on one-screen devices.
+     */
+    private static void adaptPictureRows(JSONArray rows, boolean secondAvailable,
+            boolean dualActive) throws Exception {
+        for (int i = 0; i < rows.length(); i++) {
+            JSONObject row = rows.getJSONObject(i);
+            String id = row.getString("id");
+            if ("global:screens".equals(id)) {
+                row.put("hide", !secondAvailable);
+                continue;
+            }
+            if ("global:stretched".equals(id)) {
+                // Fill-each-display only affects a live second window / DualStack.
+                row.put("hide", !dualActive);
+                continue;
+            }
+            if (!"layout".equals(id) || !dualActive) {
+                continue;
+            }
+            row.put("label", "Screen order");
+            String current = row.optString("value", "big-top");
+            boolean swapped = "swapped".equals(current) || "bottom-only".equals(current);
+            row.put("value", swapped ? "swapped" : "big-top");
+            row.put("followsDefault", false);
+            JSONArray choices = new JSONArray();
+            choices.put(choiceJson("Top on this display", "big-top"));
+            choices.put(choiceJson("Bottom on this display", "swapped"));
+            row.put("choices", choices);
+        }
+    }
+
+    private static JSONObject choiceJson(String label, String value) throws Exception {
+        JSONObject choice = new JSONObject();
+        choice.put("label", label);
+        choice.put("value", value);
+        return choice;
     }
 
     private static void showAdvanced(Game activity, File folder, AtomicBoolean changed,
@@ -243,7 +306,8 @@ final class PauseMenu {
                 LinearLayout sectionCard = PocketUi.listCard(activity);
                 for (JSONObject row : entry.getValue()) {
                     sectionCard.addView(
-                            settingRow(activity, folder, row, changed, requestRestart).view);
+                            settingRow(activity, folder, row, changed, requestRestart,
+                                    null, null).view);
                 }
                 page.addView(sectionCard, PocketUi.gapTop(activity, PocketUi.SPACE_2));
             }
@@ -275,7 +339,8 @@ final class PauseMenu {
     }
 
     private static PocketUi.Setting settingRow(Game activity, File folder, JSONObject row,
-            AtomicBoolean changed, Runnable requestRestart) throws Exception {
+            AtomicBoolean changed, Runnable requestRestart,
+            AtomicReference<String> action, CountDownLatch done) throws Exception {
         String id = row.getString("id");
         String label = row.getString("label");
         String value = row.getString("value");
@@ -308,6 +373,9 @@ final class PauseMenu {
                                 id,
                                 choiceValues.get(which));
                         if (ok) {
+                            if ("global:screens".equals(id)) {
+                                applyScreensLive(activity, choiceValues.get(which));
+                            }
                             changed.set(true);
                             selected[0] = which;
                             MenuFeel.select(view);
@@ -315,6 +383,14 @@ final class PauseMenu {
                                     needsRestart));
                             if (needsRestart && requestRestart != null) {
                                 requestRestart.run();
+                            } else if ("global:screens".equals(id) && action != null && done != null) {
+                                Toast.makeText(activity,
+                                        "both".equals(choiceValues.get(which))
+                                                ? "Both screens on this display"
+                                                : "Bottom screen on the second display",
+                                        Toast.LENGTH_SHORT).show();
+                                // Close so layout::shown reloads with/without second_window.
+                                finish(ACTION_CHANGED, action, done);
                             }
                         } else {
                             Toast.makeText(activity, "Could not save setting",
@@ -323,6 +399,15 @@ final class PauseMenu {
                     });
         }).chevron(activity).value(shown);
         return hold[0];
+    }
+
+    /** Match launcher Screens: flag file plus show/hide the companion Presentation. */
+    private static void applyScreensLive(Game activity, String value) {
+        if ("both".equals(value)) {
+            SecondScreen.hide();
+        } else if (DisplayScreens.available(activity)) {
+            SecondScreen.show(activity);
+        }
     }
 
     private static String displayValue(boolean follows, List<String> choiceLabels,
@@ -351,6 +436,7 @@ final class PauseMenu {
     private static String iconFor(String id, String section) {
         if (id.contains("gpu") || id.contains("layout") || id.contains("aspect")
                 || id.contains("resolution") || id.contains("smooth")
+                || id.contains("screens") || id.contains("stretched")
                 || "Picture".equals(section)) {
             return id.contains("gpu") ? "gauge" : "display";
         }

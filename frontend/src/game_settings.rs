@@ -362,6 +362,26 @@ pub fn snapshot(folder: &Path, internal: &Path, global_gpu_driver: &str) -> Resu
             .collect(),
     ));
 
+    // Dual-screen handhelds (Thor, RG DS): bottom on the companion display, or both
+    // on the activity display (docked / single-panel layouts). Flag file matches the
+    // launcher Screens setting; PauseMenu can apply it live by dismissing SecondScreen.
+    let one_screen = internal.join("config").join("one-screen").is_file();
+    rows.push(row(
+        "Picture",
+        "global:screens",
+        "Screens",
+        if one_screen {
+            "both"
+        } else {
+            "bottom-on-second"
+        },
+        false,
+        vec![
+            choice("Bottom on the second", "bottom-on-second"),
+            choice("Both on this display", "both"),
+        ],
+    ));
+
     rows.push(row(
         "Picture",
         "global:aspect",
@@ -384,6 +404,24 @@ pub fn snapshot(folder: &Path, internal: &Path, global_gpu_driver: &str) -> Resu
             choice("16:9", "SixteenNine"),
             choice("Stretch", "Stretch"),
             choice("Crop", "Crop"),
+        ],
+    ));
+    rows.push(row(
+        "Picture",
+        "global:stretched",
+        "Fill each display",
+        match global.stretched {
+            Stretch::Off => "Off",
+            Stretch::Top => "Top",
+            Stretch::Bottom => "Bottom",
+            Stretch::Both => "Both",
+        },
+        false,
+        vec![
+            choice("Off", "Off"),
+            choice("Top only", "Top"),
+            choice("Bottom only", "Bottom"),
+            choice("Both", "Both"),
         ],
     ));
     let resolution = if (global.resolution - 1.0).abs() < 0.01 {
@@ -913,6 +951,22 @@ fn set_global(internal: &Path, id: &str, value: &str) -> Result<(), String> {
                 _ => return Err("unknown aspect".into()),
             };
         }
+        "screens" => {
+            let flag = internal.join("config").join("one-screen");
+            match value {
+                "both" => {
+                    if let Some(parent) = flag.parent() {
+                        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+                    }
+                    std::fs::File::create(&flag).map_err(|error| error.to_string())?;
+                }
+                "bottom-on-second" => {
+                    let _ = std::fs::remove_file(&flag);
+                }
+                _ => return Err("unknown screens mode".into()),
+            }
+            return Ok(());
+        }
         "resolution" => {
             let scale = value.parse::<f32>().map_err(|_| "invalid resolution")?;
             if !(1.0..=3.5).contains(&scale) {
@@ -1248,6 +1302,33 @@ mod tests {
                 .unwrap()["requiresRestart"],
             true
         );
+        assert_eq!(
+            rows.iter()
+                .find(|row| row["id"] == "global:screens")
+                .unwrap()["value"],
+            "bottom-on-second"
+        );
+        assert_eq!(
+            rows.iter()
+                .find(|row| row["id"] == "global:stretched")
+                .unwrap()["value"],
+            "Off"
+        );
+        set(&folder, internal, "global:screens", "both").unwrap();
+        assert!(internal.join("config").join("one-screen").is_file());
+        let with_both: Value =
+            serde_json::from_str(&snapshot(&folder, internal, "system").unwrap()).unwrap();
+        assert_eq!(
+            with_both["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["id"] == "global:screens")
+                .unwrap()["value"],
+            "both"
+        );
+        set(&folder, internal, "global:screens", "bottom-on-second").unwrap();
+        assert!(!internal.join("config").join("one-screen").is_file());
         assert_eq!(
             rows.iter()
                 .find(|row| row["id"] == "option:test_option")

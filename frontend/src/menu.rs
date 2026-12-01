@@ -306,8 +306,21 @@ fn step<T: Copy + PartialEq>(values: &[T], current: T, by: isize) -> T {
     values[(at + by).rem_euclid(values.len() as isize) as usize]
 }
 
+fn dual_panel() -> bool {
+    zakuro_gpu::second_window() || zakuro_gpu::stacked()
+}
+
 fn label(field: Field, settings: &Settings, game: &GameSettings, profile: &Profile) -> (String, String) {
     let (name, value) = match field {
+        Field::Layout if dual_panel() => (
+            "Screen order",
+            if settings.swapped {
+                "Bottom on this display"
+            } else {
+                "Top on this display"
+            }
+            .into(),
+        ),
         Field::Layout => {
             let named = LAYOUTS.iter().find(|(layout, swapped, _)| (*layout, *swapped) == (settings.layout, settings.swapped));
             let value = match named {
@@ -431,6 +444,13 @@ fn label(field: Field, settings: &Settings, game: &GameSettings, profile: &Profi
 
 fn change(field: Field, by: isize, settings: &mut Settings, game: &mut GameSettings, profile: &Profile) {
     match field {
+        // Dual-screen / DualStack: only swap order is visible; single-panel layouts
+        // need both screens on one window (Android Screens → Both on this display).
+        Field::Layout if dual_panel() => {
+            if by != 0 {
+                settings.swapped = !settings.swapped;
+            }
+        }
         Field::Layout => {
             let at = LAYOUTS.iter().position(|(layout, swapped, _)| (*layout, *swapped) == (settings.layout, settings.swapped));
             let at = at.or_else(|| LAYOUTS.iter().position(|(layout, ..)| *layout == settings.layout)).unwrap_or(0) as isize;
@@ -517,6 +537,9 @@ fn change(field: Field, by: isize, settings: &mut Settings, game: &mut GameSetti
 /// what the help under the list says about a field.
 fn help(field: Field, profile: &Profile) -> &str {
     match field {
+        Field::Layout if dual_panel() => {
+            "Dual-screen: one 3DS screen per panel. This only swaps which panel shows which. Use both screens on one display for Big top / Side by side."
+        }
         Field::Layout => "Where the screens go. A tap of L2 swaps them, FN or L3 with R1 switch to one big screen.",
         Field::Aspect => "The screens' shape: as on the 3DS, by whole pixels, 4:3, 16:10, 16:9, stretched, or the top one's sides cropped.",
         Field::Resolution => "How sharp the 3D is drawn, times the 3DS's own. Higher takes more GPU. Restart the game for it.",

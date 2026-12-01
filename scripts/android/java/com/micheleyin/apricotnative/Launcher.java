@@ -5886,8 +5886,10 @@ public final class Launcher extends Activity {
                         launcherSecondDisplay.settingChanged();
                     }
                 }), "bottom screen second display launcher companion android");
-        addSearchable(displayGroup, choice("Screens", second ? "With a second display, the bottom screen can go on it by itself." : "For handhelds with a second display. This one has one.",
-                new String[] {"Bottom on the second", "Both on this one"}, oneScreen().exists() ? 1 : 0, second,
+        addSearchable(displayGroup, choice("Screens", second
+                        ? "Bottom on the second: one 3DS screen per panel. Both on this display: single-panel layouts on the main screen (docked monitor or both together)."
+                        : "For handhelds with a second display. This one has one.",
+                new String[] {"Bottom on the second", "Both on this display"}, oneScreen().exists() ? 1 : 0, second,
                 which -> {
                     File flag = oneScreen();
                     if (which == 0) {
