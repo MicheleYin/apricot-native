@@ -222,18 +222,17 @@ final class LibraryPage {
     private final LinearLayout contentArea;
     private final ScrollView detailsScroll;
     private final LinearLayout detailsPane;
+    private final Button folderButton;
     private final Button continueButton;
     private final LinearLayout headerTools;
     private final HomeAction findAction;
     private final HomeAction sortAction;
     private final HomeAction viewAction;
     private final HomeAction buildAllAction;
-    private final HomeAction folderAction;
     private final HomeAction dockFindAction;
     private final HomeAction dockSortAction;
     private final HomeAction dockViewAction;
     private final HomeAction dockBuildAction;
-    private final HomeAction dockFolderAction;
     private final LinearLayout filters;
     private final LinearLayout list;
     private final TextView count;
@@ -285,6 +284,14 @@ final class LibraryPage {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         // App title lives in the Launcher bar (peanuts Home: brand only, no "Library" page header).
+        folderButton = PocketUi.button(context, model.folderActionLabel, PocketUi.Kind.QUIET,
+                view -> {
+                    if (callbacks != null) callbacks.onLibraryFolderAction();
+                });
+        folderButton.setCompoundDrawablesRelativeWithIntrinsicBounds(
+                PocketUi.icon(context, "pi_folder", PocketUi.textColor(context)), null, null, null);
+        folderButton.setCompoundDrawablePadding(PocketUi.dp(context, 6));
+
         LinearLayout tools = PocketUi.row(context);
         tools.setGravity(Gravity.CENTER_VERTICAL);
         HorizontalScrollView tabsScroll = new HorizontalScrollView(context);
@@ -303,6 +310,9 @@ final class LibraryPage {
                 PocketUi.icon(context, "pi_play", PocketUi.accentColor(context)), null, null, null);
         continueButton.setCompoundDrawablePadding(PocketUi.dp(context, 4));
         tools.addView(continueButton, PocketUi.wrap());
+        LinearLayout.LayoutParams folderParams = PocketUi.wrap();
+        folderParams.leftMargin = PocketUi.dp(context, PocketUi.SPACE_2);
+        tools.addView(folderButton, folderParams);
         page.addView(tools);
 
         headerTools = PocketUi.row(context);
@@ -312,15 +322,12 @@ final class LibraryPage {
         buildAllAction = homeAction("Build all", "ic_build", view -> {
             if (callbacks != null) callbacks.onBuildAll();
         });
-        folderAction = homeAction(model.folderActionLabel, "pi_folder", view -> {
-            if (callbacks != null) callbacks.onLibraryFolderAction();
-        });
         viewAction.icon.setOnLongClickListener(view -> {
             chooseView();
             return true;
         });
         for (HomeAction action : new HomeAction[] {
-                findAction, sortAction, viewAction, buildAllAction, folderAction}) {
+                findAction, sortAction, viewAction, buildAllAction}) {
             LinearLayout.LayoutParams actionParams = PocketUi.wrap();
             actionParams.leftMargin = PocketUi.dp(context, 2);
             actionParams.rightMargin = PocketUi.dp(context, 2);
@@ -373,9 +380,6 @@ final class LibraryPage {
         dockFindAction = addDockAction("Find", "ic_search", this::openDockFind);
         dockSortAction = addDockAction("Sort", "ic_sort", this::chooseSort);
         dockViewAction = addDockAction("Grid", viewIcon(HomeViews.GRID), this::cycleView);
-        dockFolderAction = addDockAction(model.folderActionLabel, "pi_folder", () -> {
-            if (callbacks != null) callbacks.onLibraryFolderAction();
-        });
         dockBuildAction = addDockAction("Build all", "ic_build", () -> {
             if (callbacks != null) callbacks.onBuildAll();
         });
@@ -725,10 +729,6 @@ final class LibraryPage {
         dockViewAction.label.setText(HomeViews.label(next.view));
         dockViewAction.icon.setImageDrawable(PocketUi.icon(context, viewIcon(next.view),
                 PocketUi.textColor(context)));
-        folderAction.label.setText(next.folderActionLabel);
-        folderAction.view.setContentDescription(next.folderActionLabel);
-        dockFolderAction.label.setText(next.folderActionLabel);
-        dockFolderAction.view.setContentDescription(next.folderActionLabel);
         boolean severalGames = next.allCount >= 2;
         boolean hasGames = next.allCount > 0;
         findAction.view.setVisibility(severalGames || !next.query.isEmpty()
@@ -741,7 +741,8 @@ final class LibraryPage {
         dockViewAction.view.setVisibility(hasGames ? View.VISIBLE : View.GONE);
         buildAllAction.view.setVisibility(next.showBuildAll ? View.VISIBLE : View.GONE);
         dockBuildAction.view.setVisibility(next.showBuildAll ? View.VISIBLE : View.GONE);
-        headerTools.setVisibility(next.dock && hasGames ? View.GONE : View.VISIBLE);
+        headerTools.setVisibility(next.dock || (!hasGames && !next.showBuildAll)
+                ? View.GONE : View.VISIBLE);
         list.setPadding(list.getPaddingLeft(), list.getPaddingTop(), list.getPaddingRight(),
                 next.dock && hasGames ? PocketUi.dp(context, 100) : 0);
         if ((!next.dock || next.allCount == 0) && dockFinding) closeDockFind();
@@ -770,6 +771,7 @@ final class LibraryPage {
             continueButton.setContentDescription("Continue playing " + continueItem.title);
         }
         count.setText(next.count);
+        folderButton.setText(next.folderActionLabel);
         filters.removeAllViews();
         filters.setVisibility(next.showFilterTabs ? View.VISIBLE : View.GONE);
         if (next.showFilterTabs) {

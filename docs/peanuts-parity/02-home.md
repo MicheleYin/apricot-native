@@ -8,7 +8,7 @@
 
 Five **views** (Grid / Row / Compact / Carousel / Covers), **sort** modes, phone **dock** (Find / Sort / View), **Continue** + **New**, **ZL/ZR** letter jump (+ letter rail), **FlipCovers** on view change, corner **cover marks** (ready / update / build / queue / New). Keep 3DS filter semantics. **Do not** implement BuildPill here (see [04-buildpill.md](04-buildpill.md)).
 
-**Implemented:** Grid / Row / Compact / Carousel / Covers (including Peanuts-style responsive Compact columns and smaller Compact cards); persisted view and sort; Last played / Name A-Z / Recently added / Play time; building-first order; toolbar Find / Sort / View and folder actions; a bottom dock on portrait phones; count-bearing underline tabs; a single-sheet Sort picker; Continue when a played, ready game is available; play-time tracking.
+**Implemented:** Grid / Row / Compact / Carousel / Covers (including Peanuts-style responsive Compact columns and smaller Compact cards); persisted view and sort; Last played / Name A-Z / Recently added / Play time; building-first order; toolbar Find / Sort / View actions; a bottom dock on portrait phones; count-bearing underline tabs; a single-sheet Sort picker; Continue when a played, ready game is available; play-time tracking.
 
 **Remaining:** A Home-view / grouped-sort setting, New cover marks, ZL/ZR letter jump (+ letter rail), FlipCovers transitions, pinch zoom, tablet split pane, and the Not Supported / hidden-game filters. BuildPill remains a separate workstream.
 
