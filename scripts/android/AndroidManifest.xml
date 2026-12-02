@@ -60,5 +60,11 @@
             android:exported="false"
             android:process=":builder"
             android:foregroundServiceType="dataSync" />
+        <!-- Default process only — applies Classic Orchard Mist before Launcher. -->
+        <provider
+            android:name="com.micheleyin.apricotnative.ThemeStart"
+            android:authorities="@PACKAGE@.theme-start"
+            android:exported="false"
+            android:initOrder="100" />
     </application>
 </manifest>

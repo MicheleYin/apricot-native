@@ -71,34 +71,10 @@ final class PocketUi {
     static final int RADIUS_CHIP = 999;
     static final int RADIUS_TILE = 16;
 
-    // Orchard Mist light (bn_* XML mirror) — mist surfaces, apricot CTA
-    private static final int BG = 0xFFEEF2F0;
-    private static final int CARD = 0xFFF7F9F8;
-    private static final int CARD_STROKE = 0xFFD5DDD8;
-    private static final int TINT = 0xFFFFE0D0;
-    private static final int BANANA = 0xFFFF6B35;       // apricot primary
-    private static final int BANANA_DEEP = 0xFFE04E1C;
-    private static final int ON_BANANA = 0xFF1A100C;
-    private static final int TEXT = 0xFF14110F;
-    private static final int TEXT_2 = 0xFF5C6B63;
-    private static final int ACCENT = 0xFFE04E1C;
-    private static final int LEAF = 0xFF2F6B4F;
-    private static final int DANGER = 0xFFB83A12;
-    private static final int DANGER_TINT = 0xFFFDE3D8;
-    private static final int WARN_TINT = 0xFFFFE8D6;
-
-    // Orchard Mist night (system UI_MODE_NIGHT)
-    private static final int DARK_BG = 0xFF121614;
-    private static final int DARK_CARD = 0xFF1C221F;
-    private static final int DARK_STROKE = 0xFF2A332E;
-    private static final int DARK_TINT = 0xFF3A2A22;
-    private static final int DARK_TEXT = 0xFFF5F1EA;
-    private static final int DARK_TEXT_2 = 0xFFA89A8C;
-    private static final int DARK_ACCENT = 0xFFFF6B35;
-    private static final int DARK_LEAF = 0xFF7FC79A;
-    private static final int DARK_DANGER = 0xFFFF9670;
-    private static final int DARK_DANGER_TINT = 0xFF3D2016;
-    private static final int DARK_WARN_TINT = 0xFF3F2A18;
+    // Classic Orchard Mist fallbacks (theme attrs via Themes.colour / col).
+    private static final int BANANA = ThemeIds.classic(ThemeIds.Role.BANANA, false);
+    private static final int BANANA_DEEP = ThemeIds.classic(ThemeIds.Role.BANANA_DEEP, false);
+    private static final int ON_BANANA = ThemeIds.classic(ThemeIds.Role.ON_BANANA, false);
 
     private PocketUi() {
     }
@@ -940,6 +916,15 @@ final class PocketUi {
         return drawable;
     }
 
+    /**
+     * Theme-aware colour. Resolves {@code an*} attrs when present; else Classic
+     * Orchard Mist (light/dark from system night). JDK / missing theme → Classic.
+     */
+    static int col(Context context, ThemeIds.Role role) {
+        boolean dark = context != null && isDark(context);
+        return Themes.colour(context, role, dark);
+    }
+
     static int surfaceColor(Context context) {
         return surface(context);
     }
@@ -953,7 +938,7 @@ final class PocketUi {
     }
 
     static int accentColor(Context context) {
-        return isDark(context) ? DARK_ACCENT : ACCENT;
+        return col(context, ThemeIds.Role.ACCENT);
     }
 
     static int bananaColor() {
@@ -969,31 +954,31 @@ final class PocketUi {
     }
 
     static int leafColor(Context context) {
-        return isDark(context) ? DARK_LEAF : LEAF;
+        return col(context, ThemeIds.Role.LEAF);
     }
 
     static int dangerColor(Context context) {
-        return isDark(context) ? DARK_DANGER : DANGER;
+        return col(context, ThemeIds.Role.DANGER);
     }
 
     static int warnTint(Context context) {
-        return isDark(context) ? DARK_WARN_TINT : WARN_TINT;
+        return col(context, ThemeIds.Role.WARN_TINT);
     }
 
     static int background(Context context) {
-        return isDark(context) ? DARK_BG : BG;
+        return col(context, ThemeIds.Role.BG);
     }
 
     static int textColor(Context context) {
-        return isDark(context) ? DARK_TEXT : TEXT;
+        return col(context, ThemeIds.Role.TEXT);
     }
 
     static int mutedColor(Context context) {
-        return isDark(context) ? DARK_TEXT_2 : TEXT_2;
+        return col(context, ThemeIds.Role.TEXT_2);
     }
 
     static int focusColor(Context context) {
-        return isDark(context) ? DARK_ACCENT : ACCENT;
+        return col(context, ThemeIds.Role.ACCENT);
     }
 
     static Drawable round(Context context, int fill, float radiusDp, int strokeColor,
@@ -1097,7 +1082,7 @@ final class PocketUi {
                 strokeDp = 1.5f;
                 break;
             case DANGER:
-                fill = isDark(context) ? DARK_DANGER_TINT : DANGER_TINT;
+                fill = col(context, ThemeIds.Role.DANGER_TINT);
                 break;
             case QUIET:
             default:
@@ -1121,15 +1106,15 @@ final class PocketUi {
     }
 
     private static int surface(Context context) {
-        return isDark(context) ? DARK_CARD : CARD;
+        return col(context, ThemeIds.Role.CARD);
     }
 
     private static int tonalSurface(Context context) {
-        return isDark(context) ? DARK_TINT : TINT;
+        return col(context, ThemeIds.Role.TINT);
     }
 
     private static int outline(Context context) {
-        return isDark(context) ? DARK_STROKE : CARD_STROKE;
+        return col(context, ThemeIds.Role.CARD_STROKE);
     }
 
     private static boolean isDark(Context context) {

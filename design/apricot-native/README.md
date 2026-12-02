@@ -41,7 +41,9 @@ setup badge use `ic_apricot.png` / `ic_apricot_happy.png` (same fruit).
 
 ## Code map
 
-- `PocketUi.java` + `res/values{,-night}/colors.xml` — launcher tokens
+- **Classic theme = Orchard Mist** — Settings › App › Theme default (`Themes` /
+  `ThemeIds`, `apricot_themes.xml`, `an_classic_*`). Alternate themes are Wave 3B/C.
+- `PocketUi.col()` + `bn_*` colour lists → `an*` theme attrs; fallbacks match this table
 - `frontend/src/menu.rs` + `peanuts_ingame.xml` / `pil_layout_*.xml` — Look focus
 - APK label / About / toolbar strings — **Apricot Native**
 - Save archive writes `Apricot Native`; still reads legacy Pocket manifests
