@@ -270,27 +270,27 @@ final class PageModels {
         String pocket = appVersion == null || appVersion.isEmpty() ? BuildInfo.CARGO : appVersion;
         List<Section> sections = new ArrayList<>();
         sections.add(section("library", "Library", "library",
-                "Where packs live, rescan, and build",
+                Copy.get("library.section_summary"),
                 new Info("game-discovery", "Game packs", values.gameRootSummary,
                         "automatic discover scan packs title folders game.3ds"),
                 new Action("rescan-games", "Rescan game packs",
-                        "Scan the packs folder again. Games are listed without building.",
+                        Copy.get("library.rescan"),
                         "rescan refresh discover packs game folders", true),
                 new Action("free-up-space", "Free up space",
-                        "Delete the original dump of a game that is already built. The pack stays; the game keeps playing.",
+                        Copy.get("library.free_up_space"),
                         "free up space delete original dump rom 3ds cia storage", true),
                 new Info("hidden-games-summary", "Hidden games", values.hiddenGamesSummary,
                         "hidden remove from list restore packs unhide show again"),
                 new Action("manage-hidden-games", "Show hidden games",
-                        "Titles removed from the list without deleting packs. Open to show one title or all again.",
+                        Copy.get("library.manage_hidden"),
                         "show hidden games restore unhide remove from list packs", true),
                 setting("build_precache", "Precache shaders",
-                        "Works out the shaders a game's 3D models need so the first start builds them ahead of time instead of while you play. That first start takes longer.",
+                        Copy.get("library.build_precache"),
                         values.buildPrecache ? "true" : "false",
                         choices("On", "true", "Off", "false"),
                         "precache shaders build first start", true)));
         sections.add(section("storage", "Storage", "storage",
-                "Packs, originals, and space used",
+                Copy.get("storage.section_summary"),
                 new Info("packs-summary", "Game packs", values.storageSummary,
                         "packs settled title folders game.3ds library"),
                 new Info("originals-summary", "Original dumps", values.originalsSummary,
@@ -298,67 +298,61 @@ final class PageModels {
                 new Info("storage-usage", "Storage used", values.storageUsageSummary,
                         "storage utilization total per game breakdown size"),
                 new Action("choose-packs-folder", "Choose packs folder",
-                        "Where Apricot Native stores built game packs (title folders with game.3ds) for the library.",
+                        Copy.get("storage.choose_packs"),
                         "packs folder settled games library game.3ds", true),
                 new Action("choose-originals-folder", "Choose originals folder",
-                        "Where your loose original dumps live (.3ds, .cia, …). Build reads them from here.",
+                        Copy.get("storage.choose_originals"),
                         "original dumps loose roms 3ds cia folder", true),
                 new Action("show-storage-usage", "Storage breakdown",
-                        "Show total storage use and a per-game breakdown.",
+                        Copy.get("storage.breakdown"),
                         "storage utilization total per game breakdown", true)));
 
         List<Item> display = new ArrayList<>();
-        display.add(setting("orientation", "Orientation",
-                "How games are held. Auto turns with the device.", values.orientation,
+        display.add(shared("orientation", "Orientation", values.orientation,
                 choices("Auto", "auto", "Landscape", "landscape", "Portrait", "portrait"),
                 "device turns auto landscape portrait", true));
-        display.add(setting("aspect", "Aspect ratio",
-                "The screens' shape: as on the 3DS, scaled by whole pixels, the top one wider or narrower, or both stretched to fill.",
-                values.aspect, choices("Original", "Original", "Integer scale", "Integer",
+        display.add(shared("aspect", "Aspect ratio", values.aspect,
+                choices("Original", "Original", "Integer scale", "Integer",
                         "4:3", "FourThree", "16:10", "SixteenTen", "16:9", "SixteenNine",
                         "Stretch", "Stretch"),
                 "screen shape original integer 4:3 16:10 16:9 stretch", true));
-        display.add(setting("resolution", "Resolution",
-                "How sharp the 3D is drawn, times the 3DS's own. Higher takes more of the GPU.",
-                values.resolution, choices("Native", "1.0", "1.25x", "1.25", "1.5x", "1.5",
+        display.add(shared("resolution", "Resolution", values.resolution,
+                choices("Native", "1.0", "1.25x", "1.25", "1.5x", "1.5",
                         "1.75x", "1.75", "2x", "2.0", "2.25x", "2.25", "2.5x", "2.5",
                         "2.75x", "2.75", "3x", "3.0", "3.25x", "3.25", "3.5x", "3.5"),
                 "sharp 3d gpu native scale", true));
-        display.add(setting("smooth", "Smooth scaling",
-                "Blends the pixels as the screens are scaled to fit. Off is sharper, with uneven pixels.",
-                values.smooth, choices("On", "true", "Off", "false"),
+        display.add(shared("smooth", "Smooth scaling", values.smooth,
+                choices("On", "true", "Off", "false"),
                 "blends pixels sharp scaling", true));
-        display.add(setting("bottom-screen", "Bottom screen",
-                values.secondDisplayAvailable
-                        ? (values.bottomScreen
-                                ? "On: a second screen shows the library game you are on, with Play and its page. Tap Off to leave that screen to Android."
-                                : "Off: a second screen shows Android's own launcher while you are here. Tap On to use it for Apricot Native.")
-                        : "For handhelds with a second display. This one has one.",
+        String bottomHelp = !values.secondDisplayAvailable
+                ? Copy.get("bottom-screen.unavailable")
+                : (values.bottomScreen
+                        ? Copy.get("bottom-screen.on")
+                        : Copy.get("bottom-screen.off"));
+        display.add(setting("bottom-screen", "Bottom screen", bottomHelp,
                 values.bottomScreen ? "true" : "false",
                 choices("On", "true", "Off", "false"),
                 "bottom screen second display launcher companion android",
                 values.secondDisplayAvailable));
         display.add(setting("screens", "Secondary display",
                 values.secondDisplayAvailable
-                        ? "Azahar-style: Off keeps both 3DS screens on the main panel (layouts "
-                                + "apply — docked monitor). Bottom or Top puts that screen on the "
-                                + "companion display."
-                        : "For handhelds with a second display. This one has one.",
+                        ? Copy.get("screens")
+                        : Copy.get("screens.unavailable"),
                 values.screens, choices("Off (both on main)", "off",
                         "Bottom screen", "bottom", "Top screen", "top"),
                 "secondary display azahar companion bottom top docked monitor layout",
                 values.secondDisplayAvailable));
         display.add(setting("paused-menu-screen", "Paused menu screen",
                 values.secondDisplayAvailable
-                        ? "Show the in-game menu over the bottom screen while paused. Both game screens stay in place; B, Back or Menu resumes the game."
-                        : "Needs an active second display. Without one, the menu stays on the main screen.",
+                        ? Copy.get("paused-menu-screen")
+                        : Copy.get("paused-menu-screen.unavailable"),
                 values.pausedMenuScreen, choices("Main screen", "main",
                         "Bottom screen", "bottom"),
                 "paused menu overlay second display bottom screen", values.secondDisplayAvailable));
         String screensIcon = values.secondDisplayAvailable ? "companion" : "screen-landscape";
         String screensSummary = values.secondDisplayAvailable
-                ? "Both screens, orientation, and the companion"
-                : "Orientation, shape, and sharpness";
+                ? Copy.get("display.section_summary.dual")
+                : Copy.get("display.section_summary.single");
         sections.add(new Section("display", "Screen & display", screensIcon, screensSummary, display));
 
         String gpuBackend = values.settingValue("gpu_backend");
@@ -367,118 +361,84 @@ final class PageModels {
         if (gpuDriver.isEmpty()) gpuDriver = "system";
         boolean vulkanPicked = "vulkan".equalsIgnoreCase(gpuBackend);
         sections.add(section("performance", "Performance", "gauge",
-                "GPU backend, frame cap, power, and meters",
-                setting("gpu_backend", "GPU backend",
-                        "How the 3D picture is drawn. Auto uses OpenGL ES on Android today. "
-                                + "Vulkan is the upstream Zakuro path (zakuro-gpu-standard); "
-                                + "pick it to prepare for that backend. OpenGL ES is the current "
-                                + "Android renderer.",
-                        gpuBackend,
+                Copy.get("performance.section_summary"),
+                shared("gpu_backend", "GPU backend", gpuBackend,
                         choices("Auto", "auto", "OpenGL ES", "gles", "Vulkan", "vulkan"),
                         "gpu backend vulkan opengl gles renderer ash", true),
                 setting("gpu_driver", "GPU driver",
                         vulkanPicked
-                                ? "Vulkan driver games start with: the phone's own, or an installed "
-                                        + "Turnip/Mesa zip. Applies at the next start once Vulkan "
-                                        + "presentation is wired."
-                                : "Custom drivers (Turnip/Mesa) apply when GPU backend is Vulkan. "
-                                        + "OpenGL ES always uses the system GLES driver.",
+                                ? Copy.get("gpu_driver.vulkan")
+                                : Copy.get("gpu_driver"),
                         gpuDriver, values.gpuDriverChoices,
                         "gpu driver turnip mesa vulkan system custom adrenotools", true),
                 new Action("install-gpu-driver", "Install GPU driver…",
-                        "Install a Vulkan driver zip (meta.json + libraryName .so), as Eden and "
-                                + "other Android emulators use. Needed for Turnip and similar "
-                                + "custom drivers when the backend is Vulkan.",
+                        Copy.get("gpu.install_driver"),
                         "install gpu driver zip turnip mesa meta.json", true),
                 new Action("remove-gpu-driver", "Remove picked GPU driver",
                         "system".equals(gpuDriver)
-                                ? "No custom driver is picked. Install one first, or pick System."
-                                : "Deletes the app's copy of the picked custom driver. Games then "
-                                        + "use the system Vulkan driver.",
+                                ? Copy.get("gpu.remove_driver.none")
+                                : Copy.get("gpu.remove_driver.picked"),
                         "remove gpu driver uninstall turnip",
                         !"system".equals(gpuDriver)),
-                setting("frame_cap", "Frame cap",
-                        "The most pictures shown a second. Lower lasts longer and runs cooler.",
-                        values.settingValue("frame_cap"),
+                shared("frame_cap", "Frame cap", values.settingValue("frame_cap"),
                         choices("15 fps", "15", "20 fps", "20", "30 fps", "30",
                                 "40 fps", "40", "45 fps", "45", "60 fps", "60"),
                         "frame rate pictures per second", true),
-                setting("power", "Power",
-                        "How fast the CPU and GPU run. Performance is fastest and warmest, Saver lasts longest.",
-                        values.settingValue("power"),
+                shared("power", "Power", values.settingValue("power"),
                         choices("Saver", "Saver", "Balanced", "Balanced",
                                 "Performance", "Performance"),
                         "cpu gpu speed saver balanced performance", true),
-                setting("interpolate_to", "Frame interpolation",
-                        "Fills in pictures halfway between a game's, up to 30 or 60 a second.",
+                shared("interpolate_to", "Frame interpolation",
                         values.settingValue("interpolate_to"),
                         choices("Off", "0", "Up to 30 fps", "30", "Up to 60 fps", "60"),
                         "frame interpolation fps", true),
-                setting("show_performance", "Performance HUD",
-                        "Peanuts-style performance pill: FPS, frame bars, 1% low, temp, battery and clock while playing.",
+                shared("show_performance", "Performance HUD",
                         values.settingValue("show_performance"),
                         choices("Off", "false", "On", "true"),
                         "performance hud fps battery clock temperature", true),
-                setting("show_building", "Shader popup",
-                        "Shows a popup while new shaders build.",
+                shared("show_building", "Shader popup",
                         values.settingValue("show_building"),
                         choices("Off", "false", "On", "true"), "shader building popup", true),
-                setting("show_saving", "Saving popup",
-                        "Shows a notice while the game saves.",
+                shared("show_saving", "Saving popup",
                         values.settingValue("show_saving"),
                         choices("Off", "false", "On", "true"), "saving popup", true)));
 
         sections.add(advancedSection(values));
 
         sections.add(section("controls", "Controls", "controller",
-                "C-stick / ZL / ZR, sticks, touch, and how to open pause",
-                setting("touch_speed", "Touch cursor speed",
-                        "Only when Right stick is Touch cursor: how fast that stick moves the cursor over the bottom screen.",
+                Copy.get("controls.section_summary"),
+                shared("touch_speed", "Touch cursor speed",
                         values.settingValue("touch_speed"),
                         choices("Slow", "Slow", "Normal", "Normal", "Fast", "Fast"),
                         "touch cursor speed right stick", true),
-                setting("cursor", "Touch cursor",
-                        "When the stick is in Touch cursor mode, whether that pointer is drawn on the bottom screen. Auto hides it on two screens until you move it.",
-                        values.settingValue("cursor"),
+                shared("cursor", "Touch cursor", values.settingValue("cursor"),
                         choices("Auto", "Auto", "Shown", "Shown", "Hidden", "Hidden"),
                         "touch cursor visibility", true),
-                setting("buttons", "A/B layout",
-                        "Nintendo puts A on the right and B below; Xbox swaps those face labels for the same physical pads.",
-                        values.settingValue("buttons"),
+                shared("buttons", "A/B layout", values.settingValue("buttons"),
                         choices("Nintendo", "Nintendo", "Xbox", "Xbox"),
                         "a b button layout nintendo xbox", true),
-                setting("left_stick", "Left stick",
-                        "Usually the circle pad. Set to D-pad or Touch cursor on one-stick handhelds.",
-                        values.settingValue("left_stick"),
+                shared("left_stick", "Left stick", values.settingValue("left_stick"),
                         choices("Circle pad", "CirclePad", "D-pad", "Dpad",
                                 "Touch cursor", "Touch"),
                         "left stick circle pad dpad touch cursor", true),
-                setting("dpad", "D-pad",
-                        "Usually the D-pad. Can act as circle pad or touch cursor. In-game: FN+Select (or L3+Select) cycles this.",
-                        values.settingValue("dpad"),
+                shared("dpad", "D-pad", values.settingValue("dpad"),
                         choices("D-pad", "Dpad", "Circle pad", "CirclePad",
                                 "Touch cursor", "Touch"),
                         "dpad circle pad touch cursor select", true),
-                setting("right_stick", "Right stick",
-                        "Default: C-stick for New 3DS (L2 = ZL, R2 = ZR). Switch to Touch cursor for bottom-screen pointing (then R2 touches). R3 toggles this while playing.",
-                        values.settingValue("right_stick"),
+                shared("right_stick", "Right stick", values.settingValue("right_stick"),
                         choices("C-stick + ZL/ZR", "CStick", "Touch cursor", "Cursor"),
                         "right stick c-stick zl zr touch cursor r3 new 3ds", true),
-                setting("reverse_tilt_x", "Reverse tilt X",
-                        "In Touch cursor mode, hold L2 and move the right stick to tilt the console. On reverses left/right. (In C-stick mode L2 is ZL, so tilt uses the device gyro instead.)",
+                shared("reverse_tilt_x", "Reverse tilt X",
                         values.settingValue("reverse_tilt_x"),
                         choices("Off", "false", "On", "true"), "reverse tilt horizontal l2", true),
-                setting("reverse_tilt_y", "Reverse tilt Y",
-                        "In Touch cursor mode, hold L2 and move the right stick to tilt. On reverses up/down.",
+                shared("reverse_tilt_y", "Reverse tilt Y",
                         values.settingValue("reverse_tilt_y"),
                         choices("Off", "false", "On", "true"), "reverse tilt vertical l2", true),
-                setting("touch-controls", "Touch controls",
-                        "On-screen buttons, circle pad, C-stick, ZL and ZR. Auto hides them while a gamepad is connected or used. Edit layout from the in-game pause menu.",
+                shared("touch-controls", "Touch controls",
                         touchControlsValue(values.touchControls),
                         choices("Auto", "auto", "On", "true", "Off", "false"),
                         "buttons circle pad c-stick zl zr gamepad auto", true),
-                setting("panel-pad", "Controller: pause menu",
-                        "How a gamepad opens the in-game Settings sheet: Android Back/Home, hold Select+Start, both, or neither. Separates pause from the 3DS Start/Select buttons.",
+                shared("panel-pad", "Controller: pause menu",
                         values.settingValue("panel_pad").isEmpty() ? "0" : values.settingValue("panel_pad"),
                         choices(
                                 "Home / Back, or hold Select and Start", "0",
@@ -487,13 +447,13 @@ final class PageModels {
                                 "Off", "3"),
                         "controller pause menu home select start hold", true),
                 new Action("quick-menu-button", "Quick menu button",
-                        "Optional extra pad button that opens pause (handy on AYN Thor when Home/Back is awkward).",
+                        Copy.get("quick-menu-button"),
                         "quick menu button controller thor pause", true)));
         sections.add(section("system", "3DS system", "console",
-                "Console name and aes_keys for .cia",
+                Copy.get("system.section_summary"),
                 new Action("edit-console-name", "Console name",
                         values.settingValue("name").isEmpty()
-                                ? "Set the name games see for this console."
+                                ? Copy.get("name.empty")
                                 : "Current name: " + values.settingValue("name"),
                         "3ds console owner name system", true),
                 new Action("add-console-keys", "Console keys",
@@ -502,76 +462,60 @@ final class PageModels {
         boolean hapticsOn = !"false".equalsIgnoreCase(values.settingValue("haptics"));
         boolean motionOn = !"false".equalsIgnoreCase(values.settingValue("motion"));
         sections.add(section("app", "App", "settings",
-                "Updates, haptics, motion, and how the launcher feels",
+                Copy.get("app.section_summary"),
                 new Action("check-app-update", "Check for update",
-                        "Look on GitHub for a newer Apricot Native APK and install it. Games and saves stay.",
+                        Copy.get("app.check_update"),
                         "update app apk github release download install self update", true),
-                setting("haptics", "Haptics",
-                        "A light tap when you move or choose in the launcher.",
-                        hapticsOn ? "true" : "false",
+                shared("haptics", "Haptics", hapticsOn ? "true" : "false",
                         choices("On", "true", "Off", "false"),
                         "haptics vibrate feel touch feedback", true),
-                setting("motion", "Motion",
-                        "Soft motion when pages open and when focus moves.",
-                        motionOn ? "true" : "false",
+                shared("motion", "Motion", motionOn ? "true" : "false",
                         choices("On", "true", "Off", "false"),
                         "motion animation reduced feel", true)));
         sections.add(section("help", "Help", "info",
-                "Shortcuts, Back behaviour, readiness, and logs",
+                Copy.get("help.section_summary"),
                 new Info("help-shortcuts", "In-game shortcuts",
-                        "Open pause: Back / on-screen Menu, or hold Select+Start (see Controls › pause). "
-                                + "R3: C-stick ↔ touch cursor (C-stick mode: L2=ZL, R2=ZR). "
-                                + "FN+L1 (or L3+L1): swap screens. FN+R1 (or L3+R1): one big screen. "
-                                + "FN+Select (or L3+Select): cycle D-pad job. "
-                                + "In touch-cursor mode only: R2 touches, tap L2 swaps screens, hold L2+right stick tilts. "
-                                + "Quit only from pause › Quit.",
+                        Copy.get("help.shortcuts"),
                         "shortcuts hotkeys pause r3 c-stick zl zr fn l2 l3 select start help"),
                 new Info("help-ready", "Ready vs build needed",
-                        "Ready games already have a pack. Build needed is a loose dump or an unfinished title — once a dump is built into a pack, only the pack cover stays (the original dump is not listed again). Settings › Library › Free up space can delete the dump file to reclaim storage.",
+                        Copy.get("help.ready"),
                         "ready build needed packs originals free up space duplicate dump help"),
                 new Info("help-back", "Back and B",
-                        "Back or controller B pops one sheet or page. Leave a running game from the pause menu Quit row — Back alone does not quit the game.",
+                        Copy.get("help.back"),
                         "back button b navigate up quit help"),
                 new Action("copy-logs", "Copy game logs to Downloads",
-                        "Copy the latest game logs and Android exit details.",
+                        Copy.get("help.copy_logs"),
                         "copy game logs downloads diagnostics report help", true)));
         sections.add(section("about", "About", "apricot",
-                "Versions, credits, and what this app is built on",
+                Copy.get("about.section_summary"),
                 new Info("about-app", "Apricot Native " + pocket,
-                        "AOT 3DS recompiler for Android handhelds (fork line "
-                                + BuildInfo.CARGO + ", based on Pocket Native "
-                                + BuildInfo.POCKET_NATIVE_BASE
-                                + "). Packs, originals, and keys stay on this device.",
+                        Copy.get("about.app") + " Fork line " + BuildInfo.CARGO
+                                + ", based on Pocket Native " + BuildInfo.POCKET_NATIVE_BASE + ".",
                         "about apricot native 3ds aot recompiler version fork"),
                 new Info("about-zakuro", "Zakuro host " + BuildInfo.ZAKURO_ENGINE,
-                        "Runtime host in engine/ for AOT-recompiled titles (CPU helpers, GPU, services, filesystems). Fork of "
-                                + BuildInfo.ZAKURO_UPSTREAM
-                                + " by fearkov. Name this version when sharing packs or comparing builds.",
+                        Copy.get("about.zakuro") + " Upstream: " + BuildInfo.ZAKURO_UPSTREAM + ".",
                         "about zakuro engine host fearkov version fork credits"),
                 new Info("about-recompiler", "3dsrecomp " + BuildInfo.RECOMPILER,
-                        "Ahead-of-time recompiler in recompiler/. Fork of "
-                                + BuildInfo.RECOMPILER_UPSTREAM
-                                + " by fearkov. Same workspace version as the Zakuro host crates in this tree.",
+                        Copy.get("about.recompiler") + " Upstream: "
+                                + BuildInfo.RECOMPILER_UPSTREAM + ".",
                         "about 3dsrecomp recompiler aot fearkov version credits"),
                 new Info("about-base", "Pocket Native " + BuildInfo.POCKET_NATIVE_BASE,
-                        "Original base: Pocket Native "
-                                + BuildInfo.POCKET_NATIVE_BASE
-                                + " by whovian64 — the 3DS Android AOT recompiler this Apricot fork grew from.",
+                        Copy.get("about.base") + " Base line " + BuildInfo.POCKET_NATIVE_BASE + ".",
                         "about pocket native whovian64 original base credits"),
                 new Info("about-origins", "Fork origins",
-                        "Started from WINDROID-EMU/3dsrecomp (genrogamer), which put Zakuro and 3dsrecomp together. Android port began with gopnikcosmoslav2077 (#8).",
+                        Copy.get("about.origins"),
                         "about windroid genrogamer android port credits"),
                 new Info("about-ui", "Peanuts Native",
-                        "UI inspiration: Peanuts Native — settings hub, game sheets, Free up space, and related launcher patterns. Apricot's Orchard Mist chrome adapts that feel.",
+                        Copy.get("about.ui"),
                         "about peanuts native ui inspiration orchard mist credits"),
                 new Info("about-font", "Menu font",
-                        "M PLUS Rounded 1c (SIL Open Font License). System font replacement for games from citra_system_archives / Azahar (Montserrat + GNU Unifont).",
+                        Copy.get("about.font"),
                         "about font mplus ofl citra system archives credits"),
                 new Info("about-crates", "Rust crates",
-                        "About seventy crates.io dependencies (mostly MIT/Apache-2.0). AAC via Symphonia (MPL-2.0). Release builds ship THIRD_PARTY_LICENSES.txt.",
+                        Copy.get("about.crates"),
                         "about rust crates symphonia licenses third party credits"),
                 new Info("about-credits", "Full credits",
-                        "People and projects are listed in CREDITS.md in the Apricot Native repository and beside each build.",
+                        Copy.get("about.credits"),
                         "about credits contributors license")));
         return Collections.unmodifiableList(sections);
     }
@@ -589,7 +533,6 @@ final class PageModels {
     }
 
     private static final Map<String, String> ADVANCED_LABELS = advancedLabels();
-    private static final Map<String, String> ADVANCED_HELP = advancedHelp();
 
     private static Map<String, String> advancedLabels() {
         Map<String, String> labels = new LinkedHashMap<>();
@@ -634,29 +577,6 @@ final class PageModels {
         return Collections.unmodifiableMap(labels);
     }
 
-    private static Map<String, String> advancedHelp() {
-        Map<String, String> help = new LinkedHashMap<>();
-        help.put("new3ds",
-                "On by default: games with a New 3DS mode get the extra memory and features. "
-                        + "Turn Off if a title is slower or wrong as New 3DS. Restart the game after changing.");
-        help.put("third_core",
-                "On by default with New 3DS mode: runs the third CPU core on its own thread. "
-                        + "Helps most on 6+ cores; try Off on 4-core devices. Restart after changing.");
-        help.put("second_core",
-                "Runs the regular 3DS second core on its own thread. Off by default; try On for a slow title. "
-                        + "Restart after changing.");
-        return Collections.unmodifiableMap(help);
-    }
-
-    private static String advancedHelpText(String key) {
-        String specific = ADVANCED_HELP.get(key);
-        if (specific != null) {
-            return specific;
-        }
-        return "Default for every game that has no Advanced override of its own. "
-                + "Change one value here to set global advanced defaults.";
-    }
-
     private static Section advancedSection(DeviceValues values) {
         boolean override = "true".equalsIgnoreCase(values.settingValue("advanced_override"));
         List<Item> items = new ArrayList<>();
@@ -676,19 +596,15 @@ final class PageModels {
                 }
                 choices = choices("Off", "false", "On", "true");
             }
-            items.add(setting(id, label, advancedHelpText(key),
+            items.add(setting(id, label, Copy.advanced(key),
                     value, choices, "advanced " + key.replace('_', ' ') + " speed hack new 3ds", true));
         }
         items.add(new Action("advanced-reset", "Reset advanced defaults",
-                override
-                        ? "Clear the global advanced block so every game without its own "
-                                + "override uses built-in (and title-profile) defaults again."
-                        : "No global advanced override is set. Built-in defaults already apply "
-                                + "unless a game overrides them.",
+                override ? Copy.get("advanced.reset.on") : Copy.get("advanced.reset.off"),
                 "reset advanced defaults global speed hacks",
                 override));
         return new Section("advanced", "Advanced", "settings",
-                "Speed hacks for every game unless overridden", items);
+                Copy.get("advanced.section_summary"), items);
     }
 
     private static Section section(String id, String title, Item... items) {
@@ -698,6 +614,12 @@ final class PageModels {
     private static Section section(String id, String title, String icon, String summary,
             Item... items) {
         return new Section(id, title, icon, summary, Arrays.asList(items));
+    }
+
+    /** Shared Settings / in-game blurb from {@link Copy}. */
+    private static Setting shared(String id, String title, String value,
+            List<Choice> choices, String terms, boolean enabled) {
+        return setting(id, title, Copy.get(id), value, choices, terms, enabled);
     }
 
     private static Setting setting(String id, String title, String description, String value,

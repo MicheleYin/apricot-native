@@ -1714,9 +1714,12 @@ public final class Launcher extends Activity {
                     choiceLabels.add(choiceLabel);
                 }
                 if (choices.isEmpty()) continue;
-                String description = "Default follows the global setting, this game's profile, or built-in defaults."
-                        + (choiceLabels.isEmpty() ? ""
-                                : " Choices: " + String.join(" · ", choiceLabels) + ".");
+                String help = row.optString("help", "").trim();
+                String description = !help.isEmpty()
+                        ? help
+                        : ("Default follows the global setting, this game's profile, or built-in defaults."
+                                + (choiceLabels.isEmpty() ? ""
+                                        : " Choices: " + String.join(" · ", choiceLabels) + "."));
                 grouped.get(sectionTitle).add(new PageModels.Setting(id, label,
                         description, id + " " + label, value, choices, true, followsDefault));
                 gameSettingsRows.put(id, new GameSettingInfo(
@@ -2468,9 +2471,12 @@ public final class Launcher extends Activity {
                         choices.add(rowChoices.getJSONObject(choice).getString("label"));
                     }
                 }
-                String description = "Default follows the global setting, this game's profile, or built-in defaults."
-                        + (choices.isEmpty() ? ""
-                                : " Choices: " + String.join(" · ", choices) + ".");
+                String help = row.optString("help", "").trim();
+                String description = !help.isEmpty()
+                        ? help
+                        : ("Default follows the global setting, this game's profile, or built-in defaults."
+                                + (choices.isEmpty() ? ""
+                                        : " Choices: " + String.join(" · ", choices) + "."));
                 gameSettingsRows.put(id, new GameSettingInfo(
                         section, label, description, value, followsDefault, choices));
                 gameSettingsFirstRow.putIfAbsent(section, id);

@@ -30,6 +30,8 @@ mod profile;
 mod profiler;
 mod readahead;
 pub mod settings;
+pub mod copy;
+pub mod settings_help;
 pub mod game_settings;
 mod sound;
 mod touch;
@@ -794,17 +796,17 @@ pub fn run(mut args: Vec<String>) {
         }
         if hotkey && select {
             let (dpad, said) = match settings.dpad {
-                Dpad::Dpad => (Dpad::CirclePad, "D-pad: circle pad"),
-                Dpad::CirclePad => (Dpad::Touch, "D-pad: touch cursor"),
-                Dpad::Touch => (Dpad::Dpad, "D-pad: d-pad"),
+                Dpad::Dpad => (Dpad::CirclePad, crate::copy::get("overlay.note.dpad_circle").unwrap()),
+                Dpad::CirclePad => (Dpad::Touch, crate::copy::get("overlay.note.dpad_touch").unwrap()),
+                Dpad::Touch => (Dpad::Dpad, crate::copy::get("overlay.note.dpad").unwrap()),
             };
             (settings.dpad, note) = (dpad, Some((said, Instant::now())));
         }
         // R3 switches the right stick between the touch cursor and the C-stick
         if !hotkey && keys.contains(&R3) && !held.contains(&R3) {
             let (right_stick, said) = match settings.right_stick {
-                RightStick::Cursor => (RightStick::CStick, "Right stick: C-stick"),
-                RightStick::CStick => (RightStick::Cursor, "Right stick: touch cursor"),
+                RightStick::Cursor => (RightStick::CStick, crate::copy::get("overlay.note.cstick").unwrap()),
+                RightStick::CStick => (RightStick::Cursor, crate::copy::get("overlay.note.cursor").unwrap()),
             };
             (settings.right_stick, note) = (right_stick, Some((said, Instant::now())));
         }

@@ -47,6 +47,15 @@ public final class PageModelsTest {
         setting(sections, "advanced", "advanced:frame_skip", "2", "0", "1", "2", "3");
         setting(sections, "advanced", "advanced:skip_bottom", "true", "false", "true");
         setting(sections, "advanced", "advanced:fast", "false", "false", "true");
+        check(item(sections, "advanced", "advanced:skip_bottom").description.toLowerCase()
+                        .contains("flicker"),
+                "Advanced Bottom screen skipping has a concrete help blurb");
+        check(item(sections, "advanced", "advanced:fast").description.toLowerCase()
+                        .contains("speed hack"),
+                "Advanced Speed hacks help names the master switch");
+        check(item(sections, "advanced", "advanced:new3ds").description.toLowerCase()
+                        .contains("new 3ds"),
+                "Advanced New 3DS mode help stays specific");
         check(item(sections, "advanced", "advanced-reset") instanceof PageModels.Action
                 && item(sections, "advanced", "advanced-reset").enabled,
                 "Reset advanced defaults is enabled when a global override exists");
@@ -96,6 +105,21 @@ public final class PageModelsTest {
         check(((PageModels.Setting) item(sections, "controls", "right_stick"))
                         .description.toLowerCase().contains("zl"),
                 "Controls Right stick blurb names ZL/ZR");
+        check(item(sections, "performance", "frame_cap").description
+                        .equals(Copy.get("frame_cap")),
+                "Settings frame_cap help matches shared Copy catalog");
+        check(item(sections, "controls", "right_stick").description
+                        .equals(Copy.get("right_stick")),
+                "Settings right_stick help matches shared Copy catalog");
+        check(item(sections, "library", "rescan-games").description
+                        .equals(Copy.get("library.rescan")),
+                "Library rescan copy comes from the shared catalog");
+        check(item(sections, "library", "build_precache").description
+                        .equals(Copy.get("library.build_precache")),
+                "Precache shaders copy comes from the shared catalog");
+        check(item(sections, "performance", "install-gpu-driver").description
+                        .equals(Copy.get("gpu.install_driver")),
+                "GPU install-driver copy comes from the shared catalog");
         check(item(sections, "app", "check-app-update") instanceof PageModels.Action
                 && item(sections, "app", "check-app-update").description.toLowerCase()
                         .contains("github"),
