@@ -37,10 +37,6 @@ const STICK_UP: u8 = 1;
 const STICK_DOWN: u8 = 2;
 const STICK_LEFT: u8 = 3;
 const STICK_RIGHT: u8 = 4;
-/// High-contrast ink for HUD / preparing drawn over the game (not the sheet).
-const HUD_TEXT: [u8; 3] = [245, 241, 234];
-const HUD_QUIET: [u8; 3] = [168, 154, 140];
-const HUD_WELL: [u8; 3] = [28, 34, 31];
 /// the face sizes in the font, the list's and the small one.
 const BIG: usize = 0;
 const SMALL: usize = 1;
@@ -93,46 +89,45 @@ enum Field {
 
 const ON_OFF: [&str; 2] = ["Off", "On"];
 
-/// the advanced settings that turn on and off, see settings::Advanced: the
-/// name, the setting, what off and on show as, and the help under the list.
+/// Advanced toggles: catalog key (see `settings_help`), label, setter, Off/On labels.
 #[allow(clippy::type_complexity)]
-const TOGGLES: [(&str, fn(&mut Advanced) -> &mut bool, [&str; 2], &str); 36] = [
-    ("Bottom screen skipping", |a| &mut a.skip_bottom, ON_OFF, "Draws the bottom screen less often while it stands still. Try Off if it flickers, lags or goes black."),
-    ("Speed hacks", |a| &mut a.fast, ON_OFF, "Turns the ten speed hacks below on or off together. Off is the first thing to try when a game looks wrong."),
-    ("Quick surface checks", |a| &mut a.quick_checks, ON_OFF, "Checks pictures against memory at a few spots only. Try Off if old pictures or garbage stay after a scene change."),
-    ("Half-precision color", |a| &mut a.half_precision, ON_OFF, "Faster color math on the GPU. Try Off for banding, wrong colors or speckles."),
-    ("Fast vertex math", |a| &mut a.plain_math, ON_OFF, "Faster shape math. Try Off if shapes are missing, stretch into spikes or turn black."),
-    ("Depth tiles on the GPU", |a| &mut a.tile_copies, ON_OFF, "Moves depth between buffers on the GPU. Try Off if shadows, fog or outlines go wrong."),
-    ("Clears on the GPU", |a| &mut a.gpu_clears, ON_OFF, "Clears whole buffers on the GPU alone. Try Off for leftover pictures or black screens."),
-    ("Vertex arrays on the GPU", |a| &mut a.gpu_arrays, ON_OFF, "Keeps shapes in GPU memory. Try Off if shapes flicker or break apart."),
-    ("Trust cached meshes", |a| &mut a.trust_meshes, ON_OFF, "Reuses shapes for a few pictures without reading them again. Try Off if things flicker, lag or menus glitch."),
-    ("Trust cached textures", |a| &mut a.trust_textures, ON_OFF, "Reuses textures for a few pictures without reading them again. Try Off if a texture is late to change."),
-    ("Small texture cache", |a| &mut a.small_cache, ON_OFF, "Keeps a quarter of the textures, to save memory. Try Off if busy scenes stutter."),
-    ("Hide scenery out of view", |a| &mut a.cull, ON_OFF, "Skips big shapes that were not on screen a moment ago. Try Off if things pop in or flicker at the edges."),
-    ("Renderer", |a| &mut a.gpu_drawing, ["Software", "GPU"], "Software is far too slow to play, for telling apart whether a glitch is the GPU's."),
-    ("Vertex shading", |a| &mut a.gpu_vertices, ["CPU", "GPU"], "Where shapes are shaded. Try CPU if shapes are wrong, it is slower."),
-    ("Display transfers", |a| &mut a.gpu_transfers, ["CPU", "GPU"], "How pictures reach the screens. Try CPU for garbage, wrong colors or the wrong picture on a screen."),
-    ("Drawn texture copies", |a| &mut a.gpu_texture_copies, ["Memory", "GPU"], "Pictures a game draws and reuses as textures. Try Memory if it crashes or freezes, or for wrong reflections."),
-    ("Drawn textures in place", |a| &mut a.in_place, ON_OFF, "Reads those pictures without copying them. Try Off for upside-down or shifted effects."),
-    ("Textures past a drawing", |a| &mut a.past_drawing, ON_OFF, "Fills a texture bigger than its picture with the picture's edge. Try Off for streaks or missing glow."),
-    ("Compressed textures", |a| &mut a.etc1, ON_OFF, "Leaves compressed textures to the GPU. Try Off for blocky or wrongly colored textures."),
-    ("Generic shaders", |a| &mut a.generic_shaders, ON_OFF, "One program for every draw rather than one each. Slower to draw, but nothing new to build. Try On for hitches."),
-    ("Generic lighting", |a| &mut a.generic_lighting, ON_OFF, "The same for lit draws only, very slow on the R36S. Try On only for hitches when lights change."),
-    ("Vertex ranges", |a| &mut a.draw_ranges, ON_OFF, "Reads only the vertices a draw uses. Try Off if shapes are missing or broken."),
-    ("GPU thread", |a| &mut a.gpu_thread, ON_OFF, "Draws on a core of its own. Try Off for crashes or glitches that come and go, it is slower."),
-    ("Real-time GPU", |a| &mut a.realtime_gpu, ON_OFF, "Time goes on while the GPU draws, as on the console. Try On if the game runs too fast or its timing is off."),
-    ("CPU", |a| &mut a.recompiled, ["Interpreter", "Recompiled"], "The interpreter is far too slow to play, for telling apart a crash of the recompiled code."),
-    ("Exact event timing", |a| &mut a.exact_events, ON_OFF, "Runs the game's code up to each event's exact time. Try On for freezes or sound that stutters, it is a little slower."),
-    ("Shader prewarm", |a| &mut a.prewarm, ON_OFF, "Builds the shaders this game used before while it starts. Try Off if it will not start."),
-    ("ROM read-ahead", |a| &mut a.read_ahead, ON_OFF, "Reads the parts of the game it loaded last time ahead. Try Off if loading stalls."),
-    ("Shader compiling", |a| &mut a.background_shaders, ["When needed", "Background"], "Background builds new shaders with no pause, a stand-in drawn meanwhile. Try When needed for brief glitches."),
-    ("Skip the right eye", |a| &mut a.skip_right_eye, ON_OFF, "Leaves out the right eye's picture, which 2D never shows. Try Off if the top screen flickers or is wrong."),
-    ("Draw only shown frames", |a| &mut a.shown_only, ON_OFF, "Leaves out the frames the frame cap never shows, easing the GPU. Try Off if it stutters."),
-    ("Compressed alpha textures", |a| &mut a.etc1a4, ON_OFF, "Keeps see-through compressed textures compressed too. Try Off if a game runs slower than on 0.4.0."),
-    ("New 3DS mode", |a| &mut a.new3ds, ON_OFF, "On by default: New 3DS memory and features for titles that have a New mode. Off if slower or wrong."),
-    ("While shaders build", |a| &mut a.stand_ins, ["Leave out", "Stand-in"], "Stand-in draws new things plainly at once while their shaders build, no pop-in. Leave out keeps frames faster."),
-    ("New 3DS third core", |a| &mut a.third_core, ON_OFF, "On by default: third CPU core on its own thread. Helps on 6+ cores; try Off on 4-core devices."),
-    ("3DS second core", |a| &mut a.second_core, ON_OFF, "A game's second core on a core of its own. About even for most games in tests, a few may gain: try it on a slow one."),
+const TOGGLES: [(&str, &str, fn(&mut Advanced) -> &mut bool, [&str; 2]); 36] = [
+    ("skip_bottom", "Bottom screen skipping", |a| &mut a.skip_bottom, ON_OFF),
+    ("fast", "Speed hacks", |a| &mut a.fast, ON_OFF),
+    ("quick_checks", "Quick surface checks", |a| &mut a.quick_checks, ON_OFF),
+    ("half_precision", "Half-precision color", |a| &mut a.half_precision, ON_OFF),
+    ("plain_math", "Fast vertex math", |a| &mut a.plain_math, ON_OFF),
+    ("tile_copies", "Depth tiles on the GPU", |a| &mut a.tile_copies, ON_OFF),
+    ("gpu_clears", "Clears on the GPU", |a| &mut a.gpu_clears, ON_OFF),
+    ("gpu_arrays", "Vertex arrays on the GPU", |a| &mut a.gpu_arrays, ON_OFF),
+    ("trust_meshes", "Trust cached meshes", |a| &mut a.trust_meshes, ON_OFF),
+    ("trust_textures", "Trust cached textures", |a| &mut a.trust_textures, ON_OFF),
+    ("small_cache", "Small texture cache", |a| &mut a.small_cache, ON_OFF),
+    ("cull", "Hide scenery out of view", |a| &mut a.cull, ON_OFF),
+    ("gpu_drawing", "Renderer", |a| &mut a.gpu_drawing, ["Software", "GPU"]),
+    ("gpu_vertices", "Vertex shading", |a| &mut a.gpu_vertices, ["CPU", "GPU"]),
+    ("gpu_transfers", "Display transfers", |a| &mut a.gpu_transfers, ["CPU", "GPU"]),
+    ("gpu_texture_copies", "Drawn texture copies", |a| &mut a.gpu_texture_copies, ["Memory", "GPU"]),
+    ("in_place", "Drawn textures in place", |a| &mut a.in_place, ON_OFF),
+    ("past_drawing", "Textures past a drawing", |a| &mut a.past_drawing, ON_OFF),
+    ("etc1", "Compressed textures", |a| &mut a.etc1, ON_OFF),
+    ("generic_shaders", "Generic shaders", |a| &mut a.generic_shaders, ON_OFF),
+    ("generic_lighting", "Generic lighting", |a| &mut a.generic_lighting, ON_OFF),
+    ("draw_ranges", "Vertex ranges", |a| &mut a.draw_ranges, ON_OFF),
+    ("gpu_thread", "GPU thread", |a| &mut a.gpu_thread, ON_OFF),
+    ("realtime_gpu", "Real-time GPU", |a| &mut a.realtime_gpu, ON_OFF),
+    ("recompiled", "CPU", |a| &mut a.recompiled, ["Interpreter", "Recompiled"]),
+    ("exact_events", "Exact event timing", |a| &mut a.exact_events, ON_OFF),
+    ("prewarm", "Shader prewarm", |a| &mut a.prewarm, ON_OFF),
+    ("read_ahead", "ROM read-ahead", |a| &mut a.read_ahead, ON_OFF),
+    ("background_shaders", "Shader compiling", |a| &mut a.background_shaders, ["When needed", "Background"]),
+    ("skip_right_eye", "Skip the right eye", |a| &mut a.skip_right_eye, ON_OFF),
+    ("shown_only", "Draw only shown frames", |a| &mut a.shown_only, ON_OFF),
+    ("etc1a4", "Compressed alpha textures", |a| &mut a.etc1a4, ON_OFF),
+    ("new3ds", "New 3DS mode", |a| &mut a.new3ds, ON_OFF),
+    ("stand_ins", "While shaders build", |a| &mut a.stand_ins, ["Leave out", "Stand-in"]),
+    ("third_core", "New 3DS third core", |a| &mut a.third_core, ON_OFF),
+    ("second_core", "3DS second core", |a| &mut a.second_core, ON_OFF),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -416,7 +411,7 @@ fn label(field: Field, settings: &Settings, game: &GameSettings, profile: &Profi
         Field::Reset => ("Reset", String::new()),
         Field::Quit => ("Quit", String::new()),
         Field::Toggle(index) => {
-            let (name, setting, values, _) = TOGGLES[index];
+            let (_key, name, setting, values) = TOGGLES[index];
             let mut advanced = Advanced::of(game, profile, &settings.advanced);
             return (name.to_owned(), values[*setting(&mut advanced) as usize].to_owned());
         }
@@ -501,7 +496,7 @@ fn change(field: Field, by: isize, settings: &mut Settings, game: &mut GameSetti
         }
         Field::Toggle(index) => {
             let mut advanced = Advanced::of(game, profile, &settings.advanced);
-            let setting = (TOGGLES[index].1)(&mut advanced);
+            let setting = (TOGGLES[index].2)(&mut advanced);
             *setting = !*setting;
             game.advanced = Some(advanced);
         }
@@ -537,52 +532,58 @@ fn change(field: Field, by: isize, settings: &mut Settings, game: &mut GameSetti
     }
 }
 
-/// what the help under the list says about a field.
+/// Help under the list. Shared settings come from `settings_help`; menu-only
+/// actions stay here.
 fn help(field: Field, profile: &Profile) -> &str {
+    use crate::copy as copy;
     match field {
-        Field::Layout if dual_panel() => {
-            "Secondary display is on: this only swaps which panel shows which. Set Secondary display to Off (Android) for Big top / Side by side on one panel."
-        }
-        Field::Layout => "Where the screens go. Swap with FN+L1 (or tap L2 in touch-cursor mode). FN+R1 toggles one big screen.",
-        Field::Aspect => "Shape of the screens: original, integer, ratios, stretch to fill, or crop. Dual-screen uses keep-shape or stretch only.",
-        Field::Resolution => "How sharp the 3D is drawn, times the 3DS's own. Higher takes more GPU. Restart the game for it.",
-        Field::Smooth => "Filters pixels when scaling to the panel. Off keeps sharp (sometimes uneven) pixels.",
-        Field::Stretch => "With a screen on each display: letterbox to keep shape, or stretch one/both panels to fill (no bars, out of shape).",
-        Field::Interpolate => "Fills in pictures halfway between a game's, up to 30 or 60 a second.",
-        Field::MenuBottomScreen => "Puts the paused menu on the bottom screen, when a second screen is available.",
-        Field::ShowPerformance => "Peanuts-style performance pill: FPS, frame bars, 1% low, temp, battery and clock while playing.",
-        Field::ShowBuilding => "The box in the top left corner while new shaders build. Off hides it, they still build.",
-        Field::ShowSaving => "The word in the top right corner while the game saves, to leave the power on. Off hides it.",
-        Field::Rotation => "Turns the picture for a screen that shows it the wrong way round. Takes effect when the game starts again.",
-        Field::FrameCap => "The most pictures shown a second. Lower lasts longer and runs cooler.",
-        Field::Power => "How fast the CPU and GPU run. Performance is fastest and warmest, Saver lasts longest.",
+        Field::Layout if dual_panel() => copy::get("layout.dual").unwrap(),
+        Field::Layout => copy::get("layout").unwrap(),
+        Field::Aspect => copy::get("aspect").unwrap(),
+        Field::Resolution => copy::get("resolution").unwrap(),
+        Field::Smooth => copy::get("smooth").unwrap(),
+        Field::Stretch => copy::get("stretched").unwrap(),
+        Field::Interpolate => copy::get("interpolate_to").unwrap(),
+        Field::MenuBottomScreen => copy::get("menu_bottom_screen").unwrap(),
+        Field::ShowPerformance => copy::get("show_performance").unwrap(),
+        Field::ShowBuilding => copy::get("show_building").unwrap(),
+        Field::ShowSaving => copy::get("show_saving").unwrap(),
+        Field::Rotation => copy::get("rotation").unwrap(),
+        Field::FrameCap => copy::get("frame_cap").unwrap(),
+        Field::Power => copy::get("power").unwrap(),
         Field::Option(index) => &profile.options[index].help,
-        Field::TouchSpeed => "Touch-cursor mode only: how fast the right stick moves the bottom-screen pointer. R2 touches.",
-        Field::Cursor => "Touch-cursor mode: show the pointer on the bottom screen. Auto hides on two screens until you move it.",
-        Field::Buttons => "Which face buttons are A and B: where Nintendo puts them, or where Xbox does.",
-        Field::LeftStick => "Circle pad by default, or D-pad / touch cursor on one-stick handhelds.",
-        Field::Dpad => "D-pad, circle pad, or touch cursor. FN+Select (or L3+Select) cycles this in game.",
-        Field::RightStick => "Default C-stick: L2/R2 are ZL/ZR. R3 switches to touch cursor (then R2 touches).",
-        Field::ReverseTiltX => "Touch-cursor mode: hold L2 + right stick to tilt. On reverses left/right. (C-stick: L2 is ZL.)",
-        Field::ReverseTiltY => "Touch-cursor mode: hold L2 + right stick to tilt. On reverses up/down.",
-        Field::TouchControls => "On-screen pad with C-stick, ZL and ZR. Auto hides while a gamepad is used.",
-        Field::EditControls => "Move and size the touch controls, for the way the screen is held now. Done or FN to finish.",
-        Field::Resume => "Back to the game. B or FN does the same.",
-        Field::Advanced => "This game's switches for speed and for games that do not run right.",
-        Field::Reset => "Starts the game again from the beginning.",
-        Field::Quit => if cfg!(target_os = "android") { "Back to the game list." } else { "Back to EmulationStation." },
-        Field::Toggle(index) => TOGGLES[index].3,
-        Field::FrameSkip => "The most pictures left out in a row while the game is behind. Off is smoother and slower.",
-        Field::Language => "The console language the game is told. Games without it pick one of their own.",
-        Field::Region => "The console region the game is told. A game from another region may want its own.",
-        Field::Name => "The console owner's name every game is told, and their Mii's. A save keeps the name it was made with.",
-        Field::Restart => "Starts the game again, for the settings that require a restart.",
-        Field::Compatible => "Turns off every speed hack a game could trip over, then restart. If that helps, turn them back on one at a time.",
-        Field::Defaults => "Back to what this game starts with.",
-        Field::Back => "Back to the menu.",
-        Field::Mapping => "Which of the handheld's buttons press the 3DS's, for this game.",
-        Field::Map(_) => "The handheld button that presses this 3DS button in this game. Default follows the A/B layout.",
-        Field::Unmap => "Every button back as the controls set them.",
+        Field::TouchSpeed => copy::get("touch_speed").unwrap(),
+        Field::Cursor => copy::get("cursor").unwrap(),
+        Field::Buttons => copy::get("buttons").unwrap(),
+        Field::LeftStick => copy::get("left_stick").unwrap(),
+        Field::Dpad => copy::get("dpad").unwrap(),
+        Field::RightStick => copy::get("right_stick").unwrap(),
+        Field::ReverseTiltX => copy::get("reverse_tilt_x").unwrap(),
+        Field::ReverseTiltY => copy::get("reverse_tilt_y").unwrap(),
+        Field::TouchControls => copy::get("touch_controls").unwrap(),
+        Field::EditControls => copy::get("edit_controls").unwrap(),
+        Field::Resume => copy::get("menu.resume").unwrap(),
+        Field::Advanced => copy::get("menu.advanced").unwrap(),
+        Field::Reset => copy::get("menu.reset").unwrap(),
+        Field::Quit => {
+            if cfg!(target_os = "android") {
+                copy::get("menu.quit.android").unwrap()
+            } else {
+                copy::get("menu.quit.linux").unwrap()
+            }
+        }
+        Field::Toggle(index) => copy::advanced(TOGGLES[index].0),
+        Field::FrameSkip => copy::get("frame_skip").unwrap(),
+        Field::Language => copy::get("language").unwrap(),
+        Field::Region => copy::get("region").unwrap(),
+        Field::Name => copy::get("name").unwrap(),
+        Field::Restart => copy::get("menu.restart").unwrap(),
+        Field::Compatible => copy::get("menu.compatible").unwrap(),
+        Field::Defaults => copy::get("menu.defaults").unwrap(),
+        Field::Back => copy::get("menu.back").unwrap(),
+        Field::Mapping => copy::get("menu.mapping").unwrap(),
+        Field::Map(_) => copy::get("button").unwrap(),
+        Field::Unmap => copy::get("menu.unmap").unwrap(),
     }
 }
 
@@ -921,30 +922,142 @@ impl Menu {
     }
 }
 
+/// Rounded Orchard Mist chip (PocketUi card fill + stroke) for toasts over the game.
+fn mist_chip(canvas: &mut Canvas, left: f32, top: f32, right: f32, bottom: f32) {
+    let height = (bottom - top).max(1.0);
+    let radius = (height * 0.5).min(12.0);
+    let fill = rgba(SHEET, 235);
+    let stroke = rgba(CHIP, 255);
+    canvas.fill([left + radius, top, right - radius, bottom], fill);
+    canvas.fill([left, top + radius, right, bottom - radius], fill);
+    canvas.disc([left + radius, top + radius], radius, fill);
+    canvas.disc([right - radius, top + radius], radius, fill);
+    canvas.disc([left + radius, bottom - radius], radius, fill);
+    canvas.disc([right - radius, bottom - radius], radius, fill);
+    // Apricot accent bar, same cue as PocketUi focus / CTA.
+    let bar_top = top + radius.min(6.0);
+    let bar_bottom = bottom - radius.min(6.0);
+    if bar_bottom > bar_top + 2.0 {
+        canvas.fill([left + 3.0, bar_top, left + 6.0, bar_bottom], rgba(ACCENT, 255));
+    }
+    canvas.outline([left, top, right, bottom], 1.0, stroke);
+}
+
+fn mist_chip_label(canvas: &mut Canvas, text: &str, left: f32, top: f32, right_align: bool, width: f32) {
+    let pad_x = 14.0;
+    let pad_y = 8.0;
+    let text_w = canvas.measure(BIG, text);
+    let chip_w = text_w + pad_x * 2.0 + 4.0;
+    let chip_h = 28.0;
+    let (x0, x1) = if right_align {
+        let right = width - 8.0;
+        (right - chip_w, right)
+    } else {
+        (left, left + chip_w)
+    };
+    mist_chip(canvas, x0, top, x1, top + chip_h);
+    let text_x = if right_align {
+        x1 - pad_x
+    } else {
+        x0 + pad_x + 4.0
+    };
+    canvas.text(BIG, text, text_x, top + pad_y - 1.0, rgba(TEXT, 255), right_align);
+}
+
 /// the screen a start shows while it builds the shaders the game's list
 /// and the kit's precache list hold, how many of how many and about how
 /// long is left, before the game itself.
 pub fn preparing(canvas: &mut Canvas, (width, height): (u32, u32), done: usize, total: usize, remaining: Option<std::time::Duration>, loading: bool) {
     let (width, height) = (width as f32, height as f32);
-    let centred = |canvas: &mut Canvas, size: usize, text: &str, y: f32, color: [u8; 3]| canvas.text(size, text, (width - canvas.measure(size, text)) / 2.0, y, rgba(color, 255), false);
     let [logo_width, logo_height] = Canvas::logo_size();
-    canvas.logo(((width - logo_width) / 2.0).round(), height / 2.0 - 52.0 - logo_height, rgba(HUD_TEXT, 255));
-    centred(canvas, BIG, if loading { "Loading shaders" } else { "Preparing shaders" }, height / 2.0 - 40.0, HUD_TEXT);
-    let (left, right, top) = (width * 0.2, width * 0.8, height / 2.0);
-    canvas.fill([left, top, right, top + 10.0], rgba(HUD_WELL, 255));
-    canvas.fill([left, top, left + (right - left) * done as f32 / total.max(1) as f32, top + 10.0], rgba(ACCENT, 255));
+    let card_w = (width * 0.72).clamp(280.0, 420.0);
+    let card_h = 132.0;
+    let stack_h = logo_height + 12.0 + card_h;
+    let stack_top = ((height - stack_h) / 2.0).round();
+    let x0 = ((width - card_w) / 2.0).round();
+    let y0 = stack_top + logo_height + 12.0;
+    let x1 = x0 + card_w;
+    let y1 = y0 + card_h;
+    // Soft scrim so the light card stays readable over any game art.
+    canvas.fill([0.0, 0.0, width, height], rgba([20, 17, 15], 110));
+    canvas.logo(
+        ((width - logo_width) / 2.0).round(),
+        stack_top,
+        rgba(SHEET, 255),
+    );
+    mist_chip(canvas, x0, y0, x1, y1);
+
+    let centred = |canvas: &mut Canvas, size: usize, text: &str, y: f32, color: [u8; 3]| {
+        canvas.text(
+            size,
+            text,
+            x0 + (card_w - canvas.measure(size, text)) / 2.0,
+            y,
+            rgba(color, 255),
+            false,
+        )
+    };
+    centred(
+        canvas,
+        BIG,
+        if loading {
+            crate::copy::get("overlay.preparing.title.loading").unwrap()
+        } else {
+            crate::copy::get("overlay.preparing.title.building").unwrap()
+        },
+        y0 + 16.0,
+        TEXT,
+    );
+    let bar_left = x0 + 24.0;
+    let bar_right = x1 - 24.0;
+    let bar_top = y0 + 42.0;
+    canvas.fill([bar_left, bar_top, bar_right, bar_top + 10.0], rgba(ROW_BG, 255));
+    canvas.outline([bar_left, bar_top, bar_right, bar_top + 10.0], 1.0, rgba(CHIP, 255));
+    canvas.fill(
+        [
+            bar_left,
+            bar_top,
+            bar_left + (bar_right - bar_left) * done as f32 / total.max(1) as f32,
+            bar_top + 10.0,
+        ],
+        rgba(ACCENT, 255),
+    );
     let count = match remaining.map(|time| time.as_secs()) {
         Some(seconds @ 60..) => format!("{done} of {total}, about {} min left", seconds.div_ceil(60)),
         Some(seconds) => format!("{done} of {total}, about {} s left", seconds.max(1)),
         None => format!("{done} of {total}"),
     };
-    centred(canvas, SMALL, &count, top + 22.0, HUD_QUIET);
+    centred(canvas, SMALL, &count, bar_top + 16.0, QUIET);
     if loading {
-        centred(canvas, SMALL, "The ones built before, a few seconds every start", top + 44.0, HUD_QUIET);
-        centred(canvas, SMALL, "Press B to skip the rest, which load as you play", top + 80.0, HUD_TEXT);
+        centred(
+            canvas,
+            SMALL,
+            crate::copy::get("overlay.preparing.hint.loading").unwrap(),
+            bar_top + 36.0,
+            QUIET,
+        );
+        centred(
+            canvas,
+            SMALL,
+            crate::copy::get("overlay.preparing.skip.loading").unwrap(),
+            bar_top + 54.0,
+            TEXT,
+        );
     } else {
-        centred(canvas, SMALL, "Only on a first start, or when the game used new ones last time", top + 44.0, HUD_QUIET);
-        centred(canvas, SMALL, "Press B to skip the rest, which build as you play", top + 80.0, HUD_TEXT);
+        centred(
+            canvas,
+            SMALL,
+            crate::copy::get("overlay.preparing.hint.building").unwrap(),
+            bar_top + 36.0,
+            QUIET,
+        );
+        centred(
+            canvas,
+            SMALL,
+            crate::copy::get("overlay.preparing.skip.building").unwrap(),
+            bar_top + 54.0,
+            TEXT,
+        );
     }
 }
 
@@ -975,26 +1088,36 @@ impl Status {
 
     pub fn draw(&self, canvas: &mut Canvas, (width, height): (u32, u32)) {
         let (width, _height) = (width as f32, height as f32);
-        let backing = rgba([0, 0, 0], 160);
         if let Some(note) = self.note {
-            let half = canvas.measure(BIG, note) / 2.0 + 6.0;
-            canvas.fill([width / 2.0 - half, 8.0, width / 2.0 + half, 32.0], backing);
-            canvas.text(BIG, note, width / 2.0 - half + 6.0, 11.0, rgba(HUD_TEXT, 255), false);
+            let text_w = canvas.measure(BIG, note);
+            let chip_w = text_w + 32.0;
+            let left = ((width - chip_w) / 2.0).round();
+            mist_chip(canvas, left, 8.0, left + chip_w, 36.0);
+            canvas.text(BIG, note, left + 16.0, 15.0, rgba(TEXT, 255), false);
         }
         if let Some((building, (stand_ins, of))) = self.building {
             // the generic shaders a first run, or the first after an update,
             // builds for every game, which take longest: said apart
+            let building_label = crate::copy::get("overlay.building_shaders").unwrap();
             let line = if stand_ins > 0 {
-                format!("First-run graphics {}/{of}, shaders ({building})", of.saturating_sub(stand_ins))
+                format!(
+                    "First-run graphics {}/{of}, shaders ({building})",
+                    of.saturating_sub(stand_ins)
+                )
             } else {
-                format!("Building shaders ({building})")
+                format!("{building_label} ({building})")
             };
-            canvas.fill([8.0, 8.0, 20.0 + canvas.measure(BIG, &line), 32.0], backing);
-            canvas.text(BIG, &line, 14.0, 11.0, rgba(HUD_TEXT, 255), false);
+            mist_chip_label(canvas, &line, 8.0, 8.0, false, width);
         }
         if self.saving {
-            canvas.fill([width - 20.0 - canvas.measure(BIG, "Saving"), 8.0, width - 8.0, 32.0], backing);
-            canvas.text(BIG, "Saving", width - 14.0, 11.0, rgba(HUD_TEXT, 255), true);
+            mist_chip_label(
+                canvas,
+                crate::copy::get("overlay.saving").unwrap(),
+                0.0,
+                8.0,
+                true,
+                width,
+            );
         }
     }
 }
@@ -1023,6 +1146,16 @@ mod tests {
         assert!(long.is_empty(), "{long:#?}");
     }
 
+    #[test]
+    fn toggle_keys_are_in_the_shared_help_catalog() {
+        for (key, ..) in TOGGLES {
+            assert!(
+                crate::copy::get(key).is_some(),
+                "TOGGLES key {key} missing from copy catalog"
+            );
+        }
+    }
+
     /// every toggle is on the advanced page, once: one added to TOGGLES
     /// needs a place in a section.
     #[test]
@@ -1030,7 +1163,7 @@ mod tests {
         let fields: Vec<Field> = sections(Page::Advanced, &Profile::default()).into_iter().flat_map(|(_, fields)| fields).collect();
         for index in 0..TOGGLES.len() {
             let count = fields.iter().filter(|&&field| field == Field::Toggle(index)).count();
-            assert_eq!(count, 1, "{} is in the advanced settings {count} times", TOGGLES[index].0);
+            assert_eq!(count, 1, "{} is in the advanced settings {count} times", TOGGLES[index].1);
         }
     }
 

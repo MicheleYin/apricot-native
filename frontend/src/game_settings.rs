@@ -144,6 +144,7 @@ fn row(
         "value": value.into(),
         "followsDefault": follows_default,
         "requiresRestart": requires_restart(id),
+        "help": crate::copy::for_id(id),
         "choices": choices.into_iter().map(|choice| json!({"label": choice.label, "value": choice.value})).collect::<Vec<_>>(),
     })
 }
@@ -1357,6 +1358,28 @@ mod tests {
                 .find(|row| row["id"] == "advanced:fast")
                 .unwrap()["requiresRestart"],
             true
+        );
+        let fast_help = rows
+            .iter()
+            .find(|row| row["id"] == "advanced:fast")
+            .unwrap()["help"]
+            .as_str()
+            .unwrap()
+            .to_ascii_lowercase();
+        assert!(
+            fast_help.contains("speed hack"),
+            "advanced rows carry concrete help for the pause sheet: {fast_help}"
+        );
+        let stick_help = rows
+            .iter()
+            .find(|row| row["id"] == "global:right_stick")
+            .unwrap()["help"]
+            .as_str()
+            .unwrap()
+            .to_ascii_lowercase();
+        assert!(
+            stick_help.contains("c-stick") || stick_help.contains("zl"),
+            "controls rows carry concrete help: {stick_help}"
         );
         assert_eq!(
             rows.iter().find(|row| row["id"] == "language").unwrap()["requiresRestart"],
