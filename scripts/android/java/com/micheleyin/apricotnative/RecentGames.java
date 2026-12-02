@@ -33,6 +33,12 @@ final class RecentGames {
 
     private RecentGames() {}
 
+    /** Newest recent title folder name, or null. */
+    static String latest(Context context) {
+        List<RecentGameHistory.Entry> history = validEntries(read(context.getApplicationContext()));
+        return history.isEmpty() ? null : history.get(0).id;
+    }
+
     static void recordLaunch(Context context, File folder, String name) {
         if (!isGameFolder(folder)) {
             return;

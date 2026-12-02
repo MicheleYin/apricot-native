@@ -28,6 +28,7 @@ Branch `feature/android-app-feature-parity` already landed banana chrome, cover 
 | --- | --- | --- |
 | Home / library grid (`Library.java`) | `LibraryPage` + `Launcher` | **Closer** — cover grid, banana bg, Y/long-press Manage, empty setup; missing Not Supported / hidden filters, sort |
 | Settings shell (hub / sidebar / drawer) | `SettingsPage` + `SettingsShell` | **Matched modes** — tablet hub tiles, wide sidebar+detail, phone page+drawer (same thresholds as Peanuts); Pocket maps 3DS sections |
+| Theme picker (Settings › App › Theme) | `ThemePage` + `Themes` | **Implemented** — Classic, Black, Paper, Contours, Game art, and Custom picture/colour; dual-screen continuity still needs manual Thor QA |
 | Settings search sheet | `SettingsPage.openSearch` | **Close** |
 | Game page (`GamePage` + `GameAreas`) | `GamePage` | **Partial** — missing Mods & Cheats, Companion area, L1/R1 step, Y-to-Play, Back-to-tiles nesting |
 | Per-game settings | Host-driven `SettingsPage` | **Closer** — icons on rows; value-dependent icons thin |

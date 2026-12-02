@@ -88,5 +88,162 @@
         <item name="anDangerTint">#FF3A1D1B</item>
         <item name="anWarnTint">#FF352A18</item>
     </style>
+
+    <style name="ApricotColors.GameArt" parent="">
+        <item name="anBg">#FF0E0D0C</item>
+        <item name="anCard">#FF1A1816</item>
+        <item name="anCardStroke">#FF2E2A26</item>
+        <item name="anTint">#FF24201C</item>
+        <item name="anBanana">#FFFFD43B</item>
+        <item name="anBananaDeep">#FFF2B705</item>
+        <item name="anOnBanana">#FF3B2611</item>
+        <item name="anText">#FFF7F2EA</item>
+        <item name="anText2">#FFB8AFA3</item>
+        <item name="anAccent">#FFFFD43B</item>
+        <item name="anLeaf">#FF7FC79A</item>
+        <item name="anOnLeaf">#FF0E2117</item>
+        <item name="anDanger">#FFFF8A65</item>
+        <item name="anDangerTint">#FF2B1510</item>
+        <item name="anWarnTint">#FF2B2311</item>
+    </style>
+
+    <style name="ApricotColors.Custom" parent="ApricotGround.Charcoal">
+        <item name="anBanana">#FF6FD8E8</item>
+        <item name="anBananaDeep">#FF4BB8C8</item>
+        <item name="anOnBanana">#FF062028</item>
+        <item name="anAccent">#FF6FD8E8</item>
+    </style>
+
+    <style name="ApricotGround.Charcoal" parent="">
+        <item name="anBg">#FF0E0D0C</item>
+        <item name="anCard">#FF1A1816</item>
+        <item name="anCardStroke">#FF2E2A26</item>
+        <item name="anTint">#FF24201C</item>
+        <item name="anText">#FFF7F2EA</item>
+        <item name="anText2">#FFB8AFA3</item>
+        <item name="anLeaf">#FF7FC79A</item>
+        <item name="anOnLeaf">#FF0E2117</item>
+        <item name="anDanger">#FFFF8A65</item>
+        <item name="anDangerTint">#FF2B1510</item>
+        <item name="anWarnTint">#FF2B2311</item>
+    </style>
+    <style name="ApricotGround.Midnight" parent="ApricotGround.Charcoal">
+        <item name="anBg">#FF0B1020</item>
+        <item name="anCard">#FF141A2C</item>
+        <item name="anCardStroke">#FF243048</item>
+        <item name="anTint">#FF1A2438</item>
+        <item name="anText2">#FFA9B4C8</item>
+    </style>
+    <style name="ApricotGround.Forest" parent="ApricotGround.Charcoal">
+        <item name="anBg">#FF0C1511</item>
+        <item name="anCard">#FF15201A</item>
+        <item name="anCardStroke">#FF25362C</item>
+        <item name="anTint">#FF1A2820</item>
+        <item name="anText2">#FFA6B8AD</item>
+    </style>
+    <style name="ApricotGround.Light" parent="">
+        <item name="anBg">#FFF4F1EC</item>
+        <item name="anCard">#FFFFFDF8</item>
+        <item name="anCardStroke">#FFE3DDD0</item>
+        <item name="anTint">#FFECE6DA</item>
+        <item name="anText">#FF1E2226</item>
+        <item name="anText2">#FF59606A</item>
+        <item name="anLeaf">#FF2E7A4E</item>
+        <item name="anOnLeaf">#FFFFFFFF</item>
+        <item name="anDanger">#FFB3261E</item>
+        <item name="anDangerTint">#FFF8DEDB</item>
+        <item name="anWarnTint">#FFF4E6C2</item>
+    </style>
+
+    <style name="ApricotAccent.CyanDark" parent="">
+        <item name="anBanana">#FF6FD8E8</item>
+        <item name="anBananaDeep">#FF4BB8C8</item>
+        <item name="anOnBanana">#FF062028</item>
+        <item name="anAccent">#FF6FD8E8</item>
+    </style>
+    <style name="ApricotAccent.CyanLight" parent="">
+        <item name="anBanana">#FF1A8A9A</item>
+        <item name="anBananaDeep">#FF14707C</item>
+        <item name="anOnBanana">#FFFFFFFF</item>
+        <item name="anAccent">#FF1A8A9A</item>
+    </style>
+    <style name="ApricotAccent.YellowDark" parent="">
+        <item name="anBanana">#FFFFD43B</item>
+        <item name="anBananaDeep">#FFF2B705</item>
+        <item name="anOnBanana">#FF3B2611</item>
+        <item name="anAccent">#FFFFD43B</item>
+    </style>
+    <style name="ApricotAccent.YellowLight" parent="">
+        <item name="anBanana">#FFC9A000</item>
+        <item name="anBananaDeep">#FFA88400</item>
+        <item name="anOnBanana">#FF1A100C</item>
+        <item name="anAccent">#FFC9A000</item>
+    </style>
+    <style name="ApricotAccent.OrangeDark" parent="">
+        <item name="anBanana">#FFFF9F5A</item>
+        <item name="anBananaDeep">#FFF07F33</item>
+        <item name="anOnBanana">#FF2E1404</item>
+        <item name="anAccent">#FFFF9F5A</item>
+    </style>
+    <style name="ApricotAccent.OrangeLight" parent="">
+        <item name="anBanana">#FFD06E30</item>
+        <item name="anBananaDeep">#FFB85820</item>
+        <item name="anOnBanana">#FFFFFFFF</item>
+        <item name="anAccent">#FFD06E30</item>
+    </style>
+    <style name="ApricotAccent.BlueDark" parent="">
+        <item name="anBanana">#FF8DB8FF</item>
+        <item name="anBananaDeep">#FF6A96E0</item>
+        <item name="anOnBanana">#FF0A1830</item>
+        <item name="anAccent">#FF8DB8FF</item>
+    </style>
+    <style name="ApricotAccent.BlueLight" parent="">
+        <item name="anBanana">#FF2D5BA8</item>
+        <item name="anBananaDeep">#FF24498A</item>
+        <item name="anOnBanana">#FFFFFFFF</item>
+        <item name="anAccent">#FF2D5BA8</item>
+    </style>
+    <style name="ApricotAccent.GreenDark" parent="">
+        <item name="anBanana">#FF8EDDB0</item>
+        <item name="anBananaDeep">#FF6CBF90</item>
+        <item name="anOnBanana">#FF0E2619</item>
+        <item name="anAccent">#FF8EDDB0</item>
+    </style>
+    <style name="ApricotAccent.GreenLight" parent="">
+        <item name="anBanana">#FF2E7A4E</item>
+        <item name="anBananaDeep">#FF24603C</item>
+        <item name="anOnBanana">#FFFFFFFF</item>
+        <item name="anAccent">#FF2E7A4E</item>
+    </style>
+    <style name="ApricotAccent.VioletDark" parent="">
+        <item name="anBanana">#FFB9A4FF</item>
+        <item name="anBananaDeep">#FF9A80F5</item>
+        <item name="anOnBanana">#FF1A0F3D</item>
+        <item name="anAccent">#FFB9A4FF</item>
+    </style>
+    <style name="ApricotAccent.VioletLight" parent="">
+        <item name="anBanana">#FF6B52C7</item>
+        <item name="anBananaDeep">#FF553FA8</item>
+        <item name="anOnBanana">#FFFFFFFF</item>
+        <item name="anAccent">#FF6B52C7</item>
+    </style>
+    <style name="ApricotAccent.CoralDark" parent="ApricotAccent.OrangeDark" />
+    <style name="ApricotAccent.CoralLight" parent="ApricotAccent.OrangeLight" />
+    <style name="ApricotAccent.PinkDark" parent="ApricotAccent.VioletDark" />
+    <style name="ApricotAccent.PinkLight" parent="ApricotAccent.VioletLight" />
+    <style name="ApricotAccent.LimeDark" parent="ApricotAccent.GreenDark" />
+    <style name="ApricotAccent.LimeLight" parent="ApricotAccent.GreenLight" />
+    <style name="ApricotAccent.SilverDark" parent="">
+        <item name="anBanana">#FFE4E0D8</item>
+        <item name="anBananaDeep">#FFC8C4BC</item>
+        <item name="anOnBanana">#FF1A1816</item>
+        <item name="anAccent">#FFE4E0D8</item>
+    </style>
+    <style name="ApricotAccent.SilverLight" parent="">
+        <item name="anBanana">#FF6A6660</item>
+        <item name="anBananaDeep">#FF52504A</item>
+        <item name="anOnBanana">#FFFFFFFF</item>
+        <item name="anAccent">#FF6A6660</item>
+    </style>
 </resources>
 

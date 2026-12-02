@@ -15,9 +15,12 @@ public final class ThemeStart extends ContentProvider {
     @Override
     public boolean onCreate() {
         Context c = getContext();
-        if (c instanceof Application) {
-            Themes.start((Application) c);
+        if (c == null) throw new IllegalStateException("ThemeStart has no context");
+        Context application = c.getApplicationContext();
+        if (!(application instanceof Application)) {
+            throw new IllegalStateException("ThemeStart requires an Application context");
         }
+        Themes.start((Application) application);
         return true;
     }
 
