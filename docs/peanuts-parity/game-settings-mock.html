@@ -87,7 +87,7 @@
       display: grid; width: 36px; height: 36px; place-items: center;
       border-radius: 11px; background: #eaf1ec; color: var(--green); font-size: 14px; font-weight: 900;
     }
-    .setting-name { display: block; font-weight: 750; }
+    .setting-name { display: block; min-width: 0; overflow-wrap: anywhere; font-weight: 750; }
     .setting-help { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }
     .value { color: #42584a; font-size: 13px; font-weight: 650; text-align: right; }
     .default { display: block; margin-top: 2px; color: #89968d; font-size: 11px; font-weight: 500; }
@@ -189,10 +189,9 @@
           <section class="pane">
             <div class="area-view" id="area-view">
               <div class="pane-head">
-                <button class="back-areas" id="back-areas" type="button">‹ Areas</button>
                 <div>
                   <h2 class="area-title" id="area-title">Graphics</h2>
-                  <p class="area-subtitle" id="area-subtitle">Picture and speed for this game</p>
+                  <p class="area-subtitle" id="area-subtitle">Graphics settings for this game</p>
                 </div>
               </div>
               <div id="area-content"></div>
@@ -213,7 +212,7 @@
         <div class="bottom-kicker">SECOND DISPLAY · EXPLAIN</div>
         <h2 class="bottom-title" id="ex-title">GPU driver</h2>
         <div class="bottom-place" id="ex-place">Graphics · Clockwork Orchard</div>
-        <p class="bottom-copy" id="ex-copy">The Vulkan driver this game runs on. A driver picked here is for this game only; Default follows Settings.</p>
+        <p class="bottom-copy" id="ex-copy">Choose the graphics driver for this game.</p>
         <div class="bottom-values" id="ex-values">
           <div class="bottom-value" id="ex-now"><b>NOW</b>System</div>
           <div class="bottom-value" id="ex-default"><b>APP DEFAULT</b>System</div>
@@ -228,7 +227,7 @@
       <article class="note">
         <h2>What still differs from Peanuts</h2>
         <ul>
-          <li><b>Nested section navigation:</b> Pocket’s per-game settings still adds a section rail on wide screens or a spinner on phones inside an area. Peanuts places the area’s groups in one scrollable pane, so the options are visible in a clearer order.</li>
+          <li><b>Settings layout:</b> per-game settings now show all rows in one continuous list, without nested section navigation or subsection headings.</li>
           <li><b>Descriptions and defaults:</b> per-game focus now shares Settings' value/default helpers. Its descriptions come from the backend row help; Peanuts adds a curated, title-keyed <code>GameHelp</code> entry for each known row, with a generic fallback only for unknown rows.</li>
           <li><b>Row mapping:</b> Peanuts has a title-keyed catalog for group, order, icon, unknown-row fallback, and value-aware icons. Apricot currently relies mostly on the settings snapshot’s section order and generic row icons.</li>
           <li><b>Secondary-screen controls:</b> Peanuts explains the focused row with A/Y/B/L1/R1 hints and omits Now for actions. The preview below shows that target presentation explicitly.</li>
@@ -253,17 +252,13 @@
     const areas = {
       graphics: {
         title: "Graphics",
-        subtitle: "Picture and speed for this game",
+        subtitle: "Graphics settings for this game",
         groups: [
-          ["Driver", [
-            ["GPU driver", "System", "Game default follows Settings", "D", "System"]
-          ]],
-          ["Picture", [
+          ["", [
+            ["GPU driver", "System", "Choose the graphics driver for this game.", "D", "System"],
             ["GPU backend", "Auto", "Game default follows Settings", "G", "Auto"],
             ["Frame interpolation", "Off", "App-wide setting", "F", "Off"],
-            ["Shader popup", "On", "App-wide setting", "S", "On"]
-          ]],
-          ["Speed", [
+            ["Shader popup", "On", "App-wide setting", "S", "On"],
             ["Frame cap", "60 FPS", "Game default · device dependent", "60", "30/60 FPS"],
             ["Power", "Performance", "App-wide setting", "P", "Performance"],
             ["Performance HUD", "Off", "App-wide setting", "H", "Off"]
@@ -400,21 +395,16 @@
       const content = document.getElementById("area-content");
       content.replaceChildren();
       let first = null;
-      for (const [group, rows] of area.groups) {
-        const section = document.createElement("section");
-        section.className = "group";
-        const label = document.createElement("h3");
-        label.className = "group-label";
-        label.textContent = group;
-        const card = document.createElement("div");
-        card.className = "card";
+      const card = document.createElement("div");
+      card.className = "card";
+      for (const [, rows] of area.groups) {
         for (const [name, value, detail, icon, appDefault = "", action = false] of rows) {
           const row = document.createElement("div");
           row.className = "setting";
           row.tabIndex = 0;
           row.setAttribute("role", "button");
           row.innerHTML = `<span class="icon">${icon}</span>
-            <span><span class="setting-name">${name}</span><span class="setting-help">${detail}</span></span>
+            <span class="setting-name">${name}</span>
             <span class="value">${value}${detail.startsWith("App-wide") ? '<span class="default">App-wide</span>' : ""}</span>
             <span class="chevron">›</span>`;
           row.addEventListener("focus", () => renderExplain(
@@ -424,9 +414,8 @@
           card.appendChild(row);
           if (!first && !action) first = {name, value, detail, appDefault};
         }
-        section.append(label, card);
-        content.appendChild(section);
       }
+      content.appendChild(card);
       document.getElementById("area-view").hidden = false;
       document.getElementById("tiles").hidden = true;
       document.getElementById("graphics-mode").classList.toggle("active", key === "graphics");
@@ -469,7 +458,6 @@
     });
     document.getElementById("tiles-mode").addEventListener("click", showTiles);
     document.getElementById("graphics-mode").addEventListener("click", () => renderArea("graphics"));
-    document.getElementById("back-areas").addEventListener("click", showTiles);
     document.getElementById("toolbar-back").addEventListener("click", showTiles);
     renderArea("graphics");
   </script>

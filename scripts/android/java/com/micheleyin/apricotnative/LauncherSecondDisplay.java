@@ -63,12 +63,13 @@ final class LauncherSecondDisplay {
         final String secondaryIcon;
         final boolean settingsHint;
         final boolean dimmed;
+        final boolean gameControls;
 
         State(Mode mode, String title, String subtitle, String status, String detail,
                 String body, String value, String deflt, Bitmap icon, boolean ready,
                 int progress, boolean indeterminate, String primaryLabel, String primaryIcon,
                 String secondaryLabel, String secondaryIcon, boolean settingsHint,
-                boolean dimmed) {
+                boolean dimmed, boolean gameControls) {
             this.mode = mode == null ? Mode.LOGO : mode;
             this.title = textOrEmpty(title);
             this.subtitle = textOrEmpty(subtitle);
@@ -87,11 +88,12 @@ final class LauncherSecondDisplay {
             this.secondaryIcon = secondaryIcon;
             this.settingsHint = settingsHint;
             this.dimmed = dimmed;
+            this.gameControls = gameControls;
         }
 
         static State logo(String version, boolean settingsHint, boolean dimmed) {
             return new State(Mode.LOGO, "Apricot Native", version, "", "", "", "", "",
-                    null, false, -1, false, null, null, null, null, settingsHint, dimmed);
+                    null, false, -1, false, null, null, null, null, settingsHint, dimmed, false);
         }
 
         static State card(String title, String status, String detail, String body, Bitmap icon,
@@ -99,13 +101,18 @@ final class LauncherSecondDisplay {
                 String secondaryIcon, boolean settingsHint, boolean dimmed) {
             return new State(Mode.CARD, title, "", status, detail, body, "", "", icon, ready,
                     -1, false, primaryLabel, primaryIcon, secondaryLabel, secondaryIcon,
-                    settingsHint, dimmed);
+                    settingsHint, dimmed, false);
         }
 
         static State explain(String title, String place, String text, String value, String deflt,
                 String primaryLabel, boolean dimmed) {
+            return explain(title, place, text, value, deflt, primaryLabel, false, dimmed);
+        }
+
+        static State explain(String title, String place, String text, String value, String deflt,
+                String primaryLabel, boolean gameControls, boolean dimmed) {
             return new State(Mode.EXPLAIN, title, place, "", "", text, value, deflt, null, false,
-                    -1, false, primaryLabel, "ic_back", null, null, false, dimmed);
+                    -1, false, primaryLabel, "ic_back", null, null, false, dimmed, gameControls);
         }
 
         static State build(String title, String status, String body, Bitmap icon, int progress,
@@ -113,7 +120,7 @@ final class LauncherSecondDisplay {
                 String secondaryLabel, boolean dimmed) {
             return new State(Mode.BUILD, title, status, "", "", body, "", "", icon, false,
                     progress, indeterminate, primaryLabel, primaryIcon, secondaryLabel, "ic_back",
-                    true, dimmed);
+                    true, dimmed, false);
         }
     }
 
@@ -399,6 +406,7 @@ final class LauncherSecondDisplay {
         private LinearLayout exNowBox;
         private TextView exNow;
         private TextView exDefault;
+        private LinearLayout exControls;
         private PocketUi.Action exPrimary;
 
         private TextView buildTile;
@@ -706,6 +714,25 @@ final class LauncherSecondDisplay {
             LinearLayout.LayoutParams chipParams = PocketUi.wrap();
             chipParams.topMargin = PocketUi.dp(context, 12);
             card.addView(exDefault, chipParams);
+            exControls = new LinearLayout(context);
+            exControls.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout firstControlRow = PocketUi.row(context);
+            LinearLayout secondControlRow = PocketUi.row(context);
+            firstControlRow.addView(PocketUi.keyHint(context, "A", "Change", null, false),
+                    PocketUi.wrap());
+            firstControlRow.addView(PocketUi.keyHint(context, "Y", "Play", null, false),
+                    PocketUi.wrap());
+            firstControlRow.addView(PocketUi.keyHint(context, "B", "Back", null, false),
+                    PocketUi.wrap());
+            secondControlRow.addView(PocketUi.keyHint(context, "L", "Previous area", null, false),
+                    PocketUi.wrap());
+            secondControlRow.addView(PocketUi.keyHint(context, "R", "Next area", null, false),
+                    PocketUi.wrap());
+            exControls.addView(firstControlRow);
+            exControls.addView(secondControlRow);
+            LinearLayout.LayoutParams controlParams = PocketUi.fill();
+            controlParams.topMargin = PocketUi.dp(context, 12);
+            card.addView(exControls, controlParams);
             exPrimary = PocketUi.action(context, "ic_back", "Back to library", PocketUi.Kind.TONAL,
                     view -> actions.primary());
             LinearLayout.LayoutParams actionParams = PocketUi.fill();
@@ -810,6 +837,7 @@ final class LauncherSecondDisplay {
             if (hasDefault) {
                 exDefault.setText("App default: " + state.deflt);
             }
+            exControls.setVisibility(state.gameControls ? View.VISIBLE : View.GONE);
             if (state.primaryLabel != null) {
                 exPrimary.setText(state.primaryLabel);
                 exPrimary.setVisibility(View.VISIBLE);

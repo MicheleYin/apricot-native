@@ -18,6 +18,8 @@ Match Peanuts game-detail UX on **3DS areas only**:
 
 Wide layout keeps the game panel beside the area pane; phone uses a cover header and area tile grid. Settings, Build, Saves, Files, and Help open as nested pages; B returns to tiles. Build and file/removal actions live in their own areas, settings no longer falls back to a modal, and area tiles use settings snapshot summaries.
 
+Per-game setting rows now flow together in one card without nested section navigation or subsection headings. The shared app toolbar supplies the single Back control; area pages keep only their area title.
+
 Note: `peanuts-ui-parity.md` §12.1 understates existing key wiring; **structural** gap is the real work.
 
 ## 3DS area set (`shown`)
