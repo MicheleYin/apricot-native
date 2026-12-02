@@ -394,8 +394,17 @@ fn android_main(app: AndroidApp) {
     let pad = input::share();
     if stacked {
         log::info!("a {window_width}x{window_height} window, both panels stacked by GammaOS's DualStack");
-    } else if !own.join("config").join("one-screen").exists() {
-        match show_second_screen(&app) {
+    } else if own.join("config").join("one-screen").exists() {
+        // Secondary Off: both 3DS screens on the main panel. Still own Screen-2
+        // with a black Presentation so dual-screen Android (Thor) cannot mirror
+        // the activity onto the companion.
+        match second_screen(&app, "blank") {
+            Ok(true) => log::info!("blanked the second screen (Secondary Off)"),
+            Ok(false) => log::info!("no second display to blank"),
+            Err(error) => log::warn!("could not blank the second screen, {error}"),
+        }
+    } else {
+        match second_screen(&app, "show") {
             Ok(true) => log::info!("asked for the second screen"),
             Ok(false) => log::info!("no second display, both screens on this one"),
             Err(error) => log::warn!("could not show the second screen, {error}"),
@@ -941,9 +950,10 @@ fn android_text_input(
     result.map_err(|error| error.to_string())
 }
 
-/// registers SecondScreen's native methods and has it show the second
-/// screen, false when there is no second display.
-fn show_second_screen(app: &AndroidApp) -> Result<bool, String> {
+/// Registers SecondScreen's native methods and calls {@code show} or {@code blank}
+/// on it. False when there is no second display. Blank owns Screen-2 with no
+/// native surface so Secondary Off does not let Android mirror the activity.
+fn second_screen(app: &AndroidApp, method: &str) -> Result<bool, String> {
     // SAFETY: the activity's VM and activity, which live as long as the app
     let (vm, activity) = unsafe { (JavaVM::from_raw(app.vm_as_ptr().cast()).map_err(|e| e.to_string())?, JObject::from_raw(app.activity_as_ptr().cast())) };
     let mut env = vm.attach_current_thread_permanently().map_err(|e| e.to_string())?;
@@ -959,7 +969,7 @@ fn show_second_screen(app: &AndroidApp) -> Result<bool, String> {
             NativeMethod { name: "touched".into(), sig: "(ZFFII)V".into(), fn_ptr: touched as *mut c_void },
         ];
         env.register_native_methods(&class, &methods)?;
-        env.call_static_method(&class, "show", "(Landroid/app/Activity;)Z", &[JValue::Object(&activity)])?.z()
+        env.call_static_method(&class, method, "(Landroid/app/Activity;)Z", &[JValue::Object(&activity)])?.z()
     })();
     if env.exception_check().unwrap_or(false) {
         let _ = env.exception_describe();

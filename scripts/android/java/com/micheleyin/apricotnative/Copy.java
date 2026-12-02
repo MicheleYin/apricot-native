@@ -22,7 +22,7 @@ final class Copy {
   "smooth": "Filters pixels when scaling to the panel. Off keeps sharp (sometimes uneven) pixels.",
   "interpolate_to": "Fills in pictures halfway between a game's, up to 30 or 60 a second.",
   "orientation": "How games are held. Auto turns with the device.",
-  "screens": "Off keeps both screens on the main panel (layouts apply). Bottom or Top sends that screen to the companion display.",
+  "screens": "Off keeps both screens on the main panel (layouts apply); the companion stays black so Android does not mirror. Bottom or Top sends that screen to the companion display.",
   "screens.unavailable": "For handhelds with a second display. This one has one.",
   "bottom-screen.on": "On: a second screen shows the library game you are on, with Play and its page. Tap Off to leave that screen to Android.",
   "bottom-screen.off": "Off: a second screen shows Android's own launcher while you are here. Tap On to use it for Apricot Native.",
@@ -188,7 +188,7 @@ final class Copy {
         map.put("smooth", "Filters pixels when scaling to the panel. Off keeps sharp (sometimes uneven) pixels.");
         map.put("interpolate_to", "Fills in pictures halfway between a game's, up to 30 or 60 a second.");
         map.put("orientation", "How games are held. Auto turns with the device.");
-        map.put("screens", "Off keeps both screens on the main panel (layouts apply). Bottom or Top sends that screen to the companion display.");
+        map.put("screens", "Off keeps both screens on the main panel (layouts apply); the companion stays black so Android does not mirror. Bottom or Top sends that screen to the companion display.");
         map.put("screens.unavailable", "For handhelds with a second display. This one has one.");
         map.put("bottom-screen.on", "On: a second screen shows the library game you are on, with Play and its page. Tap Off to leave that screen to Android.");
         map.put("bottom-screen.off", "Off: a second screen shows Android's own launcher while you are here. Tap On to use it for Apricot Native.");

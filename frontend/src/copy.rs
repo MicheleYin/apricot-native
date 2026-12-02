@@ -50,7 +50,7 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "screens",
-        "Off keeps both screens on the main panel (layouts apply). Bottom or Top sends that screen to the companion display.",
+        "Off keeps both screens on the main panel (layouts apply); the companion stays black so Android does not mirror. Bottom or Top sends that screen to the companion display.",
     ),
     (
         "screens.unavailable",

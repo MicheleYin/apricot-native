@@ -2,6 +2,7 @@ package com.micheleyin.apricotnative;
 
 import android.app.Activity;
 import android.app.Presentation;
+import android.graphics.Color;
 import android.util.Log;
 import android.view.Display;
 import android.view.MotionEvent;
@@ -17,7 +18,13 @@ import android.view.WindowManager;
  * on the RG DS / AYN Thor Screen-2: a Presentation holding a SurfaceView, whose
  * surface the renderer draws into and whose touches go to the 3DS's touch screen.
  * Only a {@link ScreenRole#DEVICE} display is used — never a TV or cast target.
- * The native methods are registered by frontend/src/android.rs.
+ * The native methods are registered by android/src/lib.rs.
+ * <p>
+ * When Secondary display is Off (both 3DS screens on the main panel),
+ * {@link #blank} still owns Screen-2 with a solid black view — otherwise Android
+ * on dual-screen handhelds (AYN Thor) mirrors the activity onto that panel.
+ * Blank uses no SurfaceView, so the renderer keeps {@code second_window} off and
+ * lays both screens out on the main display.
  * <p>
  * A Presentation outlives its activity's stop, so Home / another app in front
  * must explicitly free Screen-2 ({@link #away}) and restore it when the game
@@ -30,32 +37,46 @@ public final class SecondScreen implements SurfaceHolder.Callback, View.OnTouchL
 
     static native void touched(boolean pressed, float x, float y, int width, int height);
 
+    /** No Presentation (fully leave Screen-2 to Android). */
+    private static final int MODE_OFF = 0;
+    /** SurfaceView for one 3DS screen (Secondary Bottom / Top). */
+    private static final int MODE_CONTENT = 1;
+    /** Solid black, no native surface (Secondary Off — block system mirror). */
+    private static final int MODE_BLANK = 2;
+
     /** kept so that it is not collected while it shows. */
     private static Presentation shown;
 
-    /**
-     * Secondary display should own Screen-2 for this run (set by {@link #show},
-     * cleared by {@link #hide} for Secondary → Off). Survives {@link #away}.
-     */
-    private static boolean desired;
+    /** What this run wants on Screen-2; survives {@link #away}. */
+    private static int desired = MODE_OFF;
 
     /** Game activity is stopped (Home / other app); Presentation is off Screen-2. */
     private static boolean away;
 
-    /** Whether the in-game second-display Presentation is currently up. */
+    /**
+     * Whether the content SurfaceView Presentation is up (Secondary Bottom/Top).
+     * Blank (Secondary Off) returns false so Picture settings treat dual as off.
+     */
     public static boolean isShowing() {
-        return shown != null;
+        return shown != null && desired == MODE_CONTENT;
     }
 
     /**
-     * Dismisses the companion Presentation so both 3DS screens can share the
-     * activity display (Secondary display → Off). Safe no-op when nothing is
-     * showing; surfaceDestroyed clears the native second window.
+     * Fully releases Screen-2 (destroy / leave to Android). Prefer {@link #blank}
+     * for Secondary → Off so the system does not mirror the main panel.
      */
     public static void hide() {
-        desired = false;
+        desired = MODE_OFF;
         away = false;
         dismissShown();
+    }
+
+    /**
+     * Secondary Off: both 3DS screens stay on the main panel; Screen-2 is solid
+     * black so Android cannot mirror the activity onto it.
+     */
+    public static boolean blank(final Activity activity) {
+        return present(activity, MODE_BLANK);
     }
 
     /**
@@ -73,46 +94,71 @@ public final class SecondScreen implements SurfaceHolder.Callback, View.OnTouchL
     }
 
     /**
-     * Game is in front again ({@code Game.onStart}): restore the companion when
-     * this run still wants Secondary on. Peanuts {@code Companion.back}.
+     * Game is in front again ({@code Game.onStart}): restore content or blank
+     * when this run still wants Screen-2. Peanuts {@code Companion.back}.
      */
     public static void back(Activity activity) {
         if (!away) {
             return;
         }
         away = false;
-        if (!desired || activity == null || activity.isFinishing() || activity.isDestroyed()) {
+        if (desired == MODE_OFF || activity == null || activity.isFinishing() || activity.isDestroyed()) {
             return;
         }
-        Log.i("PocketNative", "game back in front: restoring second screen");
-        show(activity);
+        Log.i("PocketNative", desired == MODE_BLANK
+                ? "game back in front: restoring blank second screen"
+                : "game back in front: restoring second screen");
+        present(activity, desired);
     }
 
     /**
-     * shows the screen on the first device-owned display that is not the activity's,
-     * from the activity's own thread, and says whether there was such a display.
+     * Shows one 3DS screen on the first device-owned display that is not the
+     * activity's, from the activity's own thread, and says whether there was
+     * such a display.
      */
     public static boolean show(final Activity activity) {
+        return present(activity, MODE_CONTENT);
+    }
+
+    private static boolean present(final Activity activity, final int mode) {
+        if (activity == null || (mode != MODE_CONTENT && mode != MODE_BLANK)) {
+            return false;
+        }
         final Display target = DisplayScreens.secondFor(activity);
         if (target == null) {
             return false;
         }
-        desired = true;
+        desired = mode;
         away = false;
-        Log.i("PocketNative", "second screen on " + DisplayScreens.describe(activity, target));
+        Log.i("PocketNative", (mode == MODE_BLANK ? "blank second screen on " : "second screen on ")
+                + DisplayScreens.describe(activity, target));
         activity.runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                if (away || !desired) {
+                if (away || desired != mode) {
                     return;
                 }
                 dismissShown();
                 Presentation presentation = new Presentation(activity, target);
-                SurfaceView view = new SurfaceView(presentation.getContext());
-                SecondScreen screen = new SecondScreen();
-                view.getHolder().addCallback(screen);
-                view.setOnTouchListener(screen);
-                presentation.setContentView(view);
+                if (mode == MODE_BLANK) {
+                    View black = new View(presentation.getContext());
+                    black.setBackgroundColor(Color.BLACK);
+                    // Swallow touches so the mirrored Android launcher cannot
+                    // sit under a pass-through; blank owns the panel alone.
+                    black.setOnTouchListener(new View.OnTouchListener() {
+                        @Override
+                        public boolean onTouch(View v, MotionEvent event) {
+                            return true;
+                        }
+                    });
+                    presentation.setContentView(black);
+                } else {
+                    SurfaceView view = new SurfaceView(presentation.getContext());
+                    SecondScreen screen = new SecondScreen();
+                    view.getHolder().addCallback(screen);
+                    view.setOnTouchListener(screen);
+                    presentation.setContentView(view);
+                }
                 presentation.setCancelable(false);
                 Window window = presentation.getWindow();
                 if (window != null) {
@@ -128,7 +174,9 @@ public final class SecondScreen implements SurfaceHolder.Callback, View.OnTouchL
                     presentation.show();
                     shown = presentation;
                 } catch (WindowManager.InvalidDisplayException error) {
-                    Log.w("PocketNative", "could not show the second screen", error);
+                    Log.w("PocketNative", mode == MODE_BLANK
+                            ? "could not blank the second screen"
+                            : "could not show the second screen", error);
                 }
             }
         });

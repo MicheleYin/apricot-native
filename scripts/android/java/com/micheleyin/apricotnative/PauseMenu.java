@@ -177,6 +177,7 @@ final class PauseMenu {
         }
         if (secondAvailable) {
             return "Secondary Off: Screen layout and Aspect ratio shape this panel. "
+                    + "The companion stays black so Android does not mirror this screen. "
                     + "Stretch panels is ready for when you enable the companion. "
                     + "Render resolution needs a restart.";
         }
@@ -393,7 +394,7 @@ final class PauseMenu {
                             } else if ("global:screens".equals(id) && action != null && done != null) {
                                 String mode = choiceValues.get(which);
                                 String toast = "off".equals(mode) || "both".equals(mode)
-                                        ? "Secondary off — both screens on main"
+                                        ? "Secondary off — both on main, companion black"
                                         : "top".equals(mode)
                                                 ? "Top screen on the secondary display"
                                                 : "Bottom screen on the secondary display";
@@ -413,10 +414,18 @@ final class PauseMenu {
         return hold[0];
     }
 
-    /** Match Azahar secondary: Off dismisses companion; Bottom/Top show it. */
+    /**
+     * Match Azahar secondary: Off blanks the companion (both 3DS screens on
+     * main — a black Presentation blocks Android from mirroring the activity
+     * onto Screen-2); Bottom/Top show game content there.
+     */
     private static void applyScreensLive(Game activity, String value) {
         if ("off".equals(value) || "both".equals(value)) {
-            SecondScreen.hide();
+            if (DisplayScreens.available(activity)) {
+                SecondScreen.blank(activity);
+            } else {
+                SecondScreen.hide();
+            }
         } else if (DisplayScreens.available(activity)) {
             SecondScreen.show(activity);
         }
