@@ -5591,7 +5591,7 @@ public final class Launcher extends Activity {
         values.put("buttons", serializedSetting("buttons", "\"Nintendo\""));
         values.put("left_stick", serializedSetting("left_stick", "\"CirclePad\""));
         values.put("dpad", serializedSetting("dpad", "\"Dpad\""));
-        values.put("right_stick", serializedSetting("right_stick", "\"Cursor\""));
+        values.put("right_stick", serializedSetting("right_stick", "\"CStick\""));
         values.put("reverse_tilt_x", serializedSetting("reverse_tilt_x", "false"));
         values.put("reverse_tilt_y", serializedSetting("reverse_tilt_y", "false"));
         values.put("name", serializedSetting("name", "\"\""));

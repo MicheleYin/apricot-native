@@ -251,11 +251,11 @@ Orchard Mist tokens.
 | L1 / R1 | L / R |
 | D-pad | D-pad |
 | Left stick | Circle pad, or the D-pad or the touch cursor (**Controls > Left stick**) |
-| Right stick | Moves the touch cursor |
-| R2 | Touches the bottom screen under the cursor |
-| R3 | Switches the right stick to the C-stick, with L2 and R2 as ZL and ZR, and back |
+| Right stick | C-stick by default (L2 / R2 as ZL / ZR); **R3** switches to the touch cursor |
+| R2 | ZR in C-stick mode; touches the bottom screen under the cursor in touch-cursor mode |
+| R3 | Switches the right stick between C-stick (ZL/ZR) and touch cursor |
 | Touch screen | Touches the bottom screen where it is shown (RG DS under ROCKNIX, Android) |
-| L2 held + right stick | Tilts the console, for games that use motion. On Android, tilting the device does too |
+| L2 held + right stick | Tilts the console when the stick is the touch cursor. On Android, tilting the device does too |
 | Start / Select | Start / Select |
 
 | Hotkey | Does |
@@ -328,7 +328,7 @@ GPU backend and custom driver can also be set per game.
 
 **Experimental cores.** **Advanced > CPU** has **3DS second core** and
 **New 3DS third core**, which run those cores on threads of their own.
-They're off by default. They can help on devices with 6 or more cores; on
+They're on by default (with New 3DS mode). They can help on devices with 6 or more cores; on
 4-core handhelds like the R36S the second core is about even in my testing
 and the third core is a bit slower.
 

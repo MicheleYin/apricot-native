@@ -684,8 +684,8 @@ pub fn snapshot(folder: &Path, internal: &Path, global_gpu_driver: &str) -> Resu
         },
         false,
         vec![
+            choice("C-stick + ZL/ZR", "CStick"),
             choice("Touch cursor", "Cursor"),
-            choice("C-stick", "CStick"),
         ],
     ));
 
