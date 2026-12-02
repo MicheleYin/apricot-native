@@ -7,16 +7,23 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.widget.EditText;
 import android.widget.ListView;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
+import java.util.Map;
+import java.util.WeakHashMap;
 
 /**
  * Controller focus ring + dialog B→cancel (peanuts PadFocus).
  */
 final class PadFocus {
+    // Multiple dialog helpers can request the same window's focus styling.
+    private static final Map<Window, WeakReference<FocusWatcher>> WATCHERS = new WeakHashMap<>();
+
     private PadFocus() {}
 
     static Drawable frame(Context c) {
@@ -43,22 +50,70 @@ final class PadFocus {
     }
 
     static void watch(Window w) {
-        final View[] lit = new View[1];
-        final Drawable[] old = new Drawable[1];
-        w.getDecorView().getViewTreeObserver().addOnGlobalFocusChangeListener((was, now) -> {
-            if (lit[0] != null) {
-                lit[0].setForeground(old[0]);
-                lit[0] = null;
-                old[0] = null;
+        if (w == null) return;
+        View decor = w.getDecorView();
+        synchronized (WATCHERS) {
+            WeakReference<FocusWatcher> reference = WATCHERS.get(w);
+            FocusWatcher current = reference == null ? null : reference.get();
+            if (current != null && current.decor == decor) return;
+            FocusWatcher watcher = new FocusWatcher(decor);
+            WATCHERS.put(w, new WeakReference<>(watcher));
+            decor.addOnAttachStateChangeListener(watcher);
+            watcher.attach();
+        }
+    }
+
+    private static final class FocusWatcher implements View.OnAttachStateChangeListener,
+            ViewTreeObserver.OnGlobalFocusChangeListener {
+        final View decor;
+        private ViewTreeObserver observer;
+        private View lit;
+        private Drawable previousForeground;
+
+        FocusWatcher(View decor) { this.decor = decor; }
+
+        void attach() {
+            if (observer != null || !decor.getViewTreeObserver().isAlive()) return;
+            observer = decor.getViewTreeObserver();
+            observer.addOnGlobalFocusChangeListener(this);
+        }
+
+        private void detach() {
+            clear();
+            if (observer != null && observer.isAlive()) {
+                observer.removeOnGlobalFocusChangeListener(this);
             }
-            if (now == null || now.isInTouchMode() || now instanceof EditText
-                    || now instanceof ListView) {
-                return;
+            observer = null;
+        }
+
+        private void clear() {
+            View previous = lit;
+            if (previous != null) {
+                if (previous != decor) previous.removeOnAttachStateChangeListener(this);
+                if (previous.getForeground() instanceof FocusFrame) {
+                    previous.setForeground(previousForeground);
+                }
             }
-            lit[0] = now;
-            old[0] = now.getForeground();
-            now.setForeground(FocusFrame.at(now, frame(now.getContext())));
-        });
+            lit = null;
+            previousForeground = null;
+        }
+
+        @Override public void onGlobalFocusChanged(View previous, View focused) {
+            clear();
+            if (focused == null || focused.isInTouchMode() || focused instanceof EditText
+                    || focused instanceof ListView) return;
+            lit = focused;
+            previousForeground = focused.getForeground();
+            focused.setForeground(FocusFrame.at(focused, frame(focused.getContext())));
+            focused.addOnAttachStateChangeListener(this);
+        }
+
+        @Override public void onViewAttachedToWindow(View view) { attach(); }
+
+        @Override public void onViewDetachedFromWindow(View view) {
+            if (view == decor) detach();
+            else if (view == lit) clear(); // A rebuilt list can detach a focused row first.
+        }
     }
 
     static ArrayList<View> focusables(View root) {

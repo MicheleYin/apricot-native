@@ -208,10 +208,14 @@ report.
 
 ## Android launcher
 
-The app opens to the library. Filter games by **Ready to play** (the game
-file and compiled code are present) or **Build needed**. **Settings** uses a
-left section list and a right detail pane on wider screens; on narrower
-screens, choose a section from the picker. With two screens, the companion
+The app opens to the library. When there are multiple library states, Home
+shows Peanuts-style **All**, **Building**, **Ready**, and **Build needed**
+tabs. Choose **Grid**, **Row**, **Compact**, **Carousel**, or **Covers**; sort
+by last played, name, recently added, or play time. On portrait phones,
+**Find**, **Sort**, and **View** move into a bottom dock; on wider layouts they
+sit in the Home toolbar. **Settings** uses a left section list and a right
+detail pane on wider screens; on narrower screens, choose a section from the
+picker. With two screens, the companion
 shows the focused setting's description and value, or a game's current value,
 default status and available choices. While the library is open, a second
 display can show the selected cover with **Play** / **Details**; that card

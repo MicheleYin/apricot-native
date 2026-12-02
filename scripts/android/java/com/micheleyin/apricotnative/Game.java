@@ -4,6 +4,8 @@ import android.app.NativeActivity;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.os.Bundle;
+import android.os.SystemClock;
+import android.util.Log;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.WindowInsets;
@@ -25,6 +27,7 @@ public final class Game extends NativeActivity {
     private static native void nativePadConnected(boolean connected);
     private static native void nativeControllerConfig(int panelPad, int quickKey);
     private static native void nativePanelComboReset();
+    private long playSegmentStarted;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -87,6 +90,30 @@ public final class Game extends NativeActivity {
         super.onStart();
         // Peanuts Companion.back: restore Screen-2 with the game after Home / other app.
         SecondScreen.back(this);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        playSegmentStarted = SystemClock.elapsedRealtime();
+    }
+
+    @Override
+    protected void onPause() {
+        if (playSegmentStarted > 0) {
+            long duration = Math.max(0, SystemClock.elapsedRealtime() - playSegmentStarted);
+            String game = getIntent().getStringExtra("game");
+            if (game != null) {
+                try {
+                    PlayLedger.record(new File(getFilesDir(), "apricot-play-ledger.tsv"),
+                            new File(game).getName(), System.currentTimeMillis(), duration);
+                } catch (IOException error) {
+                    Log.w("ApricotNative", "Could not save play history", error);
+                }
+            }
+            playSegmentStarted = 0;
+        }
+        super.onPause();
     }
 
     @Override

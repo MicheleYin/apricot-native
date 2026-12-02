@@ -50,6 +50,11 @@ public final class LibraryReadinessTest {
             check(!LibraryReadiness.matches(LibraryReadiness.FILTER_READY, true, true)
                             && !LibraryReadiness.matches(LibraryReadiness.FILTER_BUILD_NEEDED, false, true),
                     "Ready and Build needed hide building games like peanuts");
+            check(!LibraryReadiness.showFilterTabs(0, 3, 0)
+                            && !LibraryReadiness.showFilterTabs(0, 0, 3)
+                            && LibraryReadiness.showFilterTabs(1, 0, 0)
+                            && LibraryReadiness.showFilterTabs(0, 3, 2),
+                    "filter tabs appear only when they distinguish home states");
         } finally {
             remove(work);
         }
