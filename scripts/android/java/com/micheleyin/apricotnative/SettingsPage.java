@@ -794,6 +794,10 @@ final class SettingsPage {
             row.view.setContentDescription(setting.title + ": " + currentChoice(setting));
             row.view.setEnabled(setting.enabled);
             row.view.setAlpha(setting.enabled ? 1f : 0.55f);
+            if ("app".equals(section.id) && item.id.startsWith("smooth_")
+                    && !"smooth_experience".equals(item.id)) {
+                styleSmoothPart(row);
+            }
             settingRows.put(key(section.id, item.id), row);
             rowView = row.view;
         } else if (item instanceof PageModels.Action) {
@@ -1017,6 +1021,16 @@ final class SettingsPage {
     }
 
     /** Peanuts {@code pi_*} name for a settings row; emoji only as last-resort fallback. */
+    private void styleSmoothPart(PocketUi.Setting row) {
+        row.tile.setVisibility(View.GONE);
+        row.view.setPadding(PocketUi.dp(context, PocketUi.SPACE_8),
+                PocketUi.dp(context, PocketUi.SPACE_1), PocketUi.dp(context, PocketUi.SPACE_2),
+                PocketUi.dp(context, PocketUi.SPACE_1));
+        row.view.setBackground(PocketUi.ripple(context, PocketUi.round(context,
+                PocketUi.col(context, ThemeIds.Role.TINT), PocketUi.RADIUS_CONTROL,
+                PocketUi.outlineColor(context), 1)));
+    }
+
     private static String rowIcon(String sectionId, String itemId, String value) {
         String byValue = PageModels.valueIcon(sectionId, itemId, value);
         return byValue == null ? emojiFor(sectionId, itemId) : byValue;
