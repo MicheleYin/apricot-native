@@ -308,50 +308,44 @@ final class PageModels {
                         "storage utilization total per game breakdown", true)));
 
         List<Item> display = new ArrayList<>();
-        display.add(setting("orientation", "Orientation",
-                "How games are held. Auto turns with the device.", values.orientation,
+        display.add(shared("orientation", "Orientation", values.orientation,
                 choices("Auto", "auto", "Landscape", "landscape", "Portrait", "portrait"),
                 "device turns auto landscape portrait", true));
-        display.add(setting("aspect", "Aspect ratio",
-                "The screens' shape: as on the 3DS, scaled by whole pixels, the top one wider or narrower, or both stretched to fill.",
-                values.aspect, choices("Original", "Original", "Integer scale", "Integer",
+        display.add(shared("aspect", "Aspect ratio", values.aspect,
+                choices("Original", "Original", "Integer scale", "Integer",
                         "4:3", "FourThree", "16:10", "SixteenTen", "16:9", "SixteenNine",
                         "Stretch", "Stretch"),
                 "screen shape original integer 4:3 16:10 16:9 stretch", true));
-        display.add(setting("resolution", "Resolution",
-                "How sharp the 3D is drawn, times the 3DS's own. Higher takes more of the GPU.",
-                values.resolution, choices("Native", "1.0", "1.25x", "1.25", "1.5x", "1.5",
+        display.add(shared("resolution", "Resolution", values.resolution,
+                choices("Native", "1.0", "1.25x", "1.25", "1.5x", "1.5",
                         "1.75x", "1.75", "2x", "2.0", "2.25x", "2.25", "2.5x", "2.5",
                         "2.75x", "2.75", "3x", "3.0", "3.25x", "3.25", "3.5x", "3.5"),
                 "sharp 3d gpu native scale", true));
-        display.add(setting("smooth", "Smooth scaling",
-                "Blends the pixels as the screens are scaled to fit. Off is sharper, with uneven pixels.",
-                values.smooth, choices("On", "true", "Off", "false"),
+        display.add(shared("smooth", "Smooth scaling", values.smooth,
+                choices("On", "true", "Off", "false"),
                 "blends pixels sharp scaling", true));
-        display.add(setting("bottom-screen", "Bottom screen",
-                values.secondDisplayAvailable
-                        ? (values.bottomScreen
-                                ? "On: a second screen shows the library game you are on, with Play and its page. Tap Off to leave that screen to Android."
-                                : "Off: a second screen shows Android's own launcher while you are here. Tap On to use it for Apricot Native.")
-                        : "For handhelds with a second display. This one has one.",
+        String bottomHelp = !values.secondDisplayAvailable
+                ? SettingsHelp.get("bottom-screen.unavailable")
+                : (values.bottomScreen
+                        ? SettingsHelp.get("bottom-screen.on")
+                        : SettingsHelp.get("bottom-screen.off"));
+        display.add(setting("bottom-screen", "Bottom screen", bottomHelp,
                 values.bottomScreen ? "true" : "false",
                 choices("On", "true", "Off", "false"),
                 "bottom screen second display launcher companion android",
                 values.secondDisplayAvailable));
         display.add(setting("screens", "Secondary display",
                 values.secondDisplayAvailable
-                        ? "Azahar-style: Off keeps both 3DS screens on the main panel (layouts "
-                                + "apply — docked monitor). Bottom or Top puts that screen on the "
-                                + "companion display."
-                        : "For handhelds with a second display. This one has one.",
+                        ? SettingsHelp.get("screens")
+                        : SettingsHelp.get("screens.unavailable"),
                 values.screens, choices("Off (both on main)", "off",
                         "Bottom screen", "bottom", "Top screen", "top"),
                 "secondary display azahar companion bottom top docked monitor layout",
                 values.secondDisplayAvailable));
         display.add(setting("paused-menu-screen", "Paused menu screen",
                 values.secondDisplayAvailable
-                        ? "Show the in-game menu over the bottom screen while paused. Both game screens stay in place; B, Back or Menu resumes the game."
-                        : "Needs an active second display. Without one, the menu stays on the main screen.",
+                        ? SettingsHelp.get("paused-menu-screen")
+                        : SettingsHelp.get("paused-menu-screen.unavailable"),
                 values.pausedMenuScreen, choices("Main screen", "main",
                         "Bottom screen", "bottom"),
                 "paused menu overlay second display bottom screen", values.secondDisplayAvailable));
@@ -368,21 +362,13 @@ final class PageModels {
         boolean vulkanPicked = "vulkan".equalsIgnoreCase(gpuBackend);
         sections.add(section("performance", "Performance", "gauge",
                 "GPU backend, frame cap, power, and meters",
-                setting("gpu_backend", "GPU backend",
-                        "How the 3D picture is drawn. Auto uses OpenGL ES on Android today. "
-                                + "Vulkan is the upstream Zakuro path (zakuro-gpu-standard); "
-                                + "pick it to prepare for that backend. OpenGL ES is the current "
-                                + "Android renderer.",
-                        gpuBackend,
+                shared("gpu_backend", "GPU backend", gpuBackend,
                         choices("Auto", "auto", "OpenGL ES", "gles", "Vulkan", "vulkan"),
                         "gpu backend vulkan opengl gles renderer ash", true),
                 setting("gpu_driver", "GPU driver",
                         vulkanPicked
-                                ? "Vulkan driver games start with: the phone's own, or an installed "
-                                        + "Turnip/Mesa zip. Applies at the next start once Vulkan "
-                                        + "presentation is wired."
-                                : "Custom drivers (Turnip/Mesa) apply when GPU backend is Vulkan. "
-                                        + "OpenGL ES always uses the system GLES driver.",
+                                ? SettingsHelp.get("gpu_driver.vulkan")
+                                : SettingsHelp.get("gpu_driver"),
                         gpuDriver, values.gpuDriverChoices,
                         "gpu driver turnip mesa vulkan system custom adrenotools", true),
                 new Action("install-gpu-driver", "Install GPU driver…",
@@ -397,34 +383,26 @@ final class PageModels {
                                         + "use the system Vulkan driver.",
                         "remove gpu driver uninstall turnip",
                         !"system".equals(gpuDriver)),
-                setting("frame_cap", "Frame cap",
-                        "The most pictures shown a second. Lower lasts longer and runs cooler.",
-                        values.settingValue("frame_cap"),
+                shared("frame_cap", "Frame cap", values.settingValue("frame_cap"),
                         choices("15 fps", "15", "20 fps", "20", "30 fps", "30",
                                 "40 fps", "40", "45 fps", "45", "60 fps", "60"),
                         "frame rate pictures per second", true),
-                setting("power", "Power",
-                        "How fast the CPU and GPU run. Performance is fastest and warmest, Saver lasts longest.",
-                        values.settingValue("power"),
+                shared("power", "Power", values.settingValue("power"),
                         choices("Saver", "Saver", "Balanced", "Balanced",
                                 "Performance", "Performance"),
                         "cpu gpu speed saver balanced performance", true),
-                setting("interpolate_to", "Frame interpolation",
-                        "Fills in pictures halfway between a game's, up to 30 or 60 a second.",
+                shared("interpolate_to", "Frame interpolation",
                         values.settingValue("interpolate_to"),
                         choices("Off", "0", "Up to 30 fps", "30", "Up to 60 fps", "60"),
                         "frame interpolation fps", true),
-                setting("show_performance", "Performance HUD",
-                        "Live FPS, frame bars, 1% low, temp, battery and clock while playing.",
+                shared("show_performance", "Performance HUD",
                         values.settingValue("show_performance"),
                         choices("Off", "false", "On", "true"),
                         "performance hud fps battery clock temperature", true),
-                setting("show_building", "Shader popup",
-                        "Top-left notice while new shaders build. Off hides it; they still build.",
+                shared("show_building", "Shader popup",
                         values.settingValue("show_building"),
                         choices("Off", "false", "On", "true"), "shader building popup", true),
-                setting("show_saving", "Saving popup",
-                        "Top-right Saving notice so you keep power on until writes finish.",
+                shared("show_saving", "Saving popup",
                         values.settingValue("show_saving"),
                         choices("Off", "false", "On", "true"), "saving popup", true)));
 
@@ -432,53 +410,38 @@ final class PageModels {
 
         sections.add(section("controls", "Controls", "controller",
                 "C-stick / ZL / ZR, sticks, touch, and how to open pause",
-                setting("touch_speed", "Touch cursor speed",
-                        "Only when Right stick is Touch cursor: how fast that stick moves the cursor over the bottom screen.",
+                shared("touch_speed", "Touch cursor speed",
                         values.settingValue("touch_speed"),
                         choices("Slow", "Slow", "Normal", "Normal", "Fast", "Fast"),
                         "touch cursor speed right stick", true),
-                setting("cursor", "Touch cursor",
-                        "When the stick is in Touch cursor mode, whether that pointer is drawn on the bottom screen. Auto hides it on two screens until you move it.",
-                        values.settingValue("cursor"),
+                shared("cursor", "Touch cursor", values.settingValue("cursor"),
                         choices("Auto", "Auto", "Shown", "Shown", "Hidden", "Hidden"),
                         "touch cursor visibility", true),
-                setting("buttons", "A/B layout",
-                        "Nintendo puts A on the right and B below; Xbox swaps those face labels for the same physical pads.",
-                        values.settingValue("buttons"),
+                shared("buttons", "A/B layout", values.settingValue("buttons"),
                         choices("Nintendo", "Nintendo", "Xbox", "Xbox"),
                         "a b button layout nintendo xbox", true),
-                setting("left_stick", "Left stick",
-                        "Usually the circle pad. Set to D-pad or Touch cursor on one-stick handhelds.",
-                        values.settingValue("left_stick"),
+                shared("left_stick", "Left stick", values.settingValue("left_stick"),
                         choices("Circle pad", "CirclePad", "D-pad", "Dpad",
                                 "Touch cursor", "Touch"),
                         "left stick circle pad dpad touch cursor", true),
-                setting("dpad", "D-pad",
-                        "Usually the D-pad. Can act as circle pad or touch cursor. In-game: FN+Select (or L3+Select) cycles this.",
-                        values.settingValue("dpad"),
+                shared("dpad", "D-pad", values.settingValue("dpad"),
                         choices("D-pad", "Dpad", "Circle pad", "CirclePad",
                                 "Touch cursor", "Touch"),
                         "dpad circle pad touch cursor select", true),
-                setting("right_stick", "Right stick",
-                        "Default C-stick (L2/R2 = ZL/ZR). Touch cursor for bottom-screen pointing; R3 toggles while playing.",
-                        values.settingValue("right_stick"),
+                shared("right_stick", "Right stick", values.settingValue("right_stick"),
                         choices("C-stick + ZL/ZR", "CStick", "Touch cursor", "Cursor"),
                         "right stick c-stick zl zr touch cursor r3 new 3ds", true),
-                setting("reverse_tilt_x", "Reverse tilt X",
-                        "Touch-cursor mode: hold L2 + right stick to tilt. On reverses left/right. (C-stick mode: L2 is ZL.)",
+                shared("reverse_tilt_x", "Reverse tilt X",
                         values.settingValue("reverse_tilt_x"),
                         choices("Off", "false", "On", "true"), "reverse tilt horizontal l2", true),
-                setting("reverse_tilt_y", "Reverse tilt Y",
-                        "Touch-cursor mode: hold L2 + right stick to tilt. On reverses up/down.",
+                shared("reverse_tilt_y", "Reverse tilt Y",
                         values.settingValue("reverse_tilt_y"),
                         choices("Off", "false", "On", "true"), "reverse tilt vertical l2", true),
-                setting("touch-controls", "Touch controls",
-                        "On-screen pad with C-stick, ZL and ZR. Auto hides while a gamepad is used. Edit from pause.",
+                shared("touch-controls", "Touch controls",
                         touchControlsValue(values.touchControls),
                         choices("Auto", "auto", "On", "true", "Off", "false"),
                         "buttons circle pad c-stick zl zr gamepad auto", true),
-                setting("panel-pad", "Controller: pause menu",
-                        "How a gamepad opens pause: Back/Home, hold Select+Start, both, or neither.",
+                shared("panel-pad", "Controller: pause menu",
                         values.settingValue("panel_pad").isEmpty() ? "0" : values.settingValue("panel_pad"),
                         choices(
                                 "Home / Back, or hold Select and Start", "0",
@@ -487,13 +450,13 @@ final class PageModels {
                                 "Off", "3"),
                         "controller pause menu home select start hold", true),
                 new Action("quick-menu-button", "Quick menu button",
-                        "Extra pad button that opens pause (handy on AYN Thor when Home/Back is awkward).",
+                        SettingsHelp.get("quick-menu-button"),
                         "quick menu button controller thor pause", true)));
         sections.add(section("system", "3DS system", "console",
                 "Console name and aes_keys for .cia",
                 new Action("edit-console-name", "Console name",
                         values.settingValue("name").isEmpty()
-                                ? "Set the name games see for this console."
+                                ? SettingsHelp.get("name.empty")
                                 : "Current name: " + values.settingValue("name"),
                         "3ds console owner name system", true),
                 new Action("add-console-keys", "Console keys",
@@ -589,7 +552,6 @@ final class PageModels {
     }
 
     private static final Map<String, String> ADVANCED_LABELS = advancedLabels();
-    private static final Map<String, String> ADVANCED_HELP = advancedHelp();
 
     private static Map<String, String> advancedLabels() {
         Map<String, String> labels = new LinkedHashMap<>();
@@ -634,96 +596,6 @@ final class PageModels {
         return Collections.unmodifiableMap(labels);
     }
 
-    private static Map<String, String> advancedHelp() {
-        // Keep aligned with frontend menu::TOGGLES / game_settings::advanced_help.
-        Map<String, String> help = new LinkedHashMap<>();
-        help.put("skip_bottom",
-                "Draws the bottom screen less often while it stands still. Try Off if it flickers or goes black.");
-        help.put("skip_right_eye",
-                "Skips the right-eye picture (2D never shows it). Try Off if the top screen flickers.");
-        help.put("frame_skip",
-                "Most frames left out in a row while behind. Off is smoother and slower.");
-        help.put("shown_only",
-                "Skips frames the frame cap never shows. Try Off if it stutters.");
-        help.put("fast",
-                "Master switch for the speed hacks below. Off first when a game looks wrong.");
-        help.put("quick_checks",
-                "Checks pictures at a few spots only. Try Off if old pictures linger after a scene change.");
-        help.put("half_precision",
-                "Faster GPU color math. Try Off for banding, wrong colors or speckles.");
-        help.put("plain_math",
-                "Faster shape math. Try Off if shapes stretch, vanish or turn black.");
-        help.put("tile_copies",
-                "Moves depth between buffers on the GPU. Try Off if shadows or outlines go wrong.");
-        help.put("gpu_clears",
-                "Clears whole buffers on the GPU. Try Off for leftover pictures or black screens.");
-        help.put("gpu_arrays",
-                "Keeps shapes in GPU memory. Try Off if shapes flicker or break apart.");
-        help.put("trust_meshes",
-                "Reuses shapes briefly without rereading. Try Off if menus flicker or lag.");
-        help.put("trust_textures",
-                "Reuses textures briefly without rereading. Try Off if a texture is late to change.");
-        help.put("small_cache",
-                "Keeps fewer textures to save memory. Try Off if busy scenes stutter.");
-        help.put("cull",
-                "Skips big off-screen shapes. Try Off if things pop in at the edges.");
-        help.put("gpu_drawing",
-                "GPU is for play. Software is far too slow — use it only to tell GPU glitches apart.");
-        help.put("gpu_vertices",
-                "Where shapes are shaded. Try CPU if shapes are wrong (slower).");
-        help.put("gpu_transfers",
-                "How pictures reach the screens. Try CPU for garbage or the wrong picture.");
-        help.put("gpu_texture_copies",
-                "Drawn pictures reused as textures. Try Memory if it freezes or reflections look wrong.");
-        help.put("in_place",
-                "Reads those pictures without copying. Try Off for upside-down or shifted effects.");
-        help.put("past_drawing",
-                "Fills a texture past its picture with the edge. Try Off for streaks or missing glow.");
-        help.put("etc1",
-                "Leaves compressed textures to the GPU. Try Off for blocky or wrong colors.");
-        help.put("etc1a4",
-                "Keeps see-through compressed textures compressed. Try Off if a title is slower than expected.");
-        help.put("generic_shaders",
-                "One program for every draw. Slower, but no new builds. Try On for hitches.");
-        help.put("generic_lighting",
-                "Same idea for lit draws only — very slow on weak GPUs. Try On only for light-change hitches.");
-        help.put("draw_ranges",
-                "Reads only the vertices a draw uses. Try Off if shapes are missing or broken.");
-        help.put("gpu_thread",
-                "Draws on its own core. Try Off for intermittent crashes or glitches (slower).");
-        help.put("realtime_gpu",
-                "Time continues while the GPU draws, as on console. Try On if timing runs too fast.");
-        help.put("recompiled",
-                "Recompiled is for play. Interpreter is far too slow — use it to isolate recompiler crashes.");
-        help.put("exact_events",
-                "Runs code up to each event's exact time. Try On for freezes or stuttery sound.");
-        help.put("prewarm",
-                "Builds this game's known shaders at start. Try Off if it will not start.");
-        help.put("read_ahead",
-                "Reads recently loaded ROM parts ahead. Try Off if loading stalls.");
-        help.put("background_shaders",
-                "Background builds shaders with a stand-in. Try When needed for brief glitches.");
-        help.put("stand_ins",
-                "Stand-in draws new things plainly while shaders build. Leave out keeps frames faster.");
-        help.put("separable_shaders",
-                "Builds shader stages separately. Try Off if graphics glitch after a change.");
-        help.put("new3ds",
-                "On by default: New 3DS memory and features for titles that have a New mode. Off if slower or wrong.");
-        help.put("third_core",
-                "On by default: third CPU core on its own thread. Helps on 6+ cores; try Off on 4-core devices.");
-        help.put("second_core",
-                "Second 3DS core on its own thread. Often even; try On for a slow title.");
-        return Collections.unmodifiableMap(help);
-    }
-
-    private static String advancedHelpText(String key) {
-        String specific = ADVANCED_HELP.get(key);
-        if (specific != null) {
-            return specific;
-        }
-        return "Default for every game with no Advanced override. Most need a restart.";
-    }
-
     private static Section advancedSection(DeviceValues values) {
         boolean override = "true".equalsIgnoreCase(values.settingValue("advanced_override"));
         List<Item> items = new ArrayList<>();
@@ -743,7 +615,7 @@ final class PageModels {
                 }
                 choices = choices("Off", "false", "On", "true");
             }
-            items.add(setting(id, label, advancedHelpText(key),
+            items.add(setting(id, label, SettingsHelp.advanced(key),
                     value, choices, "advanced " + key.replace('_', ' ') + " speed hack new 3ds", true));
         }
         items.add(new Action("advanced-reset", "Reset advanced defaults",
@@ -765,6 +637,12 @@ final class PageModels {
     private static Section section(String id, String title, String icon, String summary,
             Item... items) {
         return new Section(id, title, icon, summary, Arrays.asList(items));
+    }
+
+    /** Shared Settings / in-game blurb from {@link SettingsHelp}. */
+    private static Setting shared(String id, String title, String value,
+            List<Choice> choices, String terms, boolean enabled) {
+        return setting(id, title, SettingsHelp.get(id), value, choices, terms, enabled);
     }
 
     private static Setting setting(String id, String title, String description, String value,

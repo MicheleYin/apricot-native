@@ -30,6 +30,7 @@ mod profile;
 mod profiler;
 mod readahead;
 pub mod settings;
+pub mod settings_help;
 pub mod game_settings;
 mod sound;
 mod touch;

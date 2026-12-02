@@ -89,46 +89,45 @@ enum Field {
 
 const ON_OFF: [&str; 2] = ["Off", "On"];
 
-/// the advanced settings that turn on and off, see settings::Advanced: the
-/// name, the setting, what off and on show as, and the help under the list.
+/// Advanced toggles: catalog key (see `settings_help`), label, setter, Off/On labels.
 #[allow(clippy::type_complexity)]
-const TOGGLES: [(&str, fn(&mut Advanced) -> &mut bool, [&str; 2], &str); 36] = [
-    ("Bottom screen skipping", |a| &mut a.skip_bottom, ON_OFF, "Draws the bottom screen less often while it stands still. Try Off if it flickers or goes black."),
-    ("Speed hacks", |a| &mut a.fast, ON_OFF, "Master switch for the speed hacks below. Off first when a game looks wrong."),
-    ("Quick surface checks", |a| &mut a.quick_checks, ON_OFF, "Checks pictures at a few spots only. Try Off if old pictures linger after a scene change."),
-    ("Half-precision color", |a| &mut a.half_precision, ON_OFF, "Faster GPU color math. Try Off for banding, wrong colors or speckles."),
-    ("Fast vertex math", |a| &mut a.plain_math, ON_OFF, "Faster shape math. Try Off if shapes stretch, vanish or turn black."),
-    ("Depth tiles on the GPU", |a| &mut a.tile_copies, ON_OFF, "Moves depth between buffers on the GPU. Try Off if shadows or outlines go wrong."),
-    ("Clears on the GPU", |a| &mut a.gpu_clears, ON_OFF, "Clears whole buffers on the GPU. Try Off for leftover pictures or black screens."),
-    ("Vertex arrays on the GPU", |a| &mut a.gpu_arrays, ON_OFF, "Keeps shapes in GPU memory. Try Off if shapes flicker or break apart."),
-    ("Trust cached meshes", |a| &mut a.trust_meshes, ON_OFF, "Reuses shapes briefly without rereading. Try Off if menus flicker or lag."),
-    ("Trust cached textures", |a| &mut a.trust_textures, ON_OFF, "Reuses textures briefly without rereading. Try Off if a texture is late to change."),
-    ("Small texture cache", |a| &mut a.small_cache, ON_OFF, "Keeps fewer textures to save memory. Try Off if busy scenes stutter."),
-    ("Hide scenery out of view", |a| &mut a.cull, ON_OFF, "Skips big off-screen shapes. Try Off if things pop in at the edges."),
-    ("Renderer", |a| &mut a.gpu_drawing, ["Software", "GPU"], "GPU is for play. Software is far too slow — use it only to tell GPU glitches apart."),
-    ("Vertex shading", |a| &mut a.gpu_vertices, ["CPU", "GPU"], "Where shapes are shaded. Try CPU if shapes are wrong (slower)."),
-    ("Display transfers", |a| &mut a.gpu_transfers, ["CPU", "GPU"], "How pictures reach the screens. Try CPU for garbage or the wrong picture."),
-    ("Drawn texture copies", |a| &mut a.gpu_texture_copies, ["Memory", "GPU"], "Drawn pictures reused as textures. Try Memory if it freezes or reflections look wrong."),
-    ("Drawn textures in place", |a| &mut a.in_place, ON_OFF, "Reads those pictures without copying. Try Off for upside-down or shifted effects."),
-    ("Textures past a drawing", |a| &mut a.past_drawing, ON_OFF, "Fills a texture past its picture with the edge. Try Off for streaks or missing glow."),
-    ("Compressed textures", |a| &mut a.etc1, ON_OFF, "Leaves compressed textures to the GPU. Try Off for blocky or wrong colors."),
-    ("Generic shaders", |a| &mut a.generic_shaders, ON_OFF, "One program for every draw. Slower, but no new builds. Try On for hitches."),
-    ("Generic lighting", |a| &mut a.generic_lighting, ON_OFF, "Same idea for lit draws only — very slow on weak GPUs. Try On only for light-change hitches."),
-    ("Vertex ranges", |a| &mut a.draw_ranges, ON_OFF, "Reads only the vertices a draw uses. Try Off if shapes are missing or broken."),
-    ("GPU thread", |a| &mut a.gpu_thread, ON_OFF, "Draws on its own core. Try Off for intermittent crashes or glitches (slower)."),
-    ("Real-time GPU", |a| &mut a.realtime_gpu, ON_OFF, "Time continues while the GPU draws, as on console. Try On if timing runs too fast."),
-    ("CPU", |a| &mut a.recompiled, ["Interpreter", "Recompiled"], "Recompiled is for play. Interpreter is far too slow — use it to isolate recompiler crashes."),
-    ("Exact event timing", |a| &mut a.exact_events, ON_OFF, "Runs code up to each event's exact time. Try On for freezes or stuttery sound."),
-    ("Shader prewarm", |a| &mut a.prewarm, ON_OFF, "Builds this game's known shaders at start. Try Off if it will not start."),
-    ("ROM read-ahead", |a| &mut a.read_ahead, ON_OFF, "Reads recently loaded ROM parts ahead. Try Off if loading stalls."),
-    ("Shader compiling", |a| &mut a.background_shaders, ["When needed", "Background"], "Background builds shaders with a stand-in. Try When needed for brief glitches."),
-    ("Skip the right eye", |a| &mut a.skip_right_eye, ON_OFF, "Skips the right-eye picture (2D never shows it). Try Off if the top screen flickers."),
-    ("Draw only shown frames", |a| &mut a.shown_only, ON_OFF, "Skips frames the frame cap never shows. Try Off if it stutters."),
-    ("Compressed alpha textures", |a| &mut a.etc1a4, ON_OFF, "Keeps see-through compressed textures compressed. Try Off if a title is slower than expected."),
-    ("New 3DS mode", |a| &mut a.new3ds, ON_OFF, "On by default: New 3DS memory and features for titles that have a New mode. Off if slower or wrong."),
-    ("While shaders build", |a| &mut a.stand_ins, ["Leave out", "Stand-in"], "Stand-in draws new things plainly while shaders build. Leave out keeps frames faster."),
-    ("New 3DS third core", |a| &mut a.third_core, ON_OFF, "On by default: third CPU core on its own thread. Helps on 6+ cores; try Off on 4-core devices."),
-    ("3DS second core", |a| &mut a.second_core, ON_OFF, "Second 3DS core on its own thread. Often even; try On for a slow title."),
+const TOGGLES: [(&str, &str, fn(&mut Advanced) -> &mut bool, [&str; 2]); 36] = [
+    ("skip_bottom", "Bottom screen skipping", |a| &mut a.skip_bottom, ON_OFF),
+    ("fast", "Speed hacks", |a| &mut a.fast, ON_OFF),
+    ("quick_checks", "Quick surface checks", |a| &mut a.quick_checks, ON_OFF),
+    ("half_precision", "Half-precision color", |a| &mut a.half_precision, ON_OFF),
+    ("plain_math", "Fast vertex math", |a| &mut a.plain_math, ON_OFF),
+    ("tile_copies", "Depth tiles on the GPU", |a| &mut a.tile_copies, ON_OFF),
+    ("gpu_clears", "Clears on the GPU", |a| &mut a.gpu_clears, ON_OFF),
+    ("gpu_arrays", "Vertex arrays on the GPU", |a| &mut a.gpu_arrays, ON_OFF),
+    ("trust_meshes", "Trust cached meshes", |a| &mut a.trust_meshes, ON_OFF),
+    ("trust_textures", "Trust cached textures", |a| &mut a.trust_textures, ON_OFF),
+    ("small_cache", "Small texture cache", |a| &mut a.small_cache, ON_OFF),
+    ("cull", "Hide scenery out of view", |a| &mut a.cull, ON_OFF),
+    ("gpu_drawing", "Renderer", |a| &mut a.gpu_drawing, ["Software", "GPU"]),
+    ("gpu_vertices", "Vertex shading", |a| &mut a.gpu_vertices, ["CPU", "GPU"]),
+    ("gpu_transfers", "Display transfers", |a| &mut a.gpu_transfers, ["CPU", "GPU"]),
+    ("gpu_texture_copies", "Drawn texture copies", |a| &mut a.gpu_texture_copies, ["Memory", "GPU"]),
+    ("in_place", "Drawn textures in place", |a| &mut a.in_place, ON_OFF),
+    ("past_drawing", "Textures past a drawing", |a| &mut a.past_drawing, ON_OFF),
+    ("etc1", "Compressed textures", |a| &mut a.etc1, ON_OFF),
+    ("generic_shaders", "Generic shaders", |a| &mut a.generic_shaders, ON_OFF),
+    ("generic_lighting", "Generic lighting", |a| &mut a.generic_lighting, ON_OFF),
+    ("draw_ranges", "Vertex ranges", |a| &mut a.draw_ranges, ON_OFF),
+    ("gpu_thread", "GPU thread", |a| &mut a.gpu_thread, ON_OFF),
+    ("realtime_gpu", "Real-time GPU", |a| &mut a.realtime_gpu, ON_OFF),
+    ("recompiled", "CPU", |a| &mut a.recompiled, ["Interpreter", "Recompiled"]),
+    ("exact_events", "Exact event timing", |a| &mut a.exact_events, ON_OFF),
+    ("prewarm", "Shader prewarm", |a| &mut a.prewarm, ON_OFF),
+    ("read_ahead", "ROM read-ahead", |a| &mut a.read_ahead, ON_OFF),
+    ("background_shaders", "Shader compiling", |a| &mut a.background_shaders, ["When needed", "Background"]),
+    ("skip_right_eye", "Skip the right eye", |a| &mut a.skip_right_eye, ON_OFF),
+    ("shown_only", "Draw only shown frames", |a| &mut a.shown_only, ON_OFF),
+    ("etc1a4", "Compressed alpha textures", |a| &mut a.etc1a4, ON_OFF),
+    ("new3ds", "New 3DS mode", |a| &mut a.new3ds, ON_OFF),
+    ("stand_ins", "While shaders build", |a| &mut a.stand_ins, ["Leave out", "Stand-in"]),
+    ("third_core", "New 3DS third core", |a| &mut a.third_core, ON_OFF),
+    ("second_core", "3DS second core", |a| &mut a.second_core, ON_OFF),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -412,7 +411,7 @@ fn label(field: Field, settings: &Settings, game: &GameSettings, profile: &Profi
         Field::Reset => ("Reset", String::new()),
         Field::Quit => ("Quit", String::new()),
         Field::Toggle(index) => {
-            let (name, setting, values, _) = TOGGLES[index];
+            let (_key, name, setting, values) = TOGGLES[index];
             let mut advanced = Advanced::of(game, profile, &settings.advanced);
             return (name.to_owned(), values[*setting(&mut advanced) as usize].to_owned());
         }
@@ -497,7 +496,7 @@ fn change(field: Field, by: isize, settings: &mut Settings, game: &mut GameSetti
         }
         Field::Toggle(index) => {
             let mut advanced = Advanced::of(game, profile, &settings.advanced);
-            let setting = (TOGGLES[index].1)(&mut advanced);
+            let setting = (TOGGLES[index].2)(&mut advanced);
             *setting = !*setting;
             game.advanced = Some(advanced);
         }
@@ -533,51 +532,51 @@ fn change(field: Field, by: isize, settings: &mut Settings, game: &mut GameSetti
     }
 }
 
-/// what the help under the list says about a field.
+/// Help under the list. Shared settings come from `settings_help`; menu-only
+/// actions stay here.
 fn help(field: Field, profile: &Profile) -> &str {
+    use crate::settings_help as help;
     match field {
-        Field::Layout if dual_panel() => {
-            "Secondary display is on: this only swaps which panel shows which. Set Secondary display to Off (Android) for Big top / Side by side on one panel."
-        }
-        Field::Layout => "Where the screens go. Swap with FN+L1 (or tap L2 in touch-cursor mode). FN+R1 toggles one big screen.",
-        Field::Aspect => "Shape of the screens: original, integer, ratios, stretch to fill, or crop. Dual-screen uses keep-shape or stretch only.",
-        Field::Resolution => "How sharp the 3D is drawn, times the 3DS's own. Higher takes more GPU. Restart the game for it.",
-        Field::Smooth => "Filters pixels when scaling to the panel. Off keeps sharp (sometimes uneven) pixels.",
-        Field::Stretch => "With a screen on each display: letterbox to keep shape, or stretch one/both panels to fill (no bars, out of shape).",
-        Field::Interpolate => "Fills in pictures halfway between a game's, up to 30 or 60 a second.",
-        Field::MenuBottomScreen => "Puts the paused menu on the bottom screen, when a second screen is available.",
-        Field::ShowPerformance => "Live FPS, frame bars, 1% low, temp, battery and clock while playing.",
-        Field::ShowBuilding => "Top-left notice while new shaders build. Off hides it; they still build.",
-        Field::ShowSaving => "Top-right Saving notice so you keep power on until writes finish.",
-        Field::Rotation => "Turns the picture for a screen that shows it the wrong way round. Takes effect when the game starts again.",
-        Field::FrameCap => "The most pictures shown a second. Lower lasts longer and runs cooler.",
-        Field::Power => "How fast the CPU and GPU run. Performance is fastest and warmest, Saver lasts longest.",
+        Field::Layout if dual_panel() => help::get("layout.dual").unwrap(),
+        Field::Layout => help::get("layout").unwrap(),
+        Field::Aspect => help::get("aspect").unwrap(),
+        Field::Resolution => help::get("resolution").unwrap(),
+        Field::Smooth => help::get("smooth").unwrap(),
+        Field::Stretch => help::get("stretched").unwrap(),
+        Field::Interpolate => help::get("interpolate_to").unwrap(),
+        Field::MenuBottomScreen => help::get("menu_bottom_screen").unwrap(),
+        Field::ShowPerformance => help::get("show_performance").unwrap(),
+        Field::ShowBuilding => help::get("show_building").unwrap(),
+        Field::ShowSaving => help::get("show_saving").unwrap(),
+        Field::Rotation => help::get("rotation").unwrap(),
+        Field::FrameCap => help::get("frame_cap").unwrap(),
+        Field::Power => help::get("power").unwrap(),
         Field::Option(index) => &profile.options[index].help,
-        Field::TouchSpeed => "Touch-cursor mode only: how fast the right stick moves the bottom-screen pointer. R2 touches.",
-        Field::Cursor => "Touch-cursor mode: show the pointer on the bottom screen. Auto hides on two screens until you move it.",
-        Field::Buttons => "Which face buttons are A and B: where Nintendo puts them, or where Xbox does.",
-        Field::LeftStick => "Circle pad by default, or D-pad / touch cursor on one-stick handhelds.",
-        Field::Dpad => "D-pad, circle pad, or touch cursor. FN+Select (or L3+Select) cycles this in game.",
-        Field::RightStick => "Default C-stick: L2/R2 are ZL/ZR. R3 switches to touch cursor (then R2 touches).",
-        Field::ReverseTiltX => "Touch-cursor mode: hold L2 + right stick to tilt. On reverses left/right. (C-stick: L2 is ZL.)",
-        Field::ReverseTiltY => "Touch-cursor mode: hold L2 + right stick to tilt. On reverses up/down.",
-        Field::TouchControls => "On-screen pad with C-stick, ZL and ZR. Auto hides while a gamepad is used.",
-        Field::EditControls => "Move and size the touch controls, for the way the screen is held now. Done or FN to finish.",
+        Field::TouchSpeed => help::get("touch_speed").unwrap(),
+        Field::Cursor => help::get("cursor").unwrap(),
+        Field::Buttons => help::get("buttons").unwrap(),
+        Field::LeftStick => help::get("left_stick").unwrap(),
+        Field::Dpad => help::get("dpad").unwrap(),
+        Field::RightStick => help::get("right_stick").unwrap(),
+        Field::ReverseTiltX => help::get("reverse_tilt_x").unwrap(),
+        Field::ReverseTiltY => help::get("reverse_tilt_y").unwrap(),
+        Field::TouchControls => help::get("touch_controls").unwrap(),
+        Field::EditControls => help::get("edit_controls").unwrap(),
         Field::Resume => "Back to the game. B or FN does the same.",
         Field::Advanced => "This game's switches for speed and for games that do not run right.",
         Field::Reset => "Starts the game again from the beginning.",
         Field::Quit => if cfg!(target_os = "android") { "Back to the game list." } else { "Back to EmulationStation." },
-        Field::Toggle(index) => TOGGLES[index].3,
-        Field::FrameSkip => "The most pictures left out in a row while the game is behind. Off is smoother and slower.",
-        Field::Language => "The console language the game is told. Games without it pick one of their own.",
-        Field::Region => "The console region the game is told. A game from another region may want its own.",
-        Field::Name => "The console owner's name every game is told, and their Mii's. A save keeps the name it was made with.",
+        Field::Toggle(index) => help::advanced(TOGGLES[index].0),
+        Field::FrameSkip => help::get("frame_skip").unwrap(),
+        Field::Language => help::get("language").unwrap(),
+        Field::Region => help::get("region").unwrap(),
+        Field::Name => help::get("name").unwrap(),
         Field::Restart => "Starts the game again, for the settings that require a restart.",
         Field::Compatible => "Turns off every speed hack a game could trip over, then restart. If that helps, turn them back on one at a time.",
         Field::Defaults => "Back to what this game starts with.",
         Field::Back => "Back to the menu.",
         Field::Mapping => "Which of the handheld's buttons press the 3DS's, for this game.",
-        Field::Map(_) => "The handheld button that presses this 3DS button in this game. Default follows the A/B layout.",
+        Field::Map(_) => help::get("button").unwrap(),
         Field::Unmap => "Every button back as the controls set them.",
     }
 }
@@ -1106,6 +1105,16 @@ mod tests {
         assert!(long.is_empty(), "{long:#?}");
     }
 
+    #[test]
+    fn toggle_keys_are_in_the_shared_help_catalog() {
+        for (key, ..) in TOGGLES {
+            assert!(
+                crate::settings_help::get(key).is_some(),
+                "TOGGLES key {key} missing from settings_help"
+            );
+        }
+    }
+
     /// every toggle is on the advanced page, once: one added to TOGGLES
     /// needs a place in a section.
     #[test]
@@ -1113,7 +1122,7 @@ mod tests {
         let fields: Vec<Field> = sections(Page::Advanced, &Profile::default()).into_iter().flat_map(|(_, fields)| fields).collect();
         for index in 0..TOGGLES.len() {
             let count = fields.iter().filter(|&&field| field == Field::Toggle(index)).count();
-            assert_eq!(count, 1, "{} is in the advanced settings {count} times", TOGGLES[index].0);
+            assert_eq!(count, 1, "{} is in the advanced settings {count} times", TOGGLES[index].1);
         }
     }
 

@@ -105,6 +105,12 @@ public final class PageModelsTest {
         check(((PageModels.Setting) item(sections, "controls", "right_stick"))
                         .description.toLowerCase().contains("zl"),
                 "Controls Right stick blurb names ZL/ZR");
+        check(item(sections, "performance", "frame_cap").description
+                        .equals(SettingsHelp.get("frame_cap")),
+                "Settings frame_cap help matches shared SettingsHelp catalog");
+        check(item(sections, "controls", "right_stick").description
+                        .equals(SettingsHelp.get("right_stick")),
+                "Settings right_stick help matches shared SettingsHelp catalog");
         check(item(sections, "app", "check-app-update") instanceof PageModels.Action
                 && item(sections, "app", "check-app-update").description.toLowerCase()
                         .contains("github"),
