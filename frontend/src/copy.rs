@@ -417,11 +417,27 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "app.section_summary",
-        "Theme, updates, haptics, motion, pop-ups, and how the launcher feels",
+        "Theme, updates, haptics, motion, pop-ups, Smooth Experience, menu tones, and how the launcher feels",
     ),
     (
         "app.theme",
         "Classic is Orchard Mist. Pick Black, Paper, Contours, Game art, or Custom.",
+    ),
+    (
+        "smooth_experience",
+        "Hide selected startup and graphics notices while the game keeps working normally.",
+    ),
+    (
+        "smooth_start_log",
+        "Hide a startup log cover when Apricot Native provides one. No separate log cover is shown yet.",
+    ),
+    (
+        "smooth_warm",
+        "Hide the shader-preparation notice. Shader work still runs before play.",
+    ),
+    (
+        "smooth_skip",
+        "Hide a graphics-driver notice when one is shown. Apricot Native has no separate in-game driver notice yet.",
     ),
     (
         "help.section_summary",
@@ -458,6 +474,10 @@ const ENTRIES: &[(&str, &str)] = &[
     (
         "motion",
         "Soft motion when pages open and when focus moves.",
+    ),
+    (
+        "menu_tones",
+        "Soft, optional tones for in-game menu focus and choices. Off by default.",
     ),
     (
         "popups_on",

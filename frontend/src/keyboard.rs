@@ -11,13 +11,14 @@ use zakuro_core::services::keyboard::Request;
 use crate::font::{rgba, Canvas};
 use crate::input::{A, B, DOWN, LEFT, RIGHT, SELECT, START, UP, X, Y};
 
-const PANEL: [u8; 3] = [13, 20, 32];
-const EDGE: [u8; 3] = [40, 110, 210];
-const KEY: [u8; 3] = [24, 36, 56];
-const HIGHLIGHT: [u8; 3] = [24, 64, 124];
-const TEXT: [u8; 3] = [230, 238, 248];
-const DIM: [u8; 3] = [130, 152, 182];
-const WARNING: [u8; 3] = [255, 196, 90];
+const PANEL: [u8; 3] = [247, 249, 248];
+const EDGE: [u8; 3] = [255, 107, 53];
+const KEY: [u8; 3] = [238, 242, 240];
+const HIGHLIGHT: [u8; 3] = [255, 213, 79];
+const TEXT: [u8; 3] = [20, 17, 15];
+const DIM: [u8; 3] = [92, 107, 99];
+const WARNING: [u8; 3] = [184, 58, 18];
+const CHIP: [u8; 3] = [213, 221, 216];
 const BIG: usize = 0;
 const SMALL: usize = 1;
 
@@ -279,7 +280,7 @@ impl Keyboard {
                 canvas.text(face, &label, (area[0] + area[2] - canvas.measure(face, &label)) / 2.0, area[1] + if face == BIG { 16.0 } else { 19.0 }, rgba(color, 255), false);
             }
         }
-        canvas.fill([x0 + 10.0, y1 - 36.0, x1 - 10.0, y1 - 35.0], rgba([32, 48, 72], 255));
+        canvas.fill([x0 + 10.0, y1 - 36.0, x1 - 10.0, y1 - 35.0], rgba(CHIP, 255));
         let help = if self.request.numpad.is_some() { "A  type    B  delete" } else { "A  type    B  delete    X  keys    Y  space" };
         canvas.text(SMALL, help, x0 + 14.0, y1 - 28.0, rgba(DIM, 255), false);
         let start = self.request.buttons.last().map_or("OK", String::as_str);
