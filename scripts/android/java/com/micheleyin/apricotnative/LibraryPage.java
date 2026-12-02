@@ -41,7 +41,7 @@ final class LibraryPage {
         void onZoomChanged(int view, int zoom);
         void onBuildAll();
         void onGameSelected(String gameId);
-        void onGameOptions(String gameId);
+        void onBuild(String gameId);
         void onPlay(String gameId);
         void onOpenDetails(String gameId);
         void onOpenBuildProgress(String gameId);
@@ -664,15 +664,16 @@ final class LibraryPage {
             callbacks.onGameSelected(g.id);
             if (g.building) callbacks.onOpenBuildProgress(g.id);
             else if (g.ready) callbacks.onPlay(g.id);
-            else callbacks.onGameOptions(g.id);
+            else callbacks.onBuild(g.id);
         }, g.ready && !g.building), PocketUi.wrap());
         keyBar.addView(PocketUi.keyHint(context, "X", "Settings", () -> {
             if (callbacks != null) callbacks.onSettingsShortcut();
         }, false), PocketUi.wrap());
-        keyBar.addView(PocketUi.keyHint(context, "Y", "Manage", () -> {
+        keyBar.addView(PocketUi.keyHint(context, "Y",
+                g.id.startsWith("dump:") ? "Build" : "Details", () -> {
             if (callbacks == null) return;
             callbacks.onGameSelected(g.id);
-            callbacks.onGameOptions(g.id);
+            callbacks.onOpenDetails(g.id);
         }, false), PocketUi.wrap());
     }
 
@@ -962,18 +963,19 @@ final class LibraryPage {
             if (callbacks == null) return;
             if (game.building) callbacks.onOpenBuildProgress(game.id);
             else if (game.ready) callbacks.onPlay(game.id);
-            else callbacks.onGameOptions(game.id);
+            else callbacks.onBuild(game.id);
         });
         splitPrimary = primary;
         primary.setFocusable(false);
         actions.addView(primary, PocketUi.weight());
-        Button manage = PocketUi.button(context, "Manage", PocketUi.Kind.QUIET, view -> {
-            if (callbacks != null) callbacks.onGameOptions(game.id);
+        String detailsLabel = game.id.startsWith("dump:") ? "Build options" : "Details";
+        Button details = PocketUi.button(context, detailsLabel, PocketUi.Kind.QUIET, view -> {
+            if (callbacks != null) callbacks.onOpenDetails(game.id);
         });
-        manage.setFocusable(false);
-        LinearLayout.LayoutParams manageParams = PocketUi.weight();
-        manageParams.leftMargin = PocketUi.dp(context, 8);
-        actions.addView(manage, manageParams);
+        details.setFocusable(false);
+        LinearLayout.LayoutParams detailsParams = PocketUi.weight();
+        detailsParams.leftMargin = PocketUi.dp(context, 8);
+        actions.addView(details, detailsParams);
         card.addView(actions, PocketUi.gapTop(context, PocketUi.SPACE_3));
         detailsPane.addView(card, PocketUi.fill());
     }
@@ -1433,7 +1435,9 @@ final class LibraryPage {
 
     private void wireGameActions(View target, View art, TextView title, GameItem game,
             boolean first, CharSequence readinessLabel) {
-        target.setContentDescription(game.title + ", " + readinessLabel);
+        target.setContentDescription(game.title + ", " + readinessLabel
+                + ". Tap to play or build. Hold or press Y for "
+                + (game.id.startsWith("dump:") ? "build options." : "details."));
         if (first) target.setFocusedByDefault(true);
         target.setOnFocusChangeListener((view, focused) -> {
             if (title != null) {
@@ -1466,25 +1470,25 @@ final class LibraryPage {
             if (keyCode == KeyEvent.KEYCODE_BUTTON_Y && event.getAction() == KeyEvent.ACTION_DOWN
                     && event.getRepeatCount() == 0 && callbacks != null) {
                 selectGame(game);
-                callbacks.onGameOptions(game.id);
+                callbacks.onOpenDetails(game.id);
                 return true;
             }
             return false;
         });
-        // Peanuts Home: Ready → Play; Build needed → Manage/Build sheet; Building → cover progress.
+        // Build-needed packs build directly; game details remain available via Y/long-press.
         View.OnClickListener open = Feel.launch(view -> {
             if (callbacks == null) return;
             selectGame(game);
             if (game.building) callbacks.onOpenBuildProgress(game.id);
             else if (game.ready) callbacks.onPlay(game.id);
-            else callbacks.onGameOptions(game.id);
+            else callbacks.onBuild(game.id);
         });
         target.setOnClickListener(open);
         target.setOnLongClickListener(view -> {
             if (callbacks == null) return false;
             Haptics.play(view, Haptics.Word.HEAVY);
             selectGame(game);
-            callbacks.onGameOptions(game.id);
+            callbacks.onOpenDetails(game.id);
             return true;
         });
     }

@@ -302,14 +302,14 @@ public final class Launcher extends Activity {
                         GameArt.focus(gameId);
                     }
 
-                    @Override public void onGameOptions(String gameId) {
+                    @Override public void onBuild(String gameId) {
                         if (isDumpId(gameId)) {
                             File dump = findDump(gameId);
                             if (dump != null) showDumpManageSheet(dump);
                             return;
                         }
                         File folder = findGame(gameId);
-                        if (folder != null) showGameManageSheet(folder);
+                        if (folder != null) playOrBuild(folder);
                     }
 
                     @Override public void onSetupChoosePacks() {
@@ -1649,7 +1649,7 @@ public final class Launcher extends Activity {
             LinearLayout.LayoutParams stateParams = PocketUi.gapTop(Launcher.this, PocketUi.SPACE_1);
             tile.addView(state, stateParams);
             tile.setContentDescription(gameName + ", " + buildSummary
-                    + ". Tap to play or prepare. Hold or press Y for game options.");
+                    + ". Tap to play or build. Hold or press Y for details.");
             tile.setOnFocusChangeListener((view, focused) -> {
                 if (focused) {
                     selectGame(folder);
@@ -1668,111 +1668,16 @@ public final class Launcher extends Activity {
         }
     }
 
-    private AlertDialog manageSheetDialog;
+    private AlertDialog dumpBuildSheetDialog;
 
     /**
-     * Peanuts {@code GameSheet}: Manage entry with Base / Update settings and Build.
-     * One-game Build or Update starts immediately; progress stays on the cover.
-     * Progress stays on the cover / Building filter.
-     */
-    private void showGameManageSheet(File folder) {
-        if (folder == null) return;
-        selectedGame = folder;
-        boolean ready = LibraryReadiness.ready(folder, codeFor(folder.getName()));
-        boolean buildingGame = isLibraryGameBuilding(folder.getName());
-        boolean updateAvailable = gameNeedsAppUpdate(folder);
-        String title = name(folder);
-        File gameFile = new File(folder, "game.3ds");
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        String status = ready ? "Ready to play"
-                : (buildingGame ? "Building… progress is on the cover." : "Build needed");
-        box.addView(PocketUi.small(this, status),
-                PocketUi.gapBottom(this, PocketUi.SPACE_2));
-        PackContentStatus.Summary content = PackContentStatus.forPack(folder, dumpSourceFor(folder));
-        box.addView(PocketUi.setting(this, "cartridge", "Base", null)
-                .value(content.base + " · " + (gameFile.isFile() ? gameFile.getName() : folder.getName()))
-                .view,
-                PocketUi.gapBottom(this, PocketUi.SPACE_2));
-        box.addView(PocketUi.setting(this, "download", "Game update", null)
-                .value(content.gameUpdate).view,
-                PocketUi.gapBottom(this, PocketUi.SPACE_2));
-        box.addView(PocketUi.setting(this, "package", "DLC", null)
-                .value(content.dlc).view,
-                PocketUi.gapBottom(this, PocketUi.SPACE_2));
-        PocketUi.Setting appVersion = PocketUi.setting(this, "update", "App version", v -> {
-            if (buildingGame || !updateAvailable) return;
-            runAfterManageSheet(() -> rebuildGame(folder));
-        }).value(gameUpdateStatus(folder));
-        if (updateAvailable && !buildingGame) {
-            appVersion.chevron(this);
-        }
-        appVersion.view.setEnabled(updateAvailable && !buildingGame);
-        appVersion.view.setAlpha(updateAvailable && !buildingGame ? 1f : 0.7f);
-        box.addView(appVersion.view, PocketUi.gapBottom(this, PocketUi.SPACE_2));
-        if (!buildingGame && ready) {
-            box.addView(PocketUi.action(this, "ic_play", "Play", PocketUi.Kind.PRIMARY, v -> {
-                runAfterManageSheet(() -> play(folder));
-            }), PocketUi.gapBottom(this, PocketUi.SPACE_2));
-            box.addView(PocketUi.action(this, "ic_build", "Rebuild", PocketUi.Kind.TONAL, v -> {
-                runAfterManageSheet(() -> rebuildGame(folder));
-            }), PocketUi.gapBottom(this, PocketUi.SPACE_2));
-        } else if (!buildingGame) {
-            box.addView(PocketUi.body(this,
-                    "Build compiles this title on the device. Progress stays on the cover, Builds, and the notification."),
-                    PocketUi.gapBottom(this, PocketUi.SPACE_2));
-            box.addView(PocketUi.action(this, "ic_build", "Build", PocketUi.Kind.PRIMARY, v -> {
-                runAfterManageSheet(() -> playOrBuild(folder));
-            }), PocketUi.gapBottom(this, PocketUi.SPACE_2));
-        } else {
-            box.addView(PocketUi.action(this, "ic_build", "Open Builds",
-                    PocketUi.Kind.TONAL, v -> {
-                        runAfterManageSheet(() -> showBuildsPage(folder.getName()));
-                    }), PocketUi.gapBottom(this, PocketUi.SPACE_2));
-        }
-        if (!buildingGame && ready) {
-            File dump = dumpSourceFor(folder);
-            if (dump != null && dump.isFile()) {
-                String size = StorageUsage.format(dump.length());
-                String addonNote = TitleUpdateDump.cleanupSummary(dump, folder);
-                box.addView(PocketUi.action(this, "pi_trash", "Delete original dump",
-                        PocketUi.Kind.TONAL, v -> {
-                            runAfterManageSheet(() -> PocketUi.confirmDanger(this,
-                                    "Delete the original dump?",
-                                    dump.getName() + " (" + size + ") is deleted. "
-                                            + title
-                                            + " keeps playing from its pack, with its saves."
-                                            + (addonNote.isEmpty() ? "" : " " + addonNote),
-                                    "Delete",
-                                    () -> deleteOriginalDump(folder, dump, null)));
-                        }), PocketUi.gapBottom(this, PocketUi.SPACE_2));
-            }
-        }
-        if (!buildingGame) {
-            box.addView(PocketUi.button(this, "Clear build", PocketUi.Kind.QUIET, v -> {
-                runAfterManageSheet(() -> confirmClearBuild(folder));
-            }), PocketUi.gapBottom(this, PocketUi.SPACE_2));
-            box.addView(PocketUi.button(this, "Remove from list", PocketUi.Kind.DANGER, v -> {
-                runAfterManageSheet(() -> confirmRemoveFromLibrary(folder));
-            }), PocketUi.gapBottom(this, PocketUi.SPACE_2));
-        }
-        box.addView(PocketUi.setting(this, "game", "Open game page", Feel.button(v -> {
-            runAfterManageSheet(() -> showGameDetails(folder));
-        })).chevron(this).view);
-        manageSheetDialog = PocketUi.sheet(this, "Manage " + title, box)
-                .setNegativeButton("Close", null)
-                .show();
-        updateLauncherSecondDisplay();
-    }
-
-    /**
-     * Dismiss Manage, then run {@code action} on a view that stays attached.
+     * Dismiss the build sheet, then run {@code action} on a view that stays attached.
      * Posting on the sheet's content after dismiss never runs (detached RunQueue).
      */
-    private void runAfterManageSheet(Runnable action) {
-        if (manageSheetDialog != null) {
-            manageSheetDialog.dismiss();
-            manageSheetDialog = null;
+    private void runAfterBuildSheet(Runnable action) {
+        if (dumpBuildSheetDialog != null) {
+            dumpBuildSheetDialog.dismiss();
+            dumpBuildSheetDialog = null;
         }
         // Never post on the dismissed sheet content (ManageSheetDispatch).
         ManageSheetDispatch.Host where = ManageSheetDispatch.hostAfterDismiss(
@@ -1847,7 +1752,8 @@ public final class Launcher extends Activity {
         if (!isCanonicalLocation(folder)) {
             location += " (older copy; its remembered folder is unavailable)";
         }
-        PackContentStatus.Summary content = PackContentStatus.forPack(folder, dumpSourceFor(folder));
+        File originalDump = dumpSourceFor(folder);
+        PackContentStatus.Summary content = PackContentStatus.forPack(folder, originalDump);
         GamePage.Model model = new GamePage.Model(folder.getName(), name(folder), size,
                 launchStatus, location, buildStatus, gameUpdateStatus(folder),
                 content.base, content.gameUpdate, content.dlc,
@@ -1857,7 +1763,8 @@ public final class Launcher extends Activity {
                         : "",
                 !titleIsRunning(folder) && !buildingGame,
                 !titleIsRunning(folder) && !buildingGame, !buildingGame,
-                new File(folder, "icon.png").getPath(), gameAreaSummaries(folder));
+                new File(folder, "icon.png").getPath(), gameAreaSummaries(folder),
+                ready && !buildingGame && originalDump != null && originalDump.isFile());
         return model;
     }
 
@@ -1901,6 +1808,9 @@ public final class Launcher extends Activity {
             @Override public void onMoveGame(String gameId) {
                 if (folder.getName().equals(gameId)) chooseMoveTarget(folder);
             }
+            @Override public void onDeleteOriginalDump(String gameId) {
+                if (folder.getName().equals(gameId)) confirmDeleteOriginalDump(folder);
+            }
             @Override public void onHelpAndReport(String gameId) {
                 if (folder.getName().equals(gameId)) showGameHelp(folder);
             }
@@ -1935,6 +1845,18 @@ public final class Launcher extends Activity {
                 updateLauncherSecondDisplay();
             }
         };
+    }
+
+    private void confirmDeleteOriginalDump(File folder) {
+        File dump = dumpSourceFor(folder);
+        if (dump == null || !dump.isFile()) return;
+        String size = StorageUsage.format(dump.length());
+        String addonNote = TitleUpdateDump.cleanupSummary(dump, folder);
+        PocketUi.confirmDanger(this, "Delete the original dump?",
+                dump.getName() + " (" + size + ") is deleted. " + name(folder)
+                        + " keeps playing from its pack, with its saves."
+                        + (addonNote.isEmpty() ? "" : " " + addonNote),
+                "Delete", () -> deleteOriginalDump(folder, dump, null));
     }
 
     private Map<String, String> gameAreaSummaries(File folder) {
@@ -3850,7 +3772,7 @@ public final class Launcher extends Activity {
         startBuilds();
     }
 
-    /** Manage sheet for a loose original dump (Build needed cover). */
+    /** Build sheet for a loose original dump (Build needed cover). */
     private void showDumpManageSheet(File rom) {
         if (rom == null || !rom.isFile()) return;
         selectedDump = rom;
@@ -3877,15 +3799,15 @@ public final class Launcher extends Activity {
                     "Build copies and compiles this dump into your packs folder. Progress stays on the cover and Builds."),
                     PocketUi.gapBottom(this, PocketUi.SPACE_2));
             box.addView(PocketUi.action(this, "ic_build", "Build", PocketUi.Kind.PRIMARY, v -> {
-                runAfterManageSheet(() -> startImmediateDumpBuild(rom));
+                runAfterBuildSheet(() -> startImmediateDumpBuild(rom));
             }), PocketUi.gapBottom(this, PocketUi.SPACE_2));
         } else {
             box.addView(PocketUi.action(this, "ic_build", "Open Builds",
                     PocketUi.Kind.TONAL, v -> {
-                        runAfterManageSheet(() -> showBuildsPage(key));
+                        runAfterBuildSheet(() -> showBuildsPage(key));
                     }), PocketUi.gapBottom(this, PocketUi.SPACE_2));
         }
-        manageSheetDialog = PocketUi.sheet(this, "Manage " + dumpTitle(rom), box)
+        dumpBuildSheetDialog = PocketUi.sheet(this, "Build " + dumpTitle(rom), box)
                 .setNegativeButton("Close", null)
                 .show();
         updateLauncherSecondDisplay();
@@ -4687,7 +4609,7 @@ public final class Launcher extends Activity {
         return !built.isEmpty() && !version().equals(built);
     }
 
-    /** Value line for the per-game App version setting (Manage sheet + game page). */
+    /** Value line for the per-game App version setting (Build area). */
     private String gameUpdateStatus(File folder) {
         String built = builtWith(folder);
         if (built.isEmpty()) {
@@ -7653,8 +7575,8 @@ public final class Launcher extends Activity {
      * @return true when Back/B was consumed instead of leaving the app.
      */
     private boolean navigateUp() {
-        if (manageSheetDialog != null && manageSheetDialog.isShowing()) {
-            manageSheetDialog.cancel();
+        if (dumpBuildSheetDialog != null && dumpBuildSheetDialog.isShowing()) {
+            dumpBuildSheetDialog.cancel();
             return true;
         }
         if (deviceSettingChoiceDialog != null && deviceSettingChoiceDialog.isShowing()) {
@@ -7734,7 +7656,7 @@ public final class Launcher extends Activity {
         }
         boolean pageOverlay = LauncherNav.hasOverlay(gameSettingsPageVisible, gameOverviewVisible,
                 devicePage.getVisibility() == View.VISIBLE)
-                || (manageSheetDialog != null && manageSheetDialog.isShowing());
+                || (dumpBuildSheetDialog != null && dumpBuildSheetDialog.isShowing());
         if (keyCode == KeyEvent.KEYCODE_BUTTON_X && !pageOverlay
                 && gamesPage.getVisibility() == View.VISIBLE) {
             if (event.getAction() == KeyEvent.ACTION_UP && event.getRepeatCount() == 0) {

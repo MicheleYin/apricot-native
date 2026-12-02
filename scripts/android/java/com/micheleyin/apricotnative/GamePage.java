@@ -49,6 +49,7 @@ final class GamePage {
         void onGameFolders(String gameId);
         void onManageSave(String gameId);
         void onMoveGame(String gameId);
+        void onDeleteOriginalDump(String gameId);
         void onHelpAndReport(String gameId);
         void onPinShortcut(String gameId);
         void onClose();
@@ -84,6 +85,7 @@ final class GamePage {
         final boolean foldersEnabled;
         final boolean moveEnabled;
         final Map<String, String> areaSummaries;
+        final boolean originalDumpAvailable;
 
         Model(String id, String title, String fileSize, String launchStatus, String location,
                 String buildStatus, boolean ready, boolean settingsEnabled, boolean foldersEnabled,
@@ -133,6 +135,20 @@ final class GamePage {
                 boolean updateAvailable, int buildPercent, boolean buildIndeterminate,
                 String buildDetail, boolean settingsEnabled, boolean foldersEnabled,
                 boolean moveEnabled, String iconPath, Map<String, String> areaSummaries) {
+            this(id, title, fileSize, launchStatus, location, buildStatus, updateStatus,
+                    contentBase, contentGameUpdate, contentDlc, ready, building,
+                    updateAvailable, buildPercent, buildIndeterminate, buildDetail,
+                    settingsEnabled, foldersEnabled, moveEnabled, iconPath, areaSummaries,
+                    false);
+        }
+
+        Model(String id, String title, String fileSize, String launchStatus, String location,
+                String buildStatus, String updateStatus, String contentBase,
+                String contentGameUpdate, String contentDlc, boolean ready, boolean building,
+                boolean updateAvailable, int buildPercent, boolean buildIndeterminate,
+                String buildDetail, boolean settingsEnabled, boolean foldersEnabled,
+                boolean moveEnabled, String iconPath, Map<String, String> areaSummaries,
+                boolean originalDumpAvailable) {
             this.id = required(id);
             this.title = required(title);
             this.fileSize = or(fileSize, "Unknown");
@@ -155,6 +171,7 @@ final class GamePage {
             this.iconPath = iconPath;
             this.areaSummaries = Collections.unmodifiableMap(new HashMap<>(
                     areaSummaries == null ? Collections.emptyMap() : areaSummaries));
+            this.originalDumpAvailable = originalDumpAvailable;
         }
     }
 
@@ -372,6 +389,13 @@ final class GamePage {
                 .value("Add this game to the home screen");
         watchAction(pin.view, model.id, "pin", callbacks);
         pack.addView(pin.view, PocketUi.gapTop(context, PocketUi.SPACE_1));
+        if (model.originalDumpAvailable) {
+            PocketUi.Action deleteDump = PocketUi.action(context, "pi_trash",
+                    "Delete original dump", PocketUi.Kind.TONAL,
+                    view -> callbacks.onDeleteOriginalDump(model.id));
+            watchAction(deleteDump, model.id, "delete-original-dump", callbacks);
+            pack.addView(deleteDump, PocketUi.gapTop(context, PocketUi.SPACE_2));
+        }
         Button remove = PocketUi.button(context, "Remove from list", PocketUi.Kind.DANGER,
                 view -> callbacks.onRemoveFromLibrary(model.id));
         watchAction(remove, model.id, "remove", callbacks);
