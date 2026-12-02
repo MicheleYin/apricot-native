@@ -2,7 +2,6 @@ package com.micheleyin.apricotnative;
 
 import android.app.AlertDialog;
 import android.widget.LinearLayout;
-import android.widget.Toast;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -61,8 +60,7 @@ final class InGameStats {
                     @Override
                     public void openGameSettings() {
                         if (folder == null) {
-                            Toast.makeText(activity, "Game folder unavailable", Toast.LENGTH_SHORT)
-                                    .show();
+                            Popups.warning(activity, "Game folder unavailable", null);
                             return;
                         }
                         showGameSettings(activity, folder, changed);
@@ -76,8 +74,7 @@ final class InGameStats {
                                 "frame_cap", Integer.toString(fps));
                         if (ok) changed.set(true);
                         else {
-                            Toast.makeText(activity, "Could not set frame cap", Toast.LENGTH_SHORT)
-                                    .show();
+                            Popups.warning(activity, "Could not set frame cap", null);
                         }
                     }
 
@@ -106,8 +103,7 @@ final class InGameStats {
         String encoded = GameSettingsBridge.snapshot(folder.getAbsolutePath(),
                 activity.getFilesDir().getAbsolutePath(), GpuDriver.selectedId(activity));
         if (encoded == null) {
-            Toast.makeText(activity, "Could not read this game's settings", Toast.LENGTH_SHORT)
-                    .show();
+            Popups.warning(activity, "Could not read this game's settings", null);
             return;
         }
         try {
@@ -126,8 +122,7 @@ final class InGameStats {
                 grouped.computeIfAbsent(section, key -> new ArrayList<>()).add(row);
             }
             if (grouped.isEmpty()) {
-                Toast.makeText(activity, "No settings in Graphics / options", Toast.LENGTH_SHORT)
-                        .show();
+                Popups.info(activity, "No settings in Graphics / options", null);
                 return;
             }
 
@@ -179,13 +174,10 @@ final class InGameStats {
                                                 ? PocketUi.joined(labelNow, "Restart to apply")
                                                 : labelNow);
                                         if (needsRestart) {
-                                            Toast.makeText(activity,
-                                                    "Restart the game to apply — unsaved progress will be lost",
-                                                    Toast.LENGTH_LONG).show();
+                                            Popups.success(activity, "Restart the game to apply — unsaved progress will be lost", null);
                                         }
                                     } else {
-                                        Toast.makeText(activity, "Could not save setting",
-                                                Toast.LENGTH_SHORT).show();
+                                        Popups.warning(activity, "Could not save setting", "save-setting");
                                     }
                                 });
                     }).chevron(activity).value(shown);
@@ -198,7 +190,7 @@ final class InGameStats {
                     .setPositiveButton("Done", null)
                     .show();
         } catch (Exception error) {
-            Toast.makeText(activity, "Could not open game settings", Toast.LENGTH_SHORT).show();
+            Popups.warning(activity, "Could not open game settings", null);
         }
     }
 
