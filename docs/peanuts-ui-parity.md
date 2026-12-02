@@ -88,9 +88,8 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 
 1. No **Not Supported Yet** / hidden-games chips.
 2. No **Sort** control.
-3. Loose dumps under originals still **do not appear as covers**. Peanuts shows NSP/XCI as Build needed covers from the game folder scan.
-4. Ready cover green ✓ leaf badge is weaker / absent vs Peanuts.
-5. Filter-row density (Find + chips) still a bit busier than Peanuts’ chip row.
+3. Ready cover green ✓ leaf badge is weaker / absent vs Peanuts.
+4. Filter-row density (Find + chips) still a bit busier than Peanuts’ chip row.
 
 ---
 
@@ -158,7 +157,7 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 
 | Step | Change | Why |
 | --- | --- | --- |
-| A | Scan **loose dumps as Build needed covers** (synthetic ids `dump:<path>`), Manage sheet Build starts that dump | Peanuts shows dumps as Home covers |
+| A | **Done** — scan loose dumps as Build needed covers, route Manage to immediate Build, and replace them with settled pack covers | Peanuts shows dumps as Home covers |
 | B | Collapse UX copy: “Game folder” primary; packs vs originals as advanced / same-folder default | Peanuts one game folder mental model |
 | C | ~~Remove Build page / Build all…~~ **Done** — Build and Update are per-game only | Matches Peanuts |
 | D | Optional **Import pack** (prebuilt `Apricot Native/` folder from PC kit) as sheet action — copy/settle without recompile when `title.so` present | Closest to Peanuts Import pack |
@@ -188,8 +187,7 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 
 Detailed recipes: [§12](#12-feel-gaps-fix-plan-no-modcompanion).
 
-1. **Library** loose dumps as Build needed covers + Manage-sheet Build.
-6. Later: Import pack, Not Supported / sort, About art — not required for “feel”.
+1. Later: Import pack, Not Supported / sort, About art — not required for “feel”.
 
 ---
 
@@ -275,27 +273,12 @@ Icon drawables already match (`pi_*` 94 / `pis_*` 17). Remaining divergences are
 
 ### 12.5 Library — loose dumps as Build needed covers
 
-**Peanuts:** Scanner lists dumps/NSP as covers with status BUILD before pack exists; tap → GameSheet Build; art from cache/probe.
-
-**Pocket today:** Covers = settled `…/<titleId>/game.3ds` only. Loose dumps are not covers yet. Recompile remains mandatory.
-
-**Fix**
-
-1. `GameLibraryScan` / `Launcher.refresh`: merge `findLooseRoms(originals)` into library model as synthetic items (`id = dump:<absPath>`, ready=false, building if in queue).
-2. `LibraryPage`: render them like Build needed covers (name from filename; optional banner probe later).
-3. Tap / Manage sheet: Build → `startImmediateDumpBuild(file)` (same Builder path as queue entry); no Play until settled.
-4. After settle, dump cover disappears / replaced by titleId folder (dedupe if both exist).
-5. CIA still gated on `aes_keys.txt` — show warn chip on sheet like Peanuts keys warning.
-6. Tests: scan merge, dump id routing, dedupe with settled pack.
-
-**PR:** “dump covers + Manage Build”. Risk: path stability if originals move; do not claim Instant play — compile still runs; progress stays on cover (already landed).
+**Status:** Implemented in the existing library flow. Loose originals become synthetic Build-needed covers, route to the Manage sheet, build through the normal Builder path, and are hidden when a settled pack supersedes them. Compilation remains required; no instant-play import is claimed.
 
 ---
 
-### 12.6 Suggested PR order
+### 12.6 Remaining optional work
 
-| Order | PR | Why first |
-| --- | --- | --- |
-| 1 | Loose dump covers | Touches library model + Builder entry points |
+The six core feel-gap slices are implemented or present as stacked PRs. Optional later work includes Import pack, Not Supported / Sort, and About artwork; these are outside the current feel-gap stack.
 
 **Out of scope here:** Mods/Cheats tiles, Companion area, Miis/Users, Switch-only settings, replacing the recompiler.
