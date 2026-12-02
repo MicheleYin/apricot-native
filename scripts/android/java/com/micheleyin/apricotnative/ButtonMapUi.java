@@ -8,7 +8,6 @@ import android.view.MotionEvent;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 /**
  * Press-to-capture button mapping for 3DS buttons (Peanuts {@code PadMapUi} feel).
@@ -60,8 +59,8 @@ final class ButtonMapUi {
                             ok = false;
                         }
                     }
-                    Toast.makeText(a, ok ? "Button mapping saved" : "Could not save mapping",
-                            Toast.LENGTH_SHORT).show();
+                    if (ok) Popups.success(a, "Button mapping saved", "button-map");
+                    else Popups.warning(a, "Could not save mapping", "button-map");
                     if (done != null) done.run();
                 })
                 .setNeutralButton("Reset to default", (d, w) -> {
@@ -72,8 +71,8 @@ final class ButtonMapUi {
                             ok = false;
                         }
                     }
-                    Toast.makeText(a, ok ? "Mapping reset" : "Could not reset mapping",
-                            Toast.LENGTH_SHORT).show();
+                    if (ok) Popups.success(a, "Mapping reset", "button-map");
+                    else Popups.warning(a, "Could not reset mapping", "button-map");
                     if (done != null) done.run();
                 })
                 .setNegativeButton("Cancel", null)
