@@ -453,11 +453,23 @@ final class GamePage {
         pane.setOrientation(LinearLayout.VERTICAL);
         LinearLayout header = PocketUi.row(context);
         header.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout titles = new LinearLayout(context);
+        titles.setOrientation(LinearLayout.VERTICAL);
         TextView title = PocketUi.heading(context, areaTitle(areaId));
         if (wide) title.setTextSize(20);
-        header.addView(title, PocketUi.weight());
+        titles.addView(title);
+        GameAreas3ds.Area area = GameAreas3ds.area(areaId);
+        if (area != null && !area.line.isEmpty()) {
+            TextView subtitle = PocketUi.small(context, area.line);
+            int verticalSpace = wide ? PocketUi.SPACE_1 : PocketUi.SPACE_2;
+            subtitle.setPadding(0, PocketUi.dp(context, verticalSpace), 0,
+                    PocketUi.dp(context, verticalSpace));
+            titles.addView(subtitle);
+        }
+        header.addView(titles, PocketUi.weight());
+        header.setMinimumHeight(PocketUi.dp(context, wide ? 48 : 56));
         pane.addView(header, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, PocketUi.dp(context, wide ? 48 : 56)));
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         content.setTag(AREA_CONTENT_TAG);
         if (content.getParent() instanceof ViewGroup) {
             ((ViewGroup) content.getParent()).removeView(content);

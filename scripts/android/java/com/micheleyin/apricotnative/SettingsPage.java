@@ -129,6 +129,7 @@ final class SettingsPage {
     private final List<TextView> sectionButtons = new ArrayList<>();
     private final List<View> sidebarEntries = new ArrayList<>();
     private final android.widget.FrameLayout stage;
+    private final ImageView searchButton;
     private View hubView;
     private View detailBody;
     private TextView sectionTitleView;
@@ -155,16 +156,36 @@ final class SettingsPage {
         page.setLayoutParams(new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         stage = new android.widget.FrameLayout(context);
-        ImageView searchButton = PocketUi.iconButton(context, "ic_search", "Search settings",
+        searchButton = PocketUi.iconButton(context, "ic_search", "Search settings",
                 PocketUi.Kind.TONAL, view -> openSearch());
-        LinearLayout tools = PocketUi.row(context);
-        tools.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
-        if (!model.subtitle.isEmpty()) {
-            TextView subtitle = PocketUi.small(context, model.subtitle);
-            tools.addView(subtitle, PocketUi.weight());
+        boolean searchInSectionHeader = !model.inlineSections
+                && (shell == SettingsShell.Mode.PAGE || shell == SettingsShell.Mode.SIDEBAR);
+        if (searchInSectionHeader) {
+            if (!model.subtitle.isEmpty()) {
+                TextView subtitle = PocketUi.small(context, model.subtitle);
+                subtitle.setPadding(0, PocketUi.dp(context, PocketUi.SPACE_1), 0,
+                        PocketUi.dp(context, PocketUi.SPACE_2));
+                page.addView(subtitle);
+            }
+        } else {
+            LinearLayout tools = PocketUi.row(context);
+            tools.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout titles = new LinearLayout(context);
+            titles.setOrientation(LinearLayout.VERTICAL);
+            TextView title = PocketUi.heading(context,
+                    model.inlineSections ? "Settings" : model.title);
+            title.setAccessibilityHeading(true);
+            titles.addView(title);
+            if (!model.subtitle.isEmpty()) {
+                TextView subtitle = PocketUi.small(context, model.subtitle);
+                subtitle.setPadding(0, PocketUi.dp(context, PocketUi.SPACE_1), 0,
+                        PocketUi.dp(context, PocketUi.SPACE_2));
+                titles.addView(subtitle);
+            }
+            tools.addView(titles, PocketUi.weight());
+            tools.addView(searchButton, settingsIconParams());
+            page.addView(tools);
         }
-        tools.addView(searchButton, PocketUi.wrap());
-        page.addView(tools);
         if (!model.hubNavigation && !model.inlineSections) {
             TextView prompt = PocketUi.small(context, promptFor(shell));
             page.addView(prompt, PocketUi.gapTop(context, PocketUi.SPACE_2));
@@ -480,6 +501,7 @@ final class SettingsPage {
         titles.addView(sectionTitleView);
         titles.addView(sectionSubView);
         header.addView(titles, PocketUi.weight());
+        header.addView(searchButton, settingsIconParams());
         pane.addView(header);
         pane.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
@@ -498,15 +520,25 @@ final class SettingsPage {
         android.graphics.drawable.Drawable menuIcon =
                 Icons.get(context, "menu", Icons.Ink.NORMAL);
         if (menuIcon != null) menu.setImageDrawable(menuIcon);
-        header.addView(menu, PocketUi.wrap());
+        header.addView(menu, settingsIconParams());
         LinearLayout titles = new LinearLayout(context);
         titles.setOrientation(LinearLayout.VERTICAL);
         titles.setPadding(PocketUi.dp(context, 14), 0, PocketUi.dp(context, 8), 0);
         sectionTitleView = PocketUi.text(context, "", 22, PocketUi.textColor(context), 800);
         sectionTitleView.setAccessibilityHeading(true);
         titles.addView(sectionTitleView);
+        sectionSubView = PocketUi.small(context, "");
+        sectionSubView.setPadding(0, PocketUi.dp(context, PocketUi.SPACE_1), 0,
+                PocketUi.dp(context, PocketUi.SPACE_2));
+        titles.addView(sectionSubView);
         header.addView(titles, PocketUi.weight());
+        header.addView(searchButton, settingsIconParams());
         return header;
+    }
+
+    private LinearLayout.LayoutParams settingsIconParams() {
+        int size = PocketUi.dp(context, PocketUi.CONTROL_MIN);
+        return new LinearLayout.LayoutParams(size, size);
     }
 
     private View sidebarEntry(PageModels.Section section, boolean big) {
@@ -651,7 +683,9 @@ final class SettingsPage {
                         ? "Settings" : section.summary;
                 sectionSubView.setText(line);
             } else if (shell == SettingsShell.Mode.PAGE) {
-                sectionSubView.setText("Settings");
+                String line = section == null || section.summary.isEmpty()
+                        ? "Settings" : section.summary;
+                sectionSubView.setText(line);
             }
         }
         for (View entry : sidebarEntries) {
