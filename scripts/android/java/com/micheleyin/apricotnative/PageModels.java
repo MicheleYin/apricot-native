@@ -489,6 +489,7 @@ final class PageModels {
                         "aes_keys.txt console keys cia encrypted games", true)));
         boolean hapticsOn = !"false".equalsIgnoreCase(values.settingValue("haptics"));
         boolean motionOn = !"false".equalsIgnoreCase(values.settingValue("motion"));
+        boolean menuTones = "true".equalsIgnoreCase(values.settingValue("menu_tones"));
         String themeKey = ThemeIds.known(values.settingValue("launcher_theme"));
         boolean popupsOn = !"false".equalsIgnoreCase(values.settingValue("popups_on"));
         String popupsPlace = or(values.settingValue("popups_place"), PopupQueue.PLACES[0]);
@@ -508,6 +509,9 @@ final class PageModels {
         app.add(shared("motion", "Motion", motionOn ? "true" : "false",
                 choices("On", "true", "Off", "false"),
                 "motion animation reduced feel", true));
+        app.add(shared("menu_tones", "In-game menu tones",
+                menuTones ? "true" : "false", choices("On", "true", "Off", "false"),
+                "in-game menu sounds tones focus choices", true));
         app.add(shared("popups_on", "Pop-ups", popupsOn ? "true" : "false",
                 choices("On", "true", "Off", "false"),
                 "popups toast notification message feel", true));

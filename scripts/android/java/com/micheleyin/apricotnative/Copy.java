@@ -112,7 +112,7 @@ final class Copy {
   "performance.section_summary": "GPU backend, frame cap, power, and meters",
   "controls.section_summary": "C-stick / ZL / ZR, sticks, touch, and how to open pause",
   "system.section_summary": "Console name and aes_keys for .cia",
-  "app.section_summary": "Theme, updates, haptics, motion, pop-ups, Smooth Experience, and how the launcher feels",
+  "app.section_summary": "Theme, updates, haptics, motion, pop-ups, Smooth Experience, menu tones, and how the launcher feels",
   "app.theme": "Classic is Orchard Mist. Pick Black, Paper, Contours, Game art, or Custom.",
   "smooth_experience": "Hide selected startup and graphics notices while the game keeps working normally.",
   "smooth_start_log": "Hide a startup log cover when Apricot Native provides one. No separate log cover is shown yet.",
@@ -127,6 +127,7 @@ final class Copy {
   "app.check_update": "Look on GitHub for a newer Apricot Native APK and install it. Games and saves stay.",
   "haptics": "A light tap when you move or choose in the launcher.",
   "motion": "Soft motion when pages open and when focus moves.",
+  "menu_tones": "Soft, optional tones for in-game menu focus and choices. Off by default.",
   "popups_on": "Short messages over the launcher and game instead of Android toasts.",
   "popups_place": "Which edge of the screen pop-ups slide in from.",
   "popups_time": "How long each pop-up stays before it slides away.",
@@ -288,7 +289,7 @@ final class Copy {
         map.put("performance.section_summary", "GPU backend, frame cap, power, and meters");
         map.put("controls.section_summary", "C-stick / ZL / ZR, sticks, touch, and how to open pause");
         map.put("system.section_summary", "Console name and aes_keys for .cia");
-        map.put("app.section_summary", "Theme, updates, haptics, motion, pop-ups, Smooth Experience, and how the launcher feels");
+        map.put("app.section_summary", "Theme, updates, haptics, motion, pop-ups, Smooth Experience, menu tones, and how the launcher feels");
         map.put("app.theme", "Classic is Orchard Mist. Pick Black, Paper, Contours, Game art, or Custom.");
         map.put("smooth_experience", "Hide selected startup and graphics notices while the game keeps working normally.");
         map.put("smooth_start_log", "Hide a startup log cover when Apricot Native provides one. No separate log cover is shown yet.");
@@ -303,6 +304,7 @@ final class Copy {
         map.put("app.check_update", "Look on GitHub for a newer Apricot Native APK and install it. Games and saves stay.");
         map.put("haptics", "A light tap when you move or choose in the launcher.");
         map.put("motion", "Soft motion when pages open and when focus moves.");
+        map.put("menu_tones", "Soft, optional tones for in-game menu focus and choices. Off by default.");
         map.put("popups_on", "Short messages over the launcher and game instead of Android toasts.");
         map.put("popups_place", "Which edge of the screen pop-ups slide in from.");
         map.put("popups_time", "How long each pop-up stays before it slides away.");

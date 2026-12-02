@@ -124,6 +124,21 @@ public final class PageModelsTest {
                 && item(sections, "app", "check-app-update").description.toLowerCase()
                         .contains("github"),
                 "App settings expose Check for update from GitHub releases");
+        setting(sections, "app", "menu_tones", "false", "true", "false");
+        Map<String, String> menuToneSettings = new LinkedHashMap<>(serializedSettings);
+        menuToneSettings.put("menu_tones", "true");
+        List<PageModels.Section> withMenuTone = PageModels.deviceSettings(
+                new PageModels.DeviceValues("auto", "Original", "1.0", "true", "off",
+                        "main", "true", "Chosen folder", "Chosen folder discovery",
+                        "Selected game folder", true, menuToneSettings));
+        setting(withMenuTone, "app", "menu_tones", "true", "true", "false");
+        Map<String, String> toneSettings = new LinkedHashMap<>(serializedSettings);
+        toneSettings.put("menu_tones", "true");
+        List<PageModels.Section> withMenuTones = PageModels.deviceSettings(
+                new PageModels.DeviceValues("auto", "Original", "1.0", "true", "off",
+                        "main", "true", "Chosen folder", "Chosen folder discovery",
+                        "Selected game folder", true, toneSettings));
+        setting(withMenuTones, "app", "menu_tones", "true", "true", "false");
         setting(sections, "app", "smooth_experience", "false", "true", "false");
         check(!itemIds(sections, "app").contains("smooth_warm"),
                 "Smooth Experience parts stay hidden while the master is off");
