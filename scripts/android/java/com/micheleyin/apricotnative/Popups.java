@@ -5,6 +5,7 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Context;
+import android.content.ContextWrapper;
 import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -51,6 +52,30 @@ public final class Popups {
 
     public static void warning(Activity a, String text, String key) {
         show(a, PopupQueue.Kind.WARNING, text, key);
+    }
+
+    /** Resolves an Activity from a Context (e.g. shortcut helpers). No-op if none. */
+    public static void info(Context c, String text, String key) {
+        Activity a = activityOf(c);
+        if (a != null) info(a, text, key);
+    }
+
+    public static void success(Context c, String text, String key) {
+        Activity a = activityOf(c);
+        if (a != null) success(a, text, key);
+    }
+
+    public static void warning(Context c, String text, String key) {
+        Activity a = activityOf(c);
+        if (a != null) warning(a, text, key);
+    }
+
+    private static Activity activityOf(Context c) {
+        while (c instanceof ContextWrapper) {
+            if (c instanceof Activity) return (Activity) c;
+            c = ((ContextWrapper) c).getBaseContext();
+        }
+        return null;
     }
 
     private static final int[] GRAVITY = {
