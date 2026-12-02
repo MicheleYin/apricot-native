@@ -44,12 +44,18 @@ detail when nothing is found.
 
 Encrypted update CIAs need the same `aes_keys.txt` as eShop game CIAs
 (including `slot0x3DKeyX` and the matching `commonN` line). If the update
-cannot be decrypted, Build continues with the **base game only** and logs
-`skipping title update`.
+cannot be decrypted, Build continues with the **base game only**, logs
+`skipping title update`, and the launcher shows a **warning** toast.
 
 Update and DLC CIAs are **not** listed as their own library covers (by
 sibling name or by TMD title-id high word `0004000E` / `0004008C`). Only
 the base dump / pack cover appears; the update is attached at Build.
+
+**Free up space** (and Manage › Delete original dump) deletes a baked
+sibling update with the base dump when the pack already contains
+`update.cia`. Unbaked updates are kept so you can rebuild once keys are
+complete. DLC dumps are kept until DLC bake exists (DLC is not applied
+yet); a found DLC CIA also triggers a build warning.
 
 Manage and the game page **Build settings** show **Base**, **Game update**,
 and **DLC** status for what this pack baked or found. **App version** is

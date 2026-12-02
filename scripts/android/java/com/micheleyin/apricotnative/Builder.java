@@ -179,6 +179,7 @@ public final class Builder extends Service {
                 }
                 for (index = 0; tools != null && index < count; index++) {
                     name = names.get(index);
+                    addonWarning = "";
                     shown.setContentTitle("Building " + name + (count > 1 ? " (" + (index + 1) + " of " + count + ")" : ""));
                     note("== " + name);
                     String shaderDir = shaderDirs == null || index >= shaderDirs.size() ? "" : shaderDirs.get(index);
@@ -190,6 +191,9 @@ public final class Builder extends Service {
                     }
                     Bundle done = said();
                     done.putString("error", error);
+                    if (addonWarning != null && !addonWarning.isEmpty()) {
+                        done.putString("warning", addonWarning);
+                    }
                     tell(GAME_DONE, done);
                 }
                 try {
@@ -301,6 +305,8 @@ public final class Builder extends Service {
     private boolean precache = true;
     private volatile int index, count;
     private volatile String name = "";
+    /** Soft warning for Launcher (update skipped / DLC not applied). */
+    private volatile String addonWarning = "";
 
     private Bundle said() {
         Bundle data = new Bundle();
@@ -326,6 +332,7 @@ public final class Builder extends Service {
         }
         File work = new File(getNoBackupFilesDir(), "build");
         File out = new File(games, ".building");
+        String expectedUpdateName = null;
         try {
             Launcher.deleteAll(work);
             Launcher.deleteAll(out);
@@ -365,6 +372,8 @@ public final class Builder extends Service {
                 if (new StatFs(out.getPath()).getAvailableBytes() < game.length()) {
                     return "not enough free space beside this game to rebuild it; free space in its folder and retry";
                 }
+                // DLC beside a pack is rare; still warn if a loose DLC CIA is there.
+                warnAboutDlcBeside(folder);
             } else {
                 // First-time build from a loose dump (file path or SAF content URI).
                 String kind = name.contains(".") ? name.substring(name.lastIndexOf('.')).toLowerCase() : ".3ds";
@@ -400,12 +409,20 @@ public final class Builder extends Service {
                         Launcher.copyFile(in, baked);
                     }
                     note("== baking title update from " + updateSearch.update.getName());
+                    expectedUpdateName = updateSearch.update.getName();
+                }
+                if (fileRom != null) {
+                    warnAboutDlcBeside(fileRom.getParentFile());
                 }
             }
             String[] paths = {game.getPath(), out.getPath(), getFilesDir().getPath(), new File(work, "kit").getPath(), keys == null ? "" : keys, tools.getPath()};
             String error = build(paths, jobs, precache, this);
             if (error != null) {
                 note(error);
+                if (error.toLowerCase(java.util.Locale.ROOT).contains("title update")
+                        || error.toLowerCase(java.util.Locale.ROOT).contains("update.cia")) {
+                    warnAddon("Game update failed to bake: " + error);
+                }
                 return error;
             }
             File[] built = new File(out, "Apricot Native/apricot-native/games").listFiles();
@@ -442,6 +459,12 @@ public final class Builder extends Service {
             Launcher.deleteAll(settled);
             if (!built[0].renameTo(settled)) {
                 return "could not move the game into place";
+            }
+            // Soft-skip leaves no packed update.cia even when a sibling was copied.
+            if (expectedUpdateName != null && !new File(settled, "update.cia").isFile()
+                    && (addonWarning == null || addonWarning.isEmpty())) {
+                warnAddon("Game update " + expectedUpdateName
+                        + " could not be baked (check aes_keys.txt). Built base game only.");
             }
             return null;
         } catch (IOException error) {
@@ -578,9 +601,46 @@ public final class Builder extends Service {
             }
         } catch (IOException ignored) {
         }
+        if (line != null && line.contains("skipping title update")) {
+            // Kit soft-skip (encrypted update / missing keys): build continues.
+            int colon = line.indexOf(':');
+            String detail = colon >= 0 && colon + 1 < line.length()
+                    ? line.substring(colon + 1).trim()
+                    : "could not decrypt";
+            warnAddon("Game update could not be baked (" + detail
+                    + "). Built base game only.");
+        }
         if (line.startsWith("== ")) {
             show(line.substring(3), 0, 0);
         }
+    }
+
+    private void warnAboutDlcBeside(File directory) {
+        if (directory == null || !directory.isDirectory()) {
+            return;
+        }
+        java.util.List<File> dlc = TitleUpdateDump.listDlcCias(directory);
+        if (dlc.isEmpty()) {
+            return;
+        }
+        String names = dlc.get(0).getName();
+        if (dlc.size() > 1) {
+            names = dlc.size() + " DLC dumps";
+        }
+        warnAddon("DLC " + names + " was found but is not applied yet.");
+    }
+
+    private synchronized void warnAddon(String message) {
+        if (message == null || message.isEmpty()) {
+            return;
+        }
+        if (addonWarning == null || addonWarning.isEmpty()) {
+            addonWarning = message;
+        } else if (!addonWarning.contains(message)) {
+            addonWarning = addonWarning + " " + message;
+        }
+        BuildTrace.mark(this, "addon warning: " + message);
+        note("== warning: " + message);
     }
 
     synchronized void compiled(int done, int total) {
