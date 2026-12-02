@@ -295,11 +295,12 @@ impl Title {
         }
 
         let ex = read(&mut file, ncch + NCCH_HEADER_SIZE, 0x400)?;
-        // Update NCCHs keep the base program id in the exheader ACI; the NCCH
-        // header's id is 0004000E…. Recompile under the base id.
+        // Update NCCHs keep 0004000E… in the NCCH header. The exheader ACI is
+        // usually the base application id, but some dumps repeat the update id.
+        // Always recompile under the base id so title.so matches the pack.
         let exheader_program_id = u64_at(&ex, 0x200);
         let program_id = if ncch_program_id >> 32 == 0x0004_000E {
-            if exheader_program_id != 0 {
+            if exheader_program_id != 0 && exheader_program_id >> 32 == 0x0004_0000 {
                 exheader_program_id
             } else {
                 (ncch_program_id & 0xFFFF_FFFF) | (0x0004_0000u64 << 32)
