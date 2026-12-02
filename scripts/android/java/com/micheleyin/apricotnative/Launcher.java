@@ -1304,10 +1304,16 @@ public final class Launcher extends Activity {
         }
         if (devicePage.getVisibility() == View.VISIBLE) {
             if (deviceSettingsPage != null && deviceSettingsPage.atHub()) {
+                PageModels.Section focusedSection = deviceSettingsPage.section(
+                        deviceFocusSectionId);
+                if (focusedSection != null) {
+                    return LauncherSecondDisplay.State.explain(focusedSection.title,
+                            "Settings", focusedSection.summary, "", "", null, dimmed);
+                }
                 return LauncherSecondDisplay.State.explain("Settings",
                         "Choose a section",
                         "Open Library, Storage, Screen, Performance, Controls, 3DS system, App, Help or About.",
-                        "", "", SecondDisplayChrome.settingsPrimaryLabel(true), dimmed);
+                        "", "", null, dimmed);
             }
             int section = Math.max(0, Math.min(deviceSection, DEVICE_SECTIONS.length - 1));
             // SettingsPage path: explain the focused row (Peanuts SettingsPage.explainRow).
@@ -1319,7 +1325,7 @@ public final class Launcher extends Activity {
                 if (item != null && place != null) {
                     return LauncherSecondDisplay.State.explain(item.title, place.title,
                             item.description, deviceSettingsPage.valueLabel(item),
-                            "", SecondDisplayChrome.settingsPrimaryLabel(true), dimmed);
+                            deviceSettingsPage.defaultLabel(item), null, dimmed);
                 }
             }
             // Legacy DeviceSettingTag path (showDeviceLegacy helpers).
@@ -1328,8 +1334,7 @@ public final class Launcher extends Activity {
             if (focused != null) {
                 return LauncherSecondDisplay.State.explain(deviceSettingLabel(focused.key),
                         DEVICE_SECTIONS[section], focused.description,
-                        deviceSettingValue(focused), "",
-                        SecondDisplayChrome.settingsPrimaryLabel(true), dimmed);
+                        deviceSettingValue(focused), "", null, dimmed);
             }
             PageModels.Section modelSection = deviceSettingsPage == null
                     ? null : deviceSettingsPage.section(deviceSectionId());
@@ -1342,12 +1347,12 @@ public final class Launcher extends Activity {
                         + (root == null ? "Choose a packs folder to scan."
                                 : "Packs folder: " + root.getPath());
             } else {
-                body = "Applies to every game. Apricot Native " + version();
+                body = "Settings for this device.";
             }
             String title = modelSection != null ? modelSection.title : DEVICE_SECTIONS[section];
             return LauncherSecondDisplay.State.explain(title,
                     "Settings", body, "", "",
-                    SecondDisplayChrome.settingsPrimaryLabel(false), dimmed);
+                    null, dimmed);
         }
         if (selectedGame == null) {
             File root = configuredGameRoot();
@@ -5757,6 +5762,15 @@ public final class Launcher extends Activity {
                 updateLauncherSecondDisplay();
             }
 
+            @Override public void onSectionFocused(String sectionId) {
+                deviceSection = deviceSectionIndex(sectionId);
+                deviceNavFocused = true;
+                deviceFocusSectionId = sectionId == null ? "" : sectionId;
+                deviceFocusItemId = "";
+                deviceSettingFocusLabel = "";
+                updateLauncherSecondDisplay();
+            }
+
             @Override public void onItemFocused(String sectionId, String itemId) {
                 deviceAtHub = false;
                 deviceSection = deviceSectionIndex(sectionId);
@@ -6352,12 +6366,6 @@ public final class Launcher extends Activity {
         copyLogs.setMinimumHeight(dp(PocketUi.CONTROL_MIN));
         addSearchable(diagnosticsGroup, copyLogs, "copy game logs to downloads diagnostics report");
 
-        TextView note = new TextView(this);
-        note.setText("Changes take effect the next time a game starts. More settings are in the menu in game, the Menu button or Back, where Edit touch controls moves and sizes them.\n\nApricot Native " + version());
-        note.setTextColor(PocketUi.mutedColor(this));
-        note.setTextSize(TypedValue.COMPLEX_UNIT_SP, PocketUi.TEXT_SMALL);
-        note.setPadding(0, dp(PocketUi.SPACE_5), 0, 0);
-        note.setTag("device-settings-note");
         TextView noResults = PocketUi.body(this, "No matching settings.");
         noResults.setTextColor(PocketUi.mutedColor(this));
         noResults.setPadding(dp(PocketUi.SPACE_4), dp(PocketUi.SPACE_5),
@@ -6368,7 +6376,6 @@ public final class Launcher extends Activity {
         for (String section : DEVICE_SECTIONS) {
             content.addView(groups.get(section), PocketUi.gapBottom(this, PocketUi.SPACE_3));
         }
-        content.addView(note);
         content.addView(noResults);
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -6798,10 +6805,6 @@ public final class Launcher extends Activity {
         boolean hasVisibleGroup = false;
         for (int i = 0; i < content.getChildCount(); i++) {
             View child = content.getChildAt(i);
-            if ("device-settings-note".equals(child.getTag())) {
-                child.setVisibility(needle.isEmpty() ? View.VISIBLE : View.GONE);
-                continue;
-            }
             if ("device-settings-empty".equals(child.getTag())) {
                 continue;
             }
