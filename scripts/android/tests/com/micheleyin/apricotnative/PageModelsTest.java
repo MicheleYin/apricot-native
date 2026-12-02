@@ -124,12 +124,40 @@ public final class PageModelsTest {
                 && item(sections, "app", "check-app-update").description.toLowerCase()
                         .contains("github"),
                 "App settings expose Check for update from GitHub releases");
+        setting(sections, "app", "menu_tones", "false", "true", "false");
+        Map<String, String> menuToneSettings = new LinkedHashMap<>(serializedSettings);
+        menuToneSettings.put("menu_tones", "true");
+        List<PageModels.Section> withMenuTone = PageModels.deviceSettings(
+                new PageModels.DeviceValues("auto", "Original", "1.0", "true", "off",
+                        "main", "true", "Chosen folder", "Chosen folder discovery",
+                        "Selected game folder", true, menuToneSettings));
+        setting(withMenuTone, "app", "menu_tones", "true", "true", "false");
+        Map<String, String> toneSettings = new LinkedHashMap<>(serializedSettings);
+        toneSettings.put("menu_tones", "true");
+        List<PageModels.Section> withMenuTones = PageModels.deviceSettings(
+                new PageModels.DeviceValues("auto", "Original", "1.0", "true", "off",
+                        "main", "true", "Chosen folder", "Chosen folder discovery",
+                        "Selected game folder", true, toneSettings));
+        setting(withMenuTones, "app", "menu_tones", "true", "true", "false");
+        setting(sections, "app", "smooth_experience", "false", "true", "false");
+        check(!itemIds(sections, "app").contains("smooth_warm"),
+                "Smooth Experience parts stay hidden while the master is off");
         check(itemIds(sections, "app").contains("theme")
                         && item(sections, "app", "theme") instanceof PageModels.Action
                         && item(sections, "app", "theme").title.equals("Theme")
                         && item(sections, "app", "theme").description.toLowerCase()
                                 .contains("orchard mist"),
                 "App settings expose Theme stub with Classic Orchard Mist");
+        Map<String, String> smoothSettings = new LinkedHashMap<>(serializedSettings);
+        smoothSettings.put("smooth_experience", "true");
+        List<PageModels.Section> smoothSections = PageModels.deviceSettings(
+                new PageModels.DeviceValues("auto", "Original", "1.0", "true", "off",
+                        "main", "true", "Chosen folder", "Chosen folder discovery",
+                        "Selected game folder", true, smoothSettings));
+        check(itemIds(smoothSections, "app").containsAll(Arrays.asList(
+                        "smooth_experience", "smooth_start_log", "smooth_warm", "smooth_skip")),
+                "Smooth Experience reveals its nested notice preferences when enabled");
+        setting(smoothSections, "app", "smooth_warm", "true", "true", "false");
         check(itemIds(sections, "app").containsAll(Arrays.asList(
                 "theme",
                 "haptics", "motion", "popups_on", "popups_place", "popups_time",
@@ -188,6 +216,11 @@ public final class PageModelsTest {
 
         setting(sections, "display", "orientation", "portrait",
                 "auto", "landscape", "portrait");
+        check("screen-rotate".equals(PageModels.valueIcon("display", "orientation", "auto"))
+                && "screen-landscape".equals(
+                        PageModels.valueIcon("display", "orientation", "landscape"))
+                && PageModels.valueIcon("display", "orientation", "portrait") == null,
+                "orientation uses value-specific icons where matching assets exist");
         setting(sections, "display", "aspect", "SixteenNine",
                 "Original", "Integer", "FourThree", "SixteenTen", "SixteenNine", "Stretch");
         setting(sections, "display", "resolution", "2.5",
@@ -195,9 +228,21 @@ public final class PageModelsTest {
                 "2.75", "3.0", "3.25", "3.5");
         setting(sections, "display", "smooth", "false", "true", "false");
         setting(sections, "display", "bottom-screen", "true", "true", "false");
+        check("companion".equals(PageModels.valueIcon("display", "bottom-screen", "true"))
+                && "screens-android".equals(
+                        PageModels.valueIcon("display", "bottom-screen", "false")),
+                "bottom screen icon reflects whether the companion is active");
         setting(sections, "display", "screens", "bottom",
                 "off", "bottom", "top");
+        check("screens-android".equals(PageModels.valueIcon("display", "screens", "off"))
+                && "companion".equals(PageModels.valueIcon("display", "screens", "top")),
+                "secondary display icon reflects the selected screen");
         setting(sections, "display", "paused-menu-screen", "bottom", "main", "bottom");
+        check("screens-android".equals(
+                        PageModels.valueIcon("display", "paused-menu-screen", "main"))
+                && "companion".equals(
+                        PageModels.valueIcon("display", "paused-menu-screen", "bottom")),
+                "paused menu icon reflects the selected display");
         setting(sections, "controls", "touch-controls", "false", "auto", "true", "false");
         setting(sections, "controls", "panel-pad", "0", "0", "1", "2", "3");
         check(item(sections, "controls", "quick-menu-button") instanceof PageModels.Action,

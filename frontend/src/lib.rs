@@ -1097,6 +1097,7 @@ fn prepare_shaders(system: &mut System, font: &Font, settings: &Settings, pad: &
     if total == 0 {
         return;
     }
+    let hide_notice = settings.hides_preparing_notice();
     let started = Instant::now();
     // how far along it was a few seconds in, for the time left to go by
     let mut from: Option<(Duration, usize)> = None;
@@ -1129,7 +1130,7 @@ fn prepare_shaders(system: &mut System, font: &Font, settings: &Settings, pad: &
         if from.is_none() && elapsed >= Duration::from_secs(3) {
             from = Some((elapsed, done));
         }
-        let screen = (elapsed >= Duration::from_millis(250)).then(|| {
+        let screen = (!hide_notice && elapsed >= Duration::from_millis(250)).then(|| {
             let remaining = from.filter(|&(_, then)| done > then).map(|(at, then)| (elapsed - at).mul_f64(left as f64 / (done - then) as f64));
             let mut canvas = Canvas::new(font, PANEL);
             let loading = done > 0 && zakuro_gpu::loaded_programs() * 10 >= done * 9;
