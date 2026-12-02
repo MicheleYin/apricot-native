@@ -5,12 +5,40 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /** Immutable, Android-independent models shared by the launcher page components. */
 final class PageModels {
     static final List<String> ROM_EXTENSIONS = Collections.unmodifiableList(
             Arrays.asList(".3ds", ".cci", ".cia", ".zcci", ".zcia"));
+
+    /** Value-dependent Peanuts icons for global settings with a clear state mapping. */
+    static String valueIcon(String sectionId, String settingId, String value) {
+        if (!"display".equals(sectionId) || settingId == null) return null;
+        String current = value == null ? "" : value.toLowerCase(Locale.ROOT);
+        switch (settingId) {
+            case "orientation":
+                if ("auto".equals(current)) return "screen-rotate";
+                if ("landscape".equals(current)) return "screen-landscape";
+                break;
+            case "bottom-screen":
+                if ("true".equals(current)) return "companion";
+                if ("false".equals(current)) return "screens-android";
+                break;
+            case "screens":
+                if ("off".equals(current)) return "screens-android";
+                if ("bottom".equals(current) || "top".equals(current)) return "companion";
+                break;
+            case "paused-menu-screen":
+                if ("main".equals(current)) return "screens-android";
+                if ("bottom".equals(current)) return "companion";
+                break;
+            default:
+                break;
+        }
+        return null;
+    }
 
     /**
      * Keys under Settings › Advanced / per-game Advanced, matching
@@ -461,57 +489,81 @@ final class PageModels {
                         "aes_keys.txt console keys cia encrypted games", true)));
         boolean hapticsOn = !"false".equalsIgnoreCase(values.settingValue("haptics"));
         boolean motionOn = !"false".equalsIgnoreCase(values.settingValue("motion"));
+        boolean menuTones = "true".equalsIgnoreCase(values.settingValue("menu_tones"));
         String themeKey = ThemeIds.known(values.settingValue("launcher_theme"));
         boolean popupsOn = !"false".equalsIgnoreCase(values.settingValue("popups_on"));
         String popupsPlace = or(values.settingValue("popups_place"), PopupQueue.PLACES[0]);
         String popupsTime = or(values.settingValue("popups_time"), PopupQueue.TIMES[1]);
         String popupsSize = or(values.settingValue("popups_size"), PopupQueue.SIZES[1]);
         String popupsAtOnce = or(values.settingValue("popups_at_once"), PopupQueue.AT_ONCE[0]);
-        sections.add(section("app", "App", "settings",
-                Copy.get("app.section_summary"),
-                new Action("check-app-update", "Check for update",
-                        Copy.get("app.check_update"),
-                        "update app apk github release download install self update", true),
-                new Action("theme", "Theme",
-                        ThemeIds.name(themeKey) + " · " + Copy.get("app.theme"),
-                        "theme look classic orchard mist wallpaper contrast", true),
-                shared("haptics", "Haptics", hapticsOn ? "true" : "false",
-                        choices("On", "true", "Off", "false"),
-                        "haptics vibrate feel touch feedback", true),
-                shared("motion", "Motion", motionOn ? "true" : "false",
-                        choices("On", "true", "Off", "false"),
-                        "motion animation reduced feel", true),
-                shared("popups_on", "Pop-ups", popupsOn ? "true" : "false",
-                        choices("On", "true", "Off", "false"),
-                        "popups toast notification message feel", true),
-                shared("popups_place", "Pop-up place", popupsPlace,
-                        choices(
-                                PopupQueue.PLACES[0], PopupQueue.PLACES[0],
-                                PopupQueue.PLACES[1], PopupQueue.PLACES[1],
-                                PopupQueue.PLACES[2], PopupQueue.PLACES[2],
-                                PopupQueue.PLACES[3], PopupQueue.PLACES[3],
-                                PopupQueue.PLACES[4], PopupQueue.PLACES[4],
-                                PopupQueue.PLACES[5], PopupQueue.PLACES[5]),
-                        "popup place edge corner top bottom", popupsOn),
-                shared("popups_time", "Pop-up time", popupsTime,
-                        choices(
-                                PopupQueue.TIMES[0], PopupQueue.TIMES[0],
-                                PopupQueue.TIMES[1], PopupQueue.TIMES[1],
-                                PopupQueue.TIMES[2], PopupQueue.TIMES[2],
-                                PopupQueue.TIMES[3], PopupQueue.TIMES[3]),
-                        "popup time duration seconds", popupsOn),
-                shared("popups_size", "Pop-up size", popupsSize,
-                        choices(
-                                PopupQueue.SIZES[0], PopupQueue.SIZES[0],
-                                PopupQueue.SIZES[1], PopupQueue.SIZES[1],
-                                PopupQueue.SIZES[2], PopupQueue.SIZES[2]),
-                        "popup size text large small", popupsOn),
-                shared("popups_at_once", "Pop-ups at once", popupsAtOnce,
-                        choices(
-                                PopupQueue.AT_ONCE[0], PopupQueue.AT_ONCE[0],
-                                PopupQueue.AT_ONCE[1], PopupQueue.AT_ONCE[1],
-                                PopupQueue.AT_ONCE[2], PopupQueue.AT_ONCE[2]),
-                        "popup queue at once how many", popupsOn)));
+        List<Item> app = new ArrayList<>();
+        app.add(new Action("check-app-update", "Check for update",
+                Copy.get("app.check_update"),
+                "update app apk github release download install self update", true));
+        app.add(new Action("theme", "Theme",
+                ThemeIds.name(themeKey) + " · " + Copy.get("app.theme"),
+                "theme look classic orchard mist wallpaper contrast", true));
+        app.add(shared("haptics", "Haptics", hapticsOn ? "true" : "false",
+                choices("On", "true", "Off", "false"),
+                "haptics vibrate feel touch feedback", true));
+        app.add(shared("motion", "Motion", motionOn ? "true" : "false",
+                choices("On", "true", "Off", "false"),
+                "motion animation reduced feel", true));
+        app.add(shared("menu_tones", "In-game menu tones",
+                menuTones ? "true" : "false", choices("On", "true", "Off", "false"),
+                "in-game menu sounds tones focus choices", true));
+        app.add(shared("popups_on", "Pop-ups", popupsOn ? "true" : "false",
+                choices("On", "true", "Off", "false"),
+                "popups toast notification message feel", true));
+        app.add(shared("popups_place", "Pop-up place", popupsPlace,
+                choices(
+                        PopupQueue.PLACES[0], PopupQueue.PLACES[0],
+                        PopupQueue.PLACES[1], PopupQueue.PLACES[1],
+                        PopupQueue.PLACES[2], PopupQueue.PLACES[2],
+                        PopupQueue.PLACES[3], PopupQueue.PLACES[3],
+                        PopupQueue.PLACES[4], PopupQueue.PLACES[4],
+                        PopupQueue.PLACES[5], PopupQueue.PLACES[5]),
+                "popup place edge corner top bottom", popupsOn));
+        app.add(shared("popups_time", "Pop-up time", popupsTime,
+                choices(
+                        PopupQueue.TIMES[0], PopupQueue.TIMES[0],
+                        PopupQueue.TIMES[1], PopupQueue.TIMES[1],
+                        PopupQueue.TIMES[2], PopupQueue.TIMES[2],
+                        PopupQueue.TIMES[3], PopupQueue.TIMES[3]),
+                "popup time duration seconds", popupsOn));
+        app.add(shared("popups_size", "Pop-up size", popupsSize,
+                choices(
+                        PopupQueue.SIZES[0], PopupQueue.SIZES[0],
+                        PopupQueue.SIZES[1], PopupQueue.SIZES[1],
+                        PopupQueue.SIZES[2], PopupQueue.SIZES[2]),
+                "popup size text large small", popupsOn));
+        app.add(shared("popups_at_once", "Pop-ups at once", popupsAtOnce,
+                choices(
+                        PopupQueue.AT_ONCE[0], PopupQueue.AT_ONCE[0],
+                        PopupQueue.AT_ONCE[1], PopupQueue.AT_ONCE[1],
+                        PopupQueue.AT_ONCE[2], PopupQueue.AT_ONCE[2]),
+                "popup queue at once how many", popupsOn));
+        String smoothExperience = values.settingValue("smooth_experience");
+        boolean smoothOn = "true".equalsIgnoreCase(smoothExperience);
+        app.add(shared("smooth_experience", "Smooth Experience",
+                smoothOn ? "true" : "false", choices("On", "true", "Off", "false"),
+                "smooth experience hide startup and graphics notices", true));
+        if (smoothOn) {
+            app.add(shared("smooth_start_log", "Start screen",
+                    defaultOn(values.settingValue("smooth_start_log")),
+                    choices("On", "true", "Off", "false"),
+                    "smooth experience startup log cover", true));
+            app.add(shared("smooth_warm", "Preparing graphics notice",
+                    defaultOn(values.settingValue("smooth_warm")),
+                    choices("On", "true", "Off", "false"),
+                    "smooth experience shader preparation notice", true));
+            app.add(shared("smooth_skip", "Graphics driver notice",
+                    defaultOn(values.settingValue("smooth_skip")),
+                    choices("On", "true", "Off", "false"),
+                    "smooth experience graphics driver warning", true));
+        }
+        sections.add(new Section("app", "App", "settings",
+                Copy.get("app.section_summary"), app));
         sections.add(section("help", "Help", "info",
                 Copy.get("help.section_summary"),
                 new Info("help-shortcuts", "In-game shortcuts",
@@ -681,5 +733,9 @@ final class PageModels {
 
     private static String or(String value, String fallback) {
         return value == null || value.isEmpty() ? fallback : value;
+    }
+
+    private static String defaultOn(String value) {
+        return value == null || value.isEmpty() ? "true" : value;
     }
 }
