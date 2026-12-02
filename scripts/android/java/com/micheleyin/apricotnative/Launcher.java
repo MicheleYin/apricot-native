@@ -1326,8 +1326,7 @@ public final class Launcher extends Activity {
                         "Done", true, dimmed);
             }
             String body = gameSettingsFocusId.startsWith("reset-")
-                    ? (gameSettingsFocusId.equals("reset-advanced")
-                            ? "Reset advanced settings only" : "Reset all game settings")
+                    ? gameSettingsResetCategoryLabel(activeGameSettingsArea)
                     : (folder == null ? "Game settings" : name(folder) + " settings");
             if (!gameSettingsFocusId.startsWith("reset-")) {
                 String roster = gameSettingsSectionRoster(gameSettingsSectionName);
@@ -1386,7 +1385,7 @@ public final class Launcher extends Activity {
         if (gameSavesPageVisible && activeGamePageFolder != null) {
             File folder = activeGamePageFolder;
             return LauncherSecondDisplay.State.explain("Saves", name(folder),
-                    "Export, import, or clear this game's save, and choose its save folder.",
+                    "Manage this game's save.",
                     "", "", SecondDisplayChrome.BACK_TO_GAME, true, dimmed);
         }
         if (activeGameAreaId != null && activeGamePageFolder != null
@@ -2246,8 +2245,9 @@ public final class Launcher extends Activity {
             String title = name(folder);
             String subtitle = "";
             SettingsPage.Model model = new SettingsPage.Model(title, subtitle, "",
-                    gameSettingsSearchText, selectedSectionId, sections, true, true,
-                    snapshot.optBoolean("advancedOverride", false), false, true, true);
+                    gameSettingsSearchText, selectedSectionId, sections, true,
+                    gameSettingsCategoryHasOverrides(snapshot, areaId),
+                    false, true, true, gameSettingsResetCategoryLabel(areaId));
             gameSettingsPage = SettingsPage.bind(this, model, new SettingsPage.Callbacks() {
                 @Override public void onAction(String actionId) {}
 
@@ -2291,18 +2291,11 @@ public final class Launcher extends Activity {
                     updateLauncherSecondDisplay();
                 }
 
-                @Override public void onResetAll() {
-                    gameSettingsFocusId = "reset-all";
+                @Override public void onResetCategory() {
+                    gameSettingsFocusId = "reset-category";
                     gameSettingsNavFocused = false;
                     updateLauncherSecondDisplay();
-                    confirmResetGameSettings(folder);
-                }
-
-                @Override public void onResetAdvanced() {
-                    gameSettingsFocusId = "reset-advanced";
-                    gameSettingsNavFocused = false;
-                    updateLauncherSecondDisplay();
-                    confirmResetAdvancedSettings(folder);
+                    confirmResetCategory(folder, areaId);
                 }
             });
             View settings = gameSettingsPage.view();
@@ -2353,8 +2346,7 @@ public final class Launcher extends Activity {
                         focus = findFocusableText(settings, gameSettingsSectionName);
                     } else if (gameSettingsFocusId.startsWith("reset-")) {
                         focus = findFocusableText(settings,
-                                "reset-advanced".equals(gameSettingsFocusId)
-                                        ? "Reset advanced settings only" : "Reset all game settings");
+                                gameSettingsResetCategoryLabel(areaId));
                     } else if (gameSettingsRows.containsKey(gameSettingsFocusId)) {
                         GameSettingInfo row = gameSettingsRows.get(gameSettingsFocusId);
                         focus = findFocusableDescription(settings, row.label + ":");
@@ -2985,25 +2977,17 @@ public final class Launcher extends Activity {
                 sections.get(sectionNames.get(i)).setVisibility(
                         i == gameSettingsSection ? View.VISIBLE : View.GONE);
             }
-            Button reset = button("Reset all game settings", null);
-            reset.setOnClickListener(v -> confirmResetGameSettings(folder));
-            reset.setOnFocusChangeListener((view, focused) -> {
+            Button resetCategory = PocketUi.button(this,
+                    gameSettingsResetCategoryLabel(areaId), PocketUi.Kind.DANGER,
+                    v -> confirmResetCategory(folder, areaId));
+            resetCategory.setEnabled(gameSettingsCategoryHasOverrides(snapshot, areaId));
+            resetCategory.setOnFocusChangeListener((view, focused) -> {
                 if (focused) {
-                    gameSettingsFocusId = "reset-all";
+                    gameSettingsFocusId = "reset-category";
                     updateLauncherSecondDisplay();
                 }
             });
-            content.addView(reset, settingsButtonParams());
-            Button resetAdvanced = button("Reset advanced settings only", null);
-            resetAdvanced.setEnabled(snapshot.optBoolean("advancedOverride", false));
-            resetAdvanced.setOnClickListener(v -> confirmResetAdvancedSettings(folder));
-            resetAdvanced.setOnFocusChangeListener((view, focused) -> {
-                if (focused) {
-                    gameSettingsFocusId = "reset-advanced";
-                    updateLauncherSecondDisplay();
-                }
-            });
-            content.addView(resetAdvanced, settingsButtonParams());
+            content.addView(resetCategory, settingsButtonParams());
 
             TextView note = text("Changes apply to this game only. Launcher settings stay global.",
                     (int) PocketUi.TEXT_SMALL, PocketUi.mutedColor(this));
@@ -3103,9 +3087,11 @@ public final class Launcher extends Activity {
                     gameSettingsDialog.getWindow().getDecorView().post(navFocus::requestFocus);
                 }
             } else if (gameSettingsFocusId.startsWith("reset-")) {
-                View resetFocus = gameSettingsFocusId.equals("reset-advanced") && resetAdvanced.isEnabled()
-                        ? resetAdvanced : reset;
-                gameSettingsDialog.getWindow().getDecorView().post(resetFocus::requestFocus);
+                View resetFocus = gameSettingsFocusId.equals("reset-category")
+                        && resetCategory.isEnabled() ? resetCategory : firstFocusable(content);
+                if (resetFocus != null) {
+                    gameSettingsDialog.getWindow().getDecorView().post(resetFocus::requestFocus);
+                }
             } else {
                 View restore = settingViews.get(gameSettingsFocusId);
                 if (restore == null && !settingViews.isEmpty()) {
@@ -3314,26 +3300,32 @@ public final class Launcher extends Activity {
                             row.optBoolean("followsDefault", false), info.choices));
                 }
             }
-            gameSettingsPage.setResetAdvancedEnabled(snapshot.optBoolean("advancedOverride", false));
+            gameSettingsPage.setResetCategoryEnabled(
+                    gameSettingsCategoryHasOverrides(snapshot, activeGameSettingsArea));
         } catch (org.json.JSONException ignored) {
         }
     }
 
-    private void confirmResetGameSettings(File folder) {
+    private void confirmResetCategory(File folder, String areaId) {
         if (titleIsRunning(folder)) {
             Popups.warning(this, "Close this game before resetting its settings", null);
             return;
         }
+        String areaTitle = gameSettingsAreaTitle(areaId);
         gameSettingsConfirmDialog = PocketUi.dialog(this)
-                .setTitle("Reset all game settings?")
-                .setMessage("This removes this game's overrides and restores global and profile defaults. The game, saves, shader data, global settings and storage location are kept.")
-                .setPositiveButton("Reset all", (dialog, which) -> {
+                .setTitle("Reset " + areaTitle + " settings only?")
+                .setMessage("This clears this game's " + areaTitle
+                        + " overrides so they follow the global setting, this game's profile, "
+                        + "or built-in defaults. Other categories and global settings are unchanged.")
+                .setPositiveButton("Reset " + areaTitle, (dialog, which) -> {
                     if (titleIsRunning(folder)) {
                         Popups.warning(this, "Close this game before resetting its settings", null);
-                    } else if (!GameSettingsBridge.reset(folder.getAbsolutePath())) {
-                        Popups.warning(this, "Could not reset this game's settings", null);
+                    } else if (!GameSettingsBridge.resetCategory(
+                            folder.getAbsolutePath(), gameSettingsResetCategory(areaId))) {
+                        Popups.warning(this, "Could not reset " + areaTitle.toLowerCase(Locale.ROOT)
+                                + " settings", "reset-game-category-fail");
                     } else {
-                        Popups.success(this, "Game settings reset", null);
+                        Popups.success(this, areaTitle + " settings reset", "reset-game-category-ok");
                         refreshGameSettingsRowsInPlace(folder);
                         updateLauncherSecondDisplay();
                     }
@@ -3345,29 +3337,38 @@ public final class Launcher extends Activity {
         gameSettingsConfirmDialog.show();
     }
 
-    private void confirmResetAdvancedSettings(File folder) {
-        if (titleIsRunning(folder)) {
-            Popups.warning(this, "Close this game before resetting its settings", null);
-            return;
+    private String gameSettingsResetCategory(String areaId) {
+        if (GamePage.AREA_GRAPHICS.equals(areaId)) return "graphics";
+        if (GamePage.AREA_PROFILE_OPTIONS.equals(areaId)) return "options";
+        if (GamePage.AREA_CONTROLS.equals(areaId)) return "controls";
+        if (GamePage.AREA_ADVANCED.equals(areaId)) return "advanced";
+        return "";
+    }
+
+    private String gameSettingsResetCategoryLabel(String areaId) {
+        return "Reset " + gameSettingsAreaTitle(areaId) + " only";
+    }
+
+    private boolean gameSettingsCategoryHasOverrides(JSONObject snapshot, String areaId)
+            throws org.json.JSONException {
+        if (GamePage.AREA_ADVANCED.equals(areaId)) {
+            return snapshot.optBoolean("advancedOverride", false);
         }
-        gameSettingsConfirmDialog = PocketUi.dialog(this)
-                .setTitle("Reset advanced settings only?")
-                .setMessage("This clears this game's advanced overrides so it follows Settings › Advanced (then the title profile, then built-in defaults). Other game settings are unchanged.")
-                .setPositiveButton("Reset advanced", (dialog, which) -> {
-                    if (titleIsRunning(folder)) {
-                        Popups.warning(this, "Close this game before resetting its settings", null);
-                    } else if (!GameSettingsBridge.set(folder.getAbsolutePath(), getFilesDir().getAbsolutePath(), "advanced-reset", "default")) {
-                        Popups.warning(this, "Could not reset advanced settings", "reset-advanced-fail");
-                    } else {
-                        refreshGameSettingsRowsInPlace(folder);
-                        updateLauncherSecondDisplay();
-                    }
-                })
-                .setNegativeButton("Cancel", null)
-                .create();
-        gameSettingsConfirmDialog.setOnKeyListener((dialog, keyCode, event) ->
-                handleSettingsControllerKey(gameSettingsConfirmDialog, keyCode, event));
-        gameSettingsConfirmDialog.show();
+        JSONArray rows = snapshot.getJSONArray("rows");
+        for (int i = 0; i < rows.length(); i++) {
+            JSONObject row = rows.getJSONObject(i);
+            String id = row.getString("id");
+            boolean categorySetting = GamePage.AREA_GRAPHICS.equals(areaId)
+                    ? ("layout".equals(id) || "frame_cap".equals(id)
+                            || "gpu_backend".equals(id) || "gpu_driver".equals(id))
+                    : GamePage.AREA_PROFILE_OPTIONS.equals(areaId)
+                            ? ("language".equals(id) || "region".equals(id)
+                                    || id.startsWith("option:"))
+                            : GamePage.AREA_CONTROLS.equals(areaId)
+                                    && id.startsWith("button:");
+            if (categorySetting && !row.optBoolean("followsDefault", true)) return true;
+        }
+        return false;
     }
 
     private boolean titleIsRunning(File folder) {
@@ -3493,7 +3494,7 @@ public final class Launcher extends Activity {
                 view -> copyLogs(folder));
         GamePage.watchAction(copy, folder.getName(), "copy-report", activeGamePageCallbacks);
         content.addView(copy, PocketUi.gapTop(this, PocketUi.SPACE_2));
-        Button share = PocketUi.button(this, "Share report", PocketUi.Kind.QUIET,
+        Button share = PocketUi.button(this, "Share report", PocketUi.Kind.DANGER,
                 view -> shareGameReport(folder));
         GamePage.watchAction(share, folder.getName(), "share-report", activeGamePageCallbacks);
         content.addView(share, PocketUi.gapTop(this, PocketUi.SPACE_1));
@@ -4012,12 +4013,6 @@ public final class Launcher extends Activity {
         gameSettingsPage = null;
 
         LinearLayout page = PocketUi.page(this);
-        page.addView(PocketUi.section(this, GameSavesCatalog.SECTION_ACTIONS));
-        page.addView(PocketUi.small(this, hasSave
-                        ? "Savedata is present. Only this game's selected savedata folder is managed; logs and other data stay."
-                        : "No savedata folder exists yet. Import a backup or play the game to create one."),
-                PocketUi.gapTop(this, PocketUi.SPACE_2));
-
         LinearLayout actions = PocketUi.listCard(this);
         PocketUi.Setting export = PocketUi.setting(this, "save-up",
                 GameSavesCatalog.EXPORT_BACKUP, v -> {
@@ -4048,27 +4043,14 @@ public final class Launcher extends Activity {
                     activeGamePageCallbacks);
             actions.addView(restore.view, PocketUi.gapTop(this, PocketUi.SPACE_1));
         }
-        PocketUi.Setting clearSave = PocketUi.setting(this, "trash",
-                GameSavesCatalog.CLEAR_SAVE, v -> {
-            if (!hasSave) {
-                Popups.warning(this, "There is no save to clear", null);
-                return;
-            }
-            confirmSaveDelete(folder);
-        }).chevron(this).value(hasSave
-                ? "Delete savedata after making a safety backup"
-                : "No savedata to clear");
-        GamePage.watchAction(clearSave.view, folder.getName(), "save-clear",
-                activeGamePageCallbacks);
-        actions.addView(clearSave.view, PocketUi.gapTop(this, PocketUi.SPACE_1));
         page.addView(actions, PocketUi.gapTop(this, PocketUi.SPACE_2));
+        Button clearSave = PocketUi.button(this, GameSavesCatalog.CLEAR_SAVE,
+                PocketUi.Kind.DANGER, view -> confirmSaveDelete(folder));
+        clearSave.setEnabled(hasSave);
+        GamePage.watchAction(clearSave, folder.getName(), "save-clear",
+                activeGamePageCallbacks);
+        page.addView(clearSave, PocketUi.gapTop(this, PocketUi.SPACE_2));
 
-        page.addView(PocketUi.section(this, GameSavesCatalog.SECTION_FOLDER),
-                PocketUi.gapTop(this, PocketUi.SECTION_GAP));
-        page.addView(PocketUi.small(this, customFolder
-                        ? "This game uses a custom save folder. Choosing another folder does not move files; an empty folder can be seeded from the current save."
-                        : "Default save location for this title. Choose a folder to override it for this game only."),
-                PocketUi.gapTop(this, PocketUi.SPACE_2));
         LinearLayout folderCard = PocketUi.listCard(this);
         PocketUi.Setting saveFolder = PocketUi.setting(this, "folder",
                 GameSavesCatalog.SAVE_FOLDER, v -> {
@@ -4093,7 +4075,7 @@ public final class Launcher extends Activity {
             }).chevron(this).value("Clear the per-game override").view,
                     PocketUi.gapTop(this, PocketUi.SPACE_1));
         }
-        page.addView(folderCard, PocketUi.gapTop(this, PocketUi.SPACE_2));
+        page.addView(folderCard, PocketUi.gapTop(this, PocketUi.SECTION_GAP));
 
         showGameAreaPage(folder, GamePage.AREA_SAVES, page);
     }
@@ -6180,8 +6162,7 @@ public final class Launcher extends Activity {
                 updateLauncherSecondDisplay();
             }
 
-            @Override public void onResetAll() {}
-            @Override public void onResetAdvanced() {}
+            @Override public void onResetCategory() {}
         };
         deviceSettingsPage = SettingsPage.bind(this, model, callbacks);
         View page = deviceSettingsPage.view();

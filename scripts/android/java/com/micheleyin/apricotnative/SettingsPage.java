@@ -44,8 +44,7 @@ final class SettingsPage {
         /** Peanuts BottomScreen.explain: D-pad focus or a tap on a settings row. */
         default void onItemFocused(String sectionId, String itemId) {}
         void onSearchChanged(String query);
-        void onResetAll();
-        void onResetAdvanced();
+        void onResetCategory();
     }
 
     static final class Model {
@@ -55,9 +54,9 @@ final class SettingsPage {
         final String searchQuery;
         final String selectedSectionId;
         final List<PageModels.Section> sections;
-        final boolean showResetAll;
-        final boolean showResetAdvanced;
-        final boolean resetAdvancedEnabled;
+        final boolean showResetCategory;
+        final boolean resetCategoryEnabled;
+        final String resetCategoryLabel;
         /**
          * Device Settings shell (Peanuts section navigation). Layout mode is chosen
          * from screen size: tablet hub, wide sidebar, phone drawer — not hub-only.
@@ -69,33 +68,44 @@ final class SettingsPage {
 
         Model(String title, String subtitle, String note, String searchQuery,
                 String selectedSectionId, List<PageModels.Section> sections,
-                boolean showResetAll, boolean showResetAdvanced, boolean resetAdvancedEnabled) {
+                boolean showResetCategory, boolean resetCategoryEnabled) {
             this(title, subtitle, note, searchQuery, selectedSectionId, sections,
-                    showResetAll, showResetAdvanced, resetAdvancedEnabled, false, true, false);
+                    showResetCategory, resetCategoryEnabled, false, true, false);
         }
 
         Model(String title, String subtitle, String note, String searchQuery,
                 String selectedSectionId, List<PageModels.Section> sections,
-                boolean showResetAll, boolean showResetAdvanced, boolean resetAdvancedEnabled,
+                boolean showResetCategory, boolean resetCategoryEnabled,
                 boolean hubNavigation, boolean startAtHub) {
             this(title, subtitle, note, searchQuery, selectedSectionId, sections,
-                    showResetAll, showResetAdvanced, resetAdvancedEnabled,
-                    hubNavigation, startAtHub, false);
+                    showResetCategory, resetCategoryEnabled,
+                    hubNavigation, startAtHub, false, null);
         }
 
         Model(String title, String subtitle, String note, String searchQuery,
                 String selectedSectionId, List<PageModels.Section> sections,
-                boolean showResetAll, boolean showResetAdvanced, boolean resetAdvancedEnabled,
+                boolean showResetCategory, boolean resetCategoryEnabled,
                 boolean hubNavigation, boolean startAtHub, boolean inlineSections) {
+            this(title, subtitle, note, searchQuery, selectedSectionId, sections,
+                    showResetCategory, resetCategoryEnabled,
+                    hubNavigation, startAtHub, inlineSections, null);
+        }
+
+        Model(String title, String subtitle, String note, String searchQuery,
+                String selectedSectionId, List<PageModels.Section> sections,
+                boolean showResetCategory, boolean resetCategoryEnabled,
+                boolean hubNavigation, boolean startAtHub, boolean inlineSections,
+                String resetCategoryLabel) {
             this.title = title == null ? "Settings" : title;
             this.subtitle = subtitle == null ? "" : subtitle;
             this.note = note == null ? "" : note;
             this.searchQuery = searchQuery == null ? "" : searchQuery;
             this.selectedSectionId = selectedSectionId;
             this.sections = sections == null ? new ArrayList<>() : new ArrayList<>(sections);
-            this.showResetAll = showResetAll;
-            this.showResetAdvanced = showResetAdvanced;
-            this.resetAdvancedEnabled = resetAdvancedEnabled;
+            this.showResetCategory = showResetCategory;
+            this.resetCategoryEnabled = resetCategoryEnabled;
+            this.resetCategoryLabel = resetCategoryLabel == null
+                    ? "Reset category settings" : resetCategoryLabel;
             this.hubNavigation = hubNavigation;
             this.startAtHub = startAtHub;
             this.inlineSections = inlineSections;
@@ -110,7 +120,7 @@ final class SettingsPage {
                 String searchQuery, String version, boolean startAtHub) {
             return new Model("Settings", "", "",
                     searchQuery, selectedSectionId, PageModels.deviceSettings(values, version),
-                    false, false, false, true, startAtHub);
+                    false, false, true, startAtHub);
         }
     }
 
@@ -141,7 +151,7 @@ final class SettingsPage {
     private String query;
     private AlertDialog searchDialog;
     private Dialog drawerDialog;
-    private View resetAdvancedButton;
+    private View resetCategoryButton;
 
     private SettingsPage(Context context, Model model, Callbacks callbacks) {
         this.context = context;
@@ -228,16 +238,11 @@ final class SettingsPage {
                 content.addView(group, PocketUi.gapBottom(context, PocketUi.SECTION_GAP));
             }
         }
-        if (model.showResetAll) {
-            content.addView(PocketUi.button(context, "Reset all game settings",
-                    PocketUi.Kind.DANGER, view -> callbacks.onResetAll()),
-                    PocketUi.gapBottom(context, PocketUi.SPACE_2));
-        }
-        if (model.showResetAdvanced) {
-            resetAdvancedButton = PocketUi.button(context, "Reset advanced settings only",
-                    PocketUi.Kind.DANGER, view -> callbacks.onResetAdvanced());
-            resetAdvancedButton.setEnabled(model.resetAdvancedEnabled);
-            content.addView(resetAdvancedButton, PocketUi.gapBottom(context, PocketUi.SPACE_2));
+        if (model.showResetCategory) {
+            resetCategoryButton = PocketUi.button(context, model.resetCategoryLabel,
+                    PocketUi.Kind.DANGER, view -> callbacks.onResetCategory());
+            resetCategoryButton.setEnabled(model.resetCategoryEnabled);
+            content.addView(resetCategoryButton, PocketUi.gapBottom(context, PocketUi.SPACE_2));
         }
         if (!model.note.isEmpty()) {
             TextView note = PocketUi.small(context, model.note);
@@ -391,8 +396,8 @@ final class SettingsPage {
         return Collections.unmodifiableList(model.sections);
     }
 
-    void setResetAdvancedEnabled(boolean enabled) {
-        if (resetAdvancedButton != null) resetAdvancedButton.setEnabled(enabled);
+    void setResetCategoryEnabled(boolean enabled) {
+        if (resetCategoryButton != null) resetCategoryButton.setEnabled(enabled);
     }
 
     PageModels.Item item(String sectionId, String itemId) {
