@@ -145,7 +145,8 @@ read_ahead = true         # ROM read-ahead
 background_shaders = true # new shaders compiled in the background
 stand_ins = false         # new things drawn plainly while their shaders build,
                           # rather than left out
-new3ds = false            # a game with a New 3DS mode run as on a New 3DS
+new3ds = true             # a game with a New 3DS mode run as on a New 3DS
+third_core = true         # New 3DS third core on its own thread
 ```
 
 Only the ones that differ from these need to be listed. A game's

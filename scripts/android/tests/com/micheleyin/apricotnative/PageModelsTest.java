@@ -22,7 +22,7 @@ public final class PageModelsTest {
         serializedSettings.put("buttons", "Nintendo");
         serializedSettings.put("left_stick", "CirclePad");
         serializedSettings.put("dpad", "Dpad");
-        serializedSettings.put("right_stick", "Cursor");
+        serializedSettings.put("right_stick", "CStick");
         serializedSettings.put("reverse_tilt_x", "false");
         serializedSettings.put("reverse_tilt_y", "true");
         serializedSettings.put("name", "Player");
@@ -87,8 +87,15 @@ public final class PageModelsTest {
                 && item(sections, "storage", "originals-summary") instanceof PageModels.Info
                 && item(sections, "storage", "storage-usage") instanceof PageModels.Info,
                 "storage exposes packs + originals folders and utilization");
+        check(item(sections, "help", "help-shortcuts") instanceof PageModels.Info
+                && item(sections, "help", "help-shortcuts").description.toLowerCase()
+                        .contains("c-stick"),
+                "Help explains in-game C-stick / pause shortcuts");
         check(item(sections, "help", "copy-logs") instanceof PageModels.Action,
                 "log export remains reachable under Help");
+        check(((PageModels.Setting) item(sections, "controls", "right_stick"))
+                        .description.toLowerCase().contains("zl"),
+                "Controls Right stick blurb names ZL/ZR");
         check(item(sections, "app", "check-app-update") instanceof PageModels.Action
                 && item(sections, "app", "check-app-update").description.toLowerCase()
                         .contains("github"),
@@ -178,7 +185,7 @@ public final class PageModelsTest {
         setting(sections, "controls", "left_stick", "CirclePad",
                 "CirclePad", "Dpad", "Touch");
         setting(sections, "controls", "dpad", "Dpad", "Dpad", "CirclePad", "Touch");
-        setting(sections, "controls", "right_stick", "Cursor", "Cursor", "CStick");
+        setting(sections, "controls", "right_stick", "CStick", "CStick", "Cursor");
         setting(sections, "controls", "reverse_tilt_x", "false", "false", "true");
         setting(sections, "controls", "reverse_tilt_y", "true", "false", "true");
         check(!((PageModels.Setting) item(sections, "display", "bottom-screen")).enabled
