@@ -238,6 +238,11 @@ final class LauncherSecondDisplay {
         }
 
         Activity activity = activeActivity;
+        // Screens Off owns both DEVICE panels; do not stack Presentations under it.
+        if (ScreensOff.on()) {
+            hidePanel();
+            return;
+        }
         // Peanuts BottomScreen.show: leave the second display to Android when off.
         if (!bottomScreenEnabled(activity)) {
             dismissPanel();
@@ -300,6 +305,11 @@ final class LauncherSecondDisplay {
             } catch (RuntimeException ignored) {
             }
         }
+    }
+
+    /** Yield Screen-2 before {@link ScreensOff} covers it (prefer hide over dismiss). */
+    void suspendForScreensOff() {
+        hidePanel();
     }
 
     private void dismissPanel() {

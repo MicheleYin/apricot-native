@@ -40,6 +40,8 @@ final class LibraryPage {
         void onSetupChooseOriginals();
         /** First-run empty card: add aes_keys.txt. */
         void onSetupAddKeys();
+        /** Blank device screens while a long build runs (OLED burn-in guard). */
+        void onScreensOff();
     }
 
     static final class GameItem {
@@ -499,11 +501,21 @@ final class LibraryPage {
         pinnedPercent = PocketUi.small(context, progress.percentLabel);
         pinnedPercent.setVisibility(progress.percentLabel.isEmpty() ? View.GONE : View.VISIBLE);
         card.addView(pinnedPercent, PocketUi.gapTop(context, PocketUi.SPACE_1));
+        LinearLayout actions = PocketUi.row(context);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
         PocketUi.Action open = PocketUi.action(context, "ic_build", "Open progress",
                 PocketUi.Kind.TONAL, view -> {
                     if (callbacks != null) callbacks.onOpenBuildProgress(null);
                 });
-        card.addView(open, PocketUi.gapTop(context, PocketUi.GAP));
+        actions.addView(open, PocketUi.weight());
+        Button screensOff = PocketUi.button(context, "Screens off", PocketUi.Kind.QUIET, view -> {
+            if (callbacks != null) callbacks.onScreensOff();
+        });
+        screensOff.setContentDescription("Screens off while a build runs");
+        LinearLayout.LayoutParams offParams = PocketUi.wrap();
+        offParams.leftMargin = PocketUi.dp(context, PocketUi.SPACE_2);
+        actions.addView(screensOff, offParams);
+        card.addView(actions, PocketUi.gapTop(context, PocketUi.GAP));
         return card;
     }
 

@@ -32,6 +32,7 @@ Branch `feature/android-app-feature-parity` already landed banana chrome, cover 
 | Build progress | Cover strip + pinned card + notification | **Matched path** — Build/Update stay on Home covers; no Build page |
 | GameSheet / Manage | `showGameManageSheet` | **Closer** — Base + Update setting + Play/Build/Rebuild; missing DLC/companion/import-pack rows (3DS remap) |
 | Second / bottom screen | `LauncherSecondDisplay` | **Partial** — chrome present; row explain thinner |
+| Screens Off (build OLED guard) | `ScreensOff` + Home toolbar / pinned card | **Landed** — DEVICE displays only; auto-hide when idle |
 | In-game quick / game menu | Rust `menu.rs` | **Partial** — Look colours; no rail/`pis_*`/MenuFeel |
 | About / credits / cracked peanut | About section text | **Missing / thin** |
 | Keyboard | `GameKeyboard` + Rust | **Partial** — B cancel; Material chrome ≠ Peanuts sheet |
