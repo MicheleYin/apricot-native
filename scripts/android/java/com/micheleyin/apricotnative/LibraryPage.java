@@ -235,8 +235,8 @@ final class LibraryPage {
         pinnedPercent = null;
         pinnedBar = null;
         list.removeAllViews();
-        if (next.pinnedProgress != null && (next.filter == LibraryReadiness.FILTER_BUILDING
-                || next.filter == LibraryReadiness.FILTER_ALL)) {
+        // Peanuts: pinned build card only on the Building filter (not All).
+        if (LibraryReadiness.showPinnedBuildCard(next.filter, next.pinnedProgress != null)) {
             list.addView(pinnedBuildCard(next.pinnedProgress),
                     PocketUi.gapBottom(context, PocketUi.GAP));
         }
@@ -499,7 +499,7 @@ final class LibraryPage {
         pinnedPercent = PocketUi.small(context, progress.percentLabel);
         pinnedPercent.setVisibility(progress.percentLabel.isEmpty() ? View.GONE : View.VISIBLE);
         card.addView(pinnedPercent, PocketUi.gapTop(context, PocketUi.SPACE_1));
-        PocketUi.Action open = PocketUi.action(context, "ic_build", "Open progress",
+        PocketUi.Action open = PocketUi.action(context, "ic_build", "Open Builds",
                 PocketUi.Kind.TONAL, view -> {
                     if (callbacks != null) callbacks.onOpenBuildProgress(null);
                 });
