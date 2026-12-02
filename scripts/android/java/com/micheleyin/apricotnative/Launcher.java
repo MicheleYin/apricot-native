@@ -790,10 +790,12 @@ public final class Launcher extends Activity {
                     ? liveBuildPercent() : -1;
             String status;
             String detail = "";
+            int queuePlace = 0;
             if (buildingGame) {
                 if (queued) {
-                    int place = buildQueuePlace(folder.getName());
-                    status = place > 0 ? "Queued · " + place + " of " + buildTargetKeys.size()
+                    queuePlace = buildQueuePlace(folder.getName());
+                    status = queuePlace > 0
+                            ? "Queued · " + queuePlace + " of " + buildTargetKeys.size()
                             : "Queued";
                     detail = "Waiting while another game builds";
                 } else {
@@ -815,7 +817,7 @@ public final class Launcher extends Activity {
             }
             items.add(new LibraryPage.GameItem(folder.getName(), name(folder), status,
                     new File(folder, "icon.png").getPath(), ready, buildingGame, queued,
-                    percent, detail));
+                    percent, detail, queuePlace));
         }
         for (File rom : displayedDumps) {
             String key = dumpBuildKey(rom);
@@ -824,10 +826,12 @@ public final class Launcher extends Activity {
             int percent = buildingDump && isActiveBuildTarget(key) ? liveBuildPercent() : -1;
             String status;
             String detail = "";
+            int queuePlace = 0;
             if (buildingDump) {
                 if (queued) {
-                    int place = buildQueuePlace(key);
-                    status = place > 0 ? "Queued · " + place + " of " + buildTargetKeys.size()
+                    queuePlace = buildQueuePlace(key);
+                    status = queuePlace > 0
+                            ? "Queued · " + queuePlace + " of " + buildTargetKeys.size()
                             : "Queued";
                     detail = "Waiting while another game builds";
                 } else {
@@ -843,7 +847,7 @@ public final class Launcher extends Activity {
                 detail = "Original dump · tap to build into packs";
             }
             items.add(new LibraryPage.GameItem(key, dumpTitle(rom), status, null,
-                    false, buildingDump, queued, percent, detail));
+                    false, buildingDump, queued, percent, detail, queuePlace));
         }
         int listed = displayedGames.size() + displayedDumps.size();
         int total = games.size() + looseDumps.size();
