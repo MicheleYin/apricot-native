@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.res.Resources;
 import android.graphics.Canvas;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -15,13 +16,19 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
+import android.widget.Toast;
+
+import java.io.IOException;
+import java.io.InputStream;
 
 /**
  * Settings › App › Theme: pick Classic / Black / Paper / Contours / Game art / Custom.
  */
 public final class ThemePage extends Activity {
     static final int REQUEST = 87;
+    private static final int PICK_PICTURE = 88;
     private static final String CHANGED = "changed";
+    private boolean changedTheme;
 
     static void open(Activity a) {
         a.startActivityForResult(new Intent(a, ThemePage.class), REQUEST);
@@ -31,7 +38,10 @@ public final class ThemePage extends Activity {
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         Themes.apply(this);
-        if (getIntent().getBooleanExtra(CHANGED, false)) {
+        changedTheme = saved == null
+                ? getIntent().getBooleanExtra(CHANGED, false)
+                : saved.getBoolean(CHANGED, false);
+        if (changedTheme) {
             setResult(RESULT_OK);
         }
         FrameLayout frame = new FrameLayout(this);
@@ -64,6 +74,12 @@ public final class ThemePage extends Activity {
                 "A tap uses the theme at once. Classic is Orchard Mist."),
                 PocketUi.gapTop(this, PocketUi.GAP));
         if (getWindow() != null) PadFocus.watch(getWindow());
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        out.putBoolean(CHANGED, changedTheme);
+        super.onSaveInstanceState(out);
     }
 
     private View card(String k, boolean inUse) {
@@ -137,6 +153,21 @@ public final class ThemePage extends Activity {
             accents.addView(swatch, lp);
         }
         box.addView(accents, PocketUi.gapTop(this, PocketUi.SPACE_2));
+        box.addView(PocketUi.small(this, "Background"),
+                PocketUi.gapTop(this, PocketUi.GAP));
+        LinearLayout backgrounds = PocketUi.row(this);
+        backgrounds.addView(PocketUi.filterButton(this, "Colour",
+                !CustomTheme.pictureMode(this), v -> useBackground(false)), PocketUi.wrap());
+        backgrounds.addView(PocketUi.filterButton(this, "Picture",
+                CustomTheme.pictureMode(this), v -> useBackground(true)), PocketUi.wrap());
+        box.addView(backgrounds, PocketUi.gapTop(this, PocketUi.SPACE_2));
+        box.addView(PocketUi.small(this, CustomTheme.hasPicture(this)
+                        ? "Your picture is saved on this device."
+                        : "Choose a picture from this device."),
+                PocketUi.gapTop(this, PocketUi.SPACE_1));
+        box.addView(PocketUi.button(this, "Choose picture", PocketUi.Kind.TONAL,
+                        v -> choosePicture()),
+                PocketUi.gapTop(this, PocketUi.SPACE_2));
         box.addView(PocketUi.small(this, "Colour"),
                 PocketUi.gapTop(this, PocketUi.GAP));
         LinearLayout colours = PocketUi.row(this);
@@ -180,6 +211,52 @@ public final class ThemePage extends Activity {
         return box;
     }
 
+    private void useBackground(boolean picture) {
+        if (picture && !CustomTheme.hasPicture(this)) {
+            choosePicture();
+            return;
+        }
+        if (picture != CustomTheme.pictureMode(this)) {
+            CustomTheme.pictureMode(this, picture);
+            again(true);
+        }
+    }
+
+    private void choosePicture() {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.setType("image/*");
+        startActivityForResult(pick, PICK_PICTURE);
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != PICK_PICTURE || result != RESULT_OK || data == null) return;
+        Uri uri = data.getData();
+        if (uri == null) return;
+        new Thread(() -> {
+            String error = null;
+            try (InputStream input = getContentResolver().openInputStream(uri)) {
+                if (input == null) throw new IOException("The picture could not be opened");
+                CustomTheme.savePicture(getApplicationContext(), input);
+            } catch (IOException | SecurityException e) {
+                String detail = e.getMessage();
+                error = detail == null ? "Could not use that picture"
+                        : "Could not use that picture: " + detail;
+            }
+            String message = error;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (message != null) {
+                    Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+                    return;
+                }
+                again(true);
+            });
+        }, "apricot-theme-picture").start();
+    }
+
     private void use(String k) {
         if (!k.equals(Themes.current(this))) {
             Themes.choose(this, k);
@@ -190,10 +267,9 @@ public final class ThemePage extends Activity {
     }
 
     private void again(boolean changed) {
-        Intent next = new Intent(this, ThemePage.class);
-        next.putExtra(CHANGED, changed || getIntent().getBooleanExtra(CHANGED, false));
-        startActivity(next);
-        finish();
+        changedTheme |= changed;
+        if (changedTheme) setResult(RESULT_OK);
+        recreate();
     }
 
     /** Mini wallpaper preview for one theme key. */

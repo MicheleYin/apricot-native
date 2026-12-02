@@ -2,17 +2,26 @@ package com.micheleyin.apricotnative;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.Locale;
 
 /**
- * Custom theme (colour background v1): ground + accent + fill colour + dim.
- * Picture/import arrive later; paint fills the field for {@link Backdrop}.
+ * Custom theme: ground + accent + picture or colour background + dim.
  */
 final class CustomTheme {
+    static final String COLOUR = "colour";
+    static final String PICTURE = "picture";
     static final String[] GROUNDS = {"charcoal", "midnight", "forest", "light"};
     static final int[] GROUND_BG = {0xFF0E0D0C, 0xFF0B1020, 0xFF0C1511, 0xFFF4F1EC};
     static final int[] GROUND_QUIET = {0xFFB8AFA3, 0xFFA9B4C8, 0xFFA6B8AD, 0xFF59606A};
@@ -28,7 +37,12 @@ final class CustomTheme {
             0xFF3B3355, 0xFF3A3A3A, 0xFFC9D6E8, 0xFFE8D9C4, 0xFFD5E8D4, 0xFFF0D3DC
     };
 
+    private static final int MAX_IMAGE_BYTES = 40 << 20;
+    private static final int MAX_IMAGE_SIDE = 2048;
     private static final Paint FILL = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static final Paint IMAGE = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private static Bitmap cachedPicture;
+    private static long cachedPictureStamp = Long.MIN_VALUE;
 
     private CustomTheme() {}
 
@@ -46,6 +60,19 @@ final class CustomTheme {
 
     static int colour(Context c) {
         return prefs(c).getInt("colour", COLOURS[0]) | 0xFF000000;
+    }
+
+    static boolean pictureMode(Context c) {
+        return PICTURE.equals(prefs(c).getString("background", COLOUR));
+    }
+
+    static boolean hasPicture(Context c) {
+        return pictureFile(c).isFile();
+    }
+
+    static void pictureMode(Context c, boolean picture) {
+        prefs(c).edit().putString("background", picture ? PICTURE : COLOUR).apply();
+        changed();
     }
 
     static boolean light(Context c) {
@@ -94,6 +121,17 @@ final class CustomTheme {
 
     static float least(Context c) {
         int g = groundIndex(c);
+        if (pictureMode(c)) {
+            Bitmap image = picture(c);
+            if (image != null) {
+                String key = "least_" + GROUNDS[g];
+                float saved = prefs(c).getFloat(key, -1f);
+                if (saved >= 0f) return saved;
+                float required = Shade.least(image, GROUND_BG[g], GROUND_QUIET[g]);
+                prefs(c).edit().putFloat(key, required).apply();
+                return required;
+            }
+        }
         return Shade.least(colour(c), GROUND_BG[g], GROUND_QUIET[g]);
     }
 
@@ -102,16 +140,116 @@ final class CustomTheme {
         changed();
     }
 
+    static void savePicture(Context c, InputStream input) throws IOException {
+        File directory = new File(c.getFilesDir(), "apricot-theme");
+        if (!directory.isDirectory() && !directory.mkdirs()) {
+            throw new IOException("Could not create theme storage");
+        }
+        File incoming = new File(directory, "custom-image.incoming");
+        File encoded = new File(directory, "custom-image.jpg.tmp");
+        File destination = new File(directory, "custom-image.jpg");
+        long length = 0;
+        try (FileOutputStream output = new FileOutputStream(incoming)) {
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = input.read(buffer)) != -1) {
+                length += read;
+                if (length > MAX_IMAGE_BYTES) {
+                    throw new IOException("The picture is larger than 40 MB");
+                }
+                output.write(buffer, 0, read);
+            }
+        } catch (IOException e) {
+            incoming.delete();
+            throw e;
+        }
+
+        Bitmap decoded = null;
+        Bitmap image = null;
+        boolean installed = false;
+        try {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(incoming.getPath(), bounds);
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                throw new IOException("The selected file is not a supported picture");
+            }
+            int sample = 1;
+            while ((long) Math.max(bounds.outWidth, bounds.outHeight) / sample
+                    > MAX_IMAGE_SIDE) {
+                sample *= 2;
+            }
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inSampleSize = sample;
+            options.inPreferredConfig = Bitmap.Config.ARGB_8888;
+            decoded = BitmapFactory.decodeFile(incoming.getPath(), options);
+            if (decoded == null) {
+                throw new IOException("Could not decode the selected picture");
+            }
+            image = Shade.fit(decoded, MAX_IMAGE_SIDE);
+            try (FileOutputStream output = new FileOutputStream(encoded)) {
+                if (!image.compress(Bitmap.CompressFormat.JPEG, 90, output)) {
+                    throw new IOException("Could not save the selected picture");
+                }
+            }
+            Files.move(encoded.toPath(), destination.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING);
+            synchronized (CustomTheme.class) {
+                cachedPicture = image;
+                cachedPictureStamp = stamp(destination);
+            }
+            SharedPreferences.Editor editor = prefs(c).edit()
+                    .putString("background", PICTURE)
+                    .remove("dim");
+            for (String value : GROUNDS) editor.remove("least_" + value);
+            editor.apply();
+            installed = true;
+            changed();
+        } finally {
+            incoming.delete();
+            encoded.delete();
+            if (!installed) {
+                if (image != null && image != decoded) image.recycle();
+                if (decoded != null) decoded.recycle();
+            } else if (image != decoded && decoded != null) {
+                decoded.recycle();
+            }
+        }
+    }
+
     static void paint(Canvas c, Context ctx, float ox, float oy, float fw, float fh,
             float vw, float vh) {
         int g = groundIndex(ctx);
         int ground = GROUND_BG[g];
         FILL.setColor(ground);
         c.drawRect(ox, oy, ox + vw, oy + vh, FILL);
-        float a = dim(ctx);
-        int fill = Shade.blend(colour(ctx), ground, a);
-        FILL.setColor(fill);
+        Bitmap image = pictureMode(ctx) ? picture(ctx) : null;
+        if (image != null) {
+            Shade.cover(c, image, new RectF(0, 0, fw, fh), IMAGE);
+        } else {
+            FILL.setColor(colour(ctx));
+            c.drawRect(ox, oy, ox + vw, oy + vh, FILL);
+        }
+        FILL.setColor((Math.round(dim(ctx) * 255) << 24) | (ground & 0xFFFFFF));
         c.drawRect(ox, oy, ox + vw, oy + vh, FILL);
+    }
+
+    private static File pictureFile(Context c) {
+        return new File(new File(c.getFilesDir(), "apricot-theme"), "custom-image.jpg");
+    }
+
+    private static synchronized Bitmap picture(Context c) {
+        File file = pictureFile(c);
+        long stamp = stamp(file);
+        if (stamp != cachedPictureStamp) {
+            cachedPictureStamp = stamp;
+            cachedPicture = stamp == 0 ? null : BitmapFactory.decodeFile(file.getPath());
+        }
+        return cachedPicture;
+    }
+
+    private static long stamp(File file) {
+        return file.isFile() ? file.lastModified() ^ file.length() : 0;
     }
 
     private static void changed() {
