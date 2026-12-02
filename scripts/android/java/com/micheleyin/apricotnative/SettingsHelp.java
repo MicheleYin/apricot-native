@@ -86,6 +86,11 @@ final class SettingsHelp {
         if (section == null || section.items.isEmpty()) return "";
         List<String> titles = new java.util.ArrayList<>();
         for (PageModels.Item item : section.items) titles.add(item.title);
+        return sectionRoster(titles);
+    }
+
+    static String sectionRoster(List<String> titles) {
+        if (titles == null || titles.isEmpty()) return "";
         int shown = Math.min(6, titles.size());
         String roster = String.join(" · ", titles.subList(0, shown));
         if (titles.size() > shown) roster += " · +" + (titles.size() - shown) + " more";

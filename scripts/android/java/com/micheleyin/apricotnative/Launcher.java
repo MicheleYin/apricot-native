@@ -109,6 +109,7 @@ public final class Launcher extends Activity {
     }
 
     private static final class GameSettingInfo {
+        final String sectionId;
         final String section;
         final String label;
         final String description;
@@ -118,6 +119,12 @@ public final class Launcher extends Activity {
 
         GameSettingInfo(String section, String label, String description, String value,
                 boolean followsDefault, List<String> choices) {
+            this("", section, label, description, value, followsDefault, choices);
+        }
+
+        GameSettingInfo(String sectionId, String section, String label, String description,
+                String value, boolean followsDefault, List<String> choices) {
+            this.sectionId = sectionId == null ? "" : sectionId;
             this.section = section;
             this.label = label;
             this.description = description == null ? "" : description;
@@ -1195,16 +1202,37 @@ public final class Launcher extends Activity {
         return "Choices: " + String.join(" · ", focused.choices);
     }
 
+    private PageModels.Item gameSettingPageItem(GameSettingInfo focused) {
+        return gameSettingsPage == null || focused == null || focused.sectionId.isEmpty()
+                ? null : gameSettingsPage.item(focused.sectionId, gameSettingsFocusId);
+    }
+
+    private String gameSettingValueLabel(GameSettingInfo focused) {
+        PageModels.Item item = gameSettingPageItem(focused);
+        return item == null ? focused.value : gameSettingsPage.valueLabel(item);
+    }
+
+    private String gameSettingDefaultLabel(GameSettingInfo focused) {
+        PageModels.Item item = gameSettingPageItem(focused);
+        String label = item == null
+                ? SettingsHelp.defaultValue(gameSettingsFocusId, strongSettingsDefaults())
+                : gameSettingsPage.defaultLabel(item);
+        if (label.isEmpty() && focused.followsDefault) return "Follows the default";
+        return label;
+    }
+
+    private String gameSettingDescription(GameSettingInfo focused) {
+        PageModels.Item item = gameSettingPageItem(focused);
+        return item == null ? gameSettingExplainBody(focused) : item.description;
+    }
+
     private String gameSettingsSectionRoster(String section) {
         if (section == null || section.isEmpty()) return "";
         List<String> labels = new ArrayList<>();
         for (GameSettingInfo info : gameSettingsRows.values()) {
             if (section.equals(info.section)) labels.add(info.label);
         }
-        int shown = Math.min(6, labels.size());
-        String roster = String.join(" · ", labels.subList(0, shown));
-        if (labels.size() > shown) roster += " · +" + (labels.size() - shown) + " more";
-        return roster;
+        return SettingsHelp.sectionRoster(labels);
     }
 
     private Bitmap secondDisplayIcon(File folder) {
@@ -1229,15 +1257,9 @@ public final class Launcher extends Activity {
             String section = focused == null ? gameSettingsSectionName : focused.section;
             String place = section.isEmpty() ? "Game settings" : section;
             if (focused != null) {
-                String defaultValue = focused.followsDefault
-                        ? SettingsHelp.defaultValue(gameSettingsFocusId,
-                                strongSettingsDefaults()) : "";
-                if (defaultValue.isEmpty() && focused.followsDefault) {
-                    defaultValue = "Follows the default";
-                }
                 return LauncherSecondDisplay.State.explain(focused.label, place,
-                        gameSettingExplainBody(focused), focused.value,
-                        defaultValue,
+                        gameSettingDescription(focused), gameSettingValueLabel(focused),
+                        gameSettingDefaultLabel(focused),
                         "Done", dimmed);
             }
             String body = gameSettingsFocusId.startsWith("reset-")
@@ -1284,15 +1306,9 @@ public final class Launcher extends Activity {
                     ? null : gameSettingsRows.get(gameSettingsFocusId);
             String place = gameSettingsAreaTitle(activeGameSettingsArea);
             if (focused != null) {
-                String defaultValue = focused.followsDefault
-                        ? SettingsHelp.defaultValue(gameSettingsFocusId,
-                                strongSettingsDefaults()) : "";
-                if (defaultValue.isEmpty() && focused.followsDefault) {
-                    defaultValue = "Follows the default";
-                }
                 return LauncherSecondDisplay.State.explain(focused.label, place,
-                        gameSettingExplainBody(focused), focused.value,
-                        defaultValue,
+                        gameSettingDescription(focused), gameSettingValueLabel(focused),
+                        gameSettingDefaultLabel(focused),
                         "Back to game", dimmed);
             }
             String roster = gameSettingsSectionRoster(gameSettingsSectionName);
@@ -1376,7 +1392,7 @@ public final class Launcher extends Activity {
                 if (item != null && place != null) {
                     return LauncherSecondDisplay.State.explain(item.title, place.title,
                             item.description, deviceSettingsPage.valueLabel(item),
-                            SettingsHelp.defaultValue(item.id, strongSettingsDefaults()),
+                            deviceSettingsPage.defaultLabel(item),
                             SecondDisplayChrome.settingsPrimaryLabel(true), dimmed);
                 }
             }
@@ -2192,7 +2208,8 @@ public final class Launcher extends Activity {
                 grouped.get(sectionTitle).add(new PageModels.Setting(id, label,
                         description, id + " " + label, value, choices, true, followsDefault));
                 gameSettingsRows.put(id, new GameSettingInfo(
-                        sectionTitle, label, description, value, followsDefault, choiceLabels));
+                        sectionId, sectionTitle, label, description, value, followsDefault,
+                        choiceLabels));
                 gameSettingsFirstRow.putIfAbsent(sectionTitle, id);
                 includedRows.put(id, row);
             }
@@ -3346,7 +3363,8 @@ public final class Launcher extends Activity {
                         row.optBoolean("followsDefault", false));
                 GameSettingInfo info = gameSettingsRows.get(id);
                 if (info != null) {
-                    gameSettingsRows.put(id, new GameSettingInfo(info.section, info.label,
+                    gameSettingsRows.put(id, new GameSettingInfo(info.sectionId, info.section,
+                            info.label,
                             info.description, row.getString("value"),
                             row.optBoolean("followsDefault", false), info.choices));
                 }

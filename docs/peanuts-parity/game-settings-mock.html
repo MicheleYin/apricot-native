@@ -110,6 +110,21 @@
     .key { display: inline-grid; min-width: 20px; height: 20px; place-items: center; margin-right: 5px;
       border: 1px solid #cad5cd; border-radius: 50%; background: white; color: var(--ink); font-size: 10px; font-weight: 800; }
     .analysis { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(260px, .8fr); gap: 16px; margin-top: 18px; }
+    .bottom-screen {
+      display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 18px; align-items: center;
+      margin: 0 auto; max-width: 1120px; padding: 18px 22px;
+      border: 1px solid #cbd8cf; border-radius: 18px; background: #f7f9f8;
+      box-shadow: 0 10px 24px #27392e12;
+    }
+    .bottom-kicker { color: var(--green); font-size: 10px; font-weight: 850; letter-spacing: .12em; }
+    .bottom-title { margin: 4px 0 2px; font-size: 17px; }
+    .bottom-place { color: var(--muted); font-size: 12px; }
+    .bottom-copy { max-width: 640px; margin: 7px 0 0; color: #53645a; font-size: 13px; }
+    .bottom-values { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .bottom-value { padding: 7px 10px; border: 1px solid var(--line); border-radius: 10px; background: white; font-size: 12px; }
+    .bottom-value b { display: block; color: #7b8b80; font-size: 9px; letter-spacing: .08em; }
+    .bottom-keys { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; max-width: 290px; }
+    .bottom-keys span { padding: 6px 8px; border-radius: 999px; background: #edf2ee; color: #42584a; font-size: 11px; font-weight: 750; }
     .note { padding: 18px; border: 1px solid #d1dcd4; border-radius: 16px; background: #f6f9f7; }
     .note h2 { margin: 0 0 10px; font-size: 15px; }
     .note ul { margin: 0; padding-left: 19px; color: #53645a; font-size: 13px; }
@@ -138,6 +153,8 @@
       .analysis { grid-template-columns: 1fr; }
       .device { min-height: 620px; }
       .workspace { min-height: 500px; }
+      .bottom-screen { grid-template-columns: 1fr; max-width: 420px; padding: 16px; }
+      .bottom-keys { justify-content: flex-start; max-width: none; }
     }
   </style>
 </head>
@@ -191,12 +208,30 @@
       </div>
     </div>
 
+    <section class="bottom-screen" aria-label="Second-screen explanation preview">
+      <div>
+        <div class="bottom-kicker">SECOND DISPLAY · EXPLAIN</div>
+        <h2 class="bottom-title" id="ex-title">GPU driver</h2>
+        <div class="bottom-place" id="ex-place">Graphics · Clockwork Orchard</div>
+        <p class="bottom-copy" id="ex-copy">The Vulkan driver this game runs on. A driver picked here is for this game only; Default follows Settings.</p>
+        <div class="bottom-values" id="ex-values">
+          <div class="bottom-value" id="ex-now"><b>NOW</b>System</div>
+          <div class="bottom-value" id="ex-default"><b>APP DEFAULT</b>System</div>
+        </div>
+      </div>
+      <div class="bottom-keys" id="ex-keys">
+        <span>A · Change</span><span>Y · Play</span><span>B · Back</span><span>L1/R1 · Areas</span>
+      </div>
+    </section>
+
     <section class="analysis">
       <article class="note">
         <h2>What still differs from Peanuts</h2>
         <ul>
           <li><b>Nested section navigation:</b> Pocket’s per-game settings still adds a section rail on wide screens or a spinner on phones inside an area. Peanuts places the area’s groups in one scrollable pane, so the options are visible in a clearer order.</li>
+          <li><b>Descriptions and defaults:</b> per-game focus now shares Settings' value/default helpers. Its descriptions come from the backend row help; Peanuts adds a curated, title-keyed <code>GameHelp</code> entry for each known row, with a generic fallback only for unknown rows.</li>
           <li><b>Row mapping:</b> Peanuts has a title-keyed catalog for group, order, icon, unknown-row fallback, and value-aware icons. Apricot currently relies mostly on the settings snapshot’s section order and generic row icons.</li>
+          <li><b>Secondary-screen controls:</b> Peanuts explains the focused row with A/Y/B/L1/R1 hints and omits Now for actions. The preview below shows that target presentation explicitly.</li>
           <li><b>More focused Build content:</b> the mock separates the primary Build action, baked content, app-version update, and maintenance. Space/time estimates and structured bake warnings are not represented yet.</li>
           <li><b>Files hierarchy:</b> the mock keeps folders and file actions together, with Remove at the bottom. Pack export/import is not part of this 3DS mock.</li>
           <li><b>Scope:</b> Mods &amp; Cheats, Companion, and amiibo stay omitted because they are not current Apricot 3DS areas.</li>
@@ -221,17 +256,17 @@
         subtitle: "Picture and speed for this game",
         groups: [
           ["Driver", [
-            ["GPU driver", "System", "The phone's own driver", "D"]
+            ["GPU driver", "System", "Game default follows Settings", "D", "System"]
           ]],
           ["Picture", [
-            ["GPU backend", "Auto", "Follows the app setting", "G"],
-            ["Frame interpolation", "Off", "App-wide setting", "F"],
-            ["Shader popup", "On", "App-wide setting", "S"]
+            ["GPU backend", "Auto", "Game default follows Settings", "G", "Auto"],
+            ["Frame interpolation", "Off", "App-wide setting", "F", "Off"],
+            ["Shader popup", "On", "App-wide setting", "S", "On"]
           ]],
           ["Speed", [
-            ["Frame cap", "60 FPS", "Default · device dependent", "60"],
-            ["Power", "Performance", "App-wide setting", "P"],
-            ["Performance HUD", "Off", "App-wide setting", "H"]
+            ["Frame cap", "60 FPS", "Game default · device dependent", "60", "30/60 FPS"],
+            ["Power", "Performance", "App-wide setting", "P", "Performance"],
+            ["Performance HUD", "Off", "App-wide setting", "H", "Off"]
           ]]
         ]
       },
@@ -240,12 +275,12 @@
         subtitle: "Profile and per-game overrides",
         groups: [
           ["Profile", [
-            ["Game language", "Default · English", "Uses the title profile or app default", "L"],
-            ["Game region", "Default · USA", "Uses the title profile or app default", "R"]
+            ["Game language", "Default · English", "Uses the title profile or app default", "L", "Default · English"],
+            ["Game region", "Default · USA", "Uses the title profile or app default", "R", "Default · USA"]
           ]],
           ["Profile options", [
-            ["Enhanced vegetation", "On", "Title profile default", "V"],
-            ["Hidden layers", "Off", "Title profile default", "H"]
+            ["Enhanced vegetation", "On", "Title profile default", "V", "Profile default"],
+            ["Hidden layers", "Off", "Title profile default", "H", "Profile default"]
           ]]
         ]
       },
@@ -254,9 +289,9 @@
         subtitle: "Touch controls and game input",
         groups: [
           ["Controls", [
-            ["Touch controls", "Auto", "Default · Auto", "T"],
-            ["Touch cursor speed", "Normal", "App-wide setting", "S"],
-            ["Button mapping", "As in Settings", "Open the mapping editor", "B"]
+            ["Touch controls", "Auto", "App-wide setting", "T", "Auto"],
+            ["Touch cursor speed", "Normal", "App-wide setting", "S", "Normal"],
+            ["Button mapping", "As in Settings", "Open the mapping editor", "B", "As in Settings", true]
           ]]
         ]
       },
@@ -265,9 +300,9 @@
         subtitle: "This game's savedata",
         groups: [
           ["Savedata", [
-            ["Export save", "Citra / Azahar ZIP", "Creates a backup you can move", "E"],
-            ["Import save", "Choose backup", "Current save is backed up first", "I"],
-            ["Clear save", "Safety backup first", "Game starts from the beginning", "C"]
+            ["Export save", "Citra / Azahar ZIP", "Creates a backup you can move", "E", "", true],
+            ["Import save", "Choose backup", "Current save is backed up first", "I", "", true],
+            ["Clear save", "Safety backup first", "Game starts from the beginning", "C", "", true]
           ]]
         ]
       },
@@ -276,16 +311,16 @@
         subtitle: "Native pack, baked content, and maintenance",
         groups: [
           ["Build", [
-            ["Build / Rebuild", "Ready", "Compile on this device", "▶"],
-            ["App version", "0.7.7 · up to date", "Rebuild when the app version changes", "A"]
+            ["Build / Rebuild", "Ready", "Compile on this device", "▶", "", true],
+            ["App version", "0.7.7 · up to date", "Rebuild when the app version changes", "A", "", true]
           ]],
           ["Built content", [
-            ["Base", "Present", "Game dump used for this pack", "B"],
-            ["Game update", "None baked", "Update is baked at build time", "U"],
-            ["DLC", "None found", "DLC is baked at build time", "D"]
+            ["Base", "Present", "Game dump used for this pack", "B", "Present"],
+            ["Game update", "None baked", "Update is baked at build time", "U", "None"],
+            ["DLC", "None found", "DLC is baked at build time", "D", "None"]
           ]],
           ["Maintenance", [
-            ["Clear build", "Saves stay", "Remove compiled code and build metadata", "⌫"]
+            ["Clear build", "Saves stay", "Remove compiled code and build metadata", "⌫", "", true]
           ]]
         ]
       },
@@ -294,12 +329,12 @@
         subtitle: "Folders, pack actions, and library management",
         groups: [
           ["On this device", [
-            ["Game folders", "Game · Save · Shader", "Choose an existing folder; files are not moved", "F"],
-            ["Move game", "Internal storage", "Copy and verify the pack on another volume", "M"],
-            ["Pin shortcut", "Not pinned", "Add a shortcut to this game page", "P"]
+            ["Game folders", "Game · Save · Shader", "Choose an existing folder; files are not moved", "F", "", true],
+            ["Move game", "Internal storage", "Copy and verify the pack on another volume", "M", "", true],
+            ["Pin shortcut", "Not pinned", "Add a shortcut to this game page", "P", "", true]
           ]],
           ["More", [
-            ["Remove from list", "Files stay in place", "Hidden until removed from the library", "−"]
+            ["Remove from list", "Files stay in place", "Hidden until removed from the library", "−", "", true]
           ]]
         ]
       },
@@ -308,9 +343,9 @@
         subtitle: "Game details and diagnostics",
         groups: [
           ["Diagnostics", [
-            ["Game details", "Title ID · build version · device", "Reference this in a report", "i"],
-            ["Copy report", "Recent log details", "Copy diagnostic information", "C"],
-            ["Share report", "Choose an app", "Share a diagnostic report", "S"]
+            ["Game details", "Title ID · build version · device", "Reference this in a report", "i", "Title details"],
+            ["Copy report", "Recent log details", "Copy diagnostic information", "C", "", true],
+            ["Share report", "Choose an app", "Share a diagnostic report", "S", "", true]
           ]]
         ]
       },
@@ -319,8 +354,8 @@
         subtitle: "Per-game overrides for troubleshooting",
         groups: [
           ["Advanced", [
-            ["GPU timing", "Default", "Uses the global or built-in default", "G"],
-            ["Frame skip", "Default · up to 3", "Overrides apply to this game only", "F"]
+            ["GPU timing", "Default", "Uses the global or built-in default", "G", "Default"],
+            ["Frame skip", "Default · up to 3", "Overrides apply to this game only", "F", "Default · up to 3"]
           ]]
         ]
       }
@@ -337,12 +372,34 @@
       ["advanced", "Advanced", "Per-game overrides"]
     ];
 
+    function renderExplain(title, place, copy, now, appDefault, action, keys) {
+      document.getElementById("ex-title").textContent = title;
+      document.getElementById("ex-place").textContent = place;
+      document.getElementById("ex-copy").textContent = copy;
+      const nowChip = document.getElementById("ex-now");
+      nowChip.hidden = action || !now;
+      nowChip.innerHTML = `<b>NOW</b>${now || ""}`;
+      const defaultChip = document.getElementById("ex-default");
+      defaultChip.hidden = !appDefault;
+      defaultChip.innerHTML = `<b>APP DEFAULT</b>${appDefault || ""}`;
+      const keyRow = document.getElementById("ex-keys");
+      keyRow.innerHTML = "";
+      for (const key of keys || (action
+          ? ["A · Open", "Y · Play", "B · Back", "L1/R1 · Areas"]
+          : ["A · Change", "Y · Play", "B · Back", "L1/R1 · Areas"])) {
+        const chip = document.createElement("span");
+        chip.textContent = key;
+        keyRow.appendChild(chip);
+      }
+    }
+
     function renderArea(key) {
       const area = areas[key] || areas.graphics;
       document.getElementById("area-title").textContent = area.title;
       document.getElementById("area-subtitle").textContent = area.subtitle;
       const content = document.getElementById("area-content");
       content.replaceChildren();
+      let first = null;
       for (const [group, rows] of area.groups) {
         const section = document.createElement("section");
         section.className = "group";
@@ -351,14 +408,21 @@
         label.textContent = group;
         const card = document.createElement("div");
         card.className = "card";
-        for (const [name, value, detail, icon] of rows) {
+        for (const [name, value, detail, icon, appDefault = "", action = false] of rows) {
           const row = document.createElement("div");
           row.className = "setting";
+          row.tabIndex = 0;
+          row.setAttribute("role", "button");
           row.innerHTML = `<span class="icon">${icon}</span>
             <span><span class="setting-name">${name}</span><span class="setting-help">${detail}</span></span>
-            <span class="value">${value}<span class="default">${detail.startsWith("App-wide") ? "App-wide" : ""}</span></span>
+            <span class="value">${value}${detail.startsWith("App-wide") ? '<span class="default">App-wide</span>' : ""}</span>
             <span class="chevron">›</span>`;
+          row.addEventListener("focus", () => renderExplain(
+              name, `${area.title} · Clockwork Orchard`, detail,
+              action ? "" : value, appDefault, action));
+          row.addEventListener("click", () => row.focus());
           card.appendChild(row);
+          if (!first && !action) first = {name, value, detail, appDefault};
         }
         section.append(label, card);
         content.appendChild(section);
@@ -367,6 +431,8 @@
       document.getElementById("tiles").hidden = true;
       document.getElementById("graphics-mode").classList.toggle("active", key === "graphics");
       document.getElementById("tiles-mode").classList.remove("active");
+      if (first) renderExplain(first.name, `${area.title} · Clockwork Orchard`,
+          first.detail, first.value, first.appDefault, false);
     }
 
     function showTiles() {
@@ -386,6 +452,9 @@
       host.hidden = false;
       document.getElementById("tiles-mode").classList.add("active");
       document.getElementById("graphics-mode").classList.remove("active");
+      renderExplain("Clockwork Orchard", "Game page",
+          "A short summary of the game and what is set in its areas.",
+          "Ready · 0.7.7", "", false, ["A · Open area", "Y · Play", "B · Home"]);
     }
 
     document.getElementById("wide-mode").addEventListener("click", () => {

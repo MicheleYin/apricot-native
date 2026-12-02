@@ -15,6 +15,10 @@ public final class SettingsHelpTest {
         check(SettingsHelp.defaultValue("advanced:new3ds").equals("On")
                         && SettingsHelp.defaultValue("advanced:gpu_thread").equals("Off"),
                 "advanced defaults match the host defaults");
+        PageModels.Setting backend = new PageModels.Setting("gpu_backend", "GPU backend",
+                "", "", "auto", PageModels.choices("Auto", "auto"), true, true);
+        check(SettingsDefaults.forItem(backend).equals("Auto"),
+                "SettingsPage and per-game explanations share app defaults");
         check(SettingsHelp.defaultValue("unknown").isEmpty(),
                 "unknown default is not guessed");
         PageModels.Section section = new PageModels.Section("app", "App", "settings",
