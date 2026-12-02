@@ -34,7 +34,13 @@ Put the update beside the base dump before Build, for example:
 
 - `Something.3ds` + `Something.update.cia`
 - or `update.cia` in the same folder as the dump
+- or any `.cia` whose TMD title id is `0004000E` + this game’s low word
+  (odd dump names work; the library already hides those)
 - or `update.cia` already inside a settled pack folder (rebuild keeps it)
+
+Build logs (`BuildTrace` / build log via Copy game logs) record what was
+searched and what matched. Manage’s **Game update** row shows the same
+detail when nothing is found.
 
 Encrypted update CIAs need the same `aes_keys.txt` as eShop game CIAs.
 

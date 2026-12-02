@@ -324,7 +324,9 @@ fn stripped(from: &Path, to: &Path) -> Result<(), String> {
 }
 
 /// Look for a title-update dump beside the base ROM (or already in a pack).
-fn find_update_rom(rom: &Path) -> Option<PathBuf> {
+/// Prefers conventional names, then any `.cia` whose TMD id is `0004000E`
+/// with the same low word as `base_id` (when known).
+fn find_update_rom(rom: &Path, base_id: Option<&str>) -> Option<PathBuf> {
     let parent = rom.parent()?;
     let stem = rom.file_stem()?.to_string_lossy();
     let names = [
@@ -333,7 +335,50 @@ fn find_update_rom(rom: &Path) -> Option<PathBuf> {
         "update.cia".into(),
         "update.zcia".into(),
     ];
-    names.into_iter().map(|name| parent.join(name)).find(|path| path.is_file())
+    if let Some(path) = names
+        .into_iter()
+        .map(|name| parent.join(name))
+        .find(|path| path.is_file())
+    {
+        return Some(path);
+    }
+    let Ok(entries) = std::fs::read_dir(parent) else {
+        return None;
+    };
+    let base_low = base_id.and_then(|id| u64::from_str_radix(id, 16).ok()).map(|id| id & 0xFFFF_FFFF);
+    let mut updates = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let Some(ext) = path.extension().and_then(|e| e.to_str()) else {
+            continue;
+        };
+        if !ext.eq_ignore_ascii_case("cia") {
+            continue;
+        }
+        let Ok(id_text) = cia_update_title_id(&path) else {
+            continue;
+        };
+        let Ok(id) = u64::from_str_radix(&id_text, 16) else {
+            continue;
+        };
+        if id >> 32 != 0x0004_000E {
+            continue;
+        }
+        updates.push((path, id));
+    }
+    if let Some(low) = base_low {
+        return updates
+            .into_iter()
+            .find(|(_, id)| id & 0xFFFF_FFFF == low)
+            .map(|(path, _)| path);
+    }
+    if updates.len() == 1 {
+        return Some(updates.remove(0).0);
+    }
+    None
 }
 
 /// Decrypt/unpack an update CIA into `work/update.cia` for the pack.
@@ -343,7 +388,12 @@ fn bake_update(
     keys: Option<&Keys>,
     say: &dyn Fn(String),
 ) -> Result<Option<PathBuf>, String> {
-    let Some(found) = find_update_rom(kit.rom) else {
+    let Some(found) = find_update_rom(kit.rom, Some(base_id)) else {
+        let parent = kit.rom.parent().map(|p| p.display().to_string()).unwrap_or_else(|| "?".into());
+        say(format!(
+            "== no title update beside {} (looked for update.cia / *.update.cia / matching 0004000E CIA; base {base_id})",
+            parent
+        ));
         return Ok(None);
     };
     say(format!("== baking title update from {}", found.display()));

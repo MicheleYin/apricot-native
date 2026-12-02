@@ -388,14 +388,18 @@ public final class Builder extends Service {
                     return copyError;
                 }
                 // Bake-at-build: copy a sibling title-update CIA into work as
-                // update.cia so the kit finds it beside the dump.
-                File siblingUpdate = TitleUpdateDump.findSibling(fileRom, name);
-                if (siblingUpdate != null && siblingUpdate.isFile()) {
+                // update.cia so the kit finds it beside the dump. Match by
+                // conventional name or by TMD title id (0004000E + base low word).
+                TitleUpdateDump.Search updateSearch =
+                        TitleUpdateDump.searchBeside(fileRom, name);
+                BuildTrace.mark(this, "title-update search: " + updateSearch.detail);
+                note("== title update: " + updateSearch.detail);
+                if (updateSearch.update != null && updateSearch.update.isFile()) {
                     File baked = new File(work, "update.cia");
-                    try (InputStream in = new java.io.FileInputStream(siblingUpdate)) {
+                    try (InputStream in = new java.io.FileInputStream(updateSearch.update)) {
                         Launcher.copyFile(in, baked);
                     }
-                    note("== baking title update from " + siblingUpdate.getName());
+                    note("== baking title update from " + updateSearch.update.getName());
                 }
             }
             String[] paths = {game.getPath(), out.getPath(), getFilesDir().getPath(), new File(work, "kit").getPath(), keys == null ? "" : keys, tools.getPath()};

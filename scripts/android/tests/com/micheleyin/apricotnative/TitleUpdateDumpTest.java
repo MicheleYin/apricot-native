@@ -24,6 +24,36 @@ public final class TitleUpdateDumpTest {
             check(base.createNewFile() || base.isFile(), "create base dump");
             check(TitleUpdateDump.findSibling(base, "Mario.3ds").equals(sibling),
                     "findSibling prefers update.cia beside the dump");
+            check(sibling.delete(), "remove conventional name");
+            check(update.delete(), "remove early patch.cia so only the odd name remains");
+
+            // Odd dump name: library hides via TMD, discovery must match by id.
+            File named = writeCia(work, "0004000E00164800.cia", 0x0004_000E_0016_4800L);
+            TitleUpdateDump.Search byId = TitleUpdateDump.searchBeside(game, "game.cia");
+            check(named.equals(byId.update), "searchBeside matches TMD low word: " + byId.detail);
+            check(byId.detail.contains("matched TMD"), "search detail names TMD match");
+
+            File other = writeCia(work, "other-update.cia", 0x0004_000E_000F_F400L);
+            TitleUpdateDump.Search mismatch = TitleUpdateDump.searchBeside(game, "game.cia");
+            check(named.equals(mismatch.update), "still picks matching low word among several");
+            check(other.delete() && named.delete(), "clean oddly named CIAs");
+
+            File alone = writeCia(work, "lonely-patch.cia", 0x0004_000E_00AB_CDEFL);
+            File emptyBase = new File(work, "Encrypted.3ds");
+            check(emptyBase.createNewFile() || emptyBase.isFile(), "empty .3ds has no readable id");
+            TitleUpdateDump.Search sole = TitleUpdateDump.searchBeside(emptyBase, "Encrypted.3ds");
+            check(alone.equals(sole.update), "sole update CIA used when base id unread: " + sole.detail);
+
+            File nowhere = Files.createTempDirectory("apricot-title-update-empty").toFile();
+            try {
+                File lonelyBase = new File(nowhere, "Alone.3ds");
+                check(lonelyBase.createNewFile() || lonelyBase.isFile(), "create empty-folder dump");
+                TitleUpdateDump.Search miss = TitleUpdateDump.searchBeside(lonelyBase, "Alone.3ds");
+                check(miss.update == null, "empty folder reports no update");
+                check(miss.detail.contains("no update.cia"), "miss detail explains search: " + miss.detail);
+            } finally {
+                remove(nowhere);
+            }
         } finally {
             remove(work);
         }

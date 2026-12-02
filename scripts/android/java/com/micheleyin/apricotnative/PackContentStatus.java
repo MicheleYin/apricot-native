@@ -48,14 +48,24 @@ final class PackContentStatus {
         if (baked.isFile()) {
             gameUpdate = describeUpdateFile(baked, readUpdateStamp(folder), true);
         } else {
-            File sibling = linkedDump == null
-                    ? null
-                    : TitleUpdateDump.findSibling(linkedDump, linkedDump.getName());
-            if (sibling != null && sibling.isFile()) {
-                gameUpdate = describeUpdateFile(sibling, null, false)
+            TitleUpdateDump.Search search = null;
+            if (linkedDump != null) {
+                search = TitleUpdateDump.searchBeside(linkedDump, linkedDump.getName());
+            }
+            if (search == null || search.update == null) {
+                // Pack folder itself (misnamed 0004000E CIA left beside game.3ds).
+                File packRom = game.isFile() ? game : new File(folder, "game.3ds");
+                TitleUpdateDump.Search inPack =
+                        TitleUpdateDump.searchBeside(packRom, "game.3ds");
+                if (search == null || inPack.update != null) {
+                    search = inPack;
+                }
+            }
+            if (search.update != null && search.update.isFile()) {
+                gameUpdate = describeUpdateFile(search.update, null, false)
                         + " · rebuild to bake";
             } else {
-                gameUpdate = "None";
+                gameUpdate = "None · " + shortenSearch(search.detail);
             }
         }
 
@@ -68,11 +78,22 @@ final class PackContentStatus {
             return new Summary("Missing", "None", "None · DLC is not applied yet");
         }
         String base = "Original dump · " + StorageUsage.format(rom.length());
-        File sibling = TitleUpdateDump.findSibling(rom, rom.getName());
-        String gameUpdate = sibling != null && sibling.isFile()
-                ? "Will bake on Build · " + describeUpdateFile(sibling, null, false)
-                : "None beside this dump";
+        TitleUpdateDump.Search search = TitleUpdateDump.searchBeside(rom, rom.getName());
+        String gameUpdate = search.update != null && search.update.isFile()
+                ? "Will bake on Build · " + describeUpdateFile(search.update, null, false)
+                : "None · " + shortenSearch(search.detail);
         return new Summary(base, gameUpdate, describeDlc(rom.getParentFile(), rom));
+    }
+
+    /** Keep Manage rows readable when the search detail is long. */
+    private static String shortenSearch(String detail) {
+        if (detail == null || detail.isEmpty()) {
+            return "looked for update.cia / *.update.cia / matching 0004000E CIA";
+        }
+        if (detail.length() <= 120) {
+            return detail;
+        }
+        return detail.substring(0, 117) + "…";
     }
 
     private static String readUpdateStamp(File folder) {
