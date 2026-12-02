@@ -5711,6 +5711,7 @@ public final class Launcher extends Activity {
         values.put("name", serializedSetting("name", "\"\""));
         values.put("haptics", Haptics.hapticsOff(this) ? "false" : "true");
         values.put("motion", Motion.motionReduced(this) ? "false" : "true");
+        values.put("menu_tones", MenuFeel.tones(this) ? "true" : "false");
         values.put("smooth_experience", serializedSetting("smooth_experience", "false"));
         values.put("smooth_start_log", serializedSetting("smooth_start_log", "true"));
         values.put("smooth_warm", serializedSetting("smooth_warm", "true"));
@@ -5848,6 +5849,8 @@ public final class Launcher extends Activity {
         } else if ("motion".equals(id)) {
             Motion.setMotionReduced(this, !"true".equals(value));
             Motion.refresh(this);
+        } else if ("menu_tones".equals(id)) {
+            MenuFeel.tones(this, "true".equals(value));
         } else if (id != null && id.startsWith("advanced:")) {
             try {
                 Builder.ensureNative();

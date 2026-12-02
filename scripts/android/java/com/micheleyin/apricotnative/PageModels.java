@@ -489,6 +489,7 @@ final class PageModels {
                         "aes_keys.txt console keys cia encrypted games", true)));
         boolean hapticsOn = !"false".equalsIgnoreCase(values.settingValue("haptics"));
         boolean motionOn = !"false".equalsIgnoreCase(values.settingValue("motion"));
+        boolean menuTones = "true".equalsIgnoreCase(values.settingValue("menu_tones"));
         String themeKey = ThemeIds.known(values.settingValue("launcher_theme"));
         List<Item> app = new ArrayList<>();
         app.add(new Action("check-app-update", "Check for update",
@@ -503,6 +504,9 @@ final class PageModels {
         app.add(shared("motion", "Motion", motionOn ? "true" : "false",
                 choices("On", "true", "Off", "false"),
                 "motion animation reduced feel", true));
+        app.add(shared("menu_tones", "In-game menu tones",
+                menuTones ? "true" : "false", choices("On", "true", "Off", "false"),
+                "in-game menu sounds tones focus choices", true));
         String smoothExperience = values.settingValue("smooth_experience");
         boolean smoothOn = "true".equalsIgnoreCase(smoothExperience);
         app.add(shared("smooth_experience", "Smooth Experience",
