@@ -46,6 +46,8 @@ final class GamePage {
         void onHelpAndReport(String gameId);
         void onPinShortcut(String gameId);
         void onClose();
+        /** Open Builds while this title is compiling (live strip / status). */
+        default void onOpenBuilds(String gameId) {}
     }
 
     static final class Model {
@@ -273,6 +275,11 @@ final class GamePage {
     }
 
     static View create(Context context, Model model, Callbacks callbacks) {
+        LinearLayout shell = new LinearLayout(context);
+        shell.setOrientation(LinearLayout.VERTICAL);
+        shell.setLayoutParams(new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
         ScrollView scroll = new ScrollView(context);
         scroll.setFillViewport(true);
         LinearLayout page = PocketUi.page(context);
@@ -310,7 +317,28 @@ final class GamePage {
         remove.setEnabled(!model.building);
         page.addView(remove, PocketUi.gapTop(context, PocketUi.GAP));
         scroll.addView(page);
-        return scroll;
+        shell.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+
+        if (Pads.connected(context)) {
+            LinearLayout keyBar = new LinearLayout(context);
+            keyBar.setOrientation(LinearLayout.HORIZONTAL);
+            keyBar.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
+            keyBar.setMinimumHeight(PocketUi.dp(context, 40));
+            keyBar.setBackground(PocketUi.keyBarLine(context));
+            String primaryLabel = model.building ? "Building…"
+                    : model.ready ? "Play" : "Build";
+            keyBar.addView(PocketUi.keyHint(context, "Y", primaryLabel, () -> {
+                if (callbacks != null && !model.building) callbacks.onPrimaryAction(model.id);
+            }, model.ready && !model.building), PocketUi.wrap());
+            keyBar.addView(PocketUi.keyHint(context, "B", "Close", () -> {
+                if (callbacks != null) callbacks.onClose();
+            }, false), PocketUi.wrap());
+            LinearLayout.LayoutParams keyParams = PocketUi.fill();
+            keyParams.topMargin = PocketUi.dp(context, PocketUi.SPACE_2);
+            shell.addView(keyBar, keyParams);
+        }
+        return shell;
     }
 
     private static View overview(Context context, Model model, Callbacks callbacks, boolean wide) {
@@ -352,10 +380,16 @@ final class GamePage {
             if (!strip.isIndeterminate()) {
                 strip.setProgress(Math.max(0, Math.min(100, model.buildPercent)));
             }
+            strip.setOnClickListener(v -> {
+                if (callbacks != null) callbacks.onOpenBuilds(model.id);
+            });
             details.addView(strip, PocketUi.gapTop(context, PocketUi.SPACE_2));
             TextView detail = PocketUi.small(context,
                     model.buildDetail.isEmpty() ? model.launchStatus : model.buildDetail);
             detail.setTag(BUILD_DETAIL_TAG);
+            detail.setOnClickListener(v -> {
+                if (callbacks != null) callbacks.onOpenBuilds(model.id);
+            });
             details.addView(detail, PocketUi.gapTop(context, PocketUi.SPACE_1));
             TextView percent = PocketUi.small(context,
                     !model.buildIndeterminate && model.buildPercent >= 0
@@ -364,6 +398,11 @@ final class GamePage {
             percent.setVisibility(!model.buildIndeterminate && model.buildPercent >= 0
                     ? View.VISIBLE : View.GONE);
             details.addView(percent, PocketUi.gapTop(context, PocketUi.SPACE_1));
+            PocketUi.Action openBuilds = PocketUi.action(context, "ic_build", "Open Builds",
+                    PocketUi.Kind.TONAL, v -> {
+                        if (callbacks != null) callbacks.onOpenBuilds(model.id);
+                    });
+            details.addView(openBuilds, PocketUi.gapTop(context, PocketUi.SPACE_2));
         }
         details.addView(PocketUi.chip(context, "Build · " + model.buildStatus),
                 PocketUi.gapTop(context, PocketUi.SPACE_2));
