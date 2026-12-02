@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Classic = Orchard Mist light (Themes › ApricotColors.Classic) -->
+    <color name="an_classic_bg">#FFEEF2F0</color>
+    <color name="an_classic_card">#FFF7F9F8</color>
+    <color name="an_classic_card_stroke">#FFD5DDD8</color>
+    <color name="an_classic_tint">#FFFFE0D0</color>
+    <color name="an_classic_banana">#FFFF6B35</color>
+    <color name="an_classic_banana_deep">#FFE04E1C</color>
+    <color name="an_classic_on_banana">#FF1A100C</color>
+    <color name="an_classic_text">#FF14110F</color>
+    <color name="an_classic_text_2">#FF5C6B63</color>
+    <color name="an_classic_accent">#FFE04E1C</color>
+    <color name="an_classic_leaf">#FF2F6B4F</color>
+    <color name="an_classic_on_leaf">#FFEEF2F0</color>
+    <color name="an_classic_danger">#FFB83A12</color>
+    <color name="an_classic_danger_tint">#FFFDE3D8</color>
+    <color name="an_classic_warn_tint">#FFFFE8D6</color>
+</resources>

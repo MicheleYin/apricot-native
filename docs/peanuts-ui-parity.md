@@ -11,7 +11,7 @@ Branch `feature/android-app-feature-parity` already landed banana chrome, cover 
 | Layer | Peanuts | Pocket today |
 | --- | --- | --- |
 | Launcher UI | Java Views in `android/app/.../dev/peanuts/ui` + `dev/nxnative/android` | Java Views in `scripts/android/java/io/github/pocketnative` |
-| Design system | `PUi.java` + banana `colors.xml` / `themes.xml` | `PocketUi.java` (aligned with `PUi`) + matching `bn_*` colours |
+| Design system | `PUi.java` + banana `colors.xml` / themes + Themes overlay | `PocketUi.java` + `bn_*`→`an*` attrs; Classic = Orchard Mist (`Themes` / ThemeStart) |
 | Icons | `pi_*` / `pis_*` (~94 / ~17) via `Icons` / in-game `Look` | Same counts vendored; `Icons.tile` on launcher rows |
 | Interactions | `Feel`, `Haptics`, `Motion`, `MenuFeel`, `FocusFrame`, `PadFocus` | Feel/Haptics/Motion/PadFocus/FocusFrame ported; **MenuFeel missing** |
 | In-game menu | Android overlay: `GameMenu`, `Rail`, `BottomMenu`, `Look` | Android `PauseMenu` PocketUi sheet + Rust `menu.rs` fallback |

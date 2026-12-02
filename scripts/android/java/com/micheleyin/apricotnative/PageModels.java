@@ -461,11 +461,15 @@ final class PageModels {
                         "aes_keys.txt console keys cia encrypted games", true)));
         boolean hapticsOn = !"false".equalsIgnoreCase(values.settingValue("haptics"));
         boolean motionOn = !"false".equalsIgnoreCase(values.settingValue("motion"));
+        String themeKey = ThemeIds.known(values.settingValue("launcher_theme"));
         sections.add(section("app", "App", "settings",
                 Copy.get("app.section_summary"),
                 new Action("check-app-update", "Check for update",
                         Copy.get("app.check_update"),
                         "update app apk github release download install self update", true),
+                new Action("theme", "Theme",
+                        ThemeIds.name(themeKey) + " · " + Copy.get("app.theme"),
+                        "theme look classic orchard mist wallpaper contrast", true),
                 shared("haptics", "Haptics", hapticsOn ? "true" : "false",
                         choices("On", "true", "Off", "false"),
                         "haptics vibrate feel touch feedback", true),
