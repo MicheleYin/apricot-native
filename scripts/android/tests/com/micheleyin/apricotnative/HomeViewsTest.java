@@ -45,6 +45,8 @@ public final class HomeViewsTest {
         check(HomeViews.columns(HomeViews.GRID, 700) == 4, "grid columns");
         check(HomeViews.columns(HomeViews.COVERS, 700) == 6, "covers columns");
         check(HomeViews.columns(HomeViews.COMPACT, 390) == 1, "compact phone column");
+        check(HomeViews.columns(HomeViews.COMPACT, 540) == 2,
+                "compact uses two columns on wider screens");
         check(HomeViews.columns(HomeViews.GRID, 700, 1) == 5,
                 "grid zoom adds a column");
         check(HomeViews.columns(HomeViews.COVERS, 700, -1) == 5,
