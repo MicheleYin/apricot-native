@@ -14,6 +14,7 @@ final class GameSettingsBridge {
             String folder, String internalPath, String globalGpuDriverId);
     private static native boolean setNative(String folder, String internalPath, String id, String value);
     private static native boolean resetNative(String folder);
+    private static native boolean resetCategoryNative(String folder, String category);
     private static native String globalAdvancedSnapshotNative(String internalPath);
 
     static String snapshot(String folder, String internalPath, String globalGpuDriverId) {
@@ -38,6 +39,10 @@ final class GameSettingsBridge {
 
     static boolean reset(String folder) {
         return resetNative(folder);
+    }
+
+    static boolean resetCategory(String folder, String category) {
+        return resetCategoryNative(folder, category);
     }
 
     /** Flattened global `[advanced]` defaults for Settings (`advanced:<key>` + `override`). */

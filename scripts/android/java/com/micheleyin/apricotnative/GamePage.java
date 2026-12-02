@@ -418,11 +418,6 @@ final class GamePage {
         watchAction(pin.view, model.id, "pin", callbacks);
         pack.addView(pin.view, PocketUi.gapTop(context, PocketUi.SPACE_1));
         if (model.originalDumpAvailable) {
-            PocketUi.Action deleteDump = PocketUi.action(context, "pi_trash",
-                    "Delete original dump", PocketUi.Kind.TONAL,
-                    view -> callbacks.onDeleteOriginalDump(model.id));
-            watchAction(deleteDump, model.id, "delete-original-dump", callbacks);
-            pack.addView(deleteDump, PocketUi.gapTop(context, PocketUi.SPACE_2));
         }
         Button remove = PocketUi.button(context, "Remove from list", PocketUi.Kind.DANGER,
                 view -> callbacks.onRemoveFromLibrary(model.id));
@@ -430,6 +425,13 @@ final class GamePage {
         remove.setEnabled(!model.building && model.settingsEnabled);
         pack.addView(remove, PocketUi.gapTop(context, PocketUi.SPACE_2));
         page.addView(pack, PocketUi.gapTop(context, PocketUi.SPACE_2));
+        if (model.originalDumpAvailable) {
+            Button deleteDump = PocketUi.button(context, "Delete original dump",
+                    PocketUi.Kind.DANGER, view -> callbacks.onDeleteOriginalDump(model.id));
+            watchAction(deleteDump, model.id, "delete-original-dump", callbacks);
+            deleteDump.setEnabled(!model.building && model.settingsEnabled);
+            page.addView(deleteDump, PocketUi.gapTop(context, PocketUi.SPACE_2));
+        }
         return page;
     }
 
@@ -708,28 +710,26 @@ final class GamePage {
         page.setOrientation(LinearLayout.VERTICAL);
 
         String buildLabel = model.building ? "Building…"
-                : model.ready ? "Rebuild" : "Build";
+                : model.updateAvailable ? "Update and rebuild"
+                        : model.ready ? "Rebuild" : "Build";
         PocketUi.Action build = PocketUi.action(context, "ic_build", buildLabel,
-                model.ready ? PocketUi.Kind.TONAL : PocketUi.Kind.PRIMARY,
+                model.ready && !model.updateAvailable
+                        ? PocketUi.Kind.TONAL : PocketUi.Kind.PRIMARY,
                 view -> {
-                    if (canAct && callbacks != null) callbacks.onRebuild(model.id);
+                    if (canAct && callbacks != null) {
+                        if (model.updateAvailable) callbacks.onUpdate(model.id);
+                        else callbacks.onRebuild(model.id);
+                    }
                 });
         build.setEnabled(canAct);
-        watchAction(build, model.id, model.ready ? "rebuild" : "build", callbacks);
+        watchAction(build, model.id, model.updateAvailable ? "update"
+                : model.ready ? "rebuild" : "build", callbacks);
         page.addView(build, PocketUi.fill());
 
-        PocketUi.Setting appVersion = PocketUi.setting(context, "update", "App version", view -> {
-            if (canAct && model.updateAvailable && callbacks != null) {
-                callbacks.onUpdate(model.id);
-            }
-        }).value(model.updateStatus);
-        watchAction(appVersion.view, model.id, "update", callbacks);
-        if (model.updateAvailable && canAct) appVersion.chevron(context);
-        appVersion.view.setEnabled(canAct && model.updateAvailable);
-        appVersion.view.setAlpha(canAct && model.updateAvailable ? 1f : 0.7f);
-        appVersion.view.setContentDescription(model.updateAvailable
-                ? "App version. " + model.updateStatus + ". Rebuild with this Apricot Native."
-                : "App version. " + model.updateStatus);
+        PocketUi.Setting appVersion = PocketUi.setting(context, "update", "App version", null)
+                .value(model.updateStatus);
+        appVersion.view.setClickable(false);
+        appVersion.view.setFocusable(false);
         page.addView(appVersion.view, PocketUi.gapTop(context, PocketUi.SPACE_2));
 
         page.addView(PocketUi.section(context, "Built content"),
@@ -746,7 +746,7 @@ final class GamePage {
         page.addView(content, PocketUi.gapTop(context, PocketUi.SPACE_2));
         page.addView(PocketUi.section(context, "Maintenance"),
                 PocketUi.gapTop(context, PocketUi.SECTION_GAP));
-        Button clear = PocketUi.button(context, "Clear build", PocketUi.Kind.QUIET,
+        Button clear = PocketUi.button(context, "Clear build", PocketUi.Kind.DANGER,
                 view -> {
             if (callbacks != null) callbacks.onClearBuild(model.id);
         });
@@ -755,7 +755,7 @@ final class GamePage {
         page.addView(clear, PocketUi.gapTop(context, PocketUi.SPACE_2));
         if (!model.building) {
             page.addView(PocketUi.small(context, model.ready
-                    ? "Game update and DLC show what this pack baked or found. App version rebuilds the pack with the current Apricot Native. Clear build drops the compiled code; saves stay."
+                    ? "Game update and DLC show what this pack baked or found. Clear build drops the compiled code; saves stay."
                     : "Build compiles this title on the device. Progress stays on the cover and in the notification."),
                     PocketUi.gapTop(context, PocketUi.SPACE_2));
         }
@@ -869,7 +869,7 @@ final class GamePage {
         }
         if (AREA_FILES.equals(area.id)) return model.location;
         if (AREA_SAVES.equals(area.id)) return model.settingsEnabled
-                ? "Savedata and per-game save folder" : "Unavailable while the game is running";
+                ? "Back up, restore, or clear" : "Unavailable while the game is running";
         return area.line;
     }
 

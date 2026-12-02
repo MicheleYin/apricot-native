@@ -282,6 +282,25 @@ pub extern "system" fn Java_com_micheleyin_apricotnative_GameSettingsBridge_rese
 }
 
 #[no_mangle]
+pub extern "system" fn Java_com_micheleyin_apricotnative_GameSettingsBridge_resetCategoryNative(
+    mut env: JNIEnv,
+    _class: JClass,
+    folder: JString,
+    category: JString,
+) -> jboolean {
+    let result = (|| {
+        let folder: String = env.get_string(&folder).ok()?.into();
+        let category: String = env.get_string(&category).ok()?.into();
+        Some(pocket_native::game_settings::reset_category(Path::new(&folder), &category).is_ok())
+    })();
+    if result.unwrap_or(false) {
+        JNI_TRUE
+    } else {
+        0
+    }
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_micheleyin_apricotnative_GameSettingsBridge_globalAdvancedSnapshotNative(
     mut env: JNIEnv,
     _class: JClass,
