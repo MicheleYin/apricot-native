@@ -9,6 +9,7 @@ import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.content.Context;
+import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 
@@ -168,7 +169,8 @@ final class GameKeyboard {
         FrameLayout box = new FrameLayout(activity);
         box.setPadding(PocketUi.dp(activity, PocketUi.SPACE_5),
                 PocketUi.dp(activity, PocketUi.SPACE_2),
-                PocketUi.dp(activity, PocketUi.SPACE_5), 0);
+                PocketUi.dp(activity, PocketUi.SPACE_5),
+                PocketUi.dp(activity, PocketUi.SPACE_4));
         box.addView(field);
 
         AlertDialog.Builder builder = PocketUi.dialog(activity)
@@ -200,9 +202,18 @@ final class GameKeyboard {
                 result(field.getText().toString(), 0, true)));
         PocketUi.onShow(dialog, ignored -> {
             field.requestFocus();
-            if (dialog.getWindow() != null) {
-                dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
+            android.view.Window window = dialog.getWindow();
+            if (window != null) {
+                window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
                         | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+                PadFocus.watch(window);
+            }
+            Button confirmButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+            if (confirmButton != null) {
+                confirmButton.setBackground(PocketUi.ripple(activity,
+                        PocketUi.round(activity, PocketUi.col(activity, ThemeIds.Role.BANANA),
+                                PocketUi.RADIUS_CONTROL, 0, 0)));
+                confirmButton.setTextColor(PocketUi.col(activity, ThemeIds.Role.ON_BANANA));
             }
             InputMethodManager input = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
             if (input != null) input.showSoftInput(field, InputMethodManager.SHOW_IMPLICIT);
