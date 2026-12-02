@@ -42,7 +42,10 @@ Build logs (`BuildTrace` / build log via Copy game logs) record what was
 searched and what matched. Manage’s **Game update** row shows the same
 detail when nothing is found.
 
-Encrypted update CIAs need the same `aes_keys.txt` as eShop game CIAs.
+Encrypted update CIAs need the same `aes_keys.txt` as eShop game CIAs
+(including `slot0x3DKeyX` and the matching `commonN` line). If the update
+cannot be decrypted, Build continues with the **base game only** and logs
+`skipping title update`.
 
 Update and DLC CIAs are **not** listed as their own library covers (by
 sibling name or by TMD title-id high word `0004000E` / `0004008C`). Only
