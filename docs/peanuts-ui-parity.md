@@ -59,9 +59,9 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 | --- | --- | --- |
 | In-game menu icons | Pause sheet uses `Icons.tile`; Rust overlay still text-only | Optional `pis_*` on pause rows / overlay |
 | MenuFeel missing | No focus tick / optional sine tones in-game | Port `MenuFeel` + App toggle |
-| Value-dependent settings icons | Peanuts `BY_VALUE` swaps icons with live state | Port `SettingsSections.icon(Place, value, on)` |
+| Value-dependent settings icons | Peanuts `BY_VALUE` swaps icons with live state | Display orientation and second-screen rows now update icons live; extend the mapping to other applicable rows |
 | Game areas incomplete | No Mods/Cheats/Companion tiles | Add 3DS-appropriate areas + `pi_mods` / companion |
-| Keyboard Material | Plain EditText dialog | Sheet padding, banana buttons, PadFocus like Peanuts `TextInput` + PocketUi |
+| Keyboard Material | Native EditText/IME inside a dialog | PocketUi spacing, controller focus, banana confirmation, and Orchard Mist Rust fallback are in place |
 | Stats overlay | Still has `⚙` emoji row | Swap to `pi_*` / `pis_*` |
 | Emoji fallback path | `Icons.tile` returns false → emoji text | Audit rows that still pass emoji strings |
 
@@ -102,10 +102,10 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 | 10 sections (Library…About) | 9 3DS-mapped sections |
 | Feel + Smooth Experience under App | Haptics / Motion only |
 | About with cracked peanut art + tabs | Version / short blurb |
-| Value-dependent row icons | Mostly static `pi_*` names |
+| Value-dependent row icons | Display orientation and second-screen rows update; other mappings remain static |
 | Help self-test / Q&A | Help copy thinner |
 
-**Plan:** keep 3DS section set; add Smooth Experience block; thicken About; wire `BY_VALUE` icons; second-screen explain on focused rows.
+**Plan:** keep 3DS section set; add Smooth Experience block; thicken About; extend `BY_VALUE` icons; second-screen explain on focused rows.
 
 ---
 
@@ -188,10 +188,9 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 
 Detailed recipes: [§12](#12-feel-gaps-fix-plan-no-modcompanion).
 
-1. **Settings** value-dependent (`BY_VALUE`) icons.
-2. **Settings** Smooth Experience preferences and notice gates.
-3. **In-game** `pis_*` icons + optional `MenuFeel` tones.
-4. **Library** loose dumps as Build needed covers + Manage-sheet Build.
+1. **Settings** Smooth Experience preferences and notice gates.
+2. **In-game** `pis_*` icons + optional `MenuFeel` tones.
+3. **Library** loose dumps as Build needed covers + Manage-sheet Build.
 6. Later: Import pack, Not Supported / sort, About art — not required for “feel”.
 
 ---
@@ -257,15 +256,15 @@ Icon drawables already match (`pi_*` 94 / `pis_*` 17). Remaining divergences are
 
 **Peanuts:** App › Feel (Haptics/Motion) + Extras › Smooth Experience master + nested `start_log` / `warm` / `skip`. `SettingsSections.BY_VALUE` swaps `pi_*` from value line / switch.
 
-**Pocket today:** App = Haptics + Motion only. Icons from static `emojiFor(section, item)`. Display already has unrelated “Smooth scaling”.
+**Pocket today:** App = Haptics + Motion only. `PageModels.valueIcon` now covers orientation, Bottom screen, Secondary display, and Paused menu screen; `SettingsPage` refreshes those row icons in place after a value change. Other rows still use their static icons. Display also has unrelated “Smooth scaling”.
 
-**Fix**
+**Still open**
 
 1. **Smooth Experience** (name clearly; do not collide with smooth scaling):
    - Prefs: `smooth_experience` (false), `smooth_start_log` / `smooth_warm` / `smooth_skip` (true when master on).
    - `PageModels` App section: master toggle + nested rows (visible only when on), tinted block like Peanuts (`bn_tint`, indent).
    - Wire `Smooth.hides`-equivalent at: start/log cover, “preparing” notice, driver notice — **only where Pocket already shows those notices**; if a notice doesn’t exist yet, ship the settings rows first and gate when the UI appears.
-2. **BY_VALUE icons** (3DS-mapped subset — no companion rows):
+2. Extend value-dependent icons to other applicable 3DS settings rows (no Companion rows):
 
    | Row | Mapping |
    | --- | --- |
@@ -274,10 +273,9 @@ Icon drawables already match (`pi_*` 94 / `pis_*` 17). Remaining divergences are
    | Keep screen on / power-adjacent | on → `awake`, off → `sleep` (if such a row exists) |
    | Any On/Off switch in scope | on/off pair when listed |
 
-3. `SettingsPage`: on value/switch change, refresh row tile via `Icons.tile` (TextWatcher / toggle listener like Peanuts `watch`).
-4. Hub/sidebar section icons that already flip once at build time (Screens) should refresh when second display availability changes.
+3. Refresh hub/sidebar section icons when second-display availability changes while Settings is open.
 
-**PR:** (a) BY_VALUE wiring; (b) Smooth Experience prefs + nested UI + gates. Risk: naming clash with smooth scaling — use distinct ids (`smooth_experience`).
+**PR:** Smooth Experience preferences + nested UI + supported notice gates. Avoid naming collision with smooth scaling by using `smooth_experience`.
 
 ---
 

@@ -5,12 +5,40 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /** Immutable, Android-independent models shared by the launcher page components. */
 final class PageModels {
     static final List<String> ROM_EXTENSIONS = Collections.unmodifiableList(
             Arrays.asList(".3ds", ".cci", ".cia", ".zcci", ".zcia"));
+
+    /** Value-dependent Peanuts icons for global settings with a clear state mapping. */
+    static String valueIcon(String sectionId, String settingId, String value) {
+        if (!"display".equals(sectionId) || settingId == null) return null;
+        String current = value == null ? "" : value.toLowerCase(Locale.ROOT);
+        switch (settingId) {
+            case "orientation":
+                if ("auto".equals(current)) return "screen-rotate";
+                if ("landscape".equals(current)) return "screen-landscape";
+                break;
+            case "bottom-screen":
+                if ("true".equals(current)) return "companion";
+                if ("false".equals(current)) return "screens-android";
+                break;
+            case "screens":
+                if ("off".equals(current)) return "screens-android";
+                if ("bottom".equals(current) || "top".equals(current)) return "companion";
+                break;
+            case "paused-menu-screen":
+                if ("main".equals(current)) return "screens-android";
+                if ("bottom".equals(current)) return "companion";
+                break;
+            default:
+                break;
+        }
+        return null;
+    }
 
     /**
      * Keys under Settings › Advanced / per-game Advanced, matching
