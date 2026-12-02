@@ -265,6 +265,15 @@ public final class Launcher extends Activity {
                         updateGameList();
                     }
 
+                    @Override public void onZoomChanged(int view, int zoom) {
+                        prefs().edit().putInt("library_zoom_" + HomeViews.key(view), zoom).apply();
+                        updateGameList();
+                    }
+
+                    @Override public void onBuildAll() {
+                        buildAllFromHome();
+                    }
+
                     @Override public void onGameSelected(String gameId) {
                         if (isDumpId(gameId)) {
                             selectedDump = findDump(gameId);
@@ -805,13 +814,22 @@ public final class Launcher extends Activity {
         }
         int readyTotal = 0;
         int buildNeededTotal = 0;
+        int buildAllTotal = 0;
         for (File folder : games) {
             if (isLibraryGameBuilding(folder.getName())) continue;
-            if (LibraryReadiness.ready(folder, codeFor(folder.getName()))) readyTotal++;
+            boolean ready = LibraryReadiness.ready(folder, codeFor(folder.getName()));
+            if (ready) readyTotal++;
             else buildNeededTotal++;
+            if (new File(folder, "game.3ds").isFile()
+                    && (!ready || builtWith(folder).isEmpty() || gameNeedsAppUpdate(folder))) {
+                buildAllTotal++;
+            }
         }
         for (File rom : looseDumps) {
-            if (!isLibraryGameBuilding(dumpBuildKey(rom))) buildNeededTotal++;
+            if (!isLibraryGameBuilding(dumpBuildKey(rom))) {
+                buildNeededTotal++;
+                if (GameLibraryScan.isSupportedRom(rom)) buildAllTotal++;
+            }
         }
         int buildingTotal = showBuilding ? Math.max(1, buildTargetKeys.size()) : 0;
         if ((libraryFilter == LibraryReadiness.FILTER_READY && readyTotal == 0)
@@ -990,14 +1008,20 @@ public final class Launcher extends Activity {
         boolean setupEmpty = root == null && games.isEmpty() && looseDumps.isEmpty() && !showBuilding;
         boolean showFilterTabs = LibraryReadiness.showFilterTabs(
                 buildingTotal, readyTotal, buildNeededTotal);
+        int view = HomeViews.fromKey(prefs().getString("library_view", HomeViews.KEYS[0]));
+        int widthDp = getResources().getConfiguration().screenWidthDp;
+        int heightDp = getResources().getConfiguration().screenHeightDp;
+        boolean dock = HomeViews.dock(widthDp, heightDp,
+                getResources().getConfiguration().smallestScreenWidthDp);
+        boolean split = HomeViews.split(view, DisplayScreens.available(this), dock,
+                widthDp, heightDp) && filter != LibraryReadiness.FILTER_BUILDING;
+        int zoom = prefs().getInt("library_zoom_" + HomeViews.key(view), 0);
         libraryPage.render(new LibraryPage.Model(libraryQuery, filter, count, emptyMessage,
                 folderAction, showBuilding, pinned, setupEmpty,
-                HomeViews.fromKey(prefs().getString("library_view", HomeViews.KEYS[0])),
+                view,
                 prefs().getString("library_sort", LibrarySort.LAST),
-                HomeViews.dock(getResources().getConfiguration().screenWidthDp,
-                        getResources().getConfiguration().screenHeightDp,
-                        getResources().getConfiguration().smallestScreenWidthDp),
-                total, buildingTotal, readyTotal, buildNeededTotal, showFilterTabs,
+                dock, total, buildingTotal, readyTotal, buildNeededTotal, showFilterTabs,
+                buildAllTotal > 0, split, zoom,
                 items));
         if (selectedGame != null && !displayedGames.contains(selectedGame)) {
             selectedGame = null;
@@ -3380,6 +3404,90 @@ public final class Launcher extends Activity {
         } else {
             proceed.run();
         }
+    }
+
+    private void buildAllFromHome() {
+        if (storageMoveActive) {
+            Popups.warning(this, "Wait for the game storage copy to finish", "wait-storage-copy");
+            return;
+        }
+        if (saveFlowActive) {
+            Popups.warning(this, "Finish managing the save first", null);
+            return;
+        }
+        if (building || busyBuilding()) {
+            Popups.info(this, "Building now: progress is on the cover.", null);
+            libraryFilter = LibraryReadiness.FILTER_BUILDING;
+            showLibrary();
+            return;
+        }
+        ArrayList<File> entries = new ArrayList<>();
+        for (File folder : games) {
+            if (isLibraryGameBuilding(folder.getName())
+                    || !new File(folder, "game.3ds").isFile()) continue;
+            boolean ready = LibraryReadiness.ready(folder, codeFor(folder.getName()));
+            if (!ready || builtWith(folder).isEmpty() || gameNeedsAppUpdate(folder)) {
+                entries.add(folder);
+            }
+        }
+        for (File rom : looseDumps) {
+            if (GameLibraryScan.isSupportedRom(rom)
+                    && !isLibraryGameBuilding(dumpBuildKey(rom))) {
+                entries.add(rom);
+            }
+        }
+        if (entries.isEmpty()) {
+            Popups.info(this, "Every game is built with this version of Apricot Native.",
+                    null);
+            return;
+        }
+        int count = entries.size();
+        PocketUi.dialog(this).setTitle(count == 1 ? "Build 1 game?" : "Build " + count + " games?")
+                .setMessage("These titles will build one after another. Games built with an earlier app version may be rebuilt.")
+                .setPositiveButton("Build all",
+                        (dialog, which) -> runBuildCapabilityCheck(
+                                () -> startHomeBuildAll(entries)))
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void startHomeBuildAll(List<File> entries) {
+        if (entries == null || entries.isEmpty()) return;
+        if (storageMoveActive) {
+            Popups.warning(this, "Wait for the game storage copy to finish", "wait-storage-copy");
+            return;
+        }
+        if (saveFlowActive) {
+            Popups.warning(this, "Finish managing the save first", null);
+            return;
+        }
+        if (building || busyBuilding()) {
+            Popups.info(this, "Building now: progress is on the cover.", null);
+            return;
+        }
+        if (configuredGameRoot() == null) {
+            PocketUi.dialog(this).setTitle("Packs folder needed")
+                    .setMessage("Choose a packs folder under Settings > Storage before building.")
+                    .setPositiveButton("Open Storage", (dialog, which) -> {
+                        deviceSection = sectionIndex("Storage");
+                        showDevice(true);
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .show();
+            return;
+        }
+        buildQueue.clear();
+        buildQueue.addAll(entries);
+        buildCurrentStatus = "Starting...";
+        buildCurrentProgress = 0;
+        buildCurrentIndeterminate = true;
+        buildTotalStatus = "";
+        buildTotalProgress = 0;
+        buildProgressNote = "";
+        buildFailures = "";
+        libraryFilter = LibraryReadiness.FILTER_BUILDING;
+        showLibrary();
+        startBuilds();
     }
 
     /**
