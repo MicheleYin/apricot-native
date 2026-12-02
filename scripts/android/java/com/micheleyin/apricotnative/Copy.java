@@ -113,7 +113,7 @@ final class Copy {
   "controls.section_summary": "C-stick / ZL / ZR, sticks, touch, and how to open pause",
   "system.section_summary": "Console name and aes_keys for .cia",
   "app.section_summary": "Theme, updates, haptics, motion, and how the launcher feels",
-  "app.theme": "Classic is Orchard Mist. Black, Paper, and Contours change the launcher wallpaper and colours.",
+  "app.theme": "Classic is Orchard Mist. Pick Black, Paper, Contours, Game art, or Custom.",
   "help.section_summary": "Shortcuts, Back behaviour, readiness, and logs",
   "about.section_summary": "Versions, credits, and what this app is built on",
   "advanced.section_summary": "Speed hacks for every game unless overridden",
@@ -280,7 +280,7 @@ final class Copy {
         map.put("controls.section_summary", "C-stick / ZL / ZR, sticks, touch, and how to open pause");
         map.put("system.section_summary", "Console name and aes_keys for .cia");
         map.put("app.section_summary", "Theme, updates, haptics, motion, and how the launcher feels");
-        map.put("app.theme", "Classic is Orchard Mist. Black, Paper, and Contours change the launcher wallpaper and colours.");
+        map.put("app.theme", "Classic is Orchard Mist. Pick Black, Paper, Contours, Game art, or Custom.");
         map.put("help.section_summary", "Shortcuts, Back behaviour, readiness, and logs");
         map.put("about.section_summary", "Versions, credits, and what this app is built on");
         map.put("advanced.section_summary", "Speed hacks for every game unless overridden");

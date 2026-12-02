@@ -9,9 +9,11 @@ final class ThemeIds {
     static final String BLACK = "black";
     static final String PAPER = "paper";
     static final String CONTOURS = "contours";
+    static final String GAMEART = "gameart";
+    static final String CUSTOM = "custom";
 
-    /** Theme page / picker order (Wave 3B). */
-    static final String[] ALL = {CLASSIC, BLACK, PAPER, CONTOURS};
+    /** Theme page order (Wave 3C). */
+    static final String[] ALL = {CLASSIC, BLACK, PAPER, CONTOURS, GAMEART, CUSTOM};
 
     enum Role {
         BG("anBg"),
@@ -50,6 +52,8 @@ final class ThemeIds {
             case BLACK: return "Black";
             case PAPER: return "Paper";
             case CONTOURS: return "Contours";
+            case GAMEART: return "Game art";
+            case CUSTOM: return "Custom";
             default: return "Classic";
         }
     }
@@ -59,6 +63,8 @@ final class ThemeIds {
             case BLACK: return "True black, and nothing moves.";
             case PAPER: return "Light and calm, the same day and night.";
             case CONTOURS: return "The lines of a map, standing still.";
+            case GAMEART: return "The game you are on fills both screens, softly blurred.";
+            case CUSTOM: return "Your own colour, with your accent.";
             default:
                 return "Orchard Mist — mist surfaces and apricot CTAs. Follows Android dark mode.";
         }
@@ -69,38 +75,38 @@ final class ThemeIds {
             case BLACK: return "Black";
             case PAPER: return "Paper";
             case CONTOURS: return "Contours";
+            case GAMEART: return "GameArt";
+            case CUSTOM: return "Custom";
             default: return "Classic";
         }
     }
 
-    /** Paper (and later Custom light) ignore system night for ground. */
     static boolean forcesLight(String k) {
         return PAPER.equals(known(k));
     }
 
-    /** Whether Backdrop draws instead of the apricot grid. */
     static boolean paintsBackdrop(String k) {
         k = known(k);
-        return BLACK.equals(k) || PAPER.equals(k) || CONTOURS.equals(k);
+        return BLACK.equals(k) || PAPER.equals(k) || CONTOURS.equals(k)
+                || GAMEART.equals(k) || CUSTOM.equals(k);
     }
 
-    /** Themes that need Choreographer frames for Backdrop (none of B's static set). */
+    /** Themes that need Choreographer frames for Backdrop. */
     static boolean backdropMoves(String k) {
-        return false;
+        return GAMEART.equals(known(k));
     }
 
-    /** Classic Orchard Mist ints; {@code dark} = system night. */
     static int classic(Role role, boolean dark) {
         return colour(role, CLASSIC, dark);
     }
 
-    /** Palette ints for JDK / attr miss. */
     static int colour(Role role, String themeKey, boolean dark) {
         if (role == null) return dark ? 0xFFF5F1EA : 0xFF14110F;
         String k = known(themeKey);
         if (BLACK.equals(k)) return black(role);
         if (PAPER.equals(k)) return paper(role);
         if (CONTOURS.equals(k)) return contours(role);
+        if (GAMEART.equals(k) || CUSTOM.equals(k)) return gameart(role);
         return orchard(role, dark);
     }
 
@@ -185,6 +191,27 @@ final class ThemeIds {
             case DANGER_TINT: return 0xFF3A1D1B;
             case WARN_TINT: return 0xFF352A18;
             default: return 0xFFECEFEA;
+        }
+    }
+
+    private static int gameart(Role role) {
+        switch (role) {
+            case BG: return 0xFF0E0D0C;
+            case CARD: return 0xFF1A1816;
+            case CARD_STROKE: return 0xFF2E2A26;
+            case TINT: return 0xFF24201C;
+            case BANANA: return 0xFFFFD43B;
+            case BANANA_DEEP: return 0xFFF2B705;
+            case ON_BANANA: return 0xFF3B2611;
+            case TEXT: return 0xFFF7F2EA;
+            case TEXT_2: return 0xFFB8AFA3;
+            case ACCENT: return 0xFFFFD43B;
+            case LEAF: return 0xFF7FC79A;
+            case ON_LEAF: return 0xFF0E2117;
+            case DANGER: return 0xFFFF8A65;
+            case DANGER_TINT: return 0xFF2B1510;
+            case WARN_TINT: return 0xFF2B2311;
+            default: return 0xFFF7F2EA;
         }
     }
 }

@@ -224,6 +224,17 @@ public final class Launcher extends Activity {
         bananaBackground.setRunning(true);
         body.addView(bananaBackground, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        GameArt.setIcons(new GameArt.Icons() {
+            @Override public File iconFor(String titleId) {
+                File folder = findGame(titleId);
+                if (folder == null) return null;
+                File icon = new File(folder, "icon.png");
+                return icon.isFile() ? icon : null;
+            }
+            @Override public String latestTitleId() {
+                return RecentGames.latest(Launcher.this);
+            }
+        });
         libraryPage = new LibraryPage(this,
                 new LibraryPage.Model("", libraryFilter, "", "", Collections.emptyList()),
                 new LibraryPage.Callbacks() {
@@ -247,6 +258,7 @@ public final class Launcher extends Activity {
                         selectedDump = null;
                         File folder = findGame(gameId);
                         if (folder != null) selectGame(folder);
+                        GameArt.focus(gameId);
                     }
 
                     @Override public void onGameOptions(String gameId) {
@@ -4869,6 +4881,10 @@ public final class Launcher extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == ThemePage.REQUEST) {
+            if (result == RESULT_OK) recreate();
+            return;
+        }
         if (request == PICK_STORAGE_FOLDER) {
             if (result != RESULT_OK || data == null || data.getData() == null) {
                 pendingFolderKind = null;
@@ -5409,7 +5425,7 @@ public final class Launcher extends Activity {
                 } else if ("check-app-update".equals(actionId)) {
                     update();
                 } else if ("theme".equals(actionId)) {
-                    showThemeStub();
+                    ThemePage.open(Launcher.this);
                 } else if ("quick-menu-button".equals(actionId)) {
                     QuickButton.row(Launcher.this, () -> showDevice(true));
                 } else if ("install-gpu-driver".equals(actionId)) {
@@ -7005,28 +7021,6 @@ public final class Launcher extends Activity {
         } catch (NumberFormatException error) {
             return 0;
         }
-    }
-
-    /** Settings › App › Theme picker (full ThemePage arrives in Themes C). */
-    private void showThemeStub() {
-        String current = Themes.current(this);
-        String[] labels = new String[ThemeIds.ALL.length];
-        int checked = 0;
-        for (int i = 0; i < ThemeIds.ALL.length; i++) {
-            String k = ThemeIds.ALL[i];
-            labels[i] = Themes.name(k);
-            if (k.equals(current)) checked = i;
-        }
-        new android.app.AlertDialog.Builder(PocketUi.dialogContext(this))
-                .setTitle("Theme")
-                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
-                    String next = ThemeIds.ALL[which];
-                    Themes.choose(this, next);
-                    dialog.dismiss();
-                    recreate();
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
     }
 
     private void update() {

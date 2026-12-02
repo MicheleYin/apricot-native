@@ -26,6 +26,11 @@ final class Backdrop {
         LINE.setStrokeCap(Paint.Cap.ROUND);
     }
 
+    private static final java.util.Set<View> SHOWN =
+            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    private static final android.os.Handler MAIN =
+            new android.os.Handler(android.os.Looper.getMainLooper());
+
     private static final LinkedHashMap<String, Object> MADE =
             new LinkedHashMap<String, Object>(16, 0.75f, true) {
                 @Override protected boolean removeEldestEntry(Entry<String, Object> e) {
@@ -35,10 +40,23 @@ final class Backdrop {
 
     private Backdrop() {}
 
+    static void watch(View v) {
+        if (v != null) SHOWN.add(v);
+    }
+
+    static void redraw() {
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+            MAIN.post(Backdrop::redraw);
+            return;
+        }
+        for (View v : SHOWN) v.invalidate();
+    }
+
     /** @return true when this theme drew the background (skip apricot grid). */
     static boolean draw(View v, Canvas c) {
         String k = Themes.current(v.getContext());
         if (!ThemeIds.paintsBackdrop(k)) return false;
+        SHOWN.add(v);
         int w = v.getWidth(), h = v.getHeight();
         if (w == 0 || h == 0) return true;
         float d = v.getResources().getDisplayMetrics().density;
@@ -50,7 +68,7 @@ final class Backdrop {
             fw = f[2];
             fh = f[3];
         }
-        paint(c, k, ox, oy, fw, fh, w / d, h / d, d,
+        paint(c, v.getContext(), k, ox, oy, fw, fh, w / d, h / d, d,
                 AnimationUtils.currentAnimationTimeMillis() / 1000.0);
         return true;
     }
@@ -60,6 +78,7 @@ final class Backdrop {
         Context c = v.getContext();
         String k = Themes.current(c);
         if (ThemeIds.CLASSIC.equals(k)) return Motion.on();
+        if (ThemeIds.GAMEART.equals(k) && GameArt.fading()) return true;
         if (!ThemeIds.backdropMoves(k)) return false;
         return Motion.on();
     }
@@ -69,7 +88,7 @@ final class Backdrop {
         return ThemeIds.CLASSIC.equals(Themes.current(v.getContext()));
     }
 
-    static void paint(Canvas c, String k, float ox, float oy, float fw, float fh,
+    static void paint(Canvas c, Context ctx, String k, float ox, float oy, float fw, float fh,
             float vw, float vh, float d, double t) {
         c.save();
         c.scale(d, d);
@@ -83,10 +102,15 @@ final class Backdrop {
                 paper(c, ox, oy, vw, vh, d);
                 break;
             case ThemeIds.CONTOURS:
-                // Contours sit on slate; fill first so rings read.
                 FILL.setColor(0xFF12171A);
                 c.drawRect(0, 0, fw, fh, FILL);
                 contours(c, fw, fh);
+                break;
+            case ThemeIds.GAMEART:
+                GameArt.paint(c, ctx, ox, oy, vw, vh);
+                break;
+            case ThemeIds.CUSTOM:
+                CustomTheme.paint(c, ctx, ox, oy, fw, fh, vw, vh);
                 break;
             default:
                 break;
