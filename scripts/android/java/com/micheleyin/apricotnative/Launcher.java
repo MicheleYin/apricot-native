@@ -3257,18 +3257,21 @@ public final class Launcher extends Activity {
 
     /** Show support details for this title, never a compatibility estimate. */
     private void showGameHelp(File folder) {
-        ScrollView details = new ScrollView(this);
-        TextView summary = text(gameDiagnosticSummary(folder), (int) PocketUi.TEXT_BODY, Color.WHITE);
-        summary.setPadding(dp(PocketUi.SPACE_6), dp(PocketUi.SPACE_3),
-                dp(PocketUi.SPACE_6), dp(PocketUi.SPACE_3));
-        details.addView(summary);
-        PocketUi.dialog(this)
-                .setTitle("Help & report: " + name(folder))
-                .setView(details)
-                .setPositiveButton("Copy report", (dialog, which) -> copyLogs(folder))
-                .setNeutralButton("Share report", (dialog, which) -> shareGameReport(folder))
-                .setNegativeButton("Close", null)
-                .show();
+        LinearLayout content = PocketUi.page(this);
+        content.addView(PocketUi.section(this, "Diagnostics"));
+        content.addView(PocketUi.small(this, GameHelp.area(GamePage.AREA_HELP)),
+                PocketUi.gapTop(this, PocketUi.SPACE_2));
+        TextView summary = text(gameDiagnosticSummary(folder),
+                (int) PocketUi.TEXT_BODY, PocketUi.textColor(this));
+        summary.setTextIsSelectable(true);
+        summary.setPadding(dp(PocketUi.SPACE_3), dp(PocketUi.SPACE_2),
+                dp(PocketUi.SPACE_3), dp(PocketUi.SPACE_2));
+        content.addView(summary, PocketUi.gapTop(this, PocketUi.SPACE_2));
+        content.addView(PocketUi.button(this, "Copy report", PocketUi.Kind.TONAL,
+                view -> copyLogs(folder)), PocketUi.gapTop(this, PocketUi.SPACE_2));
+        content.addView(PocketUi.button(this, "Share report", PocketUi.Kind.QUIET,
+                view -> shareGameReport(folder)), PocketUi.gapTop(this, PocketUi.SPACE_1));
+        showGameAreaPage(folder, GamePage.AREA_HELP, content);
     }
 
     private String gameDiagnosticSummary(File folder) {
