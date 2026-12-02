@@ -144,8 +144,184 @@ fn row(
         "value": value.into(),
         "followsDefault": follows_default,
         "requiresRestart": requires_restart(id),
+        "help": setting_help(id),
         "choices": choices.into_iter().map(|choice| json!({"label": choice.label, "value": choice.value})).collect::<Vec<_>>(),
     })
+}
+
+/// Short blurbs for the Java pause sheet and second-display explain panel.
+/// Keep in step with `menu::help` / `menu::TOGGLES` without matching every word.
+fn setting_help(id: &str) -> &'static str {
+    if let Some(key) = id.strip_prefix("advanced:") {
+        return advanced_help(key);
+    }
+    // Pause / game sheets use both bare ids and `global:` for shared Settings.
+    let key = id.strip_prefix("global:").unwrap_or(id);
+    match key {
+        "screens" => {
+            "Off keeps both screens on the main panel. Bottom or Top sends that screen to the companion display."
+        }
+        "layout" => "Where the screens go on the main panel when Secondary display is Off.",
+        "aspect" => {
+            "Shape of the screens: original, integer, ratios, stretch to fill, or crop."
+        }
+        "stretched" => {
+            "With a screen on each display: letterbox to keep shape, or stretch panels to fill."
+        }
+        "resolution" => "How sharp the 3D is drawn. Higher uses more GPU. Restart after changing.",
+        "smooth" => "Filters pixels when scaling. Off keeps sharp (sometimes uneven) pixels.",
+        "interpolate_to" => "Fills in frames between the game's, up to 30 or 60 a second.",
+        "menu_bottom_screen" => "Puts the paused menu on the bottom screen when a second display is available.",
+        "show_performance" => "Live FPS, frame bars, 1% low, temp, battery and clock while playing.",
+        "show_building" => "Top-left notice while new shaders build. Off hides it; they still build.",
+        "show_saving" => "Top-right Saving notice so you keep power on until writes finish.",
+        "frame_cap" => "Max frames shown a second. Lower lasts longer and runs cooler.",
+        "power" => "CPU and GPU speed. Performance is fastest and warmest; Saver lasts longest.",
+        "touch_speed" => "Touch-cursor mode only: how fast the right stick moves the bottom-screen pointer.",
+        "cursor" => "Touch-cursor mode: show the pointer. Auto hides on two screens until you move it.",
+        "buttons" => "Nintendo or Xbox face-button layout for the same physical pads.",
+        "left_stick" => "Circle pad by default, or D-pad / touch cursor on one-stick handhelds.",
+        "dpad" => "D-pad, circle pad, or touch cursor. FN+Select (or L3+Select) cycles this in game.",
+        "right_stick" => {
+            "Default C-stick (L2/R2 = ZL/ZR). Touch cursor for bottom-screen pointing; R3 toggles."
+        }
+        "reverse_tilt_x" => {
+            "Touch-cursor mode: hold L2 + right stick to tilt. On reverses left/right."
+        }
+        "reverse_tilt_y" => {
+            "Touch-cursor mode: hold L2 + right stick to tilt. On reverses up/down."
+        }
+        "touch-controls" | "touch_controls" => {
+            "On-screen pad with C-stick, ZL and ZR. Auto hides while a gamepad is used."
+        }
+        "language" => "Console language the game is told. Games without it pick their own.",
+        "region" => "Console region the game is told. Another region's dump may want its own.",
+        "gpu_backend" => "How 3D is drawn. Auto uses OpenGL ES on Android today.",
+        "gpu_driver" => "Vulkan driver for the next start when the backend is Vulkan.",
+        _ if id.starts_with("option:") => "Profile option for this title. Default follows the profile.",
+        _ if id.starts_with("button:") => {
+            "Handheld button that presses this 3DS button. Default follows the A/B layout."
+        }
+        _ => "Default follows the global setting, this game's profile, or built-in defaults.",
+    }
+}
+
+fn advanced_help(key: &str) -> &'static str {
+    match key {
+        "skip_bottom" => {
+            "Draws the bottom screen less often while it stands still. Try Off if it flickers or goes black."
+        }
+        "skip_right_eye" => {
+            "Skips the right-eye picture (2D never shows it). Try Off if the top screen flickers."
+        }
+        "frame_skip" => {
+            "Most frames left out in a row while behind. Off is smoother and slower."
+        }
+        "shown_only" => {
+            "Skips frames the frame cap never shows. Try Off if it stutters."
+        }
+        "fast" => {
+            "Master switch for the speed hacks below. Off first when a game looks wrong."
+        }
+        "quick_checks" => {
+            "Checks pictures at a few spots only. Try Off if old pictures linger after a scene change."
+        }
+        "half_precision" => {
+            "Faster GPU color math. Try Off for banding, wrong colors or speckles."
+        }
+        "plain_math" => {
+            "Faster shape math. Try Off if shapes stretch, vanish or turn black."
+        }
+        "tile_copies" => {
+            "Moves depth between buffers on the GPU. Try Off if shadows or outlines go wrong."
+        }
+        "gpu_clears" => {
+            "Clears whole buffers on the GPU. Try Off for leftover pictures or black screens."
+        }
+        "gpu_arrays" => {
+            "Keeps shapes in GPU memory. Try Off if shapes flicker or break apart."
+        }
+        "trust_meshes" => {
+            "Reuses shapes briefly without rereading. Try Off if menus flicker or lag."
+        }
+        "trust_textures" => {
+            "Reuses textures briefly without rereading. Try Off if a texture is late to change."
+        }
+        "small_cache" => {
+            "Keeps fewer textures to save memory. Try Off if busy scenes stutter."
+        }
+        "cull" => {
+            "Skips big off-screen shapes. Try Off if things pop in at the edges."
+        }
+        "gpu_drawing" => {
+            "GPU is for play. Software is far too slow — use it only to tell GPU glitches apart."
+        }
+        "gpu_vertices" => "Where shapes are shaded. Try CPU if shapes are wrong (slower).",
+        "gpu_transfers" => {
+            "How pictures reach the screens. Try CPU for garbage or the wrong picture."
+        }
+        "gpu_texture_copies" => {
+            "Drawn pictures reused as textures. Try Memory if it freezes or reflections look wrong."
+        }
+        "in_place" => {
+            "Reads those pictures without copying. Try Off for upside-down or shifted effects."
+        }
+        "past_drawing" => {
+            "Fills a texture past its picture with the edge. Try Off for streaks or missing glow."
+        }
+        "etc1" => {
+            "Leaves compressed textures to the GPU. Try Off for blocky or wrong colors."
+        }
+        "etc1a4" => {
+            "Keeps see-through compressed textures compressed. Try Off if a title is slower than expected."
+        }
+        "generic_shaders" => {
+            "One program for every draw. Slower, but no new builds. Try On for hitches."
+        }
+        "generic_lighting" => {
+            "Same idea for lit draws only — very slow on weak GPUs. Try On only for light-change hitches."
+        }
+        "draw_ranges" => {
+            "Reads only the vertices a draw uses. Try Off if shapes are missing or broken."
+        }
+        "gpu_thread" => {
+            "Draws on its own core. Try Off for intermittent crashes or glitches (slower)."
+        }
+        "realtime_gpu" => {
+            "Time continues while the GPU draws, as on console. Try On if timing runs too fast."
+        }
+        "recompiled" => {
+            "Recompiled is for play. Interpreter is far too slow — use it to isolate recompiler crashes."
+        }
+        "exact_events" => {
+            "Runs code up to each event's exact time. Try On for freezes or stuttery sound."
+        }
+        "prewarm" => {
+            "Builds this game's known shaders at start. Try Off if it will not start."
+        }
+        "read_ahead" => {
+            "Reads recently loaded ROM parts ahead. Try Off if loading stalls."
+        }
+        "background_shaders" => {
+            "Background builds shaders with a stand-in. Try When needed for brief glitches."
+        }
+        "stand_ins" => {
+            "Stand-in draws new things plainly while shaders build. Leave out keeps frames faster."
+        }
+        "separable_shaders" => {
+            "Builds shader stages separately. Try Off if graphics glitch after a change."
+        }
+        "new3ds" => {
+            "On by default: New 3DS memory and features for titles that have a New mode. Off if slower or wrong."
+        }
+        "third_core" => {
+            "On by default: third CPU core on its own thread. Helps on 6+ cores; try Off on 4-core devices."
+        }
+        "second_core" => {
+            "Second 3DS core on its own thread. Often even; try On for a slow title."
+        }
+        _ => "Speed or graphics switch for this game. Most need a restart.",
+    }
 }
 
 fn game_settings_path(folder: &Path) -> PathBuf {
@@ -1357,6 +1533,28 @@ mod tests {
                 .find(|row| row["id"] == "advanced:fast")
                 .unwrap()["requiresRestart"],
             true
+        );
+        let fast_help = rows
+            .iter()
+            .find(|row| row["id"] == "advanced:fast")
+            .unwrap()["help"]
+            .as_str()
+            .unwrap()
+            .to_ascii_lowercase();
+        assert!(
+            fast_help.contains("speed hack"),
+            "advanced rows carry concrete help for the pause sheet: {fast_help}"
+        );
+        let stick_help = rows
+            .iter()
+            .find(|row| row["id"] == "global:right_stick")
+            .unwrap()["help"]
+            .as_str()
+            .unwrap()
+            .to_ascii_lowercase();
+        assert!(
+            stick_help.contains("c-stick") || stick_help.contains("zl"),
+            "controls rows carry concrete help: {stick_help}"
         );
         assert_eq!(
             rows.iter().find(|row| row["id"] == "language").unwrap()["requiresRestart"],

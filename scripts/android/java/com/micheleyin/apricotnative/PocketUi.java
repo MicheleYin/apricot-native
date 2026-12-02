@@ -769,8 +769,16 @@ final class PocketUi {
 
     static void choose(Activity activity, CharSequence title, String[] labels, int selected,
             ChoicePick pick) {
+        choose(activity, title, null, labels, selected, pick);
+    }
+
+    static void choose(Activity activity, CharSequence title, CharSequence message,
+            String[] labels, int selected, ChoicePick pick) {
         LinearLayout page = page(activity);
         // sheet() already sets the dialog title; skip a matching in-page heading.
+        if (message != null && message.length() > 0) {
+            page.addView(small(activity, message));
+        }
         LinearLayout card = listCard(activity);
         final AlertDialog[] open = {null};
         for (int i = 0; i < labels.length; i++) {

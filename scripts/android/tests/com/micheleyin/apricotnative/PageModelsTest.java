@@ -47,6 +47,15 @@ public final class PageModelsTest {
         setting(sections, "advanced", "advanced:frame_skip", "2", "0", "1", "2", "3");
         setting(sections, "advanced", "advanced:skip_bottom", "true", "false", "true");
         setting(sections, "advanced", "advanced:fast", "false", "false", "true");
+        check(item(sections, "advanced", "advanced:skip_bottom").description.toLowerCase()
+                        .contains("flicker"),
+                "Advanced Bottom screen skipping has a concrete help blurb");
+        check(item(sections, "advanced", "advanced:fast").description.toLowerCase()
+                        .contains("speed hack"),
+                "Advanced Speed hacks help names the master switch");
+        check(item(sections, "advanced", "advanced:new3ds").description.toLowerCase()
+                        .contains("new 3ds"),
+                "Advanced New 3DS mode help stays specific");
         check(item(sections, "advanced", "advanced-reset") instanceof PageModels.Action
                 && item(sections, "advanced", "advanced-reset").enabled,
                 "Reset advanced defaults is enabled when a global override exists");

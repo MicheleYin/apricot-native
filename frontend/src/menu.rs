@@ -37,10 +37,6 @@ const STICK_UP: u8 = 1;
 const STICK_DOWN: u8 = 2;
 const STICK_LEFT: u8 = 3;
 const STICK_RIGHT: u8 = 4;
-/// High-contrast ink for HUD / preparing drawn over the game (not the sheet).
-const HUD_TEXT: [u8; 3] = [245, 241, 234];
-const HUD_QUIET: [u8; 3] = [168, 154, 140];
-const HUD_WELL: [u8; 3] = [28, 34, 31];
 /// the face sizes in the font, the list's and the small one.
 const BIG: usize = 0;
 const SMALL: usize = 1;
@@ -97,42 +93,42 @@ const ON_OFF: [&str; 2] = ["Off", "On"];
 /// name, the setting, what off and on show as, and the help under the list.
 #[allow(clippy::type_complexity)]
 const TOGGLES: [(&str, fn(&mut Advanced) -> &mut bool, [&str; 2], &str); 36] = [
-    ("Bottom screen skipping", |a| &mut a.skip_bottom, ON_OFF, "Draws the bottom screen less often while it stands still. Try Off if it flickers, lags or goes black."),
-    ("Speed hacks", |a| &mut a.fast, ON_OFF, "Turns the ten speed hacks below on or off together. Off is the first thing to try when a game looks wrong."),
-    ("Quick surface checks", |a| &mut a.quick_checks, ON_OFF, "Checks pictures against memory at a few spots only. Try Off if old pictures or garbage stay after a scene change."),
-    ("Half-precision color", |a| &mut a.half_precision, ON_OFF, "Faster color math on the GPU. Try Off for banding, wrong colors or speckles."),
-    ("Fast vertex math", |a| &mut a.plain_math, ON_OFF, "Faster shape math. Try Off if shapes are missing, stretch into spikes or turn black."),
-    ("Depth tiles on the GPU", |a| &mut a.tile_copies, ON_OFF, "Moves depth between buffers on the GPU. Try Off if shadows, fog or outlines go wrong."),
-    ("Clears on the GPU", |a| &mut a.gpu_clears, ON_OFF, "Clears whole buffers on the GPU alone. Try Off for leftover pictures or black screens."),
+    ("Bottom screen skipping", |a| &mut a.skip_bottom, ON_OFF, "Draws the bottom screen less often while it stands still. Try Off if it flickers or goes black."),
+    ("Speed hacks", |a| &mut a.fast, ON_OFF, "Master switch for the speed hacks below. Off first when a game looks wrong."),
+    ("Quick surface checks", |a| &mut a.quick_checks, ON_OFF, "Checks pictures at a few spots only. Try Off if old pictures linger after a scene change."),
+    ("Half-precision color", |a| &mut a.half_precision, ON_OFF, "Faster GPU color math. Try Off for banding, wrong colors or speckles."),
+    ("Fast vertex math", |a| &mut a.plain_math, ON_OFF, "Faster shape math. Try Off if shapes stretch, vanish or turn black."),
+    ("Depth tiles on the GPU", |a| &mut a.tile_copies, ON_OFF, "Moves depth between buffers on the GPU. Try Off if shadows or outlines go wrong."),
+    ("Clears on the GPU", |a| &mut a.gpu_clears, ON_OFF, "Clears whole buffers on the GPU. Try Off for leftover pictures or black screens."),
     ("Vertex arrays on the GPU", |a| &mut a.gpu_arrays, ON_OFF, "Keeps shapes in GPU memory. Try Off if shapes flicker or break apart."),
-    ("Trust cached meshes", |a| &mut a.trust_meshes, ON_OFF, "Reuses shapes for a few pictures without reading them again. Try Off if things flicker, lag or menus glitch."),
-    ("Trust cached textures", |a| &mut a.trust_textures, ON_OFF, "Reuses textures for a few pictures without reading them again. Try Off if a texture is late to change."),
-    ("Small texture cache", |a| &mut a.small_cache, ON_OFF, "Keeps a quarter of the textures, to save memory. Try Off if busy scenes stutter."),
-    ("Hide scenery out of view", |a| &mut a.cull, ON_OFF, "Skips big shapes that were not on screen a moment ago. Try Off if things pop in or flicker at the edges."),
-    ("Renderer", |a| &mut a.gpu_drawing, ["Software", "GPU"], "Software is far too slow to play, for telling apart whether a glitch is the GPU's."),
-    ("Vertex shading", |a| &mut a.gpu_vertices, ["CPU", "GPU"], "Where shapes are shaded. Try CPU if shapes are wrong, it is slower."),
-    ("Display transfers", |a| &mut a.gpu_transfers, ["CPU", "GPU"], "How pictures reach the screens. Try CPU for garbage, wrong colors or the wrong picture on a screen."),
-    ("Drawn texture copies", |a| &mut a.gpu_texture_copies, ["Memory", "GPU"], "Pictures a game draws and reuses as textures. Try Memory if it crashes or freezes, or for wrong reflections."),
-    ("Drawn textures in place", |a| &mut a.in_place, ON_OFF, "Reads those pictures without copying them. Try Off for upside-down or shifted effects."),
-    ("Textures past a drawing", |a| &mut a.past_drawing, ON_OFF, "Fills a texture bigger than its picture with the picture's edge. Try Off for streaks or missing glow."),
-    ("Compressed textures", |a| &mut a.etc1, ON_OFF, "Leaves compressed textures to the GPU. Try Off for blocky or wrongly colored textures."),
-    ("Generic shaders", |a| &mut a.generic_shaders, ON_OFF, "One program for every draw rather than one each. Slower to draw, but nothing new to build. Try On for hitches."),
-    ("Generic lighting", |a| &mut a.generic_lighting, ON_OFF, "The same for lit draws only, very slow on the R36S. Try On only for hitches when lights change."),
+    ("Trust cached meshes", |a| &mut a.trust_meshes, ON_OFF, "Reuses shapes briefly without rereading. Try Off if menus flicker or lag."),
+    ("Trust cached textures", |a| &mut a.trust_textures, ON_OFF, "Reuses textures briefly without rereading. Try Off if a texture is late to change."),
+    ("Small texture cache", |a| &mut a.small_cache, ON_OFF, "Keeps fewer textures to save memory. Try Off if busy scenes stutter."),
+    ("Hide scenery out of view", |a| &mut a.cull, ON_OFF, "Skips big off-screen shapes. Try Off if things pop in at the edges."),
+    ("Renderer", |a| &mut a.gpu_drawing, ["Software", "GPU"], "GPU is for play. Software is far too slow — use it only to tell GPU glitches apart."),
+    ("Vertex shading", |a| &mut a.gpu_vertices, ["CPU", "GPU"], "Where shapes are shaded. Try CPU if shapes are wrong (slower)."),
+    ("Display transfers", |a| &mut a.gpu_transfers, ["CPU", "GPU"], "How pictures reach the screens. Try CPU for garbage or the wrong picture."),
+    ("Drawn texture copies", |a| &mut a.gpu_texture_copies, ["Memory", "GPU"], "Drawn pictures reused as textures. Try Memory if it freezes or reflections look wrong."),
+    ("Drawn textures in place", |a| &mut a.in_place, ON_OFF, "Reads those pictures without copying. Try Off for upside-down or shifted effects."),
+    ("Textures past a drawing", |a| &mut a.past_drawing, ON_OFF, "Fills a texture past its picture with the edge. Try Off for streaks or missing glow."),
+    ("Compressed textures", |a| &mut a.etc1, ON_OFF, "Leaves compressed textures to the GPU. Try Off for blocky or wrong colors."),
+    ("Generic shaders", |a| &mut a.generic_shaders, ON_OFF, "One program for every draw. Slower, but no new builds. Try On for hitches."),
+    ("Generic lighting", |a| &mut a.generic_lighting, ON_OFF, "Same idea for lit draws only — very slow on weak GPUs. Try On only for light-change hitches."),
     ("Vertex ranges", |a| &mut a.draw_ranges, ON_OFF, "Reads only the vertices a draw uses. Try Off if shapes are missing or broken."),
-    ("GPU thread", |a| &mut a.gpu_thread, ON_OFF, "Draws on a core of its own. Try Off for crashes or glitches that come and go, it is slower."),
-    ("Real-time GPU", |a| &mut a.realtime_gpu, ON_OFF, "Time goes on while the GPU draws, as on the console. Try On if the game runs too fast or its timing is off."),
-    ("CPU", |a| &mut a.recompiled, ["Interpreter", "Recompiled"], "The interpreter is far too slow to play, for telling apart a crash of the recompiled code."),
-    ("Exact event timing", |a| &mut a.exact_events, ON_OFF, "Runs the game's code up to each event's exact time. Try On for freezes or sound that stutters, it is a little slower."),
-    ("Shader prewarm", |a| &mut a.prewarm, ON_OFF, "Builds the shaders this game used before while it starts. Try Off if it will not start."),
-    ("ROM read-ahead", |a| &mut a.read_ahead, ON_OFF, "Reads the parts of the game it loaded last time ahead. Try Off if loading stalls."),
-    ("Shader compiling", |a| &mut a.background_shaders, ["When needed", "Background"], "Background builds new shaders with no pause, a stand-in drawn meanwhile. Try When needed for brief glitches."),
-    ("Skip the right eye", |a| &mut a.skip_right_eye, ON_OFF, "Leaves out the right eye's picture, which 2D never shows. Try Off if the top screen flickers or is wrong."),
-    ("Draw only shown frames", |a| &mut a.shown_only, ON_OFF, "Leaves out the frames the frame cap never shows, easing the GPU. Try Off if it stutters."),
-    ("Compressed alpha textures", |a| &mut a.etc1a4, ON_OFF, "Keeps see-through compressed textures compressed too. Try Off if a game runs slower than on 0.4.0."),
+    ("GPU thread", |a| &mut a.gpu_thread, ON_OFF, "Draws on its own core. Try Off for intermittent crashes or glitches (slower)."),
+    ("Real-time GPU", |a| &mut a.realtime_gpu, ON_OFF, "Time continues while the GPU draws, as on console. Try On if timing runs too fast."),
+    ("CPU", |a| &mut a.recompiled, ["Interpreter", "Recompiled"], "Recompiled is for play. Interpreter is far too slow — use it to isolate recompiler crashes."),
+    ("Exact event timing", |a| &mut a.exact_events, ON_OFF, "Runs code up to each event's exact time. Try On for freezes or stuttery sound."),
+    ("Shader prewarm", |a| &mut a.prewarm, ON_OFF, "Builds this game's known shaders at start. Try Off if it will not start."),
+    ("ROM read-ahead", |a| &mut a.read_ahead, ON_OFF, "Reads recently loaded ROM parts ahead. Try Off if loading stalls."),
+    ("Shader compiling", |a| &mut a.background_shaders, ["When needed", "Background"], "Background builds shaders with a stand-in. Try When needed for brief glitches."),
+    ("Skip the right eye", |a| &mut a.skip_right_eye, ON_OFF, "Skips the right-eye picture (2D never shows it). Try Off if the top screen flickers."),
+    ("Draw only shown frames", |a| &mut a.shown_only, ON_OFF, "Skips frames the frame cap never shows. Try Off if it stutters."),
+    ("Compressed alpha textures", |a| &mut a.etc1a4, ON_OFF, "Keeps see-through compressed textures compressed. Try Off if a title is slower than expected."),
     ("New 3DS mode", |a| &mut a.new3ds, ON_OFF, "On by default: New 3DS memory and features for titles that have a New mode. Off if slower or wrong."),
-    ("While shaders build", |a| &mut a.stand_ins, ["Leave out", "Stand-in"], "Stand-in draws new things plainly at once while their shaders build, no pop-in. Leave out keeps frames faster."),
+    ("While shaders build", |a| &mut a.stand_ins, ["Leave out", "Stand-in"], "Stand-in draws new things plainly while shaders build. Leave out keeps frames faster."),
     ("New 3DS third core", |a| &mut a.third_core, ON_OFF, "On by default: third CPU core on its own thread. Helps on 6+ cores; try Off on 4-core devices."),
-    ("3DS second core", |a| &mut a.second_core, ON_OFF, "A game's second core on a core of its own. About even for most games in tests, a few may gain: try it on a slow one."),
+    ("3DS second core", |a| &mut a.second_core, ON_OFF, "Second 3DS core on its own thread. Often even; try On for a slow title."),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -550,9 +546,9 @@ fn help(field: Field, profile: &Profile) -> &str {
         Field::Stretch => "With a screen on each display: letterbox to keep shape, or stretch one/both panels to fill (no bars, out of shape).",
         Field::Interpolate => "Fills in pictures halfway between a game's, up to 30 or 60 a second.",
         Field::MenuBottomScreen => "Puts the paused menu on the bottom screen, when a second screen is available.",
-        Field::ShowPerformance => "Peanuts-style performance pill: FPS, frame bars, 1% low, temp, battery and clock while playing.",
-        Field::ShowBuilding => "The box in the top left corner while new shaders build. Off hides it, they still build.",
-        Field::ShowSaving => "The word in the top right corner while the game saves, to leave the power on. Off hides it.",
+        Field::ShowPerformance => "Live FPS, frame bars, 1% low, temp, battery and clock while playing.",
+        Field::ShowBuilding => "Top-left notice while new shaders build. Off hides it; they still build.",
+        Field::ShowSaving => "Top-right Saving notice so you keep power on until writes finish.",
         Field::Rotation => "Turns the picture for a screen that shows it the wrong way round. Takes effect when the game starts again.",
         Field::FrameCap => "The most pictures shown a second. Lower lasts longer and runs cooler.",
         Field::Power => "How fast the CPU and GPU run. Performance is fastest and warmest, Saver lasts longest.",
@@ -921,30 +917,118 @@ impl Menu {
     }
 }
 
+/// Rounded Orchard Mist chip (PocketUi card fill + stroke) for toasts over the game.
+fn mist_chip(canvas: &mut Canvas, left: f32, top: f32, right: f32, bottom: f32) {
+    let height = (bottom - top).max(1.0);
+    let radius = (height * 0.5).min(12.0);
+    let fill = rgba(SHEET, 235);
+    let stroke = rgba(CHIP, 255);
+    canvas.fill([left + radius, top, right - radius, bottom], fill);
+    canvas.fill([left, top + radius, right, bottom - radius], fill);
+    canvas.disc([left + radius, top + radius], radius, fill);
+    canvas.disc([right - radius, top + radius], radius, fill);
+    canvas.disc([left + radius, bottom - radius], radius, fill);
+    canvas.disc([right - radius, bottom - radius], radius, fill);
+    // Apricot accent bar, same cue as PocketUi focus / CTA.
+    let bar_top = top + radius.min(6.0);
+    let bar_bottom = bottom - radius.min(6.0);
+    if bar_bottom > bar_top + 2.0 {
+        canvas.fill([left + 3.0, bar_top, left + 6.0, bar_bottom], rgba(ACCENT, 255));
+    }
+    canvas.outline([left, top, right, bottom], 1.0, stroke);
+}
+
+fn mist_chip_label(canvas: &mut Canvas, text: &str, left: f32, top: f32, right_align: bool, width: f32) {
+    let pad_x = 14.0;
+    let pad_y = 8.0;
+    let text_w = canvas.measure(BIG, text);
+    let chip_w = text_w + pad_x * 2.0 + 4.0;
+    let chip_h = 28.0;
+    let (x0, x1) = if right_align {
+        let right = width - 8.0;
+        (right - chip_w, right)
+    } else {
+        (left, left + chip_w)
+    };
+    mist_chip(canvas, x0, top, x1, top + chip_h);
+    let text_x = if right_align {
+        x1 - pad_x
+    } else {
+        x0 + pad_x + 4.0
+    };
+    canvas.text(BIG, text, text_x, top + pad_y - 1.0, rgba(TEXT, 255), right_align);
+}
+
 /// the screen a start shows while it builds the shaders the game's list
 /// and the kit's precache list hold, how many of how many and about how
 /// long is left, before the game itself.
 pub fn preparing(canvas: &mut Canvas, (width, height): (u32, u32), done: usize, total: usize, remaining: Option<std::time::Duration>, loading: bool) {
     let (width, height) = (width as f32, height as f32);
-    let centred = |canvas: &mut Canvas, size: usize, text: &str, y: f32, color: [u8; 3]| canvas.text(size, text, (width - canvas.measure(size, text)) / 2.0, y, rgba(color, 255), false);
     let [logo_width, logo_height] = Canvas::logo_size();
-    canvas.logo(((width - logo_width) / 2.0).round(), height / 2.0 - 52.0 - logo_height, rgba(HUD_TEXT, 255));
-    centred(canvas, BIG, if loading { "Loading shaders" } else { "Preparing shaders" }, height / 2.0 - 40.0, HUD_TEXT);
-    let (left, right, top) = (width * 0.2, width * 0.8, height / 2.0);
-    canvas.fill([left, top, right, top + 10.0], rgba(HUD_WELL, 255));
-    canvas.fill([left, top, left + (right - left) * done as f32 / total.max(1) as f32, top + 10.0], rgba(ACCENT, 255));
+    let card_w = (width * 0.72).clamp(280.0, 420.0);
+    let card_h = 132.0;
+    let stack_h = logo_height + 12.0 + card_h;
+    let stack_top = ((height - stack_h) / 2.0).round();
+    let x0 = ((width - card_w) / 2.0).round();
+    let y0 = stack_top + logo_height + 12.0;
+    let x1 = x0 + card_w;
+    let y1 = y0 + card_h;
+    // Soft scrim so the light card stays readable over any game art.
+    canvas.fill([0.0, 0.0, width, height], rgba([20, 17, 15], 110));
+    canvas.logo(
+        ((width - logo_width) / 2.0).round(),
+        stack_top,
+        rgba(SHEET, 255),
+    );
+    mist_chip(canvas, x0, y0, x1, y1);
+
+    let centred = |canvas: &mut Canvas, size: usize, text: &str, y: f32, color: [u8; 3]| {
+        canvas.text(
+            size,
+            text,
+            x0 + (card_w - canvas.measure(size, text)) / 2.0,
+            y,
+            rgba(color, 255),
+            false,
+        )
+    };
+    centred(
+        canvas,
+        BIG,
+        if loading {
+            "Loading shaders"
+        } else {
+            "Preparing shaders"
+        },
+        y0 + 16.0,
+        TEXT,
+    );
+    let bar_left = x0 + 24.0;
+    let bar_right = x1 - 24.0;
+    let bar_top = y0 + 42.0;
+    canvas.fill([bar_left, bar_top, bar_right, bar_top + 10.0], rgba(ROW_BG, 255));
+    canvas.outline([bar_left, bar_top, bar_right, bar_top + 10.0], 1.0, rgba(CHIP, 255));
+    canvas.fill(
+        [
+            bar_left,
+            bar_top,
+            bar_left + (bar_right - bar_left) * done as f32 / total.max(1) as f32,
+            bar_top + 10.0,
+        ],
+        rgba(ACCENT, 255),
+    );
     let count = match remaining.map(|time| time.as_secs()) {
         Some(seconds @ 60..) => format!("{done} of {total}, about {} min left", seconds.div_ceil(60)),
         Some(seconds) => format!("{done} of {total}, about {} s left", seconds.max(1)),
         None => format!("{done} of {total}"),
     };
-    centred(canvas, SMALL, &count, top + 22.0, HUD_QUIET);
+    centred(canvas, SMALL, &count, bar_top + 16.0, QUIET);
     if loading {
-        centred(canvas, SMALL, "The ones built before, a few seconds every start", top + 44.0, HUD_QUIET);
-        centred(canvas, SMALL, "Press B to skip the rest, which load as you play", top + 80.0, HUD_TEXT);
+        centred(canvas, SMALL, "Saved shaders — a few seconds each start", bar_top + 36.0, QUIET);
+        centred(canvas, SMALL, "Press B to skip; the rest load as you play", bar_top + 54.0, TEXT);
     } else {
-        centred(canvas, SMALL, "Only on a first start, or when the game used new ones last time", top + 44.0, HUD_QUIET);
-        centred(canvas, SMALL, "Press B to skip the rest, which build as you play", top + 80.0, HUD_TEXT);
+        centred(canvas, SMALL, "First start, or after new shaders last time", bar_top + 36.0, QUIET);
+        centred(canvas, SMALL, "Press B to skip; the rest build as you play", bar_top + 54.0, TEXT);
     }
 }
 
@@ -975,11 +1059,12 @@ impl Status {
 
     pub fn draw(&self, canvas: &mut Canvas, (width, height): (u32, u32)) {
         let (width, _height) = (width as f32, height as f32);
-        let backing = rgba([0, 0, 0], 160);
         if let Some(note) = self.note {
-            let half = canvas.measure(BIG, note) / 2.0 + 6.0;
-            canvas.fill([width / 2.0 - half, 8.0, width / 2.0 + half, 32.0], backing);
-            canvas.text(BIG, note, width / 2.0 - half + 6.0, 11.0, rgba(HUD_TEXT, 255), false);
+            let text_w = canvas.measure(BIG, note);
+            let chip_w = text_w + 32.0;
+            let left = ((width - chip_w) / 2.0).round();
+            mist_chip(canvas, left, 8.0, left + chip_w, 36.0);
+            canvas.text(BIG, note, left + 16.0, 15.0, rgba(TEXT, 255), false);
         }
         if let Some((building, (stand_ins, of))) = self.building {
             // the generic shaders a first run, or the first after an update,
@@ -989,12 +1074,10 @@ impl Status {
             } else {
                 format!("Building shaders ({building})")
             };
-            canvas.fill([8.0, 8.0, 20.0 + canvas.measure(BIG, &line), 32.0], backing);
-            canvas.text(BIG, &line, 14.0, 11.0, rgba(HUD_TEXT, 255), false);
+            mist_chip_label(canvas, &line, 8.0, 8.0, false, width);
         }
         if self.saving {
-            canvas.fill([width - 20.0 - canvas.measure(BIG, "Saving"), 8.0, width - 8.0, 32.0], backing);
-            canvas.text(BIG, "Saving", width - 14.0, 11.0, rgba(HUD_TEXT, 255), true);
+            mist_chip_label(canvas, "Saving", 0.0, 8.0, true, width);
         }
     }
 }

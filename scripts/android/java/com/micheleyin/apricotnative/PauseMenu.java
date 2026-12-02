@@ -291,8 +291,8 @@ final class PauseMenu {
             LinearLayout page = PocketUi.page(activity);
             // Dialog title is already "Advanced".
             page.addView(PocketUi.small(activity,
-                            "Most of these need a restart. Reset advanced clears this game's "
-                                    + "overrides so Settings › Advanced applies again."));
+                            "Most need a restart. Reset advanced clears this game's overrides "
+                                    + "so Settings › Advanced applies again."));
             Map<String, List<JSONObject>> grouped = new LinkedHashMap<>();
             for (int i = 0; i < rows.length(); i++) {
                 JSONObject row = rows.getJSONObject(i);
@@ -367,11 +367,13 @@ final class PauseMenu {
         }
         final int[] selected = { selectedIndex };
         String shown = displayValue(follows, choiceLabels, choiceValues, selected[0], false);
+        String help = row.optString("help", "").trim();
         String icon = iconFor(id, row.getString("section"));
         PocketUi.Setting[] hold = new PocketUi.Setting[1];
         hold[0] = PocketUi.setting(activity, icon, label, view -> {
             MenuFeel.select(view);
-            PocketUi.choose(activity, label, choiceLabels.toArray(new String[0]), selected[0],
+            PocketUi.choose(activity, label, help.isEmpty() ? null : help,
+                    choiceLabels.toArray(new String[0]), selected[0],
                     which -> {
                         boolean ok = GameSettingsBridge.set(
                                 folder.getAbsolutePath(),
@@ -406,6 +408,9 @@ final class PauseMenu {
                         }
                     });
         }).chevron(activity).value(shown);
+        if (!help.isEmpty()) {
+            hold[0].view.setContentDescription(label + ". " + help + " Current: " + shown);
+        }
         return hold[0];
     }
 

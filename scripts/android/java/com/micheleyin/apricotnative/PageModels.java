@@ -415,16 +415,16 @@ final class PageModels {
                         choices("Off", "0", "Up to 30 fps", "30", "Up to 60 fps", "60"),
                         "frame interpolation fps", true),
                 setting("show_performance", "Performance HUD",
-                        "Peanuts-style performance pill: FPS, frame bars, 1% low, temp, battery and clock while playing.",
+                        "Live FPS, frame bars, 1% low, temp, battery and clock while playing.",
                         values.settingValue("show_performance"),
                         choices("Off", "false", "On", "true"),
                         "performance hud fps battery clock temperature", true),
                 setting("show_building", "Shader popup",
-                        "Shows a popup while new shaders build.",
+                        "Top-left notice while new shaders build. Off hides it; they still build.",
                         values.settingValue("show_building"),
                         choices("Off", "false", "On", "true"), "shader building popup", true),
                 setting("show_saving", "Saving popup",
-                        "Shows a notice while the game saves.",
+                        "Top-right Saving notice so you keep power on until writes finish.",
                         values.settingValue("show_saving"),
                         choices("Off", "false", "On", "true"), "saving popup", true)));
 
@@ -460,25 +460,25 @@ final class PageModels {
                                 "Touch cursor", "Touch"),
                         "dpad circle pad touch cursor select", true),
                 setting("right_stick", "Right stick",
-                        "Default: C-stick for New 3DS (L2 = ZL, R2 = ZR). Switch to Touch cursor for bottom-screen pointing (then R2 touches). R3 toggles this while playing.",
+                        "Default C-stick (L2/R2 = ZL/ZR). Touch cursor for bottom-screen pointing; R3 toggles while playing.",
                         values.settingValue("right_stick"),
                         choices("C-stick + ZL/ZR", "CStick", "Touch cursor", "Cursor"),
                         "right stick c-stick zl zr touch cursor r3 new 3ds", true),
                 setting("reverse_tilt_x", "Reverse tilt X",
-                        "In Touch cursor mode, hold L2 and move the right stick to tilt the console. On reverses left/right. (In C-stick mode L2 is ZL, so tilt uses the device gyro instead.)",
+                        "Touch-cursor mode: hold L2 + right stick to tilt. On reverses left/right. (C-stick mode: L2 is ZL.)",
                         values.settingValue("reverse_tilt_x"),
                         choices("Off", "false", "On", "true"), "reverse tilt horizontal l2", true),
                 setting("reverse_tilt_y", "Reverse tilt Y",
-                        "In Touch cursor mode, hold L2 and move the right stick to tilt. On reverses up/down.",
+                        "Touch-cursor mode: hold L2 + right stick to tilt. On reverses up/down.",
                         values.settingValue("reverse_tilt_y"),
                         choices("Off", "false", "On", "true"), "reverse tilt vertical l2", true),
                 setting("touch-controls", "Touch controls",
-                        "On-screen buttons, circle pad, C-stick, ZL and ZR. Auto hides them while a gamepad is connected or used. Edit layout from the in-game pause menu.",
+                        "On-screen pad with C-stick, ZL and ZR. Auto hides while a gamepad is used. Edit from pause.",
                         touchControlsValue(values.touchControls),
                         choices("Auto", "auto", "On", "true", "Off", "false"),
                         "buttons circle pad c-stick zl zr gamepad auto", true),
                 setting("panel-pad", "Controller: pause menu",
-                        "How a gamepad opens the in-game Settings sheet: Android Back/Home, hold Select+Start, both, or neither. Separates pause from the 3DS Start/Select buttons.",
+                        "How a gamepad opens pause: Back/Home, hold Select+Start, both, or neither.",
                         values.settingValue("panel_pad").isEmpty() ? "0" : values.settingValue("panel_pad"),
                         choices(
                                 "Home / Back, or hold Select and Start", "0",
@@ -487,7 +487,7 @@ final class PageModels {
                                 "Off", "3"),
                         "controller pause menu home select start hold", true),
                 new Action("quick-menu-button", "Quick menu button",
-                        "Optional extra pad button that opens pause (handy on AYN Thor when Home/Back is awkward).",
+                        "Extra pad button that opens pause (handy on AYN Thor when Home/Back is awkward).",
                         "quick menu button controller thor pause", true)));
         sections.add(section("system", "3DS system", "console",
                 "Console name and aes_keys for .cia",
@@ -635,16 +635,84 @@ final class PageModels {
     }
 
     private static Map<String, String> advancedHelp() {
+        // Keep aligned with frontend menu::TOGGLES / game_settings::advanced_help.
         Map<String, String> help = new LinkedHashMap<>();
+        help.put("skip_bottom",
+                "Draws the bottom screen less often while it stands still. Try Off if it flickers or goes black.");
+        help.put("skip_right_eye",
+                "Skips the right-eye picture (2D never shows it). Try Off if the top screen flickers.");
+        help.put("frame_skip",
+                "Most frames left out in a row while behind. Off is smoother and slower.");
+        help.put("shown_only",
+                "Skips frames the frame cap never shows. Try Off if it stutters.");
+        help.put("fast",
+                "Master switch for the speed hacks below. Off first when a game looks wrong.");
+        help.put("quick_checks",
+                "Checks pictures at a few spots only. Try Off if old pictures linger after a scene change.");
+        help.put("half_precision",
+                "Faster GPU color math. Try Off for banding, wrong colors or speckles.");
+        help.put("plain_math",
+                "Faster shape math. Try Off if shapes stretch, vanish or turn black.");
+        help.put("tile_copies",
+                "Moves depth between buffers on the GPU. Try Off if shadows or outlines go wrong.");
+        help.put("gpu_clears",
+                "Clears whole buffers on the GPU. Try Off for leftover pictures or black screens.");
+        help.put("gpu_arrays",
+                "Keeps shapes in GPU memory. Try Off if shapes flicker or break apart.");
+        help.put("trust_meshes",
+                "Reuses shapes briefly without rereading. Try Off if menus flicker or lag.");
+        help.put("trust_textures",
+                "Reuses textures briefly without rereading. Try Off if a texture is late to change.");
+        help.put("small_cache",
+                "Keeps fewer textures to save memory. Try Off if busy scenes stutter.");
+        help.put("cull",
+                "Skips big off-screen shapes. Try Off if things pop in at the edges.");
+        help.put("gpu_drawing",
+                "GPU is for play. Software is far too slow — use it only to tell GPU glitches apart.");
+        help.put("gpu_vertices",
+                "Where shapes are shaded. Try CPU if shapes are wrong (slower).");
+        help.put("gpu_transfers",
+                "How pictures reach the screens. Try CPU for garbage or the wrong picture.");
+        help.put("gpu_texture_copies",
+                "Drawn pictures reused as textures. Try Memory if it freezes or reflections look wrong.");
+        help.put("in_place",
+                "Reads those pictures without copying. Try Off for upside-down or shifted effects.");
+        help.put("past_drawing",
+                "Fills a texture past its picture with the edge. Try Off for streaks or missing glow.");
+        help.put("etc1",
+                "Leaves compressed textures to the GPU. Try Off for blocky or wrong colors.");
+        help.put("etc1a4",
+                "Keeps see-through compressed textures compressed. Try Off if a title is slower than expected.");
+        help.put("generic_shaders",
+                "One program for every draw. Slower, but no new builds. Try On for hitches.");
+        help.put("generic_lighting",
+                "Same idea for lit draws only — very slow on weak GPUs. Try On only for light-change hitches.");
+        help.put("draw_ranges",
+                "Reads only the vertices a draw uses. Try Off if shapes are missing or broken.");
+        help.put("gpu_thread",
+                "Draws on its own core. Try Off for intermittent crashes or glitches (slower).");
+        help.put("realtime_gpu",
+                "Time continues while the GPU draws, as on console. Try On if timing runs too fast.");
+        help.put("recompiled",
+                "Recompiled is for play. Interpreter is far too slow — use it to isolate recompiler crashes.");
+        help.put("exact_events",
+                "Runs code up to each event's exact time. Try On for freezes or stuttery sound.");
+        help.put("prewarm",
+                "Builds this game's known shaders at start. Try Off if it will not start.");
+        help.put("read_ahead",
+                "Reads recently loaded ROM parts ahead. Try Off if loading stalls.");
+        help.put("background_shaders",
+                "Background builds shaders with a stand-in. Try When needed for brief glitches.");
+        help.put("stand_ins",
+                "Stand-in draws new things plainly while shaders build. Leave out keeps frames faster.");
+        help.put("separable_shaders",
+                "Builds shader stages separately. Try Off if graphics glitch after a change.");
         help.put("new3ds",
-                "On by default: games with a New 3DS mode get the extra memory and features. "
-                        + "Turn Off if a title is slower or wrong as New 3DS. Restart the game after changing.");
+                "On by default: New 3DS memory and features for titles that have a New mode. Off if slower or wrong.");
         help.put("third_core",
-                "On by default with New 3DS mode: runs the third CPU core on its own thread. "
-                        + "Helps most on 6+ cores; try Off on 4-core devices. Restart after changing.");
+                "On by default: third CPU core on its own thread. Helps on 6+ cores; try Off on 4-core devices.");
         help.put("second_core",
-                "Runs the regular 3DS second core on its own thread. Off by default; try On for a slow title. "
-                        + "Restart after changing.");
+                "Second 3DS core on its own thread. Often even; try On for a slow title.");
         return Collections.unmodifiableMap(help);
     }
 
@@ -653,8 +721,7 @@ final class PageModels {
         if (specific != null) {
             return specific;
         }
-        return "Default for every game that has no Advanced override of its own. "
-                + "Change one value here to set global advanced defaults.";
+        return "Default for every game with no Advanced override. Most need a restart.";
     }
 
     private static Section advancedSection(DeviceValues values) {
