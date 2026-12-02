@@ -411,6 +411,7 @@ final class LauncherSecondDisplay {
         @Override
         protected void onCreate(android.os.Bundle saved) {
             super.onCreate(saved);
+            Themes.apply(getContext());
             Window window = getWindow();
             if (window != null) {
                 window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
@@ -421,6 +422,9 @@ final class LauncherSecondDisplay {
             Context context = getContext();
             root = new FrameLayout(context);
             root.setBackgroundColor(PocketUi.background(context));
+            BananaBackgroundView wallpaper = new BananaBackgroundView(context);
+            wallpaper.setRunning(true);
+            root.addView(wallpaper, fill());
             stage = new FrameLayout(context);
             root.addView(stage, fill());
             scrim = new View(context);
@@ -431,6 +435,23 @@ final class LauncherSecondDisplay {
             root.addView(scrim, fill());
             setContentView(root);
             build();
+            Display ownerDisplay = null;
+            try {
+                if (getOwnerActivity() != null) {
+                    ownerDisplay = getOwnerActivity().getDisplay();
+                }
+            } catch (RuntimeException ignored) {
+            }
+            Display self = getDisplay();
+            if (ownerDisplay != null && self != null) {
+                BackgroundFlow.field(ownerDisplay, self);
+            }
+        }
+
+        @Override
+        public void dismiss() {
+            BackgroundFlow.clear();
+            super.dismiss();
         }
 
         @SuppressWarnings("deprecation")
