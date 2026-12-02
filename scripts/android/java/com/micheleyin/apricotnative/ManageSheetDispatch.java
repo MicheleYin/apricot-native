@@ -1,7 +1,7 @@
 package com.micheleyin.apricotnative;
 
 /**
- * Where to run work after dismissing the Manage sheet.
+ * Where to run work after dismissing a sheet.
  * Posting on the sheet's own content after dismiss never runs (detached
  * RunQueue) — that caused Build to no-op. Prefer an attached host.
  */

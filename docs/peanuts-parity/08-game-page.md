@@ -20,6 +20,8 @@ Wide layout keeps the game panel beside the area pane; phone uses a cover header
 
 Per-game setting rows now flow together in one card without nested section navigation or subsection headings. The shared app toolbar supplies the single Back control; area pages keep only their area title.
 
+Installed-game cards open the game page from Details, long-press, or Y; Build starts directly for a build-needed pack. The installed-game Manage sheet is removed. Loose original dumps retain their dedicated Build sheet, while deleting a retained original dump is available under Files.
+
 Note: `peanuts-ui-parity.md` §12.1 understates existing key wiring; **structural** gap is the real work.
 
 ## 3DS area set (`shown`)
@@ -46,6 +48,8 @@ Graphics · Game options · Controls · Saves · **Build** · Files · Help · A
 - [x] Render areas as tiles, with Advanced quiet and full-width.
 - [x] Open settings, Build, Saves, Files, and Help as nested pages with Back to tiles.
 - [x] Move build controls under Build; move folders, move/pin/remove under Files.
+- [x] Remove the installed-game Manage sheet; route Details/long-press/Y to the game page and keep original-dump Build separate.
+- [x] Put retained original-dump deletion under Files.
 - [x] Show live setting values on tiles and route focus explanations to the companion.
 - [x] Keep Y on release, B/Back navigation, and controller glyphs.
 - [ ] Manual phone and AYN Thor layout/focus QA.
