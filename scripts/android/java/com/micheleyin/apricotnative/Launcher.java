@@ -5666,6 +5666,10 @@ public final class Launcher extends Activity {
                 deviceFocusItemId = settingId == null ? "" : settingId;
                 deviceSettingFocusLabel = settingLabel(model.sections, sectionId, settingId);
                 applyDeviceSetting(settingId, value);
+                if ("smooth_experience".equals(settingId)) {
+                    showDevice(true);
+                    return;
+                }
                 if (settingId != null && settingId.startsWith("advanced:")) {
                     if (deviceSettingsPage != null) {
                         deviceSettingsPage.applySettingValue(sectionId, settingId, value, false);
@@ -5780,6 +5784,11 @@ public final class Launcher extends Activity {
                         deviceFocusItemId = chosen.id;
                         deviceSettingFocusLabel = chosen.title;
                         applyDeviceSetting(chosen.id, value);
+                        if ("smooth_experience".equals(chosen.id)) {
+                            dialog.dismiss();
+                            showDevice(true);
+                            return;
+                        }
                         if (deviceSettingsPage != null) {
                             deviceSettingsPage.applySettingValue(sectionId, chosen.id, value, false);
                             if (chosen.id.startsWith("advanced:")) {
@@ -5900,6 +5909,11 @@ public final class Launcher extends Activity {
         values.put("name", serializedSetting("name", "\"\""));
         values.put("haptics", Haptics.hapticsOff(this) ? "false" : "true");
         values.put("motion", Motion.motionReduced(this) ? "false" : "true");
+        values.put("menu_tones", MenuFeel.tones(this) ? "true" : "false");
+        values.put("smooth_experience", serializedSetting("smooth_experience", "false"));
+        values.put("smooth_start_log", serializedSetting("smooth_start_log", "true"));
+        values.put("smooth_warm", serializedSetting("smooth_warm", "true"));
+        values.put("smooth_skip", serializedSetting("smooth_skip", "true"));
         values.put("launcher_theme", Themes.current(this));
         values.put("popups_on", Popups.enabled(this) ? "true" : "false");
         values.put("popups_place", PopupQueue.PLACES[Popups.placeIndex(this)]);
@@ -5988,7 +6002,9 @@ public final class Launcher extends Activity {
                 || "frame_cap".equals(id) || "interpolate_to".equals(id)
                 || "show_fps".equals(id) || "show_performance".equals(id)
                 || "show_clock".equals(id) || "show_building".equals(id)
-                || "show_saving".equals(id) || "reverse_tilt_x".equals(id)
+                || "show_saving".equals(id) || "smooth_experience".equals(id)
+                || "smooth_start_log".equals(id) || "smooth_warm".equals(id)
+                || "smooth_skip".equals(id) || "reverse_tilt_x".equals(id)
                 || "reverse_tilt_y".equals(id)) {
             putSetting(id, value);
         } else if ("touch-controls".equals(id)) {
@@ -6036,6 +6052,8 @@ public final class Launcher extends Activity {
         } else if ("motion".equals(id)) {
             Motion.setMotionReduced(this, !"true".equals(value));
             Motion.refresh(this);
+        } else if ("menu_tones".equals(id)) {
+            MenuFeel.tones(this, "true".equals(value));
         } else if ("popups_on".equals(id)) {
             Popups.setEnabled(this, "true".equals(value));
             if (Popups.enabled(this)) Popups.sample(this);

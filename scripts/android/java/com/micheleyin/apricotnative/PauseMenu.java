@@ -39,7 +39,10 @@ final class PauseMenu {
     }
 
     static void gone(Game activity) {
-        if (screen == activity) screen = null;
+        if (screen == activity) {
+            screen = null;
+            MenuFeel.release();
+        }
     }
 
     static boolean isOpen() {
@@ -162,6 +165,7 @@ final class PauseMenu {
         openDialog = dialog;
         PocketUi.onShow(dialog, ignored -> {
             MenuFeel.open(page);
+            MenuFeel.watch(dialog.getWindow(), page);
             View positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
             if (positive != null) positive.requestFocus();
         });
@@ -331,7 +335,10 @@ final class PauseMenu {
             AlertDialog sheet = PocketUi.sheet(activity, "Advanced", page)
                     .setPositiveButton("Done", null)
                     .create();
-            PocketUi.onShow(sheet, ignored -> MenuFeel.open(page));
+            PocketUi.onShow(sheet, ignored -> {
+                MenuFeel.open(page);
+                MenuFeel.watch(sheet.getWindow(), page);
+            });
             sheet.show();
         } catch (Exception error) {
             Popups.warning(activity, "Could not open advanced settings", "open-advanced");
@@ -401,6 +408,7 @@ final class PauseMenu {
                         }
                     });
         }).chevron(activity).value(shown);
+        Icons.inGameTile(hold[0].tile, icon);
         if (!help.isEmpty()) {
             hold[0].view.setContentDescription(label + ". " + help + " Current: " + shown);
         }
@@ -435,6 +443,7 @@ final class PauseMenu {
             String description, View.OnClickListener listener) {
         PocketUi.Setting row = PocketUi.setting(activity, icon, title, listener)
                 .chevron(activity);
+        Icons.inGameTile(row.tile, icon);
         row.view.setContentDescription(title + ". " + description);
         return row;
     }
