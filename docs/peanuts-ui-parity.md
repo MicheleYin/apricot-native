@@ -74,10 +74,11 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 | --- | --- | --- |
 | Feel / Haptics / Motion | Full | Ported + App toggles |
 | FocusFrame / PadFocus | Dialogs + pages | Ported; not every surface uses tab step |
+| Key bar glyphs (A/B/X/Y) | `PadGlyphs` / `KeyGlyph` on Home + Game | **Landed** — `PadGlyphs` / `KeyGlyph`; Home wide+pad footer; Game page Y/B footer |
 | MenuFeel | In-game | **Missing** |
 | Smooth Experience | Nested App extras | **Missing** |
-| L1/R1 on game page | Area step | `PadFocus.tabStep` unused |
-| Y on game page | Play | Library Manage only |
+| L1/R1 on game page | Area step | Wired via `PadFocus.tabStep` on overview |
+| Y on game page | Play | Overview Y → Play/Build (footer + chord) |
 
 ---
 

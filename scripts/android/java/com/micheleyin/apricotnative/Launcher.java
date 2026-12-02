@@ -319,12 +319,23 @@ public final class Launcher extends Activity {
 
         setContentView(root);
         if (getWindow() != null) PadFocus.watch(getWindow());
+        Pads.watch(getApplicationContext(), this::refreshPadChrome);
         // targetSdk 34 enables predictive back: system Back (and B mapped to
         // KEYCODE_BACK) skips onBackPressed / key dispatch and would finish the
         // activity. Register so Settings / game details pop to the library.
         registerLauncherBackCallback();
         refresh();
         playShortcut(getIntent());
+    }
+
+    /** Hotplug: redraw Home / Game page face-button footers. */
+    private void refreshPadChrome() {
+        runOnUiThread(() -> {
+            if (libraryPage != null) libraryPage.refreshKeyBar();
+            if (gameOverviewVisible && activeGamePageFolder != null) {
+                renderGameOverview();
+            }
+        });
     }
 
     private void registerLauncherBackCallback() {
