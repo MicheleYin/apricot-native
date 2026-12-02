@@ -114,14 +114,24 @@ impl TitleUpdate {
             (None, 0)
         };
 
+        // Match bake-time Title::load: RomFS parse failure must not drop a
+        // usable .code overlay (that left update-built title.so vs base map).
         let romfs = if has_romfs {
-            Some(
-                RomFs::parse(data, ncch_offset + ncch.romfs_offset)
-                    .map_err(|error| FsError::UnreadableRomFs(error.to_string()))?,
-            )
+            match RomFs::parse(data, ncch_offset + ncch.romfs_offset) {
+                Ok(romfs) => Some(romfs),
+                Err(error) => {
+                    log::warn!(
+                        "update RomFS unreadable (keeping code overlay): {error}"
+                    );
+                    None
+                }
+            }
         } else {
             None
         };
+        if !has_exefs && romfs.is_none() {
+            return Err(FsError::BadCia("update has neither ExeFS nor readable RomFS"));
+        }
 
         Ok(TitleUpdate {
             image,

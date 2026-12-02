@@ -62,7 +62,8 @@ separate: rebuild when the pack was stamped with an older Apricot Native.
   - SelfNCCH **update RomFS** comes from the update when it has one
     (missing update RomFS returns not found — not the base RomFS)
   - if the update has `.code`, that code is what was recompiled and what
-    the loader maps
+    the loader maps; a broken update RomFS is skipped with a warning so
+    the code overlay still loads
   - a present but unreadable `update.cia` fails load (avoids running an
     update-built `title.so` against base `.code`)
 - `am:app` **GetPatchTitleInfos** reports the baked update as installed.
