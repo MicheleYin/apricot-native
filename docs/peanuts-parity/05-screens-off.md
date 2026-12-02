@@ -1,6 +1,6 @@
 # Screens Off
 
-**Status:** planned  
+**Status:** implemented
 **Peanuts:** v0.1.10-1 — `ScreensOff.java`, `Library.screensOffButton`, `Screens.ownScreen`  
 **Wave:** 1 · **PRs:** 1  
 **Hardware:** AYN Thor dual OLED
@@ -44,3 +44,5 @@ Build progress on Home already landed. Coordinate with LibraryPage pin / Builds 
 ## Out of scope v1
 
 Auto-off setting · sleep on idle · docked() gating · in-game cover during play.
+
+Core device-owned display coverage and build-lifecycle cleanup are implemented. Thor multi-display QA remains.

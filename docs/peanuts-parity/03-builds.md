@@ -1,6 +1,6 @@
 # Builds page / queue / Building-tab-only card
 
-**Status:** planned  
+**Status:** implemented
 **Peanuts:** v0.1.10-1 — `BuildsPage`, `BuildSteps`, `BuildQueue`, `BuildPercent`, `BuildTime`, `BuildPipeline`, `BuildHistory`  
 **Wave:** 2 · **PRs:** 1  
 **Out of scope:** BuildPill ([04](04-buildpill.md)), Screens Off ([05](05-screens-off.md))
@@ -48,3 +48,5 @@ Hard: existing `startBuilds` / FGS / cover progress. Soft: dump titles in queue.
 ## Risks
 
 Heuristic stages from note + compile callback · weak ETA · no cancel API · dual queue truth (don’t fork `buildQueue`) · live update churn.
+
+The Builds page supports removing waiting jobs from Up next. The active build cannot be canceled; stage reporting remains note-derived and ETA is coarse.
