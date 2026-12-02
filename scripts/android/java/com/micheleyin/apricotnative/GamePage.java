@@ -46,6 +46,8 @@ final class GamePage {
         void onHelpAndReport(String gameId);
         void onPinShortcut(String gameId);
         void onClose();
+        /** Open Builds while this title is compiling (live strip / status). */
+        default void onOpenBuilds(String gameId) {}
     }
 
     static final class Model {
@@ -378,10 +380,16 @@ final class GamePage {
             if (!strip.isIndeterminate()) {
                 strip.setProgress(Math.max(0, Math.min(100, model.buildPercent)));
             }
+            strip.setOnClickListener(v -> {
+                if (callbacks != null) callbacks.onOpenBuilds(model.id);
+            });
             details.addView(strip, PocketUi.gapTop(context, PocketUi.SPACE_2));
             TextView detail = PocketUi.small(context,
                     model.buildDetail.isEmpty() ? model.launchStatus : model.buildDetail);
             detail.setTag(BUILD_DETAIL_TAG);
+            detail.setOnClickListener(v -> {
+                if (callbacks != null) callbacks.onOpenBuilds(model.id);
+            });
             details.addView(detail, PocketUi.gapTop(context, PocketUi.SPACE_1));
             TextView percent = PocketUi.small(context,
                     !model.buildIndeterminate && model.buildPercent >= 0
@@ -390,6 +398,11 @@ final class GamePage {
             percent.setVisibility(!model.buildIndeterminate && model.buildPercent >= 0
                     ? View.VISIBLE : View.GONE);
             details.addView(percent, PocketUi.gapTop(context, PocketUi.SPACE_1));
+            PocketUi.Action openBuilds = PocketUi.action(context, "ic_build", "Open Builds",
+                    PocketUi.Kind.TONAL, v -> {
+                        if (callbacks != null) callbacks.onOpenBuilds(model.id);
+                    });
+            details.addView(openBuilds, PocketUi.gapTop(context, PocketUi.SPACE_2));
         }
         details.addView(PocketUi.chip(context, "Build · " + model.buildStatus),
                 PocketUi.gapTop(context, PocketUi.SPACE_2));
