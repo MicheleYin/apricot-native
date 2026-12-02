@@ -112,8 +112,12 @@ final class Copy {
   "performance.section_summary": "GPU backend, frame cap, power, and meters",
   "controls.section_summary": "C-stick / ZL / ZR, sticks, touch, and how to open pause",
   "system.section_summary": "Console name and aes_keys for .cia",
-  "app.section_summary": "Theme, updates, haptics, motion, and how the launcher feels",
+  "app.section_summary": "Theme, updates, haptics, motion, Smooth Experience, and how the launcher feels",
   "app.theme": "Classic is Orchard Mist. Pick Black, Paper, Contours, Game art, or Custom.",
+  "smooth_experience": "Hide selected startup and graphics notices while the game keeps working normally.",
+  "smooth_start_log": "Hide a startup log cover when Apricot Native provides one. No separate log cover is shown yet.",
+  "smooth_warm": "Hide the shader-preparation notice. Shader work still runs before play.",
+  "smooth_skip": "Hide a graphics-driver notice when one is shown. Apricot Native has no separate in-game driver notice yet.",
   "help.section_summary": "Shortcuts, Back behaviour, readiness, and logs",
   "about.section_summary": "Versions, credits, and what this app is built on",
   "advanced.section_summary": "Speed hacks for every game unless overridden",
@@ -279,8 +283,12 @@ final class Copy {
         map.put("performance.section_summary", "GPU backend, frame cap, power, and meters");
         map.put("controls.section_summary", "C-stick / ZL / ZR, sticks, touch, and how to open pause");
         map.put("system.section_summary", "Console name and aes_keys for .cia");
-        map.put("app.section_summary", "Theme, updates, haptics, motion, and how the launcher feels");
+        map.put("app.section_summary", "Theme, updates, haptics, motion, Smooth Experience, and how the launcher feels");
         map.put("app.theme", "Classic is Orchard Mist. Pick Black, Paper, Contours, Game art, or Custom.");
+        map.put("smooth_experience", "Hide selected startup and graphics notices while the game keeps working normally.");
+        map.put("smooth_start_log", "Hide a startup log cover when Apricot Native provides one. No separate log cover is shown yet.");
+        map.put("smooth_warm", "Hide the shader-preparation notice. Shader work still runs before play.");
+        map.put("smooth_skip", "Hide a graphics-driver notice when one is shown. Apricot Native has no separate in-game driver notice yet.");
         map.put("help.section_summary", "Shortcuts, Back behaviour, readiness, and logs");
         map.put("about.section_summary", "Versions, credits, and what this app is built on");
         map.put("advanced.section_summary", "Speed hacks for every game unless overridden");

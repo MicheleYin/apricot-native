@@ -490,20 +490,40 @@ final class PageModels {
         boolean hapticsOn = !"false".equalsIgnoreCase(values.settingValue("haptics"));
         boolean motionOn = !"false".equalsIgnoreCase(values.settingValue("motion"));
         String themeKey = ThemeIds.known(values.settingValue("launcher_theme"));
-        sections.add(section("app", "App", "settings",
-                Copy.get("app.section_summary"),
-                new Action("check-app-update", "Check for update",
-                        Copy.get("app.check_update"),
-                        "update app apk github release download install self update", true),
-                new Action("theme", "Theme",
-                        ThemeIds.name(themeKey) + " · " + Copy.get("app.theme"),
-                        "theme look classic orchard mist wallpaper contrast", true),
-                shared("haptics", "Haptics", hapticsOn ? "true" : "false",
-                        choices("On", "true", "Off", "false"),
-                        "haptics vibrate feel touch feedback", true),
-                shared("motion", "Motion", motionOn ? "true" : "false",
-                        choices("On", "true", "Off", "false"),
-                        "motion animation reduced feel", true)));
+        List<Item> app = new ArrayList<>();
+        app.add(new Action("check-app-update", "Check for update",
+                Copy.get("app.check_update"),
+                "update app apk github release download install self update", true));
+        app.add(new Action("theme", "Theme",
+                ThemeIds.name(themeKey) + " · " + Copy.get("app.theme"),
+                "theme look classic orchard mist wallpaper contrast", true));
+        app.add(shared("haptics", "Haptics", hapticsOn ? "true" : "false",
+                choices("On", "true", "Off", "false"),
+                "haptics vibrate feel touch feedback", true));
+        app.add(shared("motion", "Motion", motionOn ? "true" : "false",
+                choices("On", "true", "Off", "false"),
+                "motion animation reduced feel", true));
+        String smoothExperience = values.settingValue("smooth_experience");
+        boolean smoothOn = "true".equalsIgnoreCase(smoothExperience);
+        app.add(shared("smooth_experience", "Smooth Experience",
+                smoothOn ? "true" : "false", choices("On", "true", "Off", "false"),
+                "smooth experience hide startup and graphics notices", true));
+        if (smoothOn) {
+            app.add(shared("smooth_start_log", "Start screen",
+                    defaultOn(values.settingValue("smooth_start_log")),
+                    choices("On", "true", "Off", "false"),
+                    "smooth experience startup log cover", true));
+            app.add(shared("smooth_warm", "Preparing graphics notice",
+                    defaultOn(values.settingValue("smooth_warm")),
+                    choices("On", "true", "Off", "false"),
+                    "smooth experience shader preparation notice", true));
+            app.add(shared("smooth_skip", "Graphics driver notice",
+                    defaultOn(values.settingValue("smooth_skip")),
+                    choices("On", "true", "Off", "false"),
+                    "smooth experience graphics driver warning", true));
+        }
+        sections.add(new Section("app", "App", "settings",
+                Copy.get("app.section_summary"), app));
         sections.add(section("help", "Help", "info",
                 Copy.get("help.section_summary"),
                 new Info("help-shortcuts", "In-game shortcuts",
@@ -673,5 +693,9 @@ final class PageModels {
 
     private static String or(String value, String fallback) {
         return value == null || value.isEmpty() ? fallback : value;
+    }
+
+    private static String defaultOn(String value) {
+        return value == null || value.isEmpty() ? "true" : value;
     }
 }

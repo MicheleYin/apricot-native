@@ -257,6 +257,14 @@ pub struct Settings {
     pub show_building: bool,
     /// the word in the top right corner while the game saves.
     pub show_saving: bool,
+    /// Hide supported startup and shader-preparation notices.
+    pub smooth_experience: bool,
+    /// Hide a startup log cover when one is available.
+    pub smooth_start_log: bool,
+    /// Hide the shader-preparation notice without changing shader work.
+    pub smooth_warm: bool,
+    /// Hide a graphics-driver notice when one is available.
+    pub smooth_skip: bool,
     /// on a device with a second display, the paused menu over the bottom
     /// screen rather than the main one.
     pub menu_bottom_screen: bool,
@@ -306,6 +314,10 @@ impl Default for Settings {
             show_clock: true,
             show_building: true,
             show_saving: true,
+            smooth_experience: false,
+            smooth_start_log: true,
+            smooth_warm: true,
+            smooth_skip: true,
             menu_bottom_screen: false,
             rotation: Rotation::Auto,
             frame_cap: if strong() { 60 } else { 30 },
@@ -322,6 +334,12 @@ impl Default for Settings {
             name: "Player".into(),
             advanced: None,
         }
+    }
+}
+
+impl Settings {
+    pub fn hides_preparing_notice(&self) -> bool {
+        self.smooth_experience && self.smooth_warm
     }
 }
 
@@ -711,9 +729,28 @@ mod tests {
         let defaults: Settings = toml::from_str("").unwrap();
         assert!(!defaults.menu_bottom_screen);
         assert!(!defaults.show_performance);
+        assert!(!defaults.smooth_experience);
+        assert!(defaults.smooth_start_log);
+        assert!(defaults.smooth_warm);
+        assert!(defaults.smooth_skip);
 
-        let bottom: Settings = toml::from_str("menu_bottom_screen = true\nshow_performance = true").unwrap();
+        let bottom: Settings = toml::from_str(
+            "menu_bottom_screen = true\nshow_performance = true\nsmooth_experience = true\nsmooth_warm = false",
+        )
+        .unwrap();
         assert!(bottom.menu_bottom_screen);
         assert!(bottom.show_performance);
+        assert!(bottom.smooth_experience);
+        assert!(!bottom.smooth_warm);
+    }
+
+    #[test]
+    fn smooth_experience_hides_only_the_selected_preparing_notice() {
+        let mut settings = Settings::default();
+        assert!(!settings.hides_preparing_notice());
+        settings.smooth_experience = true;
+        assert!(settings.hides_preparing_notice());
+        settings.smooth_warm = false;
+        assert!(!settings.hides_preparing_notice());
     }
 }
