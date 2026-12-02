@@ -490,6 +490,11 @@ final class PageModels {
         boolean hapticsOn = !"false".equalsIgnoreCase(values.settingValue("haptics"));
         boolean motionOn = !"false".equalsIgnoreCase(values.settingValue("motion"));
         String themeKey = ThemeIds.known(values.settingValue("launcher_theme"));
+        boolean popupsOn = !"false".equalsIgnoreCase(values.settingValue("popups_on"));
+        String popupsPlace = or(values.settingValue("popups_place"), PopupQueue.PLACES[0]);
+        String popupsTime = or(values.settingValue("popups_time"), PopupQueue.TIMES[1]);
+        String popupsSize = or(values.settingValue("popups_size"), PopupQueue.SIZES[1]);
+        String popupsAtOnce = or(values.settingValue("popups_at_once"), PopupQueue.AT_ONCE[0]);
         List<Item> app = new ArrayList<>();
         app.add(new Action("check-app-update", "Check for update",
                 Copy.get("app.check_update"),
@@ -503,6 +508,37 @@ final class PageModels {
         app.add(shared("motion", "Motion", motionOn ? "true" : "false",
                 choices("On", "true", "Off", "false"),
                 "motion animation reduced feel", true));
+        app.add(shared("popups_on", "Pop-ups", popupsOn ? "true" : "false",
+                choices("On", "true", "Off", "false"),
+                "popups toast notification message feel", true));
+        app.add(shared("popups_place", "Pop-up place", popupsPlace,
+                choices(
+                        PopupQueue.PLACES[0], PopupQueue.PLACES[0],
+                        PopupQueue.PLACES[1], PopupQueue.PLACES[1],
+                        PopupQueue.PLACES[2], PopupQueue.PLACES[2],
+                        PopupQueue.PLACES[3], PopupQueue.PLACES[3],
+                        PopupQueue.PLACES[4], PopupQueue.PLACES[4],
+                        PopupQueue.PLACES[5], PopupQueue.PLACES[5]),
+                "popup place edge corner top bottom", popupsOn));
+        app.add(shared("popups_time", "Pop-up time", popupsTime,
+                choices(
+                        PopupQueue.TIMES[0], PopupQueue.TIMES[0],
+                        PopupQueue.TIMES[1], PopupQueue.TIMES[1],
+                        PopupQueue.TIMES[2], PopupQueue.TIMES[2],
+                        PopupQueue.TIMES[3], PopupQueue.TIMES[3]),
+                "popup time duration seconds", popupsOn));
+        app.add(shared("popups_size", "Pop-up size", popupsSize,
+                choices(
+                        PopupQueue.SIZES[0], PopupQueue.SIZES[0],
+                        PopupQueue.SIZES[1], PopupQueue.SIZES[1],
+                        PopupQueue.SIZES[2], PopupQueue.SIZES[2]),
+                "popup size text large small", popupsOn));
+        app.add(shared("popups_at_once", "Pop-ups at once", popupsAtOnce,
+                choices(
+                        PopupQueue.AT_ONCE[0], PopupQueue.AT_ONCE[0],
+                        PopupQueue.AT_ONCE[1], PopupQueue.AT_ONCE[1],
+                        PopupQueue.AT_ONCE[2], PopupQueue.AT_ONCE[2]),
+                "popup queue at once how many", popupsOn));
         String smoothExperience = values.settingValue("smooth_experience");
         boolean smoothOn = "true".equalsIgnoreCase(smoothExperience);
         app.add(shared("smooth_experience", "Smooth Experience",

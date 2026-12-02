@@ -40,6 +40,8 @@ final class LibraryPage {
         void onSetupChooseOriginals();
         /** First-run empty card: add aes_keys.txt. */
         void onSetupAddKeys();
+        /** Blank device screens while a long build runs (OLED burn-in guard). */
+        void onScreensOff();
     }
 
     static final class GameItem {
@@ -55,13 +57,21 @@ final class LibraryPage {
         /** 0–100 when known; negative while indeterminate. */
         final int buildPercent;
         final String buildDetail;
+        /** 1-based place in the build queue when {@link #queued}; else 0. */
+        final int queuePlace;
 
         GameItem(String id, String title, String status, String iconPath, boolean ready) {
-            this(id, title, status, iconPath, ready, false, false, -1, "");
+            this(id, title, status, iconPath, ready, false, false, -1, "", 0);
         }
 
         GameItem(String id, String title, String status, String iconPath, boolean ready,
                 boolean building, boolean queued, int buildPercent, String buildDetail) {
+            this(id, title, status, iconPath, ready, building, queued, buildPercent, buildDetail, 0);
+        }
+
+        GameItem(String id, String title, String status, String iconPath, boolean ready,
+                boolean building, boolean queued, int buildPercent, String buildDetail,
+                int queuePlace) {
             this.id = required(id);
             this.title = required(title);
             this.status = status == null ? "" : status;
@@ -71,6 +81,7 @@ final class LibraryPage {
             this.queued = queued;
             this.buildPercent = buildPercent;
             this.buildDetail = buildDetail == null ? "" : buildDetail;
+            this.queuePlace = Math.max(0, queuePlace);
         }
     }
 
@@ -151,7 +162,9 @@ final class LibraryPage {
     private final LinearLayout filters;
     private final LinearLayout list;
     private final TextView count;
+    private final LinearLayout keyBar;
     private Model model;
+    private String selectedId;
     private final Map<String, View> gameCards = new HashMap<>();
     private TextView pinnedStatus;
     private TextView pinnedBody;
@@ -209,11 +222,57 @@ final class LibraryPage {
         scroll.addView(list);
         root.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+
+        // Console-style footer: face-button glyphs when a pad is connected on a wide screen.
+        keyBar = new LinearLayout(context);
+        keyBar.setOrientation(LinearLayout.HORIZONTAL);
+        keyBar.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
+        keyBar.setMinimumHeight(PocketUi.dp(context, 40));
+        keyBar.setBackground(PocketUi.keyBarLine(context));
+        keyBar.setVisibility(View.GONE);
+        LinearLayout.LayoutParams keyParams = PocketUi.fill();
+        keyParams.topMargin = PocketUi.dp(context, PocketUi.SPACE_2);
+        root.addView(keyBar, keyParams);
+
         render(model);
     }
 
     View view() {
         return root;
+    }
+
+    /** Rebuild the pad key bar after hotplug or selection changes. */
+    void refreshKeyBar() {
+        boolean wide = context.getResources().getConfiguration().screenWidthDp >= 600;
+        boolean show = Pads.connected(context) && wide && model != null && !model.games.isEmpty();
+        keyBar.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (!show) return;
+        keyBar.setBackground(PocketUi.keyBarLine(context));
+        keyBar.removeAllViews();
+        GameItem game = findSelected();
+        if (game == null) game = model.games.get(0);
+        final GameItem g = game;
+        String aLabel = g.building ? "Progress" : g.ready ? "Play" : "Build";
+        keyBar.addView(PocketUi.keyHint(context, "A", aLabel, () -> {
+            if (callbacks == null) return;
+            callbacks.onGameSelected(g.id);
+            if (g.building) callbacks.onOpenBuildProgress(g.id);
+            else if (g.ready) callbacks.onPlay(g.id);
+            else callbacks.onGameOptions(g.id);
+        }, g.ready && !g.building), PocketUi.wrap());
+        keyBar.addView(PocketUi.keyHint(context, "Y", "Manage", () -> {
+            if (callbacks == null) return;
+            callbacks.onGameSelected(g.id);
+            callbacks.onGameOptions(g.id);
+        }, false), PocketUi.wrap());
+    }
+
+    private GameItem findSelected() {
+        if (model == null || selectedId == null) return null;
+        for (GameItem game : model.games) {
+            if (selectedId.equals(game.id)) return game;
+        }
+        return null;
     }
 
     void render(Model next) {
@@ -235,23 +294,26 @@ final class LibraryPage {
         pinnedPercent = null;
         pinnedBar = null;
         list.removeAllViews();
-        if (next.pinnedProgress != null && (next.filter == LibraryReadiness.FILTER_BUILDING
-                || next.filter == LibraryReadiness.FILTER_ALL)) {
+        // Peanuts: pinned build card only on the Building filter (not All).
+        if (LibraryReadiness.showPinnedBuildCard(next.filter, next.pinnedProgress != null)) {
             list.addView(pinnedBuildCard(next.pinnedProgress),
                     PocketUi.gapBottom(context, PocketUi.GAP));
         }
         if (next.games.isEmpty() && next.pinnedProgress == null) {
             list.addView(next.setupEmpty ? setupCard() : plainEmpty(next.emptyMessage),
                     PocketUi.fill());
+            refreshKeyBar();
             return;
         }
         if (next.games.isEmpty() && next.filter == LibraryReadiness.FILTER_BUILDING
                 && next.pinnedProgress != null) {
             // Progress card alone is enough while a loose dump builds.
+            refreshKeyBar();
             return;
         }
         if (next.games.isEmpty()) {
             list.addView(plainEmpty(next.emptyMessage), PocketUi.fill());
+            refreshKeyBar();
             return;
         }
         // Peanuts Home: square cover grid; focus lands on each cover, not the scroll wrap.
@@ -293,6 +355,7 @@ final class LibraryPage {
             }
         }
         list.addView(grid, PocketUi.fill());
+        refreshKeyBar();
     }
 
     /**
@@ -342,14 +405,9 @@ final class LibraryPage {
         if (detailView != null) {
             detailView.setText(detail == null || detail.isEmpty() ? statusLabel : detail);
         }
-        ProgressBar strip = card.findViewWithTag("build-strip");
-        if (strip != null) {
-            strip.setVisibility(View.VISIBLE);
-            strip.setIndeterminate(indeterminate);
-            if (!indeterminate) {
-                strip.setMax(100);
-                strip.setProgress(Math.max(0, Math.min(100, percent)));
-            }
+        View pillView = card.findViewWithTag("build-pill");
+        if (pillView instanceof CoverMarks.BuildPill) {
+            ((CoverMarks.BuildPill) pillView).percent(indeterminate ? -1 : percent);
         }
     }
 
@@ -499,11 +557,21 @@ final class LibraryPage {
         pinnedPercent = PocketUi.small(context, progress.percentLabel);
         pinnedPercent.setVisibility(progress.percentLabel.isEmpty() ? View.GONE : View.VISIBLE);
         card.addView(pinnedPercent, PocketUi.gapTop(context, PocketUi.SPACE_1));
-        PocketUi.Action open = PocketUi.action(context, "ic_build", "Open progress",
+        LinearLayout actions = PocketUi.row(context);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+        PocketUi.Action open = PocketUi.action(context, "ic_build", "Open Builds",
                 PocketUi.Kind.TONAL, view -> {
                     if (callbacks != null) callbacks.onOpenBuildProgress(null);
                 });
-        card.addView(open, PocketUi.gapTop(context, PocketUi.GAP));
+        actions.addView(open, PocketUi.weight());
+        Button screensOff = PocketUi.button(context, "Screens off", PocketUi.Kind.QUIET, view -> {
+            if (callbacks != null) callbacks.onScreensOff();
+        });
+        screensOff.setContentDescription("Screens off while a build runs");
+        LinearLayout.LayoutParams offParams = PocketUi.wrap();
+        offParams.leftMargin = PocketUi.dp(context, PocketUi.SPACE_2);
+        actions.addView(screensOff, offParams);
+        card.addView(actions, PocketUi.gapTop(context, PocketUi.GAP));
         return card;
     }
 
@@ -537,19 +605,18 @@ final class LibraryPage {
                 ViewGroup.LayoutParams.MATCH_PARENT, PocketUi.dp(context, artDp)));
         cover.addView(art);
 
-        if (game.building && !game.queued) {
-            ProgressBar strip = Strip.card(context);
-            strip.setTag("build-strip");
-            strip.setMax(100);
-            strip.setIndeterminate(game.buildPercent < 0);
-            if (game.buildPercent >= 0) {
-                strip.setProgress(Math.max(0, Math.min(100, game.buildPercent)));
+        if (game.building) {
+            int markDp = CoverMarks.size(artDp);
+            if (game.queued) {
+                View queued = CoverMarks.queued(context, markDp, game.queuePlace);
+                cover.addView(queued, CoverMarks.place(context, markDp));
+            } else {
+                CoverMarks.BuildPill pill = new CoverMarks.BuildPill(context, markDp,
+                        game.buildPercent, false);
+                pill.setTag("build-pill");
+                cover.addView(pill, CoverMarks.place(context, markDp));
+                pill.grow();
             }
-            FrameLayout.LayoutParams stripParams = new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, PocketUi.dp(context, 4),
-                    Gravity.BOTTOM);
-            stripParams.setMargins(ring, 0, ring, ring);
-            cover.addView(strip, stripParams);
         }
         cell.addView(cover, PocketUi.fill());
 
@@ -597,7 +664,11 @@ final class LibraryPage {
         cover.setOnFocusChangeListener((view, focused) -> {
             title.setTextColor(focused ? PocketUi.bananaColor() : PocketUi.textColor(context));
             Motion.focus(art, focused, false);
-            if (focused && callbacks != null) callbacks.onGameSelected(game.id);
+            if (focused) {
+                selectedId = game.id;
+                refreshKeyBar();
+                if (callbacks != null) callbacks.onGameSelected(game.id);
+            }
         });
         cover.setOnKeyListener((view, keyCode, event) -> {
             Haptics.focusKey(view, event);

@@ -417,7 +417,7 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "app.section_summary",
-        "Theme, updates, haptics, motion, Smooth Experience, and how the launcher feels",
+        "Theme, updates, haptics, motion, pop-ups, Smooth Experience, and how the launcher feels",
     ),
     (
         "app.theme",
@@ -474,6 +474,26 @@ const ENTRIES: &[(&str, &str)] = &[
     (
         "motion",
         "Soft motion when pages open and when focus moves.",
+    ),
+    (
+        "popups_on",
+        "Short messages over the launcher and game instead of Android toasts.",
+    ),
+    (
+        "popups_place",
+        "Which edge of the screen pop-ups slide in from.",
+    ),
+    (
+        "popups_time",
+        "How long each pop-up stays before it slides away.",
+    ),
+    (
+        "popups_size",
+        "Text size of pop-up cards.",
+    ),
+    (
+        "popups_at_once",
+        "How many pop-ups can show together before the rest wait.",
     ),
     (
         "help.shortcuts",
