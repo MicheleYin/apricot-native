@@ -20,11 +20,11 @@ import android.view.WindowManager;
  * Only a {@link ScreenRole#DEVICE} display is used — never a TV or cast target.
  * The native methods are registered by android/src/lib.rs.
  * <p>
- * When Secondary display is Off (both 3DS screens on the main panel),
- * {@link #blank} still owns Screen-2 with a solid black view — otherwise Android
- * on dual-screen handhelds (AYN Thor) mirrors the activity onto that panel.
- * Blank uses no SurfaceView, so the renderer keeps {@code second_window} off and
- * lays both screens out on the main display.
+ * When Secondary display is Off — or the device has only a virtual / overlay
+ * second display — {@link #blank} owns that panel with a solid black view.
+ * Otherwise Android mirrors the activity onto it (Thor Screen-2, emulator
+ * extras, {@code overlay_display_devices}). Blank uses no SurfaceView, so the
+ * renderer keeps {@code second_window} off and lays both screens out on main.
  * <p>
  * A Presentation outlives its activity's stop, so Home / another app in front
  * must explicitly free Screen-2 ({@link #away}) and restore it when the game
@@ -72,8 +72,9 @@ public final class SecondScreen implements SurfaceHolder.Callback, View.OnTouchL
     }
 
     /**
-     * Secondary Off: both 3DS screens stay on the main panel; Screen-2 is solid
-     * black so Android cannot mirror the activity onto it.
+     * Own the companion (or a virtual / overlay mirror sink) with solid black
+     * so Android cannot mirror the activity onto it. Used for Secondary Off and
+     * when there is no device Screen-2 for game content.
      */
     public static boolean blank(final Activity activity) {
         return present(activity, MODE_BLANK);
@@ -124,7 +125,11 @@ public final class SecondScreen implements SurfaceHolder.Callback, View.OnTouchL
         if (activity == null || (mode != MODE_CONTENT && mode != MODE_BLANK)) {
             return false;
         }
-        final Display target = DisplayScreens.secondFor(activity);
+        // Content only on a real device companion; blank also covers virtual /
+        // overlay sinks that would otherwise show a system mirror of main.
+        final Display target = mode == MODE_BLANK
+                ? DisplayScreens.blankFor(activity)
+                : DisplayScreens.secondFor(activity);
         if (target == null) {
             return false;
         }

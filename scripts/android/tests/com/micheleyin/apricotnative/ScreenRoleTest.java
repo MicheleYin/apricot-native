@@ -48,6 +48,16 @@ public final class ScreenRoleTest {
         check(ScreenRole.of(ScreenRole.UNKNOWN, false, true, 27, false, false), T,
                 "maker and large size");
 
+        // Blanking to block Android mirroring (Secondary Off / no device companion)
+        checkBlank(D, ScreenRole.INTERNAL, false, true, "Thor Screen-2");
+        checkBlank(N, ScreenRole.VIRTUAL, false, true, "public virtual sink");
+        checkBlank(D, ScreenRole.VIRTUAL, false, true, "emulator virtual as DEVICE");
+        checkBlank(N, ScreenRole.VIRTUAL, true, false, "private virtual left alone");
+        checkBlank(T, ScreenRole.OVERLAY, false, true, "overlay_display_devices sink");
+        checkBlank(T, ScreenRole.WIFI, false, false, "Miracast not blanked");
+        checkBlank(T, ScreenRole.EXTERNAL, false, false, "large TV not blanked");
+        checkBlank(N, ScreenRole.UNKNOWN, false, true, "typeless public sink");
+
         near(ScreenRole.inches(1920, 1080, 40, 40), 55.07, "1080p at 40 dpi");
         near(ScreenRole.inches(1240, 1080, 369, 369), 4.46, "Thor Screen-2 size");
         near(ScreenRole.inches(1920, 1080, 0, 0), 0, "no dpi");
@@ -60,6 +70,14 @@ public final class ScreenRoleTest {
         if (got != want) {
             throw new AssertionError(what + ": got " + ScreenRole.name(got)
                     + ", want " + ScreenRole.name(want));
+        }
+    }
+
+    private static void checkBlank(int role, int type, boolean isPrivate, boolean want,
+            String what) {
+        boolean got = ScreenRole.blankToBlockMirror(role, type, isPrivate);
+        if (got != want) {
+            throw new AssertionError(what + ": blankToBlockMirror=" + got + ", want " + want);
         }
     }
 

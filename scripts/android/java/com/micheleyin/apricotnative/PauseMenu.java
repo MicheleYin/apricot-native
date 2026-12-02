@@ -415,19 +415,20 @@ final class PauseMenu {
     }
 
     /**
-     * Match Azahar secondary: Off blanks the companion (both 3DS screens on
-     * main — a black Presentation blocks Android from mirroring the activity
-     * onto Screen-2); Bottom/Top show game content there.
+     * Match Azahar secondary: Off blanks the companion / virtual mirror sink
+     * (both 3DS screens on main); Bottom/Top show game content on a device
+     * Screen-2 when one exists, otherwise blank any virtual sink so Android
+     * cannot mirror main onto it.
      */
     private static void applyScreensLive(Game activity, String value) {
         if ("off".equals(value) || "both".equals(value)) {
-            if (DisplayScreens.available(activity)) {
-                SecondScreen.blank(activity);
-            } else {
+            if (!SecondScreen.blank(activity)) {
                 SecondScreen.hide();
             }
         } else if (DisplayScreens.available(activity)) {
             SecondScreen.show(activity);
+        } else if (!SecondScreen.blank(activity)) {
+            SecondScreen.hide();
         }
     }
 

@@ -67,6 +67,33 @@ final class ScreenRole {
         return inches > 0 && inches <= CLIP_ON_MAX_INCHES ? DEVICE : TV;
     }
 
+    /**
+     * Whether Secondary Off (or a missing device companion) should own this
+     * display with a black Presentation so Android cannot mirror the activity
+     * onto it. Device companions count; so do public virtual / overlay sinks
+     * (emulator extras, {@code overlay_display_devices}). Wi-Fi cast, large
+     * TVs, and private displays stay untouched.
+     *
+     * @param role      display {@link #of} result
+     * @param type      {@link #INTERNAL}…{@link #VIRTUAL}, or {@link #UNKNOWN}
+     * @param isPrivate Display.FLAG_PRIVATE
+     */
+    static boolean blankToBlockMirror(int role, int type, boolean isPrivate) {
+        if (isPrivate) {
+            return false;
+        }
+        if (role == DEVICE) {
+            return true;
+        }
+        if (role == TV) {
+            // Overlay test displays are typed TV but are local sinks Android
+            // mirrors onto — blank them. Real wireless cast stays alone.
+            return type == OVERLAY;
+        }
+        // role NONE: public virtual / typeless sinks still receive a system mirror
+        return type == VIRTUAL || type == UNKNOWN;
+    }
+
     /** Diagonal inches; 0 when dpi are not real (below 20) or size is missing. */
     static double inches(int width, int height, float xdpi, float ydpi) {
         if (width <= 0 || height <= 0 || xdpi < 20 || ydpi < 20) {

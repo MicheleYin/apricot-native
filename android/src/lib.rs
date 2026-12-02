@@ -395,9 +395,8 @@ fn android_main(app: AndroidApp) {
     if stacked {
         log::info!("a {window_width}x{window_height} window, both panels stacked by GammaOS's DualStack");
     } else if own.join("config").join("one-screen").exists() {
-        // Secondary Off: both 3DS screens on the main panel. Still own Screen-2
-        // with a black Presentation so dual-screen Android (Thor) cannot mirror
-        // the activity onto the companion.
+        // Secondary Off: both 3DS screens on the main panel. Own Screen-2 or a
+        // virtual / overlay sink with black so Android cannot mirror main there.
         match second_screen(&app, "blank") {
             Ok(true) => log::info!("blanked the second screen (Secondary Off)"),
             Ok(false) => log::info!("no second display to blank"),
@@ -406,8 +405,19 @@ fn android_main(app: AndroidApp) {
     } else {
         match second_screen(&app, "show") {
             Ok(true) => log::info!("asked for the second screen"),
-            Ok(false) => log::info!("no second display, both screens on this one"),
-            Err(error) => log::warn!("could not show the second screen, {error}"),
+            Ok(false) => {
+                // No device companion: still blank virtual/overlay sinks that
+                // would otherwise mirror the activity (single-screen + virtual).
+                match second_screen(&app, "blank") {
+                    Ok(true) => log::info!("no device companion; blanked virtual second screen"),
+                    Ok(false) => log::info!("no second display, both screens on this one"),
+                    Err(error) => log::warn!("could not blank a virtual second screen, {error}"),
+                }
+            }
+            Err(error) => {
+                log::warn!("could not show the second screen, {error}");
+                let _ = second_screen(&app, "blank");
+            }
         }
     }
     ACTIVITY.store(app.activity_as_ptr(), Ordering::Relaxed);
