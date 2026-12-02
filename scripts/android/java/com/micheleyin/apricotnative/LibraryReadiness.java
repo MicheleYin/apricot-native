@@ -39,4 +39,12 @@ final class LibraryReadiness {
                 || (filter == FILTER_READY && ready)
                 || (filter == FILTER_BUILD_NEEDED && !ready);
     }
+
+    /**
+     * Peanuts Builds pin: the live build card sits only under the Building
+     * filter, never on All / Ready / Build needed.
+     */
+    static boolean showPinnedBuildCard(int filter, boolean hasPinned) {
+        return hasPinned && filter == FILTER_BUILDING;
+    }
 }
