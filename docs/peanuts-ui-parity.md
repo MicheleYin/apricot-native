@@ -28,14 +28,14 @@ Branch `feature/android-app-feature-parity` already landed banana chrome, cover 
 | Settings shell (hub / sidebar / drawer) | `SettingsPage` + `SettingsShell` | **Matched modes** — tablet hub tiles, wide sidebar+detail, phone page+drawer (same thresholds as Peanuts); Pocket maps 3DS sections |
 | Theme picker (Settings › App › Theme) | `ThemePage` + `Themes` | **Implemented** — Classic, Black, Paper, Contours, Game art, and Custom picture/colour; dual-screen continuity still needs manual Thor QA |
 | Settings search sheet | `SettingsPage.openSearch` | **Close** |
-| Game page (`GamePage` + `GameAreas`) | `GamePage` | **Partial** — missing Mods & Cheats, Companion area, L1/R1 step, Y-to-Play, Back-to-tiles nesting |
+| Game page (`GamePage` + `GameAreas`) | `GamePage` | **Matched for existing areas** — L1/R1 steps when an area is open, Y plays/builds on release, and Back returns area → overview → library; Mods/Companion remain out of scope |
 | Per-game settings | Host-driven `SettingsPage` | **Closer** — icons on rows; value-dependent icons thin |
 | Build progress | Cover strip + pinned card + notification | **Matched path** — Build/Update stay on Home covers; no Build page |
 | GameSheet / Manage | `showGameManageSheet` | **Closer** — Base + Update setting + Play/Build/Rebuild; missing DLC/companion/import-pack rows (3DS remap) |
 | Second / bottom screen | `LauncherSecondDisplay` | **Partial** — chrome present; row explain thinner |
 | In-game quick / game menu | Rust `menu.rs` | **Partial** — Look colours; no rail/`pis_*`/MenuFeel |
 | About / credits / cracked peanut | About section text | **Missing / thin** |
-| Keyboard | `GameKeyboard` + Rust | **Partial** — B cancel; Material chrome ≠ Peanuts sheet |
+| Keyboard | `GameKeyboard` + Rust | **Closer** — PocketUi dialog with B/Back, PadFocus, sheet spacing, banana confirmation; Rust fallback uses Orchard Mist palette |
 
 ---
 
@@ -123,7 +123,9 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 
 **Keyboard**
 
-- Style `GameKeyboard` with PocketUi sheet padding, banana actions, PadFocus; align Rust drawn keyboard with Look greys if it still shows.
+- Android text entry uses PocketUi sheet spacing, controller focus, banana confirmation, and B/Back cancel; the native EditText/IME remains platform-provided.
+- Rust fallback uses Orchard Mist sheet/key/text colours and banana focus.
+- The Android request bridge does not expose a minimum-length rule, so its confirm button remains available.
 
 ---
 
@@ -186,11 +188,10 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 
 Detailed recipes: [§12](#12-feel-gaps-fix-plan-no-modcompanion).
 
-1. **Game page** L1/R1 area step + Y-to-Play + Back-to-tiles (existing areas only).
-2. **Keyboard** sheet parity (`GameKeyboard` + Rust Look colours).
-3. **In-game** `pis_*` icons + `MenuFeel` (haptics/optional tones).
-4. **Settings** Smooth Experience + value-dependent (`BY_VALUE`) icons.
-5. **Library** loose dumps as Build needed covers + Manage-sheet Build.
+1. **Settings** value-dependent (`BY_VALUE`) icons.
+2. **Settings** Smooth Experience preferences and notice gates.
+3. **In-game** `pis_*` icons + optional `MenuFeel` tones.
+4. **Library** loose dumps as Build needed covers + Manage-sheet Build.
 6. Later: Import pack, Not Supported / sort, About art — not required for “feel”.
 
 ---
@@ -225,19 +226,7 @@ Icon drawables already match (`pi_*` 94 / `pis_*` 17). Remaining divergences are
 
 **Peanuts:** `GamePage` / `GameAreas.step` / `PadFocus.tabStep`. L1/R1 cycle open areas only; Y releases → Play (except Mods — N/A for us); B from area → tiles → Home.
 
-**Pocket today:** Areas exist (Graphics, Game options, Controls, Saves, Files, Help, Advanced). `PadFocus.tabStep` unused. Y is library Manage only. Areas open settings immediately (weak tiles nesting).
-
-**Fix**
-
-1. Keep area set as-is (no Mods/Companion tiles).
-2. Introduce area-open state on phone: tiles → full area page; wide can keep left cover + right area.
-3. In `Launcher.dispatchKeyEvent` while game overview is up:
-   - L1/R1 → `PadFocus.tabStep` → step among *openable* areas when an area is focused/open; no-op on tiles.
-   - Y ACTION_UP → `playOrBuild` (same press/release gate as Peanuts so open-page Y doesn’t fire).
-4. Extend `navigateUp` / game Back: area → tiles → library.
-5. JVM/controller tests for tab step deltas and Y-not-on-down.
-
-**PR:** one focused “game page chrome” PR. Low risk; no engine change.
+**Status:** Implemented in the existing launcher flow. L1/R1 steps from an open settings area, Y activates the overview's primary action only on release, and Back returns from an area to the game overview and then to the library. Existing area scope is unchanged; Mods and Companion remain out of scope.
 
 ---
 
@@ -245,15 +234,7 @@ Icon drawables already match (`pi_*` 94 / `pis_*` 17). Remaining divergences are
 
 **Peanuts:** `TextInput` — `PadFocus.Builder` dialog, OK gated on min length, B/Back cancel, no outside cancel, no extract UI. Not a fancy banana keyboard chrome; the “feel” is dialog contract + focus.
 
-**Pocket today:** `GameKeyboard` already uses `PocketUi.dialog` + B cancel. Still plain Material field. Rust `keyboard.rs` fallback uses blue palette, not Look greys.
-
-**Fix**
-
-1. `GameKeyboard.show`: PocketUi sheet padding, banana PRIMARY OK / quiet Cancel, `PadFocus.watch` on dialog window, `setCanceledOnTouchOutside(false)`, min-length OK enable (match host min if exposed).
-2. `keyboard.rs`: swap panel/edge/text colours to Look greys + banana focus (`#FFD54F` / sheet greys already used in `menu.rs`).
-3. Keep Android dialog as primary path; drawn keyboard only when external IME fails.
-
-**PR:** “keyboard sheet + Look fallback”. Tiny; safe.
+**Landed in this stack:** `GameKeyboard` uses padded PocketUi dialog content, controller focus, a banana primary action, and B/Back cancellation; the Rust fallback now uses Orchard Mist greys with banana focus. The Android request bridge has no minimum-length field, so confirm gating is not added here. Android remains the primary path; Rust is the fallback.
 
 ---
 
@@ -323,11 +304,9 @@ Icon drawables already match (`pi_*` 94 / `pis_*` 17). Remaining divergences are
 
 | Order | PR | Why first |
 | --- | --- | --- |
-| 1 | Game page L1/R1 + Y-to-Play | Pure launcher; biggest controller-feel win |
-| 2 | Keyboard sheet + Rust Look | Small, visible |
-| 3 | BY_VALUE settings icons | No new prefs surface beyond live tiles |
-| 4 | Smooth Experience | Needs prefs + notice gates |
-| 5 | MenuFeel + `pis_*` in-game | Crosses Java↔Rust; do after Feel prefs are solid |
-| 6 | Loose dump covers | Touches library model + Builder entry points |
+| 1 | BY_VALUE settings icons | No new prefs surface beyond live tiles |
+| 2 | Smooth Experience | Needs prefs + notice gates |
+| 3 | MenuFeel + `pis_*` in-game | Crosses Java↔Rust; do after Feel prefs are solid |
+| 4 | Loose dump covers | Touches library model + Builder entry points |
 
 **Out of scope here:** Mods/Cheats tiles, Companion area, Miis/Users, Switch-only settings, replacing the recompiler.
