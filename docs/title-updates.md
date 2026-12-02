@@ -42,6 +42,10 @@ Update and DLC CIAs are **not** listed as their own library covers (by
 sibling name or by TMD title-id high word `0004000E` / `0004008C`). Only
 the base dump / pack cover appears; the update is attached at Build.
 
+Manage and the game page **Build settings** show **Base**, **Game update**,
+and **DLC** status for what this pack baked or found. **App version** is
+separate: rebuild when the pack was stamped with an older Apricot Native.
+
 ## Runtime
 
 - `game.3ds` remains the base title (saves, program id, base RomFS).
