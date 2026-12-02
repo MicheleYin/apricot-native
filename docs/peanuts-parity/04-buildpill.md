@@ -1,6 +1,6 @@
 # BuildPill + animated Hammer
 
-**Status:** planned  
+**Status:** implemented
 **Peanuts:** v0.1.10-1 — `CoverMarks.BuildPill`, `CoverMarks.queued()`, `Hammer.java`, `Library.java` wiring  
 **Wave:** 2 · **PRs:** 1
 
@@ -48,3 +48,5 @@ Home covers = integration surface · Builds queue data (no refactor) · broader 
 ## Out of scope
 
 Ready green check / build-needed round mark · GamePage marks · full Tape.
+
+The queued hourglass and active hammer/percent pill are landed and update live. Ready/New/Tape marks remain part of the separate Home stream.

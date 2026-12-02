@@ -4,7 +4,7 @@ Reference: [igawa6/peanuts-native](https://github.com/igawa6/peanuts-native). Hi
 
 **Claimed 0.1.10 workstreams (resume here):** [`docs/peanuts-parity/`](peanuts-parity/README.md) — Themes, Home views, Builds page, BuildPill, Screens Off, key bar, Popups, Game page behaviour, second-screen explain. Note: Peanuts 0.1.10 **reintroduced a Builds page**; §8 “no Build page” below is stale relative to that release.
 
-Branch `feature/android-app-feature-parity` already landed banana chrome, cover grid, Manage sheet, Feel/Haptics/Motion, settings hub, Back/B reliability, and in-game Look colours. **Popups infra** (`PopupQueue` / `Popups` + Settings › App › Pop-ups) is on master; this PR migrates launcher/in-game Android Toasts to Popups. This document remains the **historical** 0.1.9 gap list plus how to close it — including a Peanuts-like **build/import** simplification.
+Branch `feature/android-app-feature-parity` already landed banana chrome, cover grid, Manage sheet, Feel/Haptics/Motion, settings hub, Back/B reliability, and in-game Look colours. The Popups queue, App controls, and launcher/in-game caller migration are implemented. This document remains the **historical** 0.1.9 gap list plus how to close it — including a Peanuts-like **build/import** simplification.
 
 ---
 
@@ -30,11 +30,11 @@ Branch `feature/android-app-feature-parity` already landed banana chrome, cover 
 | Settings shell (hub / sidebar / drawer) | `SettingsPage` + `SettingsShell` | **Matched modes** — tablet hub tiles, wide sidebar+detail, phone page+drawer (same thresholds as Peanuts); Pocket maps 3DS sections |
 | Theme picker (Settings › App › Theme) | `ThemePage` + `Themes` | **Implemented** — Classic, Black, Paper, Contours, Game art, and Custom picture/colour; dual-screen continuity still needs manual Thor QA |
 | Settings search sheet | `SettingsPage.openSearch` | **Close** |
-| Game page (`GamePage` + `GameAreas`) | `GamePage` | **Matched for existing areas** — L1/R1 steps when an area is open, Y plays/builds on release, and Back returns area → overview → library; Mods/Companion remain out of scope |
+| Game page (`GamePage` + `GameAreas`) | `GamePage` | **Implemented in the parity worktree** — responsive panel/tile hub, nested settings/Build/Files/Help areas, Y release and L1/R1 stepping; Mods/Companion remain out of scope |
 | Per-game settings | Host-driven `SettingsPage` | **Closer** — icons on rows; value-dependent icons thin |
 | Build progress | Cover strip + Building pin + Builds page + notification | **Closer** — cover + Building-only pin + `BuildsPage` (Now/History, 3DS stages); FGS opens Builds |
 | GameSheet / Manage | `showGameManageSheet` | **Closer** — Base + Update setting + Play/Build/Rebuild; missing DLC/companion/import-pack rows (3DS remap) |
-| Second / bottom screen | `LauncherSecondDisplay` | **Partial** — chrome present; row explain thinner |
+| Second / bottom screen | `LauncherSecondDisplay` | **Partial** — settings rosters/defaults and game-area explain added; Home focus explain remains out of scope |
 | Screens Off (build OLED guard) | `ScreensOff` + Home toolbar / pinned card | **Landed** — DEVICE displays only; auto-hide when idle |
 | In-game quick / game menu | Android `PauseMenu` + Rust `menu.rs` fallback | **Closer on Android** — `pis_*` icons, focus ticks, optional tones; Rust fallback remains text-only |
 | About / credits / cracked peanut | About section text | **Missing / thin** |
@@ -76,7 +76,7 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 | --- | --- | --- |
 | Feel / Haptics / Motion | Full | Ported + App toggles |
 | FocusFrame / PadFocus | Dialogs + pages | Ported; not every surface uses tab step |
-| Key bar glyphs (A/B/X/Y) | `PadGlyphs` / `KeyGlyph` on Home + Game | **Landed** — `PadGlyphs` / `KeyGlyph`; Home wide+pad footer; Game page Y/B footer |
+| Key bar glyphs (A/B/X/Y) | `PadGlyphs` / `KeyGlyph` on Home + Game | **Landed** — Home wide+pad footer includes X → Settings; Game page Y/B footer |
 | MenuFeel | In-game | Android focus ticks/haptics and optional tones; Rust fallback has no sound |
 | Smooth Experience | Nested App extras | Master/parts in App; preparing notice can be hidden, startup/driver notices are not present yet |
 | L1/R1 on game page | Area step | Wired via `PadFocus.tabStep` on overview |
@@ -227,7 +227,7 @@ Icon drawables already match (`pi_*` 94 / `pis_*` 17). Remaining divergences are
 
 **Peanuts:** `GamePage` / `GameAreas.step` / `PadFocus.tabStep`. L1/R1 cycle open areas only; Y releases → Play (except Mods — N/A for us); B from area → tiles → Home.
 
-**Status:** Implemented in the existing launcher flow. L1/R1 steps from an open settings area, Y activates the overview's primary action only on release, and Back returns from an area to the game overview and then to the library. Existing area scope is unchanged; Mods and Companion remain out of scope.
+**Status:** Implemented in the parity worktree. L1/R1 steps through the 3DS area catalog, Y activates the overview's primary action only on release, and Back returns from an area to tiles and then Home. Build, Files, and Help are first-class areas; Mods and Companion remain out of scope.
 
 ---
 
