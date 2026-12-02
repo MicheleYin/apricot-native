@@ -1154,7 +1154,7 @@ public final class Launcher extends Activity {
             File folder = activeGamePageFolder;
             return LauncherSecondDisplay.State.explain("Saves", name(folder),
                     "Export, import, or clear this game's save, and choose its save folder.",
-                    "", "", "Back to game", dimmed);
+                    "", "", SecondDisplayChrome.BACK_TO_GAME, dimmed);
         }
         if (gameOverviewVisible && devicePage.getVisibility() == View.VISIBLE
                 && activeGamePageFolder != null) {
@@ -1171,8 +1171,9 @@ public final class Launcher extends Activity {
             return LauncherSecondDisplay.State.card(name(folder),
                     ready ? "Ready to play" : "Build needed", detail, body,
                     secondDisplayIcon(folder), ready,
-                    ready ? "Play" : "Build", ready ? "ic_play" : "ic_build",
-                    "Settings", "ic_settings", true, dimmed);
+                    SecondDisplayChrome.gamePrimaryLabel(ready),
+                    ready ? "ic_play" : "ic_build",
+                    SecondDisplayChrome.gameSecondaryLabel(), "ic_settings", true, dimmed);
         }
         if (isBuildProgressVisible()) {
             String status = buildCurrentStatus.isEmpty() ? "Building…" : buildCurrentStatus;
@@ -1185,14 +1186,15 @@ public final class Launcher extends Activity {
             }
             return LauncherSecondDisplay.State.build(
                     "Building", status, body, null, progress, indeterminate,
-                    "Show library", "ic_build", "Back to library", dimmed);
+                    SecondDisplayChrome.buildPrimaryLabel(), "ic_build",
+                    SecondDisplayChrome.buildSecondaryLabel(), dimmed);
         }
         if (devicePage.getVisibility() == View.VISIBLE) {
             if (deviceSettingsPage != null && deviceSettingsPage.atHub()) {
                 return LauncherSecondDisplay.State.explain("Settings",
                         "Choose a section",
                         "Open Library, Storage, Screen, Performance, Controls, 3DS system, App, Help or About.",
-                        "", "", "Back to library", dimmed);
+                        "", "", SecondDisplayChrome.settingsPrimaryLabel(true), dimmed);
             }
             int section = Math.max(0, Math.min(deviceSection, DEVICE_SECTIONS.length - 1));
             // SettingsPage path: explain the focused row (Peanuts SettingsPage.explainRow).
@@ -1204,7 +1206,7 @@ public final class Launcher extends Activity {
                 if (item != null && place != null) {
                     return LauncherSecondDisplay.State.explain(item.title, place.title,
                             item.description, deviceSettingsPage.valueLabel(item),
-                            "", "Back to library", dimmed);
+                            "", SecondDisplayChrome.settingsPrimaryLabel(true), dimmed);
                 }
             }
             // Legacy DeviceSettingTag path (showDeviceLegacy helpers).
@@ -1213,7 +1215,8 @@ public final class Launcher extends Activity {
             if (focused != null) {
                 return LauncherSecondDisplay.State.explain(deviceSettingLabel(focused.key),
                         DEVICE_SECTIONS[section], focused.description,
-                        deviceSettingValue(focused), "", "Back to library", dimmed);
+                        deviceSettingValue(focused), "",
+                        SecondDisplayChrome.settingsPrimaryLabel(true), dimmed);
             }
             PageModels.Section modelSection = deviceSettingsPage == null
                     ? null : deviceSettingsPage.section(deviceSectionId());
@@ -1230,7 +1233,8 @@ public final class Launcher extends Activity {
             }
             String title = modelSection != null ? modelSection.title : DEVICE_SECTIONS[section];
             return LauncherSecondDisplay.State.explain(title,
-                    "Settings", body, "", "", "Back to hub", dimmed);
+                    "Settings", body, "", "",
+                    SecondDisplayChrome.settingsPrimaryLabel(false), dimmed);
         }
         if (selectedGame == null) {
             File root = configuredGameRoot();
@@ -1508,10 +1512,14 @@ public final class Launcher extends Activity {
             manageSheetDialog.dismiss();
             manageSheetDialog = null;
         }
-        View host = toolbarHost != null ? toolbarHost
-                : (getWindow() != null ? getWindow().getDecorView() : null);
-        if (host != null) {
-            host.post(action);
+        // Never post on the dismissed sheet content (ManageSheetDispatch).
+        ManageSheetDispatch.Host where = ManageSheetDispatch.hostAfterDismiss(
+                toolbarHost != null,
+                getWindow() != null && getWindow().getDecorView() != null);
+        if (where == ManageSheetDispatch.Host.TOOLBAR) {
+            toolbarHost.post(action);
+        } else if (where == ManageSheetDispatch.Host.DECOR) {
+            getWindow().getDecorView().post(action);
         } else {
             action.run();
         }
@@ -3460,14 +3468,14 @@ public final class Launcher extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         LinearLayout page = PocketUi.page(this);
-        page.addView(PocketUi.section(this, "Save data"));
+        page.addView(PocketUi.section(this, GameSavesCatalog.SECTION_ACTIONS));
         page.addView(PocketUi.small(this, hasSave
                         ? "Savedata is present. Only this game's selected savedata folder is managed; logs and other data stay."
                         : "No savedata folder exists yet. Import a backup or play the game to create one."),
                 PocketUi.gapTop(this, PocketUi.SPACE_2));
 
         LinearLayout actions = PocketUi.listCard(this);
-        actions.addView(PocketUi.setting(this, "save-up", "Export backup", v -> {
+        actions.addView(PocketUi.setting(this, "save-up", GameSavesCatalog.EXPORT_BACKUP, v -> {
             if (!hasSave) {
                 Toast.makeText(this, "There is no save to export", Toast.LENGTH_LONG).show();
                 return;
@@ -3476,17 +3484,17 @@ public final class Launcher extends Activity {
         }).chevron(this).value(hasSave
                 ? "Apricot Native or Citra/Azahar ZIP"
                 : "No savedata to export").view);
-        actions.addView(PocketUi.setting(this, "save-down", "Import save", v ->
+        actions.addView(PocketUi.setting(this, "save-down", GameSavesCatalog.IMPORT_SAVE, v ->
                 startSaveImport(folder)
         ).chevron(this).value("Apricot, Citra/Azahar, or Checkpoint ZIP (current save is backed up first)").view,
                 PocketUi.gapTop(this, PocketUi.SPACE_1));
-        if (latest != null) {
-            actions.addView(PocketUi.setting(this, "history", "Restore last safety backup", v ->
+        if (GameSavesCatalog.includesRestoreWhenBackupExists(latest != null)) {
+            actions.addView(PocketUi.setting(this, "history", GameSavesCatalog.RESTORE_SAFETY, v ->
                     confirmSafetyRestore(folder, latest)
             ).chevron(this).value("Replace savedata with the last in-app safety backup").view,
                     PocketUi.gapTop(this, PocketUi.SPACE_1));
         }
-        actions.addView(PocketUi.setting(this, "trash", "Clear save", v -> {
+        actions.addView(PocketUi.setting(this, "trash", GameSavesCatalog.CLEAR_SAVE, v -> {
             if (!hasSave) {
                 Toast.makeText(this, "There is no save to clear", Toast.LENGTH_LONG).show();
                 return;
@@ -3498,14 +3506,14 @@ public final class Launcher extends Activity {
                 PocketUi.gapTop(this, PocketUi.SPACE_1));
         page.addView(actions, PocketUi.gapTop(this, PocketUi.SPACE_2));
 
-        page.addView(PocketUi.section(this, "Save folder"),
+        page.addView(PocketUi.section(this, GameSavesCatalog.SECTION_FOLDER),
                 PocketUi.gapTop(this, PocketUi.SECTION_GAP));
         page.addView(PocketUi.small(this, customFolder
                         ? "This game uses a custom save folder. Choosing another folder does not move files; an empty folder can be seeded from the current save."
                         : "Default save location for this title. Choose a folder to override it for this game only."),
                 PocketUi.gapTop(this, PocketUi.SPACE_2));
         LinearLayout folderCard = PocketUi.listCard(this);
-        folderCard.addView(PocketUi.setting(this, "folder", "Save folder", v -> {
+        folderCard.addView(PocketUi.setting(this, "folder", GameSavesCatalog.SAVE_FOLDER, v -> {
             if (!folderChangesAllowed()) return;
             requestFolderSelection("save", folder);
         }).chevron(this).value(save.getPath()).view);
@@ -3574,8 +3582,8 @@ public final class Launcher extends Activity {
             return;
         }
         final String[] labels = {
-                SaveInterop.Kind.APRICOT_NATIVE.label,
-                SaveInterop.Kind.CITRA_AZAHAR.label
+                GameSavesCatalog.EXPORT_APRICOT,
+                GameSavesCatalog.EXPORT_CITRA
         };
         PocketUi.dialog(this)
                 .setTitle("Export save as")
@@ -5284,8 +5292,10 @@ public final class Launcher extends Activity {
         toolbarHost.removeAllViews();
         // settingsButton is reused across chrome swaps. removeAllViews() detaches the old
         // bar but leaves the button parented to the old trailing row, which crashed
-        // Build → showLibrary() with "child already has a parent".
-        detachFromParent(settingsButton);
+        // Build → showLibrary() with "child already has a parent" (ViewReparent).
+        if (ViewReparent.needsDetach(settingsButton != null && settingsButton.getParent() != null)) {
+            detachFromParent(settingsButton);
+        }
         LinearLayout trailing = PocketUi.row(this);
         if (showSettings) {
             trailing.addView(settingsButton, PocketUi.wrap());
