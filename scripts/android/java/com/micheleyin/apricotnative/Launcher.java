@@ -1799,8 +1799,26 @@ public final class Launcher extends Activity {
                     showGameSettingsPage(folder, GamePage.AREA_PROFILE_OPTIONS);
                 }
             }
-            @Override public void onGameFolders(String gameId) {
-                if (folder.getName().equals(gameId)) showGameFolders(folder);
+            @Override public void onSelectFolder(String gameId, GamePage.FolderTarget target) {
+                if (!folder.getName().equals(gameId)) return;
+                String kind;
+                switch (target) {
+                    case GAME:
+                        kind = "game";
+                        break;
+                    case SAVE:
+                        kind = "save";
+                        break;
+                    case BUILD:
+                        kind = "build";
+                        break;
+                    default:
+                        throw new IllegalStateException("Unknown game folder target: " + target);
+                }
+                requestFolderSelection(kind, folder);
+            }
+            @Override public void onResetFolders(String gameId) {
+                if (folder.getName().equals(gameId)) confirmResetGameFolders(folder);
             }
             @Override public void onManageSave(String gameId) {
                 if (folder.getName().equals(gameId)) showGameSavesPage(folder);
@@ -2103,7 +2121,18 @@ public final class Launcher extends Activity {
         activeGamePageCallbacks = gamePageCallbacks(folder);
         gameSettingsPage = null;
         gameSettingsRows.clear();
-        View content = GamePage.filesArea(this, activeGamePageModel, activeGamePageCallbacks);
+        String saveLocation;
+        try {
+            File save = saveDirectory(folder);
+            saveLocation = save == null ? "Unavailable" : save.getPath();
+        } catch (IOException error) {
+            saveLocation = "Unavailable";
+        }
+        File buildData = shaderDataDirectory(folder);
+        String buildLocation = buildData == null
+                ? "Default game data and app cache" : buildData.getPath();
+        View content = GamePage.filesArea(this, activeGamePageModel, activeGamePageCallbacks,
+                folder.getPath(), saveLocation, buildLocation);
         showGameAreaPage(folder, GamePage.AREA_FILES, content);
     }
 
@@ -2428,61 +2457,20 @@ public final class Launcher extends Activity {
         return null;
     }
 
-    private void showGameFolders(File folder) {
-        if (folder == null) return;
-        gameSettingsPage = null;
-        gameSettingsRows.clear();
+    private void confirmResetGameFolders(File folder) {
+        if (folder == null || !folderChangesAllowed()) return;
         String id = folder.getName();
-        File save;
-        try {
-            save = saveDirectory(folder);
-        } catch (IOException error) {
-            save = null;
-        }
-        File buildData = shaderDataDirectory(folder);
-        LinearLayout content = PocketUi.page(this);
-        content.addView(PocketUi.section(this, "Game folders"));
-        content.addView(PocketUi.small(this,
-                "Choosing a folder changes which existing folder this game uses; it never moves files."),
-                PocketUi.gapTop(this, PocketUi.SPACE_2));
-        LinearLayout card = PocketUi.listCard(this);
-        PocketUi.Setting gameFolder = PocketUi.setting(this, "game", "Game and pack folder",
-                view -> requestFolderSelection("game", folder))
-                .chevron(this).value(folder.getPath());
-        GamePage.watchAction(gameFolder.view, folder.getName(), "folders",
-                activeGamePageCallbacks);
-        card.addView(gameFolder.view);
-        PocketUi.Setting saveFolder = PocketUi.setting(this, "saves", "Save folder",
-                view -> requestFolderSelection("save", folder))
-                .chevron(this).value(save == null ? "Unavailable" : save.getPath());
-        GamePage.watchAction(saveFolder.view, folder.getName(), "folders",
-                activeGamePageCallbacks);
-        card.addView(saveFolder.view, PocketUi.gapTop(this, PocketUi.SPACE_1));
-        PocketUi.Setting buildFolder = PocketUi.setting(this, "build", "Build and shader data",
-                view -> requestFolderSelection("build", folder))
-                .chevron(this).value(buildData == null
-                        ? "Default game data and app cache" : buildData.getPath());
-        GamePage.watchAction(buildFolder.view, folder.getName(), "folders",
-                activeGamePageCallbacks);
-        card.addView(buildFolder.view, PocketUi.gapTop(this, PocketUi.SPACE_1));
-        content.addView(card, PocketUi.gapTop(this, PocketUi.SPACE_2));
-        Button reset = PocketUi.button(this, "Use default save/build folders",
-                PocketUi.Kind.QUIET, view -> {
-                    if (!folderChangesAllowed()) return;
-                    PocketUi.dialog(this).setTitle("Reset folder overrides?")
-                            .setMessage("Existing save and shader data stay where they are and are not moved.")
-                            .setPositiveButton("Reset", (dialog, which) -> {
-                                prefs().edit()
-                                        .remove(FolderLocations.saveKey(id))
-                                        .remove(FolderLocations.buildKey(id))
-                                        .apply();
-                                showGameFolders(folder);
-                            })
-                            .setNegativeButton("Cancel", null)
-                            .show();
-                });
-        content.addView(reset, PocketUi.gapTop(this, PocketUi.SPACE_2));
-        showGameAreaPage(folder, GamePage.AREA_FILES, content);
+        PocketUi.dialog(this).setTitle("Reset folder overrides?")
+                .setMessage("Existing save and shader data stay where they are and are not moved.")
+                .setPositiveButton("Reset", (dialog, which) -> {
+                    prefs().edit()
+                            .remove(FolderLocations.saveKey(id))
+                            .remove(FolderLocations.buildKey(id))
+                            .apply();
+                    showGameFilesPage(folder);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     private void showStorageFolders() {
@@ -2867,7 +2855,7 @@ public final class Launcher extends Activity {
                 showGameSavesPage(activeGamePageFolder);
             } else if (gameSettingsPageVisible && activeGamePageFolder != null
                     && GamePage.AREA_FILES.equals(activeGameSettingsArea)) {
-                showGameFolders(activeGamePageFolder);
+                showGameFilesPage(activeGamePageFolder);
             }
         } catch (IOException error) {
             Popups.warning(this, "Could not remember that folder: " + error.getMessage(), null);

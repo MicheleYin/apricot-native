@@ -34,6 +34,8 @@ final class GamePage {
     static final String AREA_HELP = GameAreas3ds.HELP;
     static final String AREA_ADVANCED = GameAreas3ds.ADVANCED;
 
+    enum FolderTarget { GAME, SAVE, BUILD }
+
     interface Callbacks {
         void onPrimaryAction(String gameId);
         void onAreaSelected(String gameId, String areaId);
@@ -46,7 +48,8 @@ final class GamePage {
         /** Hide from the library, optionally deleting the pack folder. */
         void onRemoveFromLibrary(String gameId);
         void onGameSettings(String gameId);
-        void onGameFolders(String gameId);
+        void onSelectFolder(String gameId, FolderTarget target);
+        void onResetFolders(String gameId);
         void onManageSave(String gameId);
         void onMoveGame(String gameId);
         void onDeleteOriginalDump(String gameId);
@@ -369,14 +372,39 @@ final class GamePage {
         return page;
     }
 
-    static View filesArea(Context context, Model model, Callbacks callbacks) {
+    static View filesArea(Context context, Model model, Callbacks callbacks,
+            String gameFolderLocation, String saveFolderLocation,
+            String buildFolderLocation) {
         LinearLayout page = PocketUi.page(context);
         page.addView(PocketUi.section(context, "Folders"));
-        PocketUi.Setting folders = PocketUi.setting(context, "storage", "Game folders",
-                view -> callbacks.onGameFolders(model.id))
-                .chevron(context).value(model.location);
-        watchAction(folders.view, model.id, "folders", callbacks);
-        page.addView(folders.view, PocketUi.gapTop(context, PocketUi.SPACE_2));
+        page.addView(PocketUi.small(context,
+                "Choose which existing folders this game uses; files are not moved."),
+                PocketUi.gapTop(context, PocketUi.SPACE_2));
+        LinearLayout locations = PocketUi.listCard(context);
+        PocketUi.Setting gameFolder = PocketUi.setting(context, "game",
+                "Game and pack folder",
+                view -> callbacks.onSelectFolder(model.id, FolderTarget.GAME))
+                .chevron(context).value(gameFolderLocation);
+        watchAction(gameFolder.view, model.id, "folders", callbacks);
+        locations.addView(gameFolder.view);
+        PocketUi.Setting saveFolder = PocketUi.setting(context, "saves", "Save folder",
+                view -> callbacks.onSelectFolder(model.id, FolderTarget.SAVE))
+                .chevron(context).value(saveFolderLocation);
+        watchAction(saveFolder.view, model.id, "folders", callbacks);
+        locations.addView(saveFolder.view, PocketUi.gapTop(context, PocketUi.SPACE_1));
+        PocketUi.Setting buildFolder = PocketUi.setting(context, "build",
+                "Build and shader data",
+                view -> callbacks.onSelectFolder(model.id, FolderTarget.BUILD))
+                .chevron(context).value(buildFolderLocation);
+        watchAction(buildFolder.view, model.id, "folders", callbacks);
+        locations.addView(buildFolder.view, PocketUi.gapTop(context, PocketUi.SPACE_1));
+        page.addView(locations, PocketUi.gapTop(context, PocketUi.SPACE_2));
+        Button resetFolders = PocketUi.button(context, "Use default save/build folders",
+                PocketUi.Kind.QUIET, view -> callbacks.onResetFolders(model.id));
+        watchAction(resetFolders, model.id, "reset-folders", callbacks);
+        page.addView(resetFolders, PocketUi.gapTop(context, PocketUi.SPACE_2));
+        page.addView(PocketUi.section(context, "Game actions"),
+                PocketUi.gapTop(context, PocketUi.SECTION_GAP));
         LinearLayout pack = PocketUi.listCard(context);
         PocketUi.Setting move = PocketUi.setting(context, "move", "Move game to another volume",
                 view -> callbacks.onMoveGame(model.id)).chevron(context)
