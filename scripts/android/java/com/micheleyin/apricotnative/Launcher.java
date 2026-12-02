@@ -1468,13 +1468,15 @@ public final class Launcher extends Activity {
             File dump = dumpSourceFor(folder);
             if (dump != null && dump.isFile()) {
                 String size = StorageUsage.format(dump.length());
+                String addonNote = TitleUpdateDump.cleanupSummary(dump, folder);
                 box.addView(PocketUi.action(this, "pi_trash", "Delete original dump",
                         PocketUi.Kind.TONAL, v -> {
                             runAfterManageSheet(() -> PocketUi.confirmDanger(this,
                                     "Delete the original dump?",
                                     dump.getName() + " (" + size + ") is deleted. "
                                             + title
-                                            + " keeps playing from its pack, with its saves.",
+                                            + " keeps playing from its pack, with its saves."
+                                            + (addonNote.isEmpty() ? "" : " " + addonNote),
                                     "Delete",
                                     () -> deleteOriginalDump(folder, dump, null)));
                         }), PocketUi.gapBottom(this, PocketUi.SPACE_2));
@@ -4191,8 +4193,10 @@ public final class Launcher extends Activity {
                 publishLiveBuildProgress(false);
             } else if (code == GAME_DONE) {
                 String error = data.getString("error");
+                String warning = data.getString("warning");
                 BuildTrace.mark(Launcher.this, "progress GAME_DONE name=" + name
-                        + " error=" + (error == null ? "none" : error));
+                        + " error=" + (error == null ? "none" : error)
+                        + " warning=" + (warning == null || warning.isEmpty() ? "none" : warning));
                 File dumpSource = null;
                 if (error == null && index >= 0 && index < buildTargetKeys.size()) {
                     String key = buildTargetKeys.get(index);
@@ -4207,6 +4211,10 @@ public final class Launcher extends Activity {
                 }
                 if (error != null) {
                     buildFailures += name + ": " + error + "\n";
+                } else if (warning != null && !warning.isEmpty()) {
+                    buildFailures += name + " (warning): " + warning + "\n";
+                    buildProgressNote = warning;
+                    Toast.makeText(Launcher.this, name + ": " + warning, Toast.LENGTH_LONG).show();
                 }
                 buildActiveIndex = index + 1;
                 takeBuiltQuietly(dumpSource);
@@ -4224,8 +4232,16 @@ public final class Launcher extends Activity {
                         ? (count == 1 ? "Built. " : "All " + count + " built. ") + "Back to games to play."
                         : "Built " + built + " of " + count + ".";
                 buildTotalStatus = "";
-                buildProgressNote = !buildFailures.isEmpty()
-                        ? "The build's log is build.log beside the games." : "";
+                if (!buildFailures.isEmpty() && built < count) {
+                    buildProgressNote = "The build's log is build.log beside the games.";
+                } else if (!buildFailures.isEmpty() && buildFailures.contains("(warning)")) {
+                    // Soft update/DLC bake warning — keep it on the cover after success.
+                    buildProgressNote = buildFailures.trim();
+                } else if (!buildFailures.isEmpty()) {
+                    buildProgressNote = "The build's log is build.log beside the games.";
+                } else {
+                    buildProgressNote = "";
+                }
                 List<File> offerDumps = new ArrayList<>(dumpsBuiltThisRun);
                 dumpsBuiltThisRun.clear();
                 buildTargetKeys.clear();
@@ -4695,17 +4711,28 @@ public final class Launcher extends Activity {
         for (FreeableDump entry : ready) {
             File dump = entry.dump;
             String size = StorageUsage.format(dump.length());
+            long addonBytes = 0;
+            for (File addon : TitleUpdateDump.cleanupAddons(dump, entry.pack)) {
+                if (addon != null && addon.isFile()) {
+                    addonBytes += addon.length();
+                }
+            }
+            String sizeLabel = addonBytes > 0
+                    ? StorageUsage.format(dump.length() + addonBytes)
+                    : size;
+            String addonNote = TitleUpdateDump.cleanupSummary(dump, entry.pack);
             box.addView(PocketUi.setting(this, "trash", entry.title, v ->
                     PocketUi.confirmDanger(this, "Delete the original dump?",
                             dump.getName() + " (" + size + ") is deleted. "
                                     + entry.title
                                     + " keeps playing from its pack, with its saves. "
-                                    + "To rebuild from the dump you will need this file again.",
+                                    + "To rebuild from the dump you will need this file again."
+                                    + (addonNote.isEmpty() ? "" : " " + addonNote),
                             "Delete", () -> deleteOriginalDump(entry.pack, dump, () -> {
                                 if (dialog[0] != null) dialog[0].dismiss();
                                 freeUpSpace();
                             })))
-                    .value(PocketUi.joined("Original " + size, dump.getName())).view,
+                    .value(PocketUi.joined("Original " + sizeLabel, dump.getName())).view,
                     PocketUi.gapBottom(this, PocketUi.SPACE_2));
         }
         dialog[0] = PocketUi.sheet(this, "Free up space", box)
@@ -4743,11 +4770,13 @@ public final class Launcher extends Activity {
             if (still.size() == 1) {
                 FreeableDump entry = still.get(0);
                 String size = StorageUsage.format(entry.dump.length());
+                String addonNote = TitleUpdateDump.cleanupSummary(entry.dump, entry.pack);
                 PocketUi.confirmDanger(this, "Delete the original dump?",
                         entry.dump.getName() + " (" + size + ") is deleted. "
                                 + entry.title
                                 + " keeps playing from its pack, with its saves. "
-                                + "Keep the original if you will rebuild from the dump again.",
+                                + "Keep the original if you will rebuild from the dump again."
+                                + (addonNote.isEmpty() ? "" : " " + addonNote),
                         "Delete", () -> deleteOriginalDump(entry.pack, entry.dump, null));
             } else {
                 freeUpSpace();
@@ -4762,16 +4791,40 @@ public final class Launcher extends Activity {
                     && LibraryReadiness.ready(pack, codeFor(pack.getName()));
             long bytes = dump != null && dump.isFile() ? dump.length() : 0;
             String dumpName = dump == null ? "dump" : dump.getName();
+            List<File> addons = packOk && dump != null
+                    ? TitleUpdateDump.cleanupAddons(dump, pack)
+                    : Collections.emptyList();
+            for (File addon : addons) {
+                if (addon != null && addon.isFile()) {
+                    bytes += addon.length();
+                }
+            }
             boolean ok = packOk && dump != null && dump.isFile() && dump.delete();
+            int addonsDeleted = 0;
             if (ok) {
+                for (File addon : addons) {
+                    if (addon != null && addon.isFile() && addon.delete()) {
+                        addonsDeleted++;
+                    }
+                }
                 forgetDumpSource(pack);
             }
+            int deletedAddons = addonsDeleted;
+            long freed = bytes;
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
-                Toast.makeText(this,
-                        ok ? "Deleted " + dumpName + ", " + StorageUsage.format(bytes) + " freed"
-                                : "Could not delete " + dumpName,
-                        Toast.LENGTH_LONG).show();
+                String message;
+                if (ok) {
+                    message = "Deleted " + dumpName + ", " + StorageUsage.format(freed) + " freed";
+                    if (deletedAddons > 0) {
+                        message += " (including "
+                                + deletedAddons + " baked update"
+                                + (deletedAddons == 1 ? "" : "s") + "/DLC)";
+                    }
+                } else {
+                    message = "Could not delete " + dumpName;
+                }
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show();
                 refresh();
                 if (after != null) after.run();
             });
