@@ -42,7 +42,8 @@ setup badge use `ic_apricot.png` / `ic_apricot_happy.png` (same fruit).
 ## Code map
 
 - **Classic theme = Orchard Mist** — Settings › App › Theme default (`Themes` /
-  `ThemeIds`, `apricot_themes.xml`, `an_classic_*`). Alternate themes are Wave 3B/C.
+  `ThemeIds`, `apricot_themes.xml`, `an_classic_*`). Wave 3B also ships Black,
+  Paper, and Contours (`Backdrop` + `BackgroundFlow` on dual-screen).
 - `PocketUi.col()` + `bn_*` colour lists → `an*` theme attrs; fallbacks match this table
 - `frontend/src/menu.rs` + `peanuts_ingame.xml` / `pil_layout_*.xml` — Look focus
 - APK label / About / toolbar strings — **Apricot Native**

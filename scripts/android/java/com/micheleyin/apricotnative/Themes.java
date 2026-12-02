@@ -49,12 +49,19 @@ final class Themes {
     static String name(String k) { return ThemeIds.name(k); }
     static String line(String k) { return ThemeIds.line(k); }
 
-    /** Resolve a role from the context theme, else Classic fallback. */
+    static boolean forcesLight(Context c) {
+        return ThemeIds.forcesLight(current(c));
+    }
+
+    /** Resolve a role from the context theme, else palette fallback. */
     static int colour(Context c, ThemeIds.Role role, boolean darkFallback) {
-        if (role == null) return ThemeIds.classic(ThemeIds.Role.TEXT, darkFallback);
-        if (c == null) return ThemeIds.classic(role, darkFallback);
+        String theme = current(c);
+        if (role == null) {
+            return ThemeIds.colour(ThemeIds.Role.TEXT, theme, darkFallback);
+        }
+        if (c == null) return ThemeIds.colour(role, theme, darkFallback);
         int resolved = resolveAttr(c, role.attr);
-        return resolved != 0 ? resolved : ThemeIds.classic(role, darkFallback);
+        return resolved != 0 ? resolved : ThemeIds.colour(role, theme, darkFallback);
     }
 
     static void apply(Context c) {
