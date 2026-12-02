@@ -19,6 +19,8 @@ import android.view.animation.PathInterpolator;
 final class Motion {
     static final int SNAP = 90, FOCUS = 130, ENTER = 180, STAGGER = 24;
     static final Interpolator OUT = new PathInterpolator(0.2f, 0f, 0f, 1f);
+    /** Ease-in for BuildPill finish (Peanuts {@code Motion.IN}). */
+    static final Interpolator IN = new PathInterpolator(0.3f, 0f, 1f, 1f);
 
     private static final float FOCUSED = 1.035f, PRESSED = 0.97f;
     private static final long RAPID_MS = 120;
