@@ -13,6 +13,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.text.TextUtils;
 import android.view.Gravity;
@@ -198,6 +199,51 @@ final class PocketUi {
         view.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(context, 1)));
         return view;
+    }
+
+    /** Face-button glyph for key bars (Peanuts {@code BottomScreen.keyGlyph}). */
+    static Drawable keyGlyph(Context context, String key, int diameterDp) {
+        return new KeyGlyph(context, key, accentColor(context), background(context), diameterDp);
+    }
+
+    /** Hairline along the top of a console-style key bar. */
+    static Drawable keyBarLine(Context context) {
+        int c = (mutedColor(context) & 0x00FFFFFF) | 0x40000000;
+        GradientDrawable line = new GradientDrawable();
+        line.setColor(c);
+        LayerDrawable d = new LayerDrawable(new Drawable[] {line});
+        d.setLayerGravity(0, Gravity.TOP | Gravity.FILL_HORIZONTAL);
+        d.setLayerHeight(0, Math.max(1, dp(context, 1)));
+        return d;
+    }
+
+    /**
+     * One key-bar chip: glyph + word. Tap runs {@code action}; focus stays on
+     * covers / primary controls (not focusable).
+     */
+    static LinearLayout keyHint(Context context, String key, String word, Runnable action,
+            boolean heavy) {
+        LinearLayout row = PocketUi.row(context);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(context, 10), dp(context, 6), dp(context, 10), dp(context, 6));
+        ImageView glyph = new ImageView(context);
+        glyph.setImageDrawable(keyGlyph(context, key, 22));
+        row.addView(glyph, new LinearLayout.LayoutParams(dp(context, 22), dp(context, 22)));
+        TextView label = text(context, word, TEXT_BODY, textColor(context), 600);
+        label.setSingleLine(true);
+        LinearLayout.LayoutParams labelParams = wrap();
+        labelParams.leftMargin = dp(context, SPACE_2);
+        row.addView(label, labelParams);
+        if (action != null) {
+            row.setOnClickListener(v -> {
+                Haptics.play(v, heavy ? Haptics.Word.HEAVY : Haptics.Word.CLICK);
+                action.run();
+            });
+        }
+        row.setFocusable(false);
+        String spoken = PadGlyphs.spoken(Pads.style(context), key);
+        row.setContentDescription(spoken.isEmpty() ? word : spoken + " · " + word);
+        return row;
     }
 
     static TextView title(Context context, CharSequence text) {
