@@ -389,7 +389,7 @@ public final class Builder extends Service {
                 }
                 // Bake-at-build: copy a sibling title-update CIA into work as
                 // update.cia so the kit finds it beside the dump.
-                File siblingUpdate = findSiblingUpdate(fileRom, name);
+                File siblingUpdate = TitleUpdateDump.findSibling(fileRom, name);
                 if (siblingUpdate != null && siblingUpdate.isFile()) {
                     File baked = new File(work, "update.cia");
                     try (InputStream in = new java.io.FileInputStream(siblingUpdate)) {
@@ -532,38 +532,6 @@ public final class Builder extends Service {
             }
             return expected;
         }
-    }
-
-    /**
-     * Loose title-update dumps beside a base ROM: {@code update.cia} or
-     * {@code Game.update.cia} / {@code .zcia}.
-     */
-    private static File findSiblingUpdate(File fileRom, String displayName) {
-        if (fileRom == null) {
-            return null;
-        }
-        File parent = fileRom.getParentFile();
-        if (parent == null) {
-            return null;
-        }
-        String stem = displayName;
-        int dot = stem.lastIndexOf('.');
-        if (dot > 0) {
-            stem = stem.substring(0, dot);
-        }
-        String[] names = {
-                stem + ".update.cia",
-                stem + ".update.zcia",
-                "update.cia",
-                "update.zcia",
-        };
-        for (String name : names) {
-            File candidate = new File(parent, name);
-            if (candidate.isFile()) {
-                return candidate;
-            }
-        }
-        return null;
     }
 
     /** the build's log copied into Downloads as apricot-native-build.log, to send from there. */

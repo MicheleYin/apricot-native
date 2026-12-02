@@ -38,6 +38,10 @@ Put the update beside the base dump before Build, for example:
 
 Encrypted update CIAs need the same `aes_keys.txt` as eShop game CIAs.
 
+Update and DLC CIAs are **not** listed as their own library covers (by
+sibling name or by TMD title-id high word `0004000E` / `0004008C`). Only
+the base dump / pack cover appears; the update is attached at Build.
+
 ## Runtime
 
 - `game.3ds` remains the base title (saves, program id, base RomFS).
