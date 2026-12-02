@@ -130,7 +130,11 @@ final class GameLibraryScan {
             if (child == null || child.getName().startsWith(".")) {
                 continue;
             }
-            if (child.isFile() && isSupportedRom(child) && !"game.3ds".equalsIgnoreCase(child.getName())) {
+            if (child.isFile()
+                    && isSupportedRom(child)
+                    && !"game.3ds".equalsIgnoreCase(child.getName())
+                    && !TitleUpdateDump.isAddonContent(child)) {
+                // Title updates / DLC bake beside a base dump — not their own covers.
                 found.add(child);
             } else if (child.isDirectory() && depth < maxDepth) {
                 walkRoms(child, depth + 1, maxDepth, found);

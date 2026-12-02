@@ -2,7 +2,7 @@
 
 use zakuro_common::memory_map::*;
 use zakuro_common::ConsoleModel;
-use zakuro_fs::{MemoryType, Title};
+use zakuro_fs::{ExHeader, MemoryType, Title, TitleUpdate};
 
 use crate::memory::{self, MemoryState, Permission};
 use crate::{Config, System};
@@ -26,11 +26,29 @@ pub fn region_lockout(path: impl AsRef<std::path::Path>) -> Option<u32> {
 }
 
 pub fn load(path: impl AsRef<std::path::Path>, mut config: Config) -> Result<System, LoadError> {
+    let path = path.as_ref();
     let title = Title::load(path)?;
     log::info!("loaded {}", title.describe());
 
-    let exheader = &title.exheader;
-    let region = match exheader.memory_type {
+    let title_update = match TitleUpdate::load_beside_pack(path, title.program_id()) {
+        Ok(Some(update)) => {
+            log::info!(
+                "baked update {:016X} v{}{}",
+                update.update_title_id(),
+                update.version(),
+                if update.has_code() { " (code overlay)" } else { "" }
+            );
+            Some(update)
+        }
+        Ok(None) => None,
+        Err(error) => {
+            log::warn!("could not load baked update beside {}: {error}", path.display());
+            None
+        }
+    };
+
+    let base_exheader = &title.exheader;
+    let region = match base_exheader.memory_type {
         MemoryType::Application => memory::MemoryRegion::Application,
         MemoryType::System => memory::MemoryRegion::System,
         MemoryType::Base => memory::MemoryRegion::Base,
@@ -40,7 +58,7 @@ pub fn load(path: impl AsRef<std::path::Path>, mut config: Config) -> Result<Sys
     // system mode runs as one with that mode's memory when the player asks,
     // and the rest as on an Old 3DS, as their linear heap is where an Old
     // 3DS has it; a New 3DS is one all the way through
-    let n3ds_memory = zakuro_fs::n3ds_application_memory(exheader.n3ds_system_mode);
+    let n3ds_memory = zakuro_fs::n3ds_application_memory(base_exheader.n3ds_system_mode);
     // the New 3DS's own games have their unique ids from 0xF7000, as
     // Xenoblade Chronicles 3D, whose header still says Old 3DS, or a KTR
     // product code, as Minecraft's, which panics in an Old 3DS's memory
@@ -51,7 +69,7 @@ pub fn load(path: impl AsRef<std::path::Path>, mut config: Config) -> Result<Sys
     }
     let (app_bytes, app_mem_type) = match n3ds_memory {
         Some(memory) if config.new3ds => memory,
-        _ => (exheader.system_mode.application_memory(), exheader.system_mode as u32),
+        _ => (base_exheader.system_mode.application_memory(), base_exheader.system_mode as u32),
     };
 
     let mut system = System::new(config);
@@ -62,22 +80,35 @@ pub fn load(path: impl AsRef<std::path::Path>, mut config: Config) -> Result<Sys
         linear_heap_base(system.config.new3ds),
     );
 
+    // Code layout follows the update when it replaces .code (bake-at-build).
+    let (code, map_exheader) = if let Some(update) = title_update.as_ref().filter(|u| u.has_code()) {
+        let exheader = update
+            .exheader
+            .as_ref()
+            .ok_or(LoadError::Fs(zakuro_fs::FsError::BadCia(
+                "update has .code but no extended header",
+            )))?;
+        (update.code()?, exheader)
+    } else {
+        (title.code()?, base_exheader)
+    };
+
     map_special_pages(&mut system, app_bytes, app_mem_type);
-    map_code(&mut system, &title)?;
-    map_stack(&mut system, exheader.stack_size);
+    map_code_image(&mut system, &code, map_exheader)?;
+    map_stack(&mut system, map_exheader.stack_size);
 
     system.kernel.heap_top = HEAP_VADDR;
 
     // the main thread starts at the beginning of .text.
-    let entry = exheader.text.address;
-    let priority = exheader.main_thread_priority as u32;
+    let entry = map_exheader.text.address;
+    let priority = map_exheader.main_thread_priority as u32;
     let main = system.kernel.create_thread(
         "main",
         entry,
         STACK_TOP,
         0,
         priority,
-        exheader.ideal_processor as i32,
+        map_exheader.ideal_processor as i32,
     );
     system.map_tls_page(main);
     system.kernel.reschedule_pending = true;
@@ -86,6 +117,11 @@ pub fn load(path: impl AsRef<std::path::Path>, mut config: Config) -> Result<Sys
         "entry 0x{entry:08X}, stack top 0x{STACK_TOP:08X}, priority {priority}, {} MiB app memory",
         app_bytes / (1024 * 1024)
     );
+
+    let text_range = {
+        let text = &map_exheader.text;
+        text.address..text.address + text.num_pages * PAGE_SIZE
+    };
 
     if let Some(linked) = &system.config.linked {
         if linked.program_id() != title.program_id() {
@@ -116,8 +152,7 @@ pub fn load(path: impl AsRef<std::path::Path>, mut config: Config) -> Result<Sys
             Ok(library) => {
                 log::info!("running recompiled code from {}, {}", path.display(), library.describe());
                 system.recompiled = Some(std::sync::Arc::new(library));
-                let text = exheader_text(&title);
-                system.hints = Some(crate::hints::Hints::new(&path, text));
+                system.hints = Some(crate::hints::Hints::new(&path, text_range));
             }
             Err(error) => log::warn!("could not load {}, {error}, interpreting everything", path.display()),
         }
@@ -136,13 +171,8 @@ pub fn load(path: impl AsRef<std::path::Path>, mut config: Config) -> Result<Sys
     }
 
     system.title = Some(title);
+    system.title_update = title_update;
     Ok(system)
-}
-
-/// where the executable's code is.
-fn exheader_text(title: &Title) -> std::ops::Range<u32> {
-    let text = &title.exheader.text;
-    text.address..text.address + text.num_pages * PAGE_SIZE
 }
 
 /// the library 3dsrecomp build installed for the title, when the system is
@@ -215,10 +245,7 @@ fn map_special_pages(system: &mut System, app_bytes: u32, app_mem_type: u32) {
     );
 }
 
-fn map_code(system: &mut System, title: &Title) -> Result<(), LoadError> {
-    let code = title.code()?;
-    let exheader = &title.exheader;
-
+fn map_code_image(system: &mut System, code: &[u8], exheader: &ExHeader) -> Result<(), LoadError> {
     let segments = [
         (".text", exheader.text, Permission::RX, 0u32),
         (

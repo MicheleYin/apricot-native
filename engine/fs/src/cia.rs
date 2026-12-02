@@ -29,7 +29,17 @@ impl Cia {
         data.len() >= HEADER_SIZE as usize && data[..4] == HEADER_SIZE.to_le_bytes()
     }
 
+    /// Parse a base-game CIA. Updates and DLC are refused.
     pub fn parse(data: &[u8]) -> Result<Cia, FsError> {
+        Self::parse_filtered(data, CiaKind::Game)
+    }
+
+    /// Parse a title-update CIA (`0004000E…`). Base games and DLC are refused.
+    pub fn parse_update(data: &[u8]) -> Result<Cia, FsError> {
+        Self::parse_filtered(data, CiaKind::Update)
+    }
+
+    fn parse_filtered(data: &[u8], want: CiaKind) -> Result<Cia, FsError> {
         let r = Reader::new(data);
         let align = |n: u64| n.next_multiple_of(ALIGN);
         let certificates = r.u32(0x08)? as u64;
@@ -48,10 +58,18 @@ impl Cia {
         };
         let tmd = tmd.at(signature)?;
         let title_id = tmd.u64_be(0x4C)?;
-        match title_id >> 32 {
-            0x0004_000E => return Err(FsError::NotAGame("an update")),
-            0x0004_008C => return Err(FsError::NotAGame("downloadable content")),
-            _ => {}
+        match (want, crate::title_id::high(title_id)) {
+            (CiaKind::Game, crate::title_id::TID_HIGH_UPDATE) => {
+                return Err(FsError::NotAGame("an update"));
+            }
+            (CiaKind::Game, crate::title_id::TID_HIGH_DLC) => {
+                return Err(FsError::NotAGame("downloadable content"));
+            }
+            (CiaKind::Update, crate::title_id::TID_HIGH_UPDATE) => {}
+            (CiaKind::Update, _) => {
+                return Err(FsError::NotAGame("a game (expected an update)"));
+            }
+            (CiaKind::Game, _) => {}
         }
 
         // the contents follow in the order of their records, those the
@@ -80,13 +98,18 @@ impl Cia {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CiaKind {
+    Game,
+    Update,
+}
 
+#[cfg(test)]
+pub mod tests_support {
     /// a CIA of two contents, the executable and a manual, with sections of
     /// sizes that need aligning.
-    fn cia(title_id: u64, content_type: u16, present: u8) -> Vec<u8> {
+    pub fn cia(title_id: u64, content_type: u16, present: u8) -> Vec<u8> {
+        use super::*;
         let (certificates, ticket) = (0xA00u32, 0x350u32);
         let tmd_size = 0x140 + CONTENT_RECORDS + 2 * CONTENT_RECORD_SIZE;
         let mut data = vec![0u8; 0x2020];
@@ -111,15 +134,21 @@ mod tests {
         }
         data
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tests_support::cia;
 
     #[test]
     fn the_executable_is_the_first_content() {
         let data = cia(0x0004_0000_0016_4800, 0, 0xC0);
         assert!(Cia::detect(&data));
-        let cia = Cia::parse(&data).unwrap();
-        assert_eq!(cia.title_id, 0x0004_0000_0016_4800);
+        let parsed = Cia::parse(&data).unwrap();
+        assert_eq!(parsed.title_id, 0x0004_0000_0016_4800);
         let tmd_end = 0x2040 + 0xA00 + 0x380 + 0x140 + CONTENT_RECORDS + 2 * CONTENT_RECORD_SIZE;
-        assert_eq!(cia.executable, ((tmd_end as u64).next_multiple_of(0x40), 0x600));
+        assert_eq!(parsed.executable, ((tmd_end as u64).next_multiple_of(0x40), 0x600));
     }
 
     #[test]
@@ -127,5 +156,15 @@ mod tests {
         assert!(matches!(Cia::parse(&cia(0x0004_0000_0016_4800, 1, 0xC0)), Err(FsError::EncryptedCia)));
         assert!(matches!(Cia::parse(&cia(0x0004_000E_0016_4800, 0, 0xC0)), Err(FsError::NotAGame(_))));
         assert!(matches!(Cia::parse(&cia(0x0004_0000_0016_4800, 0, 0x40)), Err(FsError::NoExecutablePartition)));
+    }
+
+    #[test]
+    fn parse_update_accepts_update_cias_only() {
+        let update = Cia::parse_update(&cia(0x0004_000E_0016_4800, 0, 0xC0)).unwrap();
+        assert_eq!(update.title_id, 0x0004_000E_0016_4800);
+        assert!(matches!(
+            Cia::parse_update(&cia(0x0004_0000_0016_4800, 0, 0xC0)),
+            Err(FsError::NotAGame(_))
+        ));
     }
 }

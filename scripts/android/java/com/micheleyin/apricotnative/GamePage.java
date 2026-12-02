@@ -56,6 +56,12 @@ final class GamePage {
         final String location;
         final String buildStatus;
         final String updateStatus;
+        /** Base dump / pack ROM status line. */
+        final String contentBase;
+        /** Baked or pending title-update status line. */
+        final String contentGameUpdate;
+        /** DLC found/not-applied status line. */
+        final String contentDlc;
         final String iconPath;
         final boolean ready;
         final boolean building;
@@ -70,19 +76,35 @@ final class GamePage {
         Model(String id, String title, String fileSize, String launchStatus, String location,
                 String buildStatus, boolean ready, boolean settingsEnabled, boolean foldersEnabled,
                 boolean moveEnabled) {
-            this(id, title, fileSize, launchStatus, location, buildStatus, buildStatus, ready, false,
-                    false, -1, false, "", settingsEnabled, foldersEnabled, moveEnabled, null);
+            this(id, title, fileSize, launchStatus, location, buildStatus, buildStatus,
+                    "Present", "None", "None · DLC is not applied yet",
+                    ready, false, false, -1, false, "", settingsEnabled, foldersEnabled,
+                    moveEnabled, null);
         }
 
         Model(String id, String title, String fileSize, String launchStatus, String location,
                 String buildStatus, boolean ready, boolean settingsEnabled, boolean foldersEnabled,
                 boolean moveEnabled, String iconPath) {
-            this(id, title, fileSize, launchStatus, location, buildStatus, buildStatus, ready, false,
-                    false, -1, false, "", settingsEnabled, foldersEnabled, moveEnabled, iconPath);
+            this(id, title, fileSize, launchStatus, location, buildStatus, buildStatus,
+                    "Present", "None", "None · DLC is not applied yet",
+                    ready, false, false, -1, false, "", settingsEnabled, foldersEnabled,
+                    moveEnabled, iconPath);
         }
 
         Model(String id, String title, String fileSize, String launchStatus, String location,
                 String buildStatus, String updateStatus, boolean ready, boolean building,
+                boolean updateAvailable, int buildPercent, boolean buildIndeterminate,
+                String buildDetail, boolean settingsEnabled, boolean foldersEnabled,
+                boolean moveEnabled, String iconPath) {
+            this(id, title, fileSize, launchStatus, location, buildStatus, updateStatus,
+                    "Present", "None", "None · DLC is not applied yet",
+                    ready, building, updateAvailable, buildPercent, buildIndeterminate,
+                    buildDetail, settingsEnabled, foldersEnabled, moveEnabled, iconPath);
+        }
+
+        Model(String id, String title, String fileSize, String launchStatus, String location,
+                String buildStatus, String updateStatus, String contentBase,
+                String contentGameUpdate, String contentDlc, boolean ready, boolean building,
                 boolean updateAvailable, int buildPercent, boolean buildIndeterminate,
                 String buildDetail, boolean settingsEnabled, boolean foldersEnabled,
                 boolean moveEnabled, String iconPath) {
@@ -93,6 +115,9 @@ final class GamePage {
             this.location = or(location, "Unknown");
             this.buildStatus = or(buildStatus, "Build version not recorded");
             this.updateStatus = or(updateStatus, this.buildStatus);
+            this.contentBase = or(contentBase, "Present");
+            this.contentGameUpdate = or(contentGameUpdate, "None");
+            this.contentDlc = or(contentDlc, "None · DLC is not applied yet");
             this.ready = ready;
             this.building = building;
             this.updateAvailable = updateAvailable;
@@ -366,26 +391,36 @@ final class GamePage {
     }
 
     /**
-     * Per-game Build / Update settings (Peanuts GameSheet idea): Update is a setting row;
-     * Build / Rebuild stays the primary compile action. No multi-select Build page.
+     * Per-game Build settings: Base / Game update / DLC status, then App version
+     * (rebuild when stamped with an older Apricot Native). Build / Rebuild stays
+     * the primary compile action.
      */
     private static View buildSettings(Context context, Model model, Callbacks callbacks) {
         LinearLayout card = PocketUi.listCard(context);
         boolean canAct = !model.building;
-        PocketUi.Setting update = PocketUi.setting(context, "download", "Update", view -> {
+        card.addView(PocketUi.setting(context, "cartridge", "Base", null)
+                .value(model.contentBase).view);
+        card.addView(PocketUi.setting(context, "download", "Game update", null)
+                .value(model.contentGameUpdate).view,
+                PocketUi.gapTop(context, PocketUi.SPACE_2));
+        card.addView(PocketUi.setting(context, "package", "DLC", null)
+                .value(model.contentDlc).view,
+                PocketUi.gapTop(context, PocketUi.SPACE_2));
+
+        PocketUi.Setting appVersion = PocketUi.setting(context, "update", "App version", view -> {
             if (canAct && model.updateAvailable && callbacks != null) {
                 callbacks.onUpdate(model.id);
             }
         }).value(model.updateStatus);
         if (model.updateAvailable && canAct) {
-            update.chevron(context);
+            appVersion.chevron(context);
         }
-        update.view.setEnabled(canAct && model.updateAvailable);
-        update.view.setAlpha(canAct && model.updateAvailable ? 1f : 0.7f);
-        update.view.setContentDescription(model.updateAvailable
-                ? "Update. " + model.updateStatus + ". Rebuild with this Apricot Native."
-                : "Update. " + model.updateStatus);
-        card.addView(update.view);
+        appVersion.view.setEnabled(canAct && model.updateAvailable);
+        appVersion.view.setAlpha(canAct && model.updateAvailable ? 1f : 0.7f);
+        appVersion.view.setContentDescription(model.updateAvailable
+                ? "App version. " + model.updateStatus + ". Rebuild with this Apricot Native."
+                : "App version. " + model.updateStatus);
+        card.addView(appVersion.view, PocketUi.gapTop(context, PocketUi.SPACE_2));
 
         String buildLabel = model.building ? "Building…"
                 : model.ready ? "Rebuild" : "Build";
@@ -407,7 +442,7 @@ final class GamePage {
         card.addView(clear, clearParams);
         if (!model.building) {
             card.addView(PocketUi.small(context, model.ready
-                    ? "Rebuild compiles this pack again with the current Apricot Native. Clear build drops the compiled code so the next Build starts clean; saves stay."
+                    ? "Game update and DLC show what this pack baked or found. App version rebuilds the pack with the current Apricot Native. Clear build drops the compiled code; saves stay."
                     : "Build compiles this title on the device. Progress stays on the cover and in the notification."),
                     PocketUi.gapTop(context, PocketUi.SPACE_2));
         }

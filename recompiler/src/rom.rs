@@ -222,7 +222,7 @@ fn cia_executable(header: &[u8], mut read: impl FnMut(u64, usize) -> Result<Vec<
         _ => return error("the .cia's TMD has an unknown signature"),
     };
     match be64(signature + 0x4C) >> 32 {
-        0x0004_000E => return error("this .cia is an update, not a game"),
+        // Updates are accepted when baking a pack that overlays update .code.
         0x0004_008C => return error("this .cia is downloadable content, not a game"),
         _ => {}
     }
@@ -283,7 +283,7 @@ impl Title {
         if flags[7] & 0x04 == 0 && flags[3] != 0 {
             return error("the dump is encrypted, it has to be decrypted first");
         }
-        let program_id = u64_at(&header, 0x118);
+        let ncch_program_id = u64_at(&header, 0x118);
         let exefs = ncch + u32_at(&header, 0x1A0) as u64 * MEDIA_UNIT;
         let romfs_offset = ncch + u32_at(&header, 0x1B0) as u64 * MEDIA_UNIT;
         let romfs_size = u32_at(&header, 0x1B4) as u64 * MEDIA_UNIT;
@@ -295,6 +295,18 @@ impl Title {
         }
 
         let ex = read(&mut file, ncch + NCCH_HEADER_SIZE, 0x400)?;
+        // Update NCCHs keep the base program id in the exheader ACI; the NCCH
+        // header's id is 0004000E…. Recompile under the base id.
+        let exheader_program_id = u64_at(&ex, 0x200);
+        let program_id = if ncch_program_id >> 32 == 0x0004_000E {
+            if exheader_program_id != 0 {
+                exheader_program_id
+            } else {
+                (ncch_program_id & 0xFFFF_FFFF) | (0x0004_0000u64 << 32)
+            }
+        } else {
+            ncch_program_id
+        };
         let exheader = ExHeader {
             title: ascii(&ex[..8]),
             compress_code: ex[0x0D] & 1 != 0,

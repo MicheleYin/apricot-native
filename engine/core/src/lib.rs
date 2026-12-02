@@ -120,6 +120,8 @@ pub struct System {
     pub gpu: Gpu,
     pub renderer: Box<dyn Renderer>,
     pub title: Option<Title>,
+    /// Baked title update (`update.cia` beside the pack), when present.
+    pub title_update: Option<zakuro_fs::TitleUpdate>,
     pub config: Config,
 
     pub exited: bool,
@@ -231,6 +233,7 @@ impl System {
             gpu: Gpu::new(),
             renderer: Box::new(SoftwareRenderer::default()),
             title: None,
+            title_update: None,
             config,
             exited: false,
             broke: false,
