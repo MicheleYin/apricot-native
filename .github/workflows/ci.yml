@@ -63,8 +63,16 @@ jobs:
         with:
           distribution: temurin
           java-version: "11"
+      - name: Cache JaCoCo distribution
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/apricot-jacoco
+          key: jacoco-0.8.12
       - name: Java JDK coverage report
-        run: bash scripts/android/run_jdk_tests.sh --coverage
+        run: |
+          export JACOCO_CACHE="${HOME}/.cache/apricot-jacoco"
+          mkdir -p "$JACOCO_CACHE"
+          bash scripts/android/run_jdk_tests.sh --coverage
       - name: Upload Java coverage
         uses: actions/upload-artifact@v4
         with:

@@ -158,6 +158,15 @@ public final class PageModelsTest {
                         "smooth_experience", "smooth_start_log", "smooth_warm", "smooth_skip")),
                 "Smooth Experience reveals its nested notice preferences when enabled");
         setting(smoothSections, "app", "smooth_warm", "true", "true", "false");
+        check(itemIds(sections, "app").containsAll(Arrays.asList(
+                "theme",
+                "haptics", "motion", "popups_on", "popups_place", "popups_time",
+                "popups_size", "popups_at_once")),
+                "App settings expose Feel and Pop-ups rows");
+        check(item(sections, "app", "popups_on") instanceof PageModels.Setting
+                && item(sections, "app", "popups_on").description.toLowerCase()
+                        .contains("toast"),
+                "Pop-ups row explains toast replacement");
         check(BuildInfo.RELEASES_API.contains(BuildInfo.RELEASES_REPO)
                 && BuildInfo.RELEASES_REPO.equals("MicheleYin/apricot-native"),
                 "self-update targets MicheleYin/apricot-native releases");
