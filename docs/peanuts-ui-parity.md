@@ -15,7 +15,7 @@ Branch `feature/android-app-feature-parity` already landed banana chrome, cover 
 | Launcher UI | Java Views in `android/app/.../dev/peanuts/ui` + `dev/nxnative/android` | Java Views in `scripts/android/java/io/github/pocketnative` |
 | Design system | `PUi.java` + banana `colors.xml` / themes + Themes overlay | `PocketUi.java` + `bn_*`→`an*` attrs; Classic = Orchard Mist (`Themes` / ThemeStart) |
 | Icons | `pi_*` / `pis_*` (~94 / ~17) via `Icons` / in-game `Look` | Same counts vendored; `Icons.tile` on launcher rows |
-| Interactions | `Feel`, `Haptics`, `Motion`, `MenuFeel`, `FocusFrame`, `PadFocus` | Feel/Haptics/Motion/PadFocus/FocusFrame ported; **MenuFeel missing** |
+| Interactions | `Feel`, `Haptics`, `Motion`, `MenuFeel`, `FocusFrame`, `PadFocus` | Feel/Haptics/Motion/PadFocus/FocusFrame ported; Android MenuFeel has focus ticks and optional tones |
 | In-game menu | Android overlay: `GameMenu`, `Rail`, `BottomMenu`, `Look` | Android `PauseMenu` PocketUi sheet + Rust `menu.rs` fallback |
 | Software keyboard | Host `TextInput` dialog | `GameKeyboard` (Material) + Rust `keyboard.rs` fallback |
 | Build / import | Builds Now/History + cover strip + notification | Per-game Build/Update on Manage + game page; **Builds** page for Now/History; no Build all |
@@ -30,15 +30,15 @@ Branch `feature/android-app-feature-parity` already landed banana chrome, cover 
 | Settings shell (hub / sidebar / drawer) | `SettingsPage` + `SettingsShell` | **Matched modes** — tablet hub tiles, wide sidebar+detail, phone page+drawer (same thresholds as Peanuts); Pocket maps 3DS sections |
 | Theme picker (Settings › App › Theme) | `ThemePage` + `Themes` | **Implemented** — Classic, Black, Paper, Contours, Game art, and Custom picture/colour; dual-screen continuity still needs manual Thor QA |
 | Settings search sheet | `SettingsPage.openSearch` | **Close** |
-| Game page (`GamePage` + `GameAreas`) | `GamePage` | **Partial** — missing Mods & Cheats, Companion area, L1/R1 step, Y-to-Play, Back-to-tiles nesting |
+| Game page (`GamePage` + `GameAreas`) | `GamePage` | **Matched for existing areas** — L1/R1 steps when an area is open, Y plays/builds on release, and Back returns area → overview → library; Mods/Companion remain out of scope |
 | Per-game settings | Host-driven `SettingsPage` | **Closer** — icons on rows; value-dependent icons thin |
 | Build progress | Cover strip + Building pin + Builds page + notification | **Closer** — cover + Building-only pin + `BuildsPage` (Now/History, 3DS stages); FGS opens Builds |
 | GameSheet / Manage | `showGameManageSheet` | **Closer** — Base + Update setting + Play/Build/Rebuild; missing DLC/companion/import-pack rows (3DS remap) |
 | Second / bottom screen | `LauncherSecondDisplay` | **Partial** — chrome present; row explain thinner |
 | Screens Off (build OLED guard) | `ScreensOff` + Home toolbar / pinned card | **Landed** — DEVICE displays only; auto-hide when idle |
-| In-game quick / game menu | Rust `menu.rs` | **Partial** — Look colours; no rail/`pis_*`/MenuFeel |
+| In-game quick / game menu | Android `PauseMenu` + Rust `menu.rs` fallback | **Closer on Android** — `pis_*` icons, focus ticks, optional tones; Rust fallback remains text-only |
 | About / credits / cracked peanut | About section text | **Missing / thin** |
-| Keyboard | `GameKeyboard` + Rust | **Partial** — B cancel; Material chrome ≠ Peanuts sheet |
+| Keyboard | `GameKeyboard` + Rust | **Closer** — PocketUi dialog with B/Back, PadFocus, sheet spacing, banana confirmation; Rust fallback uses Orchard Mist palette |
 
 ---
 
@@ -60,11 +60,11 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 
 | Gap | Why it feels off | Fix |
 | --- | --- | --- |
-| In-game menu icons | Pause sheet uses `Icons.tile`; Rust overlay still text-only | Optional `pis_*` on pause rows / overlay |
-| MenuFeel missing | No focus tick / optional sine tones in-game | Port `MenuFeel` + App toggle |
-| Value-dependent settings icons | Peanuts `BY_VALUE` swaps icons with live state | Port `SettingsSections.icon(Place, value, on)` |
+| In-game menu icons | Rust overlay still text-only | Android PauseMenu now uses `pis_*` icons; Rust fallback remains text-only |
+| MenuFeel | Android has haptics; Rust fallback has no sound | Optional focus / choice tones are now available in Android Settings › App, off by default |
+| Value-dependent settings icons | Peanuts `BY_VALUE` swaps icons with live state | Display orientation and second-screen rows now update icons live; extend the mapping to other applicable rows |
 | Game areas incomplete | No Mods/Cheats/Companion tiles | Add 3DS-appropriate areas + `pi_mods` / companion |
-| Keyboard Material | Plain EditText dialog | Sheet padding, banana buttons, PadFocus like Peanuts `TextInput` + PocketUi |
+| Keyboard Material | Native EditText/IME inside a dialog | PocketUi spacing, controller focus, banana confirmation, and Orchard Mist Rust fallback are in place |
 | Stats overlay | Still has `⚙` emoji row | Swap to `pi_*` / `pis_*` |
 | Emoji fallback path | `Icons.tile` returns false → emoji text | Audit rows that still pass emoji strings |
 
@@ -77,8 +77,8 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 | Feel / Haptics / Motion | Full | Ported + App toggles |
 | FocusFrame / PadFocus | Dialogs + pages | Ported; not every surface uses tab step |
 | Key bar glyphs (A/B/X/Y) | `PadGlyphs` / `KeyGlyph` on Home + Game | **Landed** — `PadGlyphs` / `KeyGlyph`; Home wide+pad footer; Game page Y/B footer |
-| MenuFeel | In-game | **Missing** |
-| Smooth Experience | Nested App extras | **Missing** |
+| MenuFeel | In-game | Android focus ticks/haptics and optional tones; Rust fallback has no sound |
+| Smooth Experience | Nested App extras | Master/parts in App; preparing notice can be hidden, startup/driver notices are not present yet |
 | L1/R1 on game page | Area step | Wired via `PadFocus.tabStep` on overview |
 | Y on game page | Play | Overview Y → Play/Build (footer + chord) |
 
@@ -92,9 +92,8 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 
 1. No **Not Supported Yet** / hidden-games chips.
 2. No **Sort** control.
-3. Loose dumps under originals still **do not appear as covers**. Peanuts shows NSP/XCI as Build needed covers from the game folder scan.
-4. Ready cover green ✓ leaf badge is weaker / absent vs Peanuts.
-5. Filter-row density (Find + chips) still a bit busier than Peanuts’ chip row.
+3. Ready cover green ✓ leaf badge is weaker / absent vs Peanuts.
+4. Filter-row density (Find + chips) still a bit busier than Peanuts’ chip row.
 
 ---
 
@@ -104,12 +103,12 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 | --- | --- |
 | Tablet hub / wide sidebar / phone drawer | **Same shell modes** via `SettingsShell` (600 / 196 dp) |
 | 10 sections (Library…About) | 9 3DS-mapped sections |
-| Feel + Smooth Experience under App | Haptics / Motion only |
+| Feel + Smooth Experience under App | Haptics / Motion plus the Smooth Experience master and nested notice controls; the preparing notice can be hidden |
 | About with cracked peanut art + tabs | Version / short blurb |
-| Value-dependent row icons | Mostly static `pi_*` names |
+| Value-dependent row icons | Display orientation and second-screen rows update; other mappings remain static |
 | Help self-test / Q&A | Help copy thinner |
 
-**Plan:** keep 3DS section set; add Smooth Experience block; thicken About; wire `BY_VALUE` icons; second-screen explain on focused rows.
+**Plan:** keep 3DS section set; thicken About; extend `BY_VALUE` icons; second-screen explain on focused rows.
 
 ---
 
@@ -122,12 +121,14 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 
 **In-game**
 
-- Short term: `pis_*` in Rust or Android overlay; MenuFeel.
-- Medium: optional Android `GameMenu`/`Rail` for identical interactions.
+- Android `PauseMenu` uses `pis_*` rows and MenuFeel; the Rust fallback remains text-only.
+- Optional Android `GameMenu`/`Rail` could later align the interaction structure more closely.
 
 **Keyboard**
 
-- Style `GameKeyboard` with PocketUi sheet padding, banana actions, PadFocus; align Rust drawn keyboard with Look greys if it still shows.
+- Android text entry uses PocketUi sheet spacing, controller focus, banana confirmation, and B/Back cancel; the native EditText/IME remains platform-provided.
+- Rust fallback uses Orchard Mist sheet/key/text colours and banana focus.
+- The Android request bridge does not expose a minimum-length rule, so its confirm button remains available.
 
 ---
 
@@ -161,7 +162,7 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 
 | Step | Change | Why |
 | --- | --- | --- |
-| A | Scan **loose dumps as Build needed covers** (synthetic ids `dump:<path>`), Manage sheet Build starts that dump | Peanuts shows dumps as Home covers |
+| A | **Done** — scan loose dumps as Build needed covers, route Manage to immediate Build, and replace them with settled pack covers | Peanuts shows dumps as Home covers |
 | B | Collapse UX copy: “Game folder” primary; packs vs originals as advanced / same-folder default | Peanuts one game folder mental model |
 | C | ~~Old dual-bar BuildPage / Build all…~~ **Done** — per-game Build + Peanuts **Builds** Now/History | Matches Peanuts Builds |
 | D | Optional **Import pack** (prebuilt `Apricot Native/` folder from PC kit) as sheet action — copy/settle without recompile when `title.so` present | Closest to Peanuts Import pack |
@@ -192,12 +193,7 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 
 Detailed recipes: [§12](#12-feel-gaps-fix-plan-no-modcompanion).
 
-1. **Game page** L1/R1 area step + Y-to-Play + Back-to-tiles (existing areas only).
-2. **Keyboard** sheet parity (`GameKeyboard` + Rust Look colours).
-3. **In-game** `pis_*` icons + `MenuFeel` (haptics/optional tones).
-4. **Settings** Smooth Experience + value-dependent (`BY_VALUE`) icons.
-5. **Library** loose dumps as Build needed covers + Manage-sheet Build.
-6. Later: Import pack, Not Supported / sort, About art — not required for “feel”.
+1. Later: Import pack, Not Supported / sort, About art — not required for “feel”.
 
 ---
 
@@ -231,19 +227,7 @@ Icon drawables already match (`pi_*` 94 / `pis_*` 17). Remaining divergences are
 
 **Peanuts:** `GamePage` / `GameAreas.step` / `PadFocus.tabStep`. L1/R1 cycle open areas only; Y releases → Play (except Mods — N/A for us); B from area → tiles → Home.
 
-**Pocket today:** Areas exist (Graphics, Game options, Controls, Saves, Files, Help, Advanced). `PadFocus.tabStep` unused. Y is library Manage only. Areas open settings immediately (weak tiles nesting).
-
-**Fix**
-
-1. Keep area set as-is (no Mods/Companion tiles).
-2. Introduce area-open state on phone: tiles → full area page; wide can keep left cover + right area.
-3. In `Launcher.dispatchKeyEvent` while game overview is up:
-   - L1/R1 → `PadFocus.tabStep` → step among *openable* areas when an area is focused/open; no-op on tiles.
-   - Y ACTION_UP → `playOrBuild` (same press/release gate as Peanuts so open-page Y doesn’t fire).
-4. Extend `navigateUp` / game Back: area → tiles → library.
-5. JVM/controller tests for tab step deltas and Y-not-on-down.
-
-**PR:** one focused “game page chrome” PR. Low risk; no engine change.
+**Status:** Implemented in the existing launcher flow. L1/R1 steps from an open settings area, Y activates the overview's primary action only on release, and Back returns from an area to the game overview and then to the library. Existing area scope is unchanged; Mods and Companion remain out of scope.
 
 ---
 
@@ -251,15 +235,7 @@ Icon drawables already match (`pi_*` 94 / `pis_*` 17). Remaining divergences are
 
 **Peanuts:** `TextInput` — `PadFocus.Builder` dialog, OK gated on min length, B/Back cancel, no outside cancel, no extract UI. Not a fancy banana keyboard chrome; the “feel” is dialog contract + focus.
 
-**Pocket today:** `GameKeyboard` already uses `PocketUi.dialog` + B cancel. Still plain Material field. Rust `keyboard.rs` fallback uses blue palette, not Look greys.
-
-**Fix**
-
-1. `GameKeyboard.show`: PocketUi sheet padding, banana PRIMARY OK / quiet Cancel, `PadFocus.watch` on dialog window, `setCanceledOnTouchOutside(false)`, min-length OK enable (match host min if exposed).
-2. `keyboard.rs`: swap panel/edge/text colours to Look greys + banana focus (`#FFD54F` / sheet greys already used in `menu.rs`).
-3. Keep Android dialog as primary path; drawn keyboard only when external IME fails.
-
-**PR:** “keyboard sheet + Look fallback”. Tiny; safe.
+**Landed in this stack:** `GameKeyboard` uses padded PocketUi dialog content, controller focus, a banana primary action, and B/Back cancellation; the Rust fallback now uses Orchard Mist greys with banana focus. The Android request bridge has no minimum-length field, so confirm gating is not added here. Android remains the primary path; Rust is the fallback.
 
 ---
 
@@ -271,8 +247,8 @@ Icon drawables already match (`pi_*` 94 / `pis_*` 17). Remaining divergences are
 
 **Follow-ups (optional)**
 
-1. Value-dependent `pi_*` / `pis_*` on pause rows (today: section icons via `Icons.tile`).
-2. Optional menu sine tones (Peanuts `MenuFeel` sounds; still off by default).
+1. Value-dependent `pi_*` / `pis_*` on pause rows (today: icons reflect the section, not live values).
+2. Rust fallback has no menu sounds; Android optional tones are off by default.
 3. Second-screen explain while the pause sheet is focused.
 4. Dark-mode sheet already follows `PocketUi.isDark`.
 
@@ -282,15 +258,13 @@ Icon drawables already match (`pi_*` 94 / `pis_*` 17). Remaining divergences are
 
 **Peanuts:** App › Feel (Haptics/Motion) + Extras › Smooth Experience master + nested `start_log` / `warm` / `skip`. `SettingsSections.BY_VALUE` swaps `pi_*` from value line / switch.
 
-**Pocket today:** App = Haptics + Motion only. Icons from static `emojiFor(section, item)`. Display already has unrelated “Smooth scaling”.
+**Pocket today:** App includes Haptics, Motion, and Smooth Experience. `PageModels.valueIcon` covers orientation, Bottom screen, Secondary display, and Paused menu screen; `SettingsPage` refreshes those row icons in place after a value change. Other rows still use their static icons. Display also has unrelated “Smooth scaling”.
 
-**Fix**
+**Landed in this stack:** The Smooth Experience master reveals nested Start screen, Preparing graphics notice, and Graphics driver notice controls. The Preparing graphics notice option hides only the shader-preparation overlay; shader work continues. Apricot Native does not currently show separate startup-log or in-game driver notices, so those saved preferences have no surface to affect yet. The master defaults Off; its parts default On.
 
-1. **Smooth Experience** (name clearly; do not collide with smooth scaling):
-   - Prefs: `smooth_experience` (false), `smooth_start_log` / `smooth_warm` / `smooth_skip` (true when master on).
-   - `PageModels` App section: master toggle + nested rows (visible only when on), tinted block like Peanuts (`bn_tint`, indent).
-   - Wire `Smooth.hides`-equivalent at: start/log cover, “preparing” notice, driver notice — **only where Pocket already shows those notices**; if a notice doesn’t exist yet, ship the settings rows first and gate when the UI appears.
-2. **BY_VALUE icons** (3DS-mapped subset — no companion rows):
+**Still open**
+
+1. Extend value-dependent icons to other applicable 3DS settings rows (no Companion rows):
 
    | Row | Mapping |
    | --- | --- |
@@ -299,41 +273,18 @@ Icon drawables already match (`pi_*` 94 / `pis_*` 17). Remaining divergences are
    | Keep screen on / power-adjacent | on → `awake`, off → `sleep` (if such a row exists) |
    | Any On/Off switch in scope | on/off pair when listed |
 
-3. `SettingsPage`: on value/switch change, refresh row tile via `Icons.tile` (TextWatcher / toggle listener like Peanuts `watch`).
-4. Hub/sidebar section icons that already flip once at build time (Screens) should refresh when second display availability changes.
-
-**PR:** (a) BY_VALUE wiring; (b) Smooth Experience prefs + nested UI + gates. Risk: naming clash with smooth scaling — use distinct ids (`smooth_experience`).
+2. Refresh hub/sidebar section icons when second-display availability changes while Settings is open.
 
 ---
 
 ### 12.5 Library — loose dumps as Build needed covers
 
-**Peanuts:** Scanner lists dumps/NSP as covers with status BUILD before pack exists; tap → GameSheet Build; art from cache/probe.
-
-**Pocket today:** Covers = settled `…/<titleId>/game.3ds` only. Loose dumps are not covers yet. Recompile remains mandatory.
-
-**Fix**
-
-1. `GameLibraryScan` / `Launcher.refresh`: merge `findLooseRoms(originals)` into library model as synthetic items (`id = dump:<absPath>`, ready=false, building if in queue).
-2. `LibraryPage`: render them like Build needed covers (name from filename; optional banner probe later).
-3. Tap / Manage sheet: Build → `startImmediateDumpBuild(file)` (same Builder path as queue entry); no Play until settled.
-4. After settle, dump cover disappears / replaced by titleId folder (dedupe if both exist).
-5. CIA still gated on `aes_keys.txt` — show warn chip on sheet like Peanuts keys warning.
-6. Tests: scan merge, dump id routing, dedupe with settled pack.
-
-**PR:** “dump covers + Manage Build”. Risk: path stability if originals move; do not claim Instant play — compile still runs; progress stays on cover (already landed).
+**Status:** Implemented in the existing library flow. Loose originals become synthetic Build-needed covers, route to the Manage sheet, build through the normal Builder path, and are hidden when a settled pack supersedes them. Compilation remains required; no instant-play import is claimed.
 
 ---
 
-### 12.6 Suggested PR order
+### 12.6 Remaining optional work
 
-| Order | PR | Why first |
-| --- | --- | --- |
-| 1 | Game page L1/R1 + Y-to-Play | Pure launcher; biggest controller-feel win |
-| 2 | Keyboard sheet + Rust Look | Small, visible |
-| 3 | BY_VALUE settings icons | No new prefs surface beyond live tiles |
-| 4 | Smooth Experience | Needs prefs + notice gates |
-| 5 | MenuFeel + `pis_*` in-game | Crosses Java↔Rust; do after Feel prefs are solid |
-| 6 | Loose dump covers | Touches library model + Builder entry points |
+The six core feel-gap slices are implemented or present as stacked PRs. Optional later work includes Import pack, Not Supported / Sort, and About artwork; these are outside the current feel-gap stack.
 
 **Out of scope here:** Mods/Cheats tiles, Companion area, Miis/Users, Switch-only settings, replacing the recompiler.
