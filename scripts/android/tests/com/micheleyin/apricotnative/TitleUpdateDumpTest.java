@@ -54,6 +54,37 @@ public final class TitleUpdateDumpTest {
             } finally {
                 remove(nowhere);
             }
+
+            // Free up space: delete baked update with the dump; keep unbaked / DLC.
+            File freeDir = Files.createTempDirectory("apricot-free-up-addons").toFile();
+            try {
+                File freeDump = new File(freeDir, "Kart.3ds");
+                check(freeDump.createNewFile() || freeDump.isFile(), "create free-up dump");
+                File freeUpdate = writeCia(freeDir, "update.cia", 0x0004_000E_000F_F400L);
+                File freeDlc = writeCia(freeDir, "dlc.cia", 0x0004_008C_000F_F400L);
+                File packNoBake = Files.createTempDirectory("apricot-pack-no-bake").toFile();
+                check(new File(packNoBake, "game.3ds").createNewFile(), "pack without update.cia");
+                check(TitleUpdateDump.cleanupAddons(freeDump, packNoBake).isEmpty(),
+                        "unbaked update is not deleted with Free up");
+                check(TitleUpdateDump.cleanupSummary(freeDump, packNoBake).contains("Keeps"),
+                        "summary explains unbaked keep: "
+                                + TitleUpdateDump.cleanupSummary(freeDump, packNoBake));
+
+                File packBaked = Files.createTempDirectory("apricot-pack-baked").toFile();
+                check(new File(packBaked, "game.3ds").createNewFile()
+                        && new File(packBaked, "update.cia").createNewFile(),
+                        "pack with baked update.cia");
+                java.util.List<File> remove = TitleUpdateDump.cleanupAddons(freeDump, packBaked);
+                check(remove.contains(freeUpdate), "baked update is deleted with Free up");
+                check(!remove.contains(freeDlc), "DLC is kept until DLC bake exists");
+                String bakedSummary = TitleUpdateDump.cleanupSummary(freeDump, packBaked);
+                check(bakedSummary.contains("Also deletes"), "summary lists baked delete: " + bakedSummary);
+                check(bakedSummary.contains("DLC"), "summary notes DLC kept: " + bakedSummary);
+                remove(packNoBake);
+                remove(packBaked);
+            } finally {
+                remove(freeDir);
+            }
         } finally {
             remove(work);
         }

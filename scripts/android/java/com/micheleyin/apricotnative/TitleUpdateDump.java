@@ -4,6 +4,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
@@ -154,6 +155,34 @@ final class TitleUpdateDump {
     }
 
     static List<File> listUpdateCias(File directory) {
+        return listCiasWithHigh(directory, TID_HIGH_UPDATE);
+    }
+
+    static List<File> listDlcCias(File directory) {
+        List<File> found = listCiasWithHigh(directory, TID_HIGH_DLC);
+        if (directory == null || !directory.isDirectory()) {
+            return found;
+        }
+        File[] children = directory.listFiles();
+        if (children == null) {
+            return found;
+        }
+        for (File child : children) {
+            if (child == null || !child.isFile()) {
+                continue;
+            }
+            String name = child.getName().toLowerCase(Locale.ROOT);
+            if (name.equals("dlc.cia") || name.equals("dlc.zcia")
+                    || name.endsWith(".dlc.cia") || name.endsWith(".dlc.zcia")) {
+                if (!found.contains(child)) {
+                    found.add(child);
+                }
+            }
+        }
+        return found;
+    }
+
+    private static List<File> listCiasWithHigh(File directory, int highWord) {
         List<File> found = new ArrayList<>();
         if (directory == null || !directory.isDirectory()) {
             return found;
@@ -171,11 +200,89 @@ final class TitleUpdateDump {
                 continue;
             }
             Integer high = tryReadCiaTitleHigh(child);
-            if (high != null && high == TID_HIGH_UPDATE) {
+            if (high != null && high == highWord) {
                 found.add(child);
             }
         }
         return found;
+    }
+
+    /**
+     * Loose update / DLC dumps beside {@code dump} that Free up space may
+     * delete with the base dump. Updates are included only when the pack
+     * already baked {@code update.cia}; DLC is included only when a future
+     * baked marker exists (DLC is not applied yet, so never deleted here).
+     */
+    static List<File> cleanupAddons(File dump, File pack) {
+        List<File> remove = new ArrayList<>();
+        if (dump == null || !dump.isFile()) {
+            return remove;
+        }
+        File parent = dump.getParentFile();
+        if (parent == null) {
+            return remove;
+        }
+        boolean updateBaked = pack != null && new File(pack, "update.cia").isFile();
+        if (updateBaked) {
+            File matched = findSibling(dump, dump.getName());
+            if (matched != null && matched.isFile() && !matched.equals(dump)) {
+                remove.add(matched);
+            }
+            Long baseId = tryReadBaseTitleId(dump);
+            if (baseId != null) {
+                int low = (int) (baseId & 0xFFFF_FFFFL);
+                for (File candidate : listUpdateCias(parent)) {
+                    if (candidate.equals(dump) || remove.contains(candidate)) {
+                        continue;
+                    }
+                    Long id = tryReadCiaTitleId(candidate);
+                    if (id != null && (id >>> 32) == TID_HIGH_UPDATE
+                            && (int) (id & 0xFFFF_FFFFL) == low) {
+                        remove.add(candidate);
+                    }
+                }
+            }
+        }
+        // DLC is not baked yet — keep those dumps so Free up does not erase them.
+        boolean dlcBaked = pack != null && new File(pack, "dlc.cia").isFile();
+        if (dlcBaked) {
+            for (File dlc : listDlcCias(parent)) {
+                if (!dlc.equals(dump) && !remove.contains(dlc)) {
+                    remove.add(dlc);
+                }
+            }
+        }
+        return remove;
+    }
+
+    /** Short confirm line for Free up: what else is deleted or kept. */
+    static String cleanupSummary(File dump, File pack) {
+        if (dump == null) {
+            return "";
+        }
+        File parent = dump.getParentFile();
+        List<File> remove = cleanupAddons(dump, pack);
+        boolean updateBaked = pack != null && new File(pack, "update.cia").isFile();
+        File update = findSibling(dump, dump.getName());
+        List<File> dlc = parent == null ? Collections.emptyList() : listDlcCias(parent);
+        StringBuilder text = new StringBuilder();
+        if (!remove.isEmpty()) {
+            text.append("Also deletes ");
+            text.append(namesOf(remove));
+            text.append(" (baked into the pack).");
+        } else if (update != null && update.isFile() && !updateBaked) {
+            text.append("Keeps ").append(update.getName())
+                    .append(" — game update was not baked into the pack.");
+        }
+        if (!dlc.isEmpty() && (pack == null || !new File(pack, "dlc.cia").isFile())) {
+            if (text.length() > 0) {
+                text.append(' ');
+            }
+            text.append("Keeps DLC dump")
+                    .append(dlc.size() == 1 ? " " + dlc.get(0).getName() : "s")
+                    .append(" — DLC is not applied yet.");
+        }
+        return text.toString();
     }
 
     private static String namesOf(List<File> files) {
