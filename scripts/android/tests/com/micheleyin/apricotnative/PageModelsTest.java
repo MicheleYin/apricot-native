@@ -124,7 +124,14 @@ public final class PageModelsTest {
                 && item(sections, "app", "check-app-update").description.toLowerCase()
                         .contains("github"),
                 "App settings expose Check for update from GitHub releases");
+        check(itemIds(sections, "app").contains("theme")
+                        && item(sections, "app", "theme") instanceof PageModels.Action
+                        && item(sections, "app", "theme").title.equals("Theme")
+                        && item(sections, "app", "theme").description.toLowerCase()
+                                .contains("orchard mist"),
+                "App settings expose Theme stub with Classic Orchard Mist");
         check(itemIds(sections, "app").containsAll(Arrays.asList(
+                "theme",
                 "haptics", "motion", "popups_on", "popups_place", "popups_time",
                 "popups_size", "popups_at_once")),
                 "App settings expose Feel and Pop-ups rows");

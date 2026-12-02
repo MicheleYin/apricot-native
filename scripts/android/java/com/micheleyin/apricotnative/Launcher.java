@@ -5608,6 +5608,8 @@ public final class Launcher extends Activity {
                     startActivityForResult(openable(), PICK_KEYS);
                 } else if ("check-app-update".equals(actionId)) {
                     update();
+                } else if ("theme".equals(actionId)) {
+                    showThemeStub();
                 } else if ("quick-menu-button".equals(actionId)) {
                     QuickButton.row(Launcher.this, () -> showDevice(true));
                 } else if ("install-gpu-driver".equals(actionId)) {
@@ -5882,6 +5884,7 @@ public final class Launcher extends Activity {
         values.put("name", serializedSetting("name", "\"\""));
         values.put("haptics", Haptics.hapticsOff(this) ? "false" : "true");
         values.put("motion", Motion.motionReduced(this) ? "false" : "true");
+        values.put("launcher_theme", Themes.current(this));
         values.put("popups_on", Popups.enabled(this) ? "true" : "false");
         values.put("popups_place", PopupQueue.PLACES[Popups.placeIndex(this)]);
         values.put("popups_time", PopupQueue.TIMES[Popups.timeIndex(this)]);
@@ -7228,6 +7231,20 @@ public final class Launcher extends Activity {
         } catch (NumberFormatException error) {
             return 0;
         }
+    }
+
+    /** Settings › App › Theme stub until ThemePage (Themes C). */
+    private void showThemeStub() {
+        String key = Themes.current(this);
+        Themes.choose(this, ThemeIds.CLASSIC);
+        PocketUi.dialog(this)
+                .setTitle("Theme · " + Themes.name(key))
+                .setMessage(Themes.line(key)
+                        + "\n\n"
+                        + Copy.get("app.theme"))
+                .setPositiveButton("OK", null)
+                .show();
+        showDevice(true);
     }
 
     private void update() {
