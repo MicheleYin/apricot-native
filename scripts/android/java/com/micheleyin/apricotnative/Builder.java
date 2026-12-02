@@ -274,6 +274,7 @@ public final class Builder extends Service {
         Intent openApp = new Intent().setClassName(getPackageName(),
                 "com.micheleyin.apricotnative.Launcher");
         openApp.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        openApp.putExtra(Launcher.EXTRA_OPEN_BUILDS, true);
         shown.setContentIntent(PendingIntent.getActivity(this, 0, openApp,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
         manager.notify(SHOWN, shown.build());
@@ -667,6 +668,10 @@ public final class Builder extends Service {
         data.putInt("done", done);
         data.putInt("of", total);
         data.putString("note", text);
+        int stage = BuildSteps.stageFromNote(text);
+        data.putInt("stage", stage);
+        data.putInt("stagePercent", total <= 0 ? -1
+                : Math.max(0, Math.min(100, done * 100 / total)));
         tell(PROGRESS, data);
     }
 
