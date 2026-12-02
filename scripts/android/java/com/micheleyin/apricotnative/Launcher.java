@@ -7233,18 +7233,26 @@ public final class Launcher extends Activity {
         }
     }
 
-    /** Settings › App › Theme stub until ThemePage (Themes C). */
+    /** Settings › App › Theme picker (full ThemePage arrives in Themes C). */
     private void showThemeStub() {
-        String key = Themes.current(this);
-        Themes.choose(this, ThemeIds.CLASSIC);
-        PocketUi.dialog(this)
-                .setTitle("Theme · " + Themes.name(key))
-                .setMessage(Themes.line(key)
-                        + "\n\n"
-                        + Copy.get("app.theme"))
-                .setPositiveButton("OK", null)
+        String current = Themes.current(this);
+        String[] labels = new String[ThemeIds.ALL.length];
+        int checked = 0;
+        for (int i = 0; i < ThemeIds.ALL.length; i++) {
+            String k = ThemeIds.ALL[i];
+            labels[i] = Themes.name(k);
+            if (k.equals(current)) checked = i;
+        }
+        new android.app.AlertDialog.Builder(PocketUi.dialogContext(this))
+                .setTitle("Theme")
+                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                    String next = ThemeIds.ALL[which];
+                    Themes.choose(this, next);
+                    dialog.dismiss();
+                    recreate();
+                })
+                .setNegativeButton("Cancel", null)
                 .show();
-        showDevice(true);
     }
 
     private void update() {

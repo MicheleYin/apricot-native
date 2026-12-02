@@ -56,7 +56,8 @@ final class BananaBackgroundView extends View implements Choreographer.FrameCall
     }
 
     private boolean running() {
-        return wanted && attached && ValueAnimator.areAnimatorsEnabled() && Motion.on();
+        return wanted && attached && ValueAnimator.areAnimatorsEnabled()
+                && Backdrop.moves(this);
     }
 
     private void update() {
@@ -106,8 +107,11 @@ final class BananaBackgroundView extends View implements Choreographer.FrameCall
     }
 
     boolean popAt(float x, float y) {
-        double wx = phase * BananaGrid.SPEED_X_DP * density;
-        double wy = phase * BananaGrid.SPEED_Y_DP * density;
+        if (!Backdrop.taps(this, x, y)) return false;
+        double[] drift = BackgroundFlow.drift(this, BananaGrid.GRID_DEG,
+                BananaGrid.SPEED_X_DP, BananaGrid.SPEED_Y_DP);
+        double wx = drift != null ? drift[0] : phase * BananaGrid.SPEED_X_DP * density;
+        double wy = drift != null ? drift[1] : phase * BananaGrid.SPEED_Y_DP * density;
         long k = BananaGrid.hit(x, y, getWidth(), getHeight(), wx, wy, density);
         if (k == BananaGrid.NONE) return false;
         long now = SystemClock.uptimeMillis();
@@ -183,11 +187,14 @@ final class BananaBackgroundView extends View implements Choreographer.FrameCall
     @Override protected void onDraw(Canvas canvas) {
         int w = getWidth(), h = getHeight();
         if (w == 0 || h == 0) return;
+        if (Backdrop.draw(this, canvas)) return;
         Bitmap b = banana();
         float step = BananaGrid.STEP_DP * density, row = BananaGrid.ROW_DP * density;
         float half = b.getWidth() / 2f;
-        double wx = phase * BananaGrid.SPEED_X_DP * density;
-        double wy = phase * BananaGrid.SPEED_Y_DP * density;
+        double[] drift = BackgroundFlow.drift(this, BananaGrid.GRID_DEG,
+                BananaGrid.SPEED_X_DP, BananaGrid.SPEED_Y_DP);
+        double wx = drift != null ? drift[0] : phase * BananaGrid.SPEED_X_DP * density;
+        double wy = drift != null ? drift[1] : phase * BananaGrid.SPEED_Y_DP * density;
         int shiftC = (int) Math.floor(wx / step), shiftR = (int) Math.floor(wy / (2 * row));
         float cx = w / 2f, cy = h / 2f, reach = (float) Math.hypot(w, h) / 2f + step;
         int cols = (int) Math.ceil(reach / step) + 1;
