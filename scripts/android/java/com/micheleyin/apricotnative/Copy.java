@@ -112,7 +112,8 @@ final class Copy {
   "performance.section_summary": "GPU backend, frame cap, power, and meters",
   "controls.section_summary": "C-stick / ZL / ZR, sticks, touch, and how to open pause",
   "system.section_summary": "Console name and aes_keys for .cia",
-  "app.section_summary": "Updates, haptics, motion, and how the launcher feels",
+  "app.section_summary": "Theme, updates, haptics, motion, and how the launcher feels",
+  "app.theme": "Classic is Orchard Mist. More launcher themes arrive in a later update.",
   "help.section_summary": "Shortcuts, Back behaviour, readiness, and logs",
   "about.section_summary": "Versions, credits, and what this app is built on",
   "advanced.section_summary": "Speed hacks for every game unless overridden",
@@ -278,7 +279,8 @@ final class Copy {
         map.put("performance.section_summary", "GPU backend, frame cap, power, and meters");
         map.put("controls.section_summary", "C-stick / ZL / ZR, sticks, touch, and how to open pause");
         map.put("system.section_summary", "Console name and aes_keys for .cia");
-        map.put("app.section_summary", "Updates, haptics, motion, and how the launcher feels");
+        map.put("app.section_summary", "Theme, updates, haptics, motion, and how the launcher feels");
+        map.put("app.theme", "Classic is Orchard Mist. More launcher themes arrive in a later update.");
         map.put("help.section_summary", "Shortcuts, Back behaviour, readiness, and logs");
         map.put("about.section_summary", "Versions, credits, and what this app is built on");
         map.put("advanced.section_summary", "Speed hacks for every game unless overridden");

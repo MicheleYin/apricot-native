@@ -124,6 +124,12 @@ public final class PageModelsTest {
                 && item(sections, "app", "check-app-update").description.toLowerCase()
                         .contains("github"),
                 "App settings expose Check for update from GitHub releases");
+        check(itemIds(sections, "app").contains("theme")
+                        && item(sections, "app", "theme") instanceof PageModels.Action
+                        && item(sections, "app", "theme").title.equals("Theme")
+                        && item(sections, "app", "theme").description.toLowerCase()
+                                .contains("orchard mist"),
+                "App settings expose Theme stub with Classic Orchard Mist");
         check(BuildInfo.RELEASES_API.contains(BuildInfo.RELEASES_REPO)
                 && BuildInfo.RELEASES_REPO.equals("MicheleYin/apricot-native"),
                 "self-update targets MicheleYin/apricot-native releases");

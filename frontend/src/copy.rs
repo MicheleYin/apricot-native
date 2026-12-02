@@ -417,7 +417,11 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "app.section_summary",
-        "Updates, haptics, motion, and how the launcher feels",
+        "Theme, updates, haptics, motion, and how the launcher feels",
+    ),
+    (
+        "app.theme",
+        "Classic is Orchard Mist. More launcher themes arrive in a later update.",
     ),
     (
         "help.section_summary",

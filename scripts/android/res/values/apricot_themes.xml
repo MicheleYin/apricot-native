@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Launcher themes (Settings › App › Theme). bn_* colour lists read these attrs. -->
+    <attr name="anBg" format="color" />
+    <attr name="anCard" format="color" />
+    <attr name="anCardStroke" format="color" />
+    <attr name="anTint" format="color" />
+    <attr name="anBanana" format="color" />
+    <attr name="anBananaDeep" format="color" />
+    <attr name="anOnBanana" format="color" />
+    <attr name="anText" format="color" />
+    <attr name="anText2" format="color" />
+    <attr name="anAccent" format="color" />
+    <attr name="anLeaf" format="color" />
+    <attr name="anOnLeaf" format="color" />
+    <attr name="anDanger" format="color" />
+    <attr name="anDangerTint" format="color" />
+    <attr name="anWarnTint" format="color" />
+
+    <style name="ApricotColors.Classic" parent="">
+        <item name="anBg">@color/an_classic_bg</item>
+        <item name="anCard">@color/an_classic_card</item>
+        <item name="anCardStroke">@color/an_classic_card_stroke</item>
+        <item name="anTint">@color/an_classic_tint</item>
+        <item name="anBanana">@color/an_classic_banana</item>
+        <item name="anBananaDeep">@color/an_classic_banana_deep</item>
+        <item name="anOnBanana">@color/an_classic_on_banana</item>
+        <item name="anText">@color/an_classic_text</item>
+        <item name="anText2">@color/an_classic_text_2</item>
+        <item name="anAccent">@color/an_classic_accent</item>
+        <item name="anLeaf">@color/an_classic_leaf</item>
+        <item name="anOnLeaf">@color/an_classic_on_leaf</item>
+        <item name="anDanger">@color/an_classic_danger</item>
+        <item name="anDangerTint">@color/an_classic_danger_tint</item>
+        <item name="anWarnTint">@color/an_classic_warn_tint</item>
+    </style>
+</resources>

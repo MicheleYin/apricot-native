@@ -1014,6 +1014,7 @@ final class SettingsPage {
     private static String emojiFor(String sectionId, String itemId) {
         String key = (sectionId + "/" + itemId).toLowerCase(Locale.ROOT);
         if (key.contains("haptic")) return "controller";
+        if (key.contains("theme") || key.contains("look")) return "contrast";
         if (key.contains("motion")) return "play";
         if (key.contains("storage") || key.contains("folder") || key.contains("files")
                 || key.contains("packs") || key.contains("originals")) return "folder";

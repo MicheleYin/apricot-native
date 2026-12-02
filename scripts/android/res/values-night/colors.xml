@@ -1,21 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="icon_background">#FF18171C</color>
-
-    <!-- Orchard Mist night — system night mode -->
-    <color name="bn_bg">#FF121614</color>
-    <color name="bn_card">#FF1C221F</color>
-    <color name="bn_card_stroke">#FF2A332E</color>
-    <color name="bn_tint">#FF3A2A22</color>
-    <color name="bn_banana">#FFFF6B35</color>
-    <color name="bn_banana_deep">#FFE04E1C</color>
-    <color name="bn_on_banana">#FF1A100C</color>
-    <color name="bn_text">#FFF5F1EA</color>
-    <color name="bn_text_2">#FFA89A8C</color>
-    <color name="bn_accent">#FFFF6B35</color>
-    <color name="bn_leaf">#FF7FC79A</color>
-    <color name="bn_on_leaf">#FF10241A</color>
-    <color name="bn_danger">#FFFF9670</color>
-    <color name="bn_danger_tint">#FF3D2016</color>
-    <color name="bn_warn_tint">#FF3F2A18</color>
 </resources>
