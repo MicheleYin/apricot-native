@@ -46,6 +46,12 @@
             </intent-filter>
         </activity>
         <activity
+            android:name="com.micheleyin.apricotnative.ThemePage"
+            android:exported="false"
+            android:label="Theme"
+            android:theme="@style/Theme.Pocket"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation" />
+        <activity
             android:name="com.micheleyin.apricotnative.Game"
             android:exported="false"
             android:process=":game"

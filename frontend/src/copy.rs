@@ -421,7 +421,7 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "app.theme",
-        "Classic is Orchard Mist. Black, Paper, and Contours change the launcher wallpaper and colours.",
+        "Classic is Orchard Mist. Pick Black, Paper, Contours, Game art, or Custom.",
     ),
     (
         "help.section_summary",

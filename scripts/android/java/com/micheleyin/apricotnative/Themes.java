@@ -17,11 +17,16 @@ final class Themes {
     static final String[] ALL = ThemeIds.ALL;
 
     private static volatile String key;
+    private static volatile Context app;
 
     private Themes() {}
 
     private static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("pocket_ui", Context.MODE_PRIVATE);
+    }
+
+    static Context appContext() {
+        return app;
     }
 
     static String current(Context c) {
@@ -50,7 +55,9 @@ final class Themes {
     static String line(String k) { return ThemeIds.line(k); }
 
     static boolean forcesLight(Context c) {
-        return ThemeIds.forcesLight(current(c));
+        String k = current(c);
+        if (ThemeIds.CUSTOM.equals(k) && c != null) return CustomTheme.light(c);
+        return ThemeIds.forcesLight(k);
     }
 
     /** Resolve a role from the context theme, else palette fallback. */
@@ -70,7 +77,23 @@ final class Themes {
 
     static boolean apply(Context c, Resources.Theme t) {
         if (c == null || t == null) return false;
-        int colors = id(c, "ApricotColors." + ThemeIds.styleName(current(c)), "style");
+        String k = current(c);
+        if (ThemeIds.CUSTOM.equals(k)) {
+            int ground = id(c, "ApricotGround." + CustomTheme.style(CustomTheme.ground(c)), "style");
+            String accentName = "ApricotAccent." + CustomTheme.style(CustomTheme.accent(c))
+                    + (CustomTheme.light(c) ? "Light" : "Dark");
+            int accent = id(c, accentName, "style");
+            if (ground == 0 || accent == 0) {
+                int fallback = id(c, "ApricotColors.Custom", "style");
+                if (fallback == 0) return false;
+                t.applyStyle(fallback, true);
+                return true;
+            }
+            t.applyStyle(ground, true);
+            t.applyStyle(accent, true);
+            return true;
+        }
+        int colors = id(c, "ApricotColors." + ThemeIds.styleName(k), "style");
         if (colors == 0) return false;
         t.applyStyle(colors, true);
         return true;
@@ -78,6 +101,7 @@ final class Themes {
 
     /** ThemeStart: application theme + every launcher activity before onCreate. */
     static void start(Application application) {
+        app = application;
         apply(application, application.getTheme());
         application.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
             @Override public void onActivityPreCreated(Activity a, Bundle saved) {
