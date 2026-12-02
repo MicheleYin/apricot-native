@@ -1,6 +1,6 @@
 # Game page behaviour
 
-**Status:** planned  
+**Status:** implemented
 **Peanuts:** v0.1.10-1 — `GamePage.java`, `GameAreas.java`  
 **Wave:** 4 · **PRs:** 1  
 **Out of scope:** Mods & Cheats, Companion, amiibo tiles
@@ -14,9 +14,9 @@ Match Peanuts game-detail UX on **3DS areas only**:
 - **L1/R1** cycle open areas; **Y** Play/Build on ACTION_UP; **`pi_*` tiles** with live summary lines
 - Dedicated **Build** area (space/time, update bake, `Builder.judge` warnings)
 
-## Current Apricot gaps
+## Implemented
 
-One ScrollView stack · areas as list rows → full settings page (leaves overview) · no tile hub / pane model · L1/R1 only when settings page visible · Y partial · static descriptions · Build settings section under hub · second screen card thin on overview.
+Wide layout keeps the game panel beside the area pane; phone uses a cover header and area tile grid. Settings, Build, Saves, Files, and Help open as nested pages; B returns to tiles. Build and file/removal actions live in their own areas, settings no longer falls back to a modal, and area tiles use settings snapshot summaries.
 
 Note: `peanuts-ui-parity.md` §12.1 understates existing key wiring; **structural** gap is the real work.
 
@@ -39,15 +39,14 @@ Graphics · Game options · Controls · Saves · **Build** · Files · Help · A
 
 ## Steps
 
-1. Area model + `step()` + `pi_*` icon names.
-2. Refactor `GamePage.create` → `panel` + `pane` (wide) / phone top + tiles|area.
-3. Tile hub grid; Advanced quiet full-width.
-4. Open area without leaving game host — re-render pane; phone area page with Back.
-5. Move `buildSettings()` into Build tile body.
-6. Live tile summary lines from settings snapshot.
-7. Centralize L1/R1/Y/B in `dispatchKeyEvent`; `cameFrom` tile focus.
-8. Second-screen: tile/area/Play explain hooks ([09](09-second-screen.md)).
-9. Trim hub “Game actions” into Files/Build where sensible.
+- [x] Add an ordered 3DS-only area model with circular L1/R1 stepping.
+- [x] Add wide game-panel + area-pane layout and phone cover + tile hub.
+- [x] Render areas as tiles, with Advanced quiet and full-width.
+- [x] Open settings, Build, Saves, Files, and Help as nested pages with Back to tiles.
+- [x] Move build controls under Build; move folders, move/pin/remove under Files.
+- [x] Show live setting values on tiles and route focus explanations to the companion.
+- [x] Keep Y on release, B/Back navigation, and controller glyphs.
+- [ ] Manual phone and AYN Thor layout/focus QA.
 
 ## PR shape
 
@@ -62,3 +61,5 @@ Key bar · Builds/judge warnings · second-screen explain · GameSettingsBridge 
 ## Risk
 
 Large GamePage/Launcher diff — converge flags toward hub vs area on one host (avoid a third parallel page flag).
+
+L1/R1 wraps through the 3DS catalog, Y remains ACTION_UP-only, and focus explain hooks feed the second screen. Manual phone/Thor navigation and layout QA remains.
