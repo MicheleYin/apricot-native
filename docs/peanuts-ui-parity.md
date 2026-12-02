@@ -18,7 +18,7 @@ Branch `feature/android-app-feature-parity` already landed banana chrome, cover 
 | Interactions | `Feel`, `Haptics`, `Motion`, `MenuFeel`, `FocusFrame`, `PadFocus` | Feel/Haptics/Motion/PadFocus/FocusFrame ported; **MenuFeel missing** |
 | In-game menu | Android overlay: `GameMenu`, `Rail`, `BottomMenu`, `Look` | Android `PauseMenu` PocketUi sheet + Rust `menu.rs` fallback |
 | Software keyboard | Host `TextInput` dialog | `GameKeyboard` (Material) + Rust `keyboard.rs` fallback |
-| Build / import | **No Build page** — `GameSheet` → cover strip + notification | Per-game Build/Update on Manage + game page; no Build all page |
+| Build / import | Builds Now/History + cover strip + notification | Per-game Build/Update on Manage + game page; **Builds** page for Now/History; no Build all |
 
 ---
 
@@ -31,7 +31,7 @@ Branch `feature/android-app-feature-parity` already landed banana chrome, cover 
 | Settings search sheet | `SettingsPage.openSearch` | **Close** |
 | Game page (`GamePage` + `GameAreas`) | `GamePage` | **Partial** — missing Mods & Cheats, Companion area, L1/R1 step, Y-to-Play, Back-to-tiles nesting |
 | Per-game settings | Host-driven `SettingsPage` | **Closer** — icons on rows; value-dependent icons thin |
-| Build progress | Cover strip + pinned card + notification | **Matched path** — Build/Update stay on Home covers; no Build page |
+| Build progress | Cover strip + Building pin + Builds page + notification | **Closer** — cover + Building-only pin + `BuildsPage` (Now/History, 3DS stages); FGS opens Builds |
 | GameSheet / Manage | `showGameManageSheet` | **Closer** — Base + Update setting + Play/Build/Rebuild; missing DLC/companion/import-pack rows (3DS remap) |
 | Second / bottom screen | `LauncherSecondDisplay` | **Partial** — chrome present; row explain thinner |
 | In-game quick / game menu | Rust `menu.rs` | **Partial** — Look colours; no rail/`pis_*`/MenuFeel |
@@ -136,7 +136,7 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 1. One-time setup: keys → game folder (+ optional updates/DLC, firmware, build dir).
 2. Home scans folders → covers: Ready / Build needed / Building / Not Supported.
 3. Tap **Build needed** → **`GameSheet`**: Base / Update / DLC / companion / Build.
-4. Sheet closes; **progress on cover strip + Building filter card + notification**. No dedicated Build page.
+4. Sheet closes; **progress on cover strip + Building filter card + Builds page + notification**.
 5. Optional **Import pack…** on the sheet (zip/folder) before first build.
 6. ~~**Build all…**~~ removed — Build/Update are per-game only.
 
@@ -151,8 +151,9 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 
 1. Tap **Build needed** → **Manage/GameSheet** (Base + **Update** setting + Build primary).
 2. Game page **Build settings**: Update setting (rebuild when stamped with an older Apricot Native) + Build/Rebuild.
-3. One-game **Build / Update / Rebuild** starts Builder and returns to Home **Building** filter; progress on cover + pin + notification.
-4. Building cover tap stays on library progress (no Build page).
+3. One-game **Build / Update / Rebuild** starts Builder and returns to Home **Building** filter; progress on cover + Building-only pin + notification.
+4. Building cover / pin / Manage **Open Builds** / FGS notification / game-page strip → **`BuildsPage`** (Now with 3DS stages + Up next; History with Retry).
+5. Pinned live card only under **Building** (not All). Up next is read-only in v1 (no cancel).
 
 ### Remaining simplification (do next)
 
@@ -160,10 +161,11 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 | --- | --- | --- |
 | A | Scan **loose dumps as Build needed covers** (synthetic ids `dump:<path>`), Manage sheet Build starts that dump | Peanuts shows dumps as Home covers |
 | B | Collapse UX copy: “Game folder” primary; packs vs originals as advanced / same-folder default | Peanuts one game folder mental model |
-| C | ~~Remove Build page / Build all…~~ **Done** — Build and Update are per-game only | Matches Peanuts |
+| C | ~~Old dual-bar BuildPage / Build all…~~ **Done** — per-game Build + Peanuts **Builds** Now/History | Matches Peanuts Builds |
 | D | Optional **Import pack** (prebuilt `Apricot Native/` folder from PC kit) as sheet action — copy/settle without recompile when `title.so` present | Closest to Peanuts Import pack |
 | E | Keep capability gate (`Builder.judge`) but surface it on the sheet like Peanuts keys/firmware warnings | Same refusal UX |
 | F | Update `START_HERE.md` / README Android section to match hub + sheet flow | Docs currently lag |
+| G | Builds queue cancel / remove from Up next; richer ETA | Peanuts queue management |
 
 **Non-goal:** replacing the recompiler. Peanuts “import” builds an `.nup` then prepares a pack; Pocket must still compile. The UX should hide the queue machinery for the common case.
 
