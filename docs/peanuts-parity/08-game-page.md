@@ -24,6 +24,8 @@ Installed-game cards open the game page from Details, long-press, or Y; Build st
 
 Files shows the game/pack, save, and build/shader folder locations and chooser actions inline, rather than routing through a second Game folders page.
 
+Settings search shares the section header row (and the phone drawer button) instead of occupying a search-only row; the controls have 48dp touch targets. Game-area subtitles are shown under their titles with extra vertical spacing on narrow screens.
+
 Note: `peanuts-ui-parity.md` §12.1 understates existing key wiring; **structural** gap is the real work.
 
 ## 3DS area set (`shown`)
