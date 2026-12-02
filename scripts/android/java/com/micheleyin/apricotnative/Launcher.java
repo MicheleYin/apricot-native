@@ -155,6 +155,7 @@ public final class Launcher extends Activity {
     private FrameLayout devicePage;
     private FrameLayout toolbarHost;
     private Button settingsButton;
+    private ImageView screensOffButton;
     private View.OnClickListener settingsAction;
     private boolean resumedBefore;
     private AlertDialog gameSettingsDialog;
@@ -312,6 +313,10 @@ public final class Launcher extends Activity {
                     @Override public void onLibraryFolderAction() {
                         libraryFolderAction();
                     }
+
+                    @Override public void onScreensOff() {
+                        showScreensOff();
+                    }
                 });
         gamesPage = libraryPage.view();
         body.addView(gamesPage);
@@ -319,6 +324,11 @@ public final class Launcher extends Activity {
         devicePage.setVisibility(View.GONE);
         body.addView(devicePage);
         root.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+
+        screensOffButton = PocketUi.iconButton(this, "pi_screens_cover",
+                "Screens off while a build runs", PocketUi.Kind.QUIET, v -> showScreensOff());
+        screensOffButton.setVisibility(View.GONE);
+        ScreensOff.setAfterHide(() -> runOnUiThread(this::updateLauncherSecondDisplay));
 
         setContentView(root);
         if (getWindow() != null) PadFocus.watch(getWindow());
@@ -330,6 +340,33 @@ public final class Launcher extends Activity {
         refresh();
         playShortcut(getIntent());
         openBuildsFromIntent(getIntent());
+    }
+
+    /** OLED burn-in guard while a build runs: blank DEVICE screens, keep awake. */
+    private void showScreensOff() {
+        if (!isBuildProgressVisible()) return;
+        if (launcherSecondDisplay != null) {
+            launcherSecondDisplay.suspendForScreensOff();
+        }
+        ScreensOff.show(this);
+    }
+
+    /**
+     * Show the toolbar Screens-off control while a build runs; auto-clear the
+     * cover when nothing is left building.
+     */
+    private void syncScreensOffUi() {
+        boolean active = building || busyBuilding();
+        if (!active) {
+            boolean wasOn = ScreensOff.on();
+            ScreensOff.hide();
+            if (wasOn) {
+                updateLauncherSecondDisplay();
+            }
+        }
+        if (screensOffButton != null) {
+            screensOffButton.setVisibility(active ? View.VISIBLE : View.GONE);
+        }
     }
 
     /** Hotplug: redraw Home / Game page face-button footers. */
@@ -925,6 +962,7 @@ public final class Launcher extends Activity {
                 selectedDump = displayedDumps.get(0);
             }
         }
+        syncScreensOffUi();
         updateLauncherSecondDisplay();
     }
 
@@ -4434,6 +4472,7 @@ public final class Launcher extends Activity {
                 updateGameOverviewBuildProgress();
             }
         }
+        syncScreensOffUi();
         if (buildsPageVisible && buildsPage != null) {
             if (structureChanged || buildsPage.live()) {
                 buildsPage.render();
@@ -4587,6 +4626,7 @@ public final class Launcher extends Activity {
             updateLauncherSecondDisplay();
         }
         syncKeepScreenOnForBuild();
+        syncScreensOffUi();
         // while the page builds, it takes each game in as it is done
         if (!building) {
             takeBuilt();
@@ -4614,6 +4654,8 @@ public final class Launcher extends Activity {
 
     @Override
     protected void onDestroy() {
+        ScreensOff.setAfterHide(null);
+        ScreensOff.hide();
         if (launcherSecondDisplay != null) {
             launcherSecondDisplay.destroy();
             launcherSecondDisplay = null;
@@ -5446,8 +5488,16 @@ public final class Launcher extends Activity {
         if (ViewReparent.needsDetach(settingsButton != null && settingsButton.getParent() != null)) {
             detachFromParent(settingsButton);
         }
+        if (ViewReparent.needsDetach(screensOffButton != null && screensOffButton.getParent() != null)) {
+            detachFromParent(screensOffButton);
+        }
         LinearLayout trailing = PocketUi.row(this);
         if (showSettings) {
+            if (screensOffButton != null) {
+                LinearLayout.LayoutParams offParams = PocketUi.wrap();
+                offParams.rightMargin = PocketUi.dp(this, PocketUi.SPACE_2);
+                trailing.addView(screensOffButton, offParams);
+            }
             trailing.addView(settingsButton, PocketUi.wrap());
         }
         View trailingView = trailing.getChildCount() == 0 ? null : trailing;
@@ -5455,6 +5505,7 @@ public final class Launcher extends Activity {
         PocketUi.padToolbar(bar);
         toolbarHost.addView(bar, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        syncScreensOffUi();
     }
 
     private static void detachFromParent(View child) {
