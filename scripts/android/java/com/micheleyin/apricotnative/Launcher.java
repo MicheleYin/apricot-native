@@ -1323,7 +1323,7 @@ public final class Launcher extends Activity {
                 return LauncherSecondDisplay.State.explain(focused.label, place,
                         gameSettingDescription(focused), gameSettingValueLabel(focused),
                         gameSettingDefaultLabel(focused),
-                        "Done", dimmed);
+                        "Done", true, dimmed);
             }
             String body = gameSettingsFocusId.startsWith("reset-")
                     ? (gameSettingsFocusId.equals("reset-advanced")
@@ -1335,7 +1335,7 @@ public final class Launcher extends Activity {
             }
             return LauncherSecondDisplay.State.explain(
                     folder == null ? "Game settings" : name(folder),
-                    place, body, "", "", "Done", dimmed);
+                    place, body, "", "", "Done", true, dimmed);
         }
         if (gameSettingsPageVisible && activeGamePageFolder != null) {
             File folder = activeGamePageFolder;
@@ -1349,21 +1349,21 @@ public final class Launcher extends Activity {
                     return LauncherSecondDisplay.State.explain(
                             readyForPlay ? "Play" : "Build", name(folder),
                             GameHelp.action(readyForPlay ? "play" : "build"),
-                            "", "", readyForPlay ? "Play" : "Build", dimmed);
+                            "", "", readyForPlay ? "Play" : "Build", true, dimmed);
                 }
                 if (!focusedGameActionId.isEmpty()) {
                     return LauncherSecondDisplay.State.explain(
                             GameHelp.actionTitle(focusedGameActionId),
                             GamePage.areaTitle(activeGameSettingsArea),
                             GameHelp.action(focusedGameActionId), "", "",
-                            "Back to game", dimmed);
+                            "Back to game", true, dimmed);
                 }
                 String summary = activeGamePageModel == null ? ""
                         : GamePage.areaSummary(activeGamePageModel, activeGameSettingsArea);
                 return LauncherSecondDisplay.State.explain(
                         GamePage.areaTitle(activeGameSettingsArea), name(folder),
                         GameHelp.area(activeGameSettingsArea), summary, "",
-                        "Back to game", dimmed);
+                        "Back to game", true, dimmed);
             }
             GameSettingInfo focused = gameSettingsNavFocused
                     ? null : gameSettingsRows.get(gameSettingsFocusId);
@@ -1372,7 +1372,7 @@ public final class Launcher extends Activity {
                 return LauncherSecondDisplay.State.explain(focused.label, place,
                         gameSettingDescription(focused), gameSettingValueLabel(focused),
                         gameSettingDefaultLabel(focused),
-                        "Back to game", dimmed);
+                        "Back to game", true, dimmed);
             }
             String roster = gameSettingsSectionRoster(gameSettingsSectionName);
             String sectionBody = gameSettingsSectionName.isEmpty()
@@ -1381,19 +1381,19 @@ public final class Launcher extends Activity {
             if (!roster.isEmpty()) sectionBody += "\nOptions: " + roster;
             return LauncherSecondDisplay.State.explain(name(folder) + " settings", place,
                     sectionBody,
-                    "", "", "Back to game", dimmed);
+                    "", "", "Back to game", true, dimmed);
         }
         if (gameSavesPageVisible && activeGamePageFolder != null) {
             File folder = activeGamePageFolder;
             return LauncherSecondDisplay.State.explain("Saves", name(folder),
                     "Export, import, or clear this game's save, and choose its save folder.",
-                    "", "", SecondDisplayChrome.BACK_TO_GAME, dimmed);
+                    "", "", SecondDisplayChrome.BACK_TO_GAME, true, dimmed);
         }
         if (activeGameAreaId != null && activeGamePageFolder != null
                 && devicePage.getVisibility() == View.VISIBLE) {
             return LauncherSecondDisplay.State.explain(GamePage.areaTitle(activeGameAreaId),
                     name(activeGamePageFolder), GamePage.areaDescription(activeGameAreaId),
-                    "", "", SecondDisplayChrome.BACK_TO_GAME, dimmed);
+                    "", "", SecondDisplayChrome.BACK_TO_GAME, true, dimmed);
         }
         if (gameOverviewVisible && devicePage.getVisibility() == View.VISIBLE
                 && activeGamePageFolder != null) {
@@ -1404,7 +1404,7 @@ public final class Launcher extends Activity {
                 return LauncherSecondDisplay.State.explain(
                         GamePage.areaTitle(focusedGameAreaId), name(folder),
                         GameHelp.area(focusedGameAreaId), summary,
-                        "", "Open", dimmed);
+                        "", "Open", true, dimmed);
             }
             if (gamePlayFocused) {
                 boolean readyForPlay = LibraryReadiness.ready(folder,
@@ -1412,7 +1412,7 @@ public final class Launcher extends Activity {
                 return LauncherSecondDisplay.State.explain(
                         readyForPlay ? "Play" : "Build", name(folder),
                         GameHelp.action(readyForPlay ? "play" : "build"),
-                        "", "", readyForPlay ? "Play" : "Build", dimmed);
+                        "", "", readyForPlay ? "Play" : "Build", true, dimmed);
             }
             boolean ready = LibraryReadiness.ready(folder, codeFor(folder.getName()));
             String built = builtWith(folder);
@@ -2185,39 +2185,6 @@ public final class Launcher extends Activity {
         showGameAreaPage(folder, GamePage.AREA_FILES, content);
     }
 
-    private void showGameAreaPage(File folder, String areaId, View content) {
-        if (activeGamePageModel == null || !folder.getName().equals(activeGamePageModel.id)) {
-            activeGamePageFolder = folder;
-            activeGamePageModel = gamePageModel(folder);
-            activeGamePageCallbacks = gamePageCallbacks(folder);
-        }
-        activeGamePageFolder = folder;
-        activeGameSettingsArea = areaId;
-        gameOverviewVisible = false;
-        gameSettingsPageVisible = true;
-        gameSavesPageVisible = GamePage.AREA_SAVES.equals(areaId);
-        gamesPage.setVisibility(View.GONE);
-        devicePage.setVisibility(View.VISIBLE);
-        focusedGameAreaId = "";
-        focusedGameActionId = "";
-        gamePlayFocused = false;
-        showBackChrome(name(folder), () -> showGameDetails(folder));
-        View page = GamePage.areaPage(this, activeGamePageModel, activeGamePageCallbacks,
-                areaId, content, gameSettingsPage != null,
-                () -> showGameDetails(folder));
-        devicePage.removeAllViews();
-        devicePage.addView(page, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        PocketUi.enter(page);
-        page.post(() -> {
-            View contentRoot = GamePage.areaContent(page);
-            View focus = contentRoot == null ? null : firstFocusable(contentRoot);
-            if (focus == null) focus = firstFocusable(page);
-            if (focus != null) focus.requestFocus();
-        });
-        updateLauncherSecondDisplay();
-    }
-
     private void showGameSettingsPage(File folder, String areaId) {
         if (folder == null) return;
         if (titleIsRunning(folder)) {
@@ -2327,20 +2294,9 @@ public final class Launcher extends Activity {
 
             String title = name(folder);
             String subtitle = "";
-            String note = "Default follows the global setting, this game's profile, or built-in defaults. "
-                    + "Changes apply to this game only. Apricot Native " + version()
-                    + "\nD-pad: move · A / Enter: choose · B / Back: return · L1 / R1: other area · Y: Play.";
-            if (GamePage.AREA_GRAPHICS.equals(areaId)) {
-                note += "\nGraphics groups Picture (layout, GPU backend / driver) and Speed (frame cap). "
-                        + "Default for GPU follows Settings › Performance. Aspect, resolution, and "
-                        + "interpolation stay global under Settings. Install drivers there too.";
-            }
-            if (GamePage.AREA_CONTROLS.equals(areaId)) {
-                note += "\nUse Button mapping below to capture controller buttons for each 3DS face / shoulder key.";
-            }
-            SettingsPage.Model model = new SettingsPage.Model(title, subtitle, note,
+            SettingsPage.Model model = new SettingsPage.Model(title, subtitle, "",
                     gameSettingsSearchText, selectedSectionId, sections, true, true,
-                    snapshot.optBoolean("advancedOverride", false));
+                    snapshot.optBoolean("advancedOverride", false), false, true, true);
             gameSettingsPage = SettingsPage.bind(this, model, new SettingsPage.Callbacks() {
                 @Override public void onAction(String actionId) {}
 
@@ -3139,7 +3095,7 @@ public final class Launcher extends Activity {
             });
             content.addView(resetAdvanced, settingsButtonParams());
 
-            TextView note = text("Default follows the global setting, this game's profile, or built-in defaults. Launcher settings stay global.\nD-pad: move · A / Enter: open · B / Back: return",
+            TextView note = text("Changes apply to this game only. Launcher settings stay global.",
                     (int) PocketUi.TEXT_SMALL, PocketUi.mutedColor(this));
             note.setPadding(0, 0, 0, dp(PocketUi.SPACE_3));
             note.setLineSpacing(dp(PocketUi.SPACE_1 / 2), 1f);

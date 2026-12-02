@@ -15,7 +15,7 @@ final class SettingsShell {
         SIDEBAR,
         /** Narrow phone: one section page + drawer of sections. */
         PAGE,
-        /** Per-game / non-device settings: caller keeps rail / spinner. */
+        /** Non-device settings: caller chooses its own section presentation. */
         NONE
     }
 

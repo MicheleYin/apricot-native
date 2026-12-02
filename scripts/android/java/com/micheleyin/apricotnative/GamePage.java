@@ -393,7 +393,7 @@ final class GamePage {
         root.addView(shell, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         if (wide) {
-            shell.addView(overviewPanel(context, model, callbacks, onBack),
+            shell.addView(overviewPanel(context, model, callbacks, null),
                     new LinearLayout.LayoutParams(PocketUi.dp(context, 210),
                             ViewGroup.LayoutParams.MATCH_PARENT));
         }
@@ -401,11 +401,6 @@ final class GamePage {
         pane.setOrientation(LinearLayout.VERTICAL);
         LinearLayout header = PocketUi.row(context);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        if (!wide) {
-            header.addView(PocketUi.back(context, view -> onBack.run()),
-                    new LinearLayout.LayoutParams(PocketUi.dp(context, 44),
-                            PocketUi.dp(context, 44)));
-        }
         TextView title = PocketUi.heading(context, areaTitle(areaId));
         if (wide) title.setTextSize(20);
         header.addView(title, PocketUi.weight());
