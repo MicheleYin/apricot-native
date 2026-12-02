@@ -397,6 +397,41 @@ fn bake_update(
         return Ok(None);
     };
     say(format!("== baking title update from {}", found.display()));
+    match bake_update_file(kit, &found, base_id, keys, say) {
+        Ok(path) => Ok(Some(path)),
+        Err(error) if update_bake_skippable(&error) => {
+            // Matching an encrypted update next to a dump must not block
+            // building the base game (Mario Kart 7 + ENC update without
+            // commonN keys). Rebuild later once aes_keys.txt is complete.
+            say(format!(
+                "== skipping title update {}: {error}",
+                found.file_name().and_then(|n| n.to_str()).unwrap_or("update")
+            ));
+            say("== continuing the build without a baked update".to_owned());
+            let _ = std::fs::remove_file(kit.work.join("update.cia"));
+            let _ = std::fs::remove_file(kit.work.join("update.decrypted.cia"));
+            Ok(None)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+fn update_bake_skippable(error: &str) -> bool {
+    let lower = error.to_ascii_lowercase();
+    lower.contains("title key")
+        || lower.contains("aes_keys")
+        || lower.contains("encrypted")
+        || lower.contains("seeded")
+        || lower.contains("common")
+}
+
+fn bake_update_file(
+    kit: &Kit,
+    found: &Path,
+    base_id: &str,
+    keys: Option<&Keys>,
+    say: &dyn Fn(String),
+) -> Result<PathBuf, String> {
     let base = u64::from_str_radix(base_id, 16)
         .map_err(|_| format!("bad title id {base_id}"))?;
     // Always write under work/, never onto the source (decrypt refuses that).
@@ -406,12 +441,12 @@ fn bake_update(
         .and_then(|e| e.to_str())
         .unwrap_or_default()
         .to_ascii_lowercase();
-    let mut source = found.clone();
+    let mut source = found.to_path_buf();
     if extension == "zcia" {
         // Reuse the Z3DS path via a side name so we do not clobber game.3ds.
         let zstd_out = kit.work.join("update.raw");
         say("== decompressing the .zcia (Z3DS)".to_owned());
-        source = unpack_z3ds(&found, &zstd_out)?;
+        source = unpack_z3ds(found, &zstd_out)?;
     }
     if source.extension().is_some_and(|e| e.eq_ignore_ascii_case("cia"))
         || encrypted(&source).unwrap_or(false)
@@ -421,15 +456,22 @@ fn bake_update(
         if staging.exists() {
             let _ = std::fs::remove_file(&staging);
         }
-        decrypt::decrypt(&source, &staging, keys)?;
+        decrypt::decrypt(&source, &staging, keys).map_err(|error| {
+            format!(
+                "title update {}: {error}",
+                found.file_name().and_then(|n| n.to_str()).unwrap_or("update.cia")
+            )
+        })?;
         if baked.exists() {
             let _ = std::fs::remove_file(&baked);
         }
         std::fs::rename(&staging, &baked)
-            .or_else(|_| copy(&staging, &baked).and_then(|_| {
-                let _ = std::fs::remove_file(&staging);
-                Ok(())
-            }))
+            .or_else(|_| {
+                copy(&staging, &baked).and_then(|_| {
+                    let _ = std::fs::remove_file(&staging);
+                    Ok(())
+                })
+            })
             .map_err(|e| format!("{}, {e}", baked.display()))?;
     } else if source.canonicalize().ok() == baked.canonicalize().ok() && baked.exists() {
         // Already the work copy (e.g. decrypted NCSD left from a prior step).
@@ -451,7 +493,7 @@ fn bake_update(
         ));
     }
     say(format!("== update {update_id} matched base {base_id}"));
-    Ok(Some(baked))
+    Ok(baked)
 }
 
 fn unpack_z3ds(rom: &Path, out: &Path) -> Result<PathBuf, String> {
