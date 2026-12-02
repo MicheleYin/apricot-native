@@ -1,0 +1,477 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Apricot Native game settings mock</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ground: #e9efeb;
+      --panel: #f7f9f8;
+      --card: #ffffff;
+      --line: #d7e0da;
+      --ink: #17231d;
+      --muted: #65756b;
+      --orange: #e8663c;
+      --orange-soft: #ffede5;
+      --green: #2f7450;
+      --shadow: 0 18px 48px #27392e20;
+      font: 15px/1.45 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #dce5df; color: var(--ink); }
+    button { font: inherit; color: inherit; cursor: pointer; }
+    .page { max-width: 1440px; margin: auto; padding: 28px clamp(16px, 4vw, 56px) 60px; }
+    .eyebrow { color: var(--green); font-size: 12px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+    h1 { margin: 7px 0 6px; font-size: clamp(24px, 4vw, 36px); letter-spacing: -.04em; }
+    .intro { max-width: 760px; margin: 0; color: #53645a; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; margin: 22px 0 12px; }
+    .switch {
+      border: 1px solid #c9d5cd; border-radius: 999px; background: #f7f9f8;
+      padding: 8px 14px; font-size: 13px; font-weight: 700;
+    }
+    .switch.active { border-color: var(--green); background: var(--green); color: white; }
+    .stage { display: flex; justify-content: center; padding: 12px 0 26px; }
+    .device {
+      width: 100%; max-width: 1120px; min-height: 640px; overflow: hidden;
+      border: 1px solid #cad7cf; border-radius: 24px; background: var(--ground);
+      box-shadow: var(--shadow);
+    }
+    .toolbar {
+      display: flex; align-items: center; gap: 14px; min-height: 58px;
+      padding: 0 22px; border-bottom: 1px solid var(--line); background: var(--panel);
+    }
+    .toolbar-back { border: 0; background: transparent; color: var(--muted); font-weight: 700; }
+    .toolbar-title { flex: 1; font-size: 16px; font-weight: 800; }
+    .toolbar-settings { border: 1px solid var(--line); border-radius: 12px; background: white; padding: 7px 11px; }
+    .workspace { display: flex; min-height: 530px; }
+    .game-panel {
+      display: flex; flex: 0 0 210px; flex-direction: column; gap: 10px;
+      padding: 20px 16px; border-right: 1px solid var(--line); background: #f0f4f1;
+    }
+    .cover {
+      display: grid; width: 136px; aspect-ratio: 1; place-items: center; overflow: hidden;
+      border: 1px solid #d5dfd8; border-radius: 20px;
+      background:
+        radial-gradient(circle at 70% 28%, #ffc181 0 13%, transparent 14%),
+        radial-gradient(circle at 34% 72%, #93c99e 0 18%, transparent 19%),
+        linear-gradient(145deg, #dce9df, #b6d2c0 52%, #8eb6a0);
+      color: #244b34; font-size: 30px; font-weight: 900; letter-spacing: -.08em;
+    }
+    .game-name { margin: 3px 0 0; font-size: 19px; line-height: 1.2; }
+    .game-id, .small { color: var(--muted); font-size: 12px; }
+    .state { display: flex; align-items: center; gap: 7px; color: var(--green); font-size: 13px; font-weight: 800; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #48a56f; }
+    .play {
+      margin-top: auto; border: 0; border-radius: 13px; background: var(--orange);
+      color: white; padding: 12px 16px; font-weight: 800;
+      box-shadow: 0 5px 12px #e8663c2b;
+    }
+    .pane { flex: 1; min-width: 0; padding: 22px clamp(16px, 3vw, 36px) 34px; }
+    .pane-head { display: flex; align-items: center; gap: 14px; min-height: 46px; margin-bottom: 12px; }
+    .back-areas { border: 0; background: transparent; color: var(--green); padding: 8px 0; font-size: 13px; font-weight: 800; }
+    .area-title { margin: 0; font-size: 25px; letter-spacing: -.03em; }
+    .area-subtitle { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+    .group { margin-top: 20px; }
+    .group-label { margin: 0 0 8px 4px; color: #53645a; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+    .card { overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
+    .setting {
+      display: grid; grid-template-columns: 38px minmax(0, 1fr) auto 16px;
+      align-items: center; gap: 12px; min-height: 70px; padding: 10px 14px;
+      border-bottom: 1px solid #edf1ee;
+    }
+    .setting:last-child { border-bottom: 0; }
+    .icon {
+      display: grid; width: 36px; height: 36px; place-items: center;
+      border-radius: 11px; background: #eaf1ec; color: var(--green); font-size: 14px; font-weight: 900;
+    }
+    .setting-name { display: block; font-weight: 750; }
+    .setting-help { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }
+    .value { color: #42584a; font-size: 13px; font-weight: 650; text-align: right; }
+    .default { display: block; margin-top: 2px; color: #89968d; font-size: 11px; font-weight: 500; }
+    .chevron { color: #9aa79e; font-size: 18px; }
+    .global { display: inline-flex; margin-left: 6px; padding: 2px 6px; border-radius: 999px; background: #f0f3f1; color: #66776c; font-size: 10px; font-weight: 800; text-transform: uppercase; }
+    .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    .tile {
+      min-height: 96px; padding: 14px; border: 1px solid var(--line); border-radius: 15px;
+      background: white; text-align: left;
+    }
+    .tile:hover, .setting:hover { background: #fbfdfb; }
+    .tile-title { display: block; margin: 8px 0 3px; font-weight: 800; }
+    .tile-line { color: var(--muted); font-size: 12px; }
+    .tile.advanced { grid-column: 1 / -1; min-height: 54px; background: transparent; }
+    .area-view[hidden], .tiles[hidden] { display: none; }
+    .footer {
+      display: flex; justify-content: flex-end; gap: 18px; padding: 10px 20px;
+      border-top: 1px solid var(--line); background: var(--panel); color: #526258; font-size: 12px;
+    }
+    .key { display: inline-grid; min-width: 20px; height: 20px; place-items: center; margin-right: 5px;
+      border: 1px solid #cad5cd; border-radius: 50%; background: white; color: var(--ink); font-size: 10px; font-weight: 800; }
+    .analysis { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(260px, .8fr); gap: 16px; margin-top: 18px; }
+    .bottom-screen {
+      display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 18px; align-items: center;
+      margin: 0 auto; max-width: 1120px; padding: 18px 22px;
+      border: 1px solid #cbd8cf; border-radius: 18px; background: #f7f9f8;
+      box-shadow: 0 10px 24px #27392e12;
+    }
+    .bottom-kicker { color: var(--green); font-size: 10px; font-weight: 850; letter-spacing: .12em; }
+    .bottom-title { margin: 4px 0 2px; font-size: 17px; }
+    .bottom-place { color: var(--muted); font-size: 12px; }
+    .bottom-copy { max-width: 640px; margin: 7px 0 0; color: #53645a; font-size: 13px; }
+    .bottom-values { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .bottom-value { padding: 7px 10px; border: 1px solid var(--line); border-radius: 10px; background: white; font-size: 12px; }
+    .bottom-value b { display: block; color: #7b8b80; font-size: 9px; letter-spacing: .08em; }
+    .bottom-keys { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; max-width: 290px; }
+    .bottom-keys span { padding: 6px 8px; border-radius: 999px; background: #edf2ee; color: #42584a; font-size: 11px; font-weight: 750; }
+    .note { padding: 18px; border: 1px solid #d1dcd4; border-radius: 16px; background: #f6f9f7; }
+    .note h2 { margin: 0 0 10px; font-size: 15px; }
+    .note ul { margin: 0; padding-left: 19px; color: #53645a; font-size: 13px; }
+    .note li + li { margin-top: 7px; }
+    .tag { display: inline-flex; margin: 3px 5px 3px 0; padding: 4px 8px; border-radius: 999px; background: var(--orange-soft); color: #974021; font-size: 11px; font-weight: 750; }
+    .phone .device { max-width: 420px; min-height: 700px; border-radius: 30px; }
+    .phone .toolbar { min-height: 52px; padding: 0 14px; }
+    .phone .workspace { flex-direction: column; }
+    .phone .game-panel {
+      display: grid; flex: none; grid-template-columns: 72px 1fr; gap: 5px 12px;
+      align-items: center; padding: 14px 16px; border-right: 0; border-bottom: 1px solid var(--line);
+    }
+    .phone .cover { grid-row: span 3; width: 72px; border-radius: 13px; font-size: 18px; }
+    .phone .game-name { margin: 0; font-size: 16px; }
+    .phone .game-id { font-size: 11px; }
+    .phone .state { font-size: 12px; }
+    .phone .play { display: none; }
+    .phone .pane { padding: 14px 14px 24px; }
+    .phone .area-title { font-size: 21px; }
+    .phone .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .phone .setting { grid-template-columns: 34px minmax(0, 1fr) 14px; gap: 9px; min-height: 66px; padding: 9px; }
+    .phone .value { grid-column: 2; grid-row: 2; text-align: left; }
+    .phone .chevron { grid-column: 3; grid-row: 1 / span 2; }
+    .phone .footer { justify-content: center; }
+    @media (max-width: 780px) {
+      .analysis { grid-template-columns: 1fr; }
+      .device { min-height: 620px; }
+      .workspace { min-height: 500px; }
+      .bottom-screen { grid-template-columns: 1fr; max-width: 420px; padding: 16px; }
+      .bottom-keys { justify-content: flex-start; max-width: none; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <div class="eyebrow">Apricot Native · game settings design study</div>
+    <h1>A game page with settings in their place</h1>
+    <p class="intro">Interactive mock for discussing area navigation, settings groups, and the Build/Files submenus. It is a visual proposal, not a running Android screen.</p>
+
+    <div class="controls" role="group" aria-label="Mock controls">
+      <button class="switch active" id="wide-mode" type="button">Wide / Thor</button>
+      <button class="switch" id="phone-mode" type="button">Phone</button>
+      <button class="switch" id="tiles-mode" type="button">Area tiles</button>
+      <button class="switch" id="graphics-mode" type="button">Graphics settings</button>
+    </div>
+
+    <div class="stage" id="stage">
+      <div class="device">
+        <header class="toolbar">
+          <button class="toolbar-back" id="toolbar-back" type="button">‹ Games</button>
+          <div class="toolbar-title">Clockwork Orchard</div>
+          <button class="toolbar-settings" type="button" aria-label="Settings">Settings</button>
+        </header>
+        <div class="workspace">
+          <aside class="game-panel">
+            <div class="cover" aria-label="Game cover placeholder">CO</div>
+            <h2 class="game-name">Clockwork Orchard</h2>
+            <div class="game-id">3DS title · 0004000000ABCDEF</div>
+            <div class="state"><span class="dot"></span>Ready to play</div>
+            <button class="play" type="button">▶&nbsp; Play</button>
+          </aside>
+          <section class="pane">
+            <div class="area-view" id="area-view">
+              <div class="pane-head">
+                <button class="back-areas" id="back-areas" type="button">‹ Areas</button>
+                <div>
+                  <h2 class="area-title" id="area-title">Graphics</h2>
+                  <p class="area-subtitle" id="area-subtitle">Picture and speed for this game</p>
+                </div>
+              </div>
+              <div id="area-content"></div>
+            </div>
+            <div class="tiles" id="tiles" hidden></div>
+          </section>
+        </div>
+        <footer class="footer">
+          <span><b class="key">L1</b><b class="key">R1</b> Other area</span>
+          <span><b class="key">Y</b> Play / Build</span>
+          <span><b class="key">B</b> Tiles / Home</span>
+        </footer>
+      </div>
+    </div>
+
+    <section class="bottom-screen" aria-label="Second-screen explanation preview">
+      <div>
+        <div class="bottom-kicker">SECOND DISPLAY · EXPLAIN</div>
+        <h2 class="bottom-title" id="ex-title">GPU driver</h2>
+        <div class="bottom-place" id="ex-place">Graphics · Clockwork Orchard</div>
+        <p class="bottom-copy" id="ex-copy">The Vulkan driver this game runs on. A driver picked here is for this game only; Default follows Settings.</p>
+        <div class="bottom-values" id="ex-values">
+          <div class="bottom-value" id="ex-now"><b>NOW</b>System</div>
+          <div class="bottom-value" id="ex-default"><b>APP DEFAULT</b>System</div>
+        </div>
+      </div>
+      <div class="bottom-keys" id="ex-keys">
+        <span>A · Change</span><span>Y · Play</span><span>B · Back</span><span>L1/R1 · Areas</span>
+      </div>
+    </section>
+
+    <section class="analysis">
+      <article class="note">
+        <h2>What still differs from Peanuts</h2>
+        <ul>
+          <li><b>Nested section navigation:</b> Pocket’s per-game settings still adds a section rail on wide screens or a spinner on phones inside an area. Peanuts places the area’s groups in one scrollable pane, so the options are visible in a clearer order.</li>
+          <li><b>Descriptions and defaults:</b> per-game focus now shares Settings' value/default helpers. Its descriptions come from the backend row help; Peanuts adds a curated, title-keyed <code>GameHelp</code> entry for each known row, with a generic fallback only for unknown rows.</li>
+          <li><b>Row mapping:</b> Peanuts has a title-keyed catalog for group, order, icon, unknown-row fallback, and value-aware icons. Apricot currently relies mostly on the settings snapshot’s section order and generic row icons.</li>
+          <li><b>Secondary-screen controls:</b> Peanuts explains the focused row with A/Y/B/L1/R1 hints and omits Now for actions. The preview below shows that target presentation explicitly.</li>
+          <li><b>More focused Build content:</b> the mock separates the primary Build action, baked content, app-version update, and maintenance. Space/time estimates and structured bake warnings are not represented yet.</li>
+          <li><b>Files hierarchy:</b> the mock keeps folders and file actions together, with Remove at the bottom. Pack export/import is not part of this 3DS mock.</li>
+          <li><b>Scope:</b> Mods &amp; Cheats, Companion, and amiibo stay omitted because they are not current Apricot 3DS areas.</li>
+        </ul>
+      </article>
+      <article class="note">
+        <h2>Navigation and layout choices</h2>
+        <div><span class="tag">Wide</span><span class="tag">210 dp game panel</span><span class="tag">Grouped cards</span><span class="tag">No nested rail</span></div>
+        <ul>
+          <li>Wide: game information remains at left while the selected area occupies the right pane.</li>
+          <li>Phone: game header above the area page; Back returns to tiles, then Home.</li>
+          <li>Individual setting choices may still open a picker; the game settings page itself is not a modal.</li>
+        </ul>
+      </article>
+    </section>
+  </main>
+
+  <script>
+    const areas = {
+      graphics: {
+        title: "Graphics",
+        subtitle: "Picture and speed for this game",
+        groups: [
+          ["Driver", [
+            ["GPU driver", "System", "Game default follows Settings", "D", "System"]
+          ]],
+          ["Picture", [
+            ["GPU backend", "Auto", "Game default follows Settings", "G", "Auto"],
+            ["Frame interpolation", "Off", "App-wide setting", "F", "Off"],
+            ["Shader popup", "On", "App-wide setting", "S", "On"]
+          ]],
+          ["Speed", [
+            ["Frame cap", "60 FPS", "Game default · device dependent", "60", "30/60 FPS"],
+            ["Power", "Performance", "App-wide setting", "P", "Performance"],
+            ["Performance HUD", "Off", "App-wide setting", "H", "Off"]
+          ]]
+        ]
+      },
+      options: {
+        title: "Game options",
+        subtitle: "Profile and per-game overrides",
+        groups: [
+          ["Profile", [
+            ["Game language", "Default · English", "Uses the title profile or app default", "L", "Default · English"],
+            ["Game region", "Default · USA", "Uses the title profile or app default", "R", "Default · USA"]
+          ]],
+          ["Profile options", [
+            ["Enhanced vegetation", "On", "Title profile default", "V", "Profile default"],
+            ["Hidden layers", "Off", "Title profile default", "H", "Profile default"]
+          ]]
+        ]
+      },
+      controls: {
+        title: "Controls",
+        subtitle: "Touch controls and game input",
+        groups: [
+          ["Controls", [
+            ["Touch controls", "Auto", "App-wide setting", "T", "Auto"],
+            ["Touch cursor speed", "Normal", "App-wide setting", "S", "Normal"],
+            ["Button mapping", "As in Settings", "Open the mapping editor", "B", "As in Settings", true]
+          ]]
+        ]
+      },
+      saves: {
+        title: "Saves",
+        subtitle: "This game's savedata",
+        groups: [
+          ["Savedata", [
+            ["Export save", "Citra / Azahar ZIP", "Creates a backup you can move", "E", "", true],
+            ["Import save", "Choose backup", "Current save is backed up first", "I", "", true],
+            ["Clear save", "Safety backup first", "Game starts from the beginning", "C", "", true]
+          ]]
+        ]
+      },
+      build: {
+        title: "Build",
+        subtitle: "Native pack, baked content, and maintenance",
+        groups: [
+          ["Build", [
+            ["Build / Rebuild", "Ready", "Compile on this device", "▶", "", true],
+            ["App version", "0.7.7 · up to date", "Rebuild when the app version changes", "A", "", true]
+          ]],
+          ["Built content", [
+            ["Base", "Present", "Game dump used for this pack", "B", "Present"],
+            ["Game update", "None baked", "Update is baked at build time", "U", "None"],
+            ["DLC", "None found", "DLC is baked at build time", "D", "None"]
+          ]],
+          ["Maintenance", [
+            ["Clear build", "Saves stay", "Remove compiled code and build metadata", "⌫", "", true]
+          ]]
+        ]
+      },
+      files: {
+        title: "Files",
+        subtitle: "Folders, pack actions, and library management",
+        groups: [
+          ["On this device", [
+            ["Game folders", "Game · Save · Shader", "Choose an existing folder; files are not moved", "F", "", true],
+            ["Move game", "Internal storage", "Copy and verify the pack on another volume", "M", "", true],
+            ["Pin shortcut", "Not pinned", "Add a shortcut to this game page", "P", "", true]
+          ]],
+          ["More", [
+            ["Remove from list", "Files stay in place", "Hidden until removed from the library", "−", "", true]
+          ]]
+        ]
+      },
+      help: {
+        title: "Help",
+        subtitle: "Game details and diagnostics",
+        groups: [
+          ["Diagnostics", [
+            ["Game details", "Title ID · build version · device", "Reference this in a report", "i", "Title details"],
+            ["Copy report", "Recent log details", "Copy diagnostic information", "C", "", true],
+            ["Share report", "Choose an app", "Share a diagnostic report", "S", "", true]
+          ]]
+        ]
+      },
+      advanced: {
+        title: "Advanced",
+        subtitle: "Per-game overrides for troubleshooting",
+        groups: [
+          ["Advanced", [
+            ["GPU timing", "Default", "Uses the global or built-in default", "G", "Default"],
+            ["Frame skip", "Default · up to 3", "Overrides apply to this game only", "F", "Default · up to 3"]
+          ]]
+        ]
+      }
+    };
+
+    const tiles = [
+      ["graphics", "Graphics", "Auto · System · 60 FPS"],
+      ["options", "Game options", "Default language · USA"],
+      ["controls", "Controls", "Auto touch controls"],
+      ["saves", "Saves", "Backup and restore"],
+      ["build", "Build", "Ready · app 0.7.7"],
+      ["files", "Files", "Folders · shortcut"],
+      ["help", "Help", "Logs and details"],
+      ["advanced", "Advanced", "Per-game overrides"]
+    ];
+
+    function renderExplain(title, place, copy, now, appDefault, action, keys) {
+      document.getElementById("ex-title").textContent = title;
+      document.getElementById("ex-place").textContent = place;
+      document.getElementById("ex-copy").textContent = copy;
+      const nowChip = document.getElementById("ex-now");
+      nowChip.hidden = action || !now;
+      nowChip.innerHTML = `<b>NOW</b>${now || ""}`;
+      const defaultChip = document.getElementById("ex-default");
+      defaultChip.hidden = !appDefault;
+      defaultChip.innerHTML = `<b>APP DEFAULT</b>${appDefault || ""}`;
+      const keyRow = document.getElementById("ex-keys");
+      keyRow.innerHTML = "";
+      for (const key of keys || (action
+          ? ["A · Open", "Y · Play", "B · Back", "L1/R1 · Areas"]
+          : ["A · Change", "Y · Play", "B · Back", "L1/R1 · Areas"])) {
+        const chip = document.createElement("span");
+        chip.textContent = key;
+        keyRow.appendChild(chip);
+      }
+    }
+
+    function renderArea(key) {
+      const area = areas[key] || areas.graphics;
+      document.getElementById("area-title").textContent = area.title;
+      document.getElementById("area-subtitle").textContent = area.subtitle;
+      const content = document.getElementById("area-content");
+      content.replaceChildren();
+      let first = null;
+      for (const [group, rows] of area.groups) {
+        const section = document.createElement("section");
+        section.className = "group";
+        const label = document.createElement("h3");
+        label.className = "group-label";
+        label.textContent = group;
+        const card = document.createElement("div");
+        card.className = "card";
+        for (const [name, value, detail, icon, appDefault = "", action = false] of rows) {
+          const row = document.createElement("div");
+          row.className = "setting";
+          row.tabIndex = 0;
+          row.setAttribute("role", "button");
+          row.innerHTML = `<span class="icon">${icon}</span>
+            <span><span class="setting-name">${name}</span><span class="setting-help">${detail}</span></span>
+            <span class="value">${value}${detail.startsWith("App-wide") ? '<span class="default">App-wide</span>' : ""}</span>
+            <span class="chevron">›</span>`;
+          row.addEventListener("focus", () => renderExplain(
+              name, `${area.title} · Clockwork Orchard`, detail,
+              action ? "" : value, appDefault, action));
+          row.addEventListener("click", () => row.focus());
+          card.appendChild(row);
+          if (!first && !action) first = {name, value, detail, appDefault};
+        }
+        section.append(label, card);
+        content.appendChild(section);
+      }
+      document.getElementById("area-view").hidden = false;
+      document.getElementById("tiles").hidden = true;
+      document.getElementById("graphics-mode").classList.toggle("active", key === "graphics");
+      document.getElementById("tiles-mode").classList.remove("active");
+      if (first) renderExplain(first.name, `${area.title} · Clockwork Orchard`,
+          first.detail, first.value, first.appDefault, false);
+    }
+
+    function showTiles() {
+      const host = document.getElementById("tiles");
+      host.replaceChildren();
+      for (const [id, title, line] of tiles) {
+        const button = document.createElement("button");
+        button.className = "tile";
+        button.type = "button";
+        button.innerHTML = `<span class="icon">${title.slice(0, 1)}</span><span class="tile-title">${title}</span><span class="tile-line">${line}</span>`;
+        button.addEventListener("click", () => renderArea(id));
+        host.appendChild(button);
+      }
+      const advanced = host.lastElementChild;
+      if (advanced) advanced.classList.add("advanced");
+      document.getElementById("area-view").hidden = true;
+      host.hidden = false;
+      document.getElementById("tiles-mode").classList.add("active");
+      document.getElementById("graphics-mode").classList.remove("active");
+      renderExplain("Clockwork Orchard", "Game page",
+          "A short summary of the game and what is set in its areas.",
+          "Ready · 0.7.7", "", false, ["A · Open area", "Y · Play", "B · Home"]);
+    }
+
+    document.getElementById("wide-mode").addEventListener("click", () => {
+      document.getElementById("stage").classList.remove("phone");
+      document.getElementById("wide-mode").classList.add("active");
+      document.getElementById("phone-mode").classList.remove("active");
+    });
+    document.getElementById("phone-mode").addEventListener("click", () => {
+      document.getElementById("stage").classList.add("phone");
+      document.getElementById("phone-mode").classList.add("active");
+      document.getElementById("wide-mode").classList.remove("active");
+    });
+    document.getElementById("tiles-mode").addEventListener("click", showTiles);
+    document.getElementById("graphics-mode").addEventListener("click", () => renderArea("graphics"));
+    document.getElementById("back-areas").addEventListener("click", showTiles);
+    document.getElementById("toolbar-back").addEventListener("click", showTiles);
+    renderArea("graphics");
+  </script>
+</body>
+</html>

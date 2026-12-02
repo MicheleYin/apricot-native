@@ -1,0 +1,104 @@
+package com.micheleyin.apricotnative;
+
+/** App defaults shown with the focused device-setting explanation. */
+final class SettingsDefaults {
+    private SettingsDefaults() {}
+
+    static String forItem(PageModels.Item item) {
+        String id = item.id;
+        if (id.startsWith("advanced:")) return advanced(id.substring("advanced:".length()));
+        switch (id) {
+            case "theme": return "Classic";
+            case "edit-console-name": return "Player";
+            case "quick-menu-button": return "Not set";
+            case "build_precache": return "On";
+            case "orientation": return "Auto";
+            case "aspect": return "Original";
+            case "resolution": return "1x on standard devices; 2x on strong devices";
+            case "smooth": return "On";
+            case "bottom-screen": return "On when a second screen is available";
+            case "screens": return "Bottom screen";
+            case "paused-menu-screen": return "Main screen";
+            case "gpu_backend": return "Auto";
+            case "gpu_driver": return "System";
+            case "frame_cap": return "30 fps on standard devices; 60 fps on strong devices";
+            case "power": return "Performance";
+            case "interpolate_to": return "Off";
+            case "show_performance": return "Off";
+            case "show_building": return "On";
+            case "show_saving": return "On";
+            case "touch_speed": return "Normal";
+            case "cursor": return "Auto";
+            case "buttons": return "Nintendo";
+            case "left_stick": return "Circle pad";
+            case "dpad": return "D-pad";
+            case "right_stick": return "C-stick + ZL/ZR";
+            case "reverse_tilt_x":
+            case "reverse_tilt_y": return "Off";
+            case "touch-controls": return "Auto";
+            case "panel-pad": return "Home / Back, or hold Select and Start";
+            case "haptics": return "On";
+            case "motion": return "On";
+            case "menu_tones": return "Off";
+            case "popups_on": return "On";
+            case "popups_place": return PopupQueue.PLACES[0];
+            case "popups_time": return PopupQueue.TIMES[1];
+            case "popups_size": return PopupQueue.SIZES[1];
+            case "popups_at_once": return PopupQueue.AT_ONCE[0];
+            case "smooth_experience": return "Off";
+            case "smooth_start_log":
+            case "smooth_warm":
+            case "smooth_skip": return "On";
+            default: return "";
+        }
+    }
+
+    private static String advanced(String key) {
+        if ("frame_skip".equals(key)) return "Up to 3";
+        switch (key) {
+            case "skip_bottom":
+            case "quick_checks":
+            case "half_precision":
+            case "plain_math":
+            case "trust_meshes":
+            case "trust_textures":
+            case "small_cache":
+                return "On on standard devices; Off on strong devices";
+            case "stand_ins":
+                return "Off on standard devices; On on strong devices";
+            case "skip_right_eye":
+            case "fast":
+            case "tile_copies":
+            case "gpu_clears":
+            case "gpu_arrays":
+            case "cull":
+            case "gpu_drawing":
+            case "gpu_vertices":
+            case "gpu_transfers":
+            case "gpu_texture_copies":
+            case "in_place":
+            case "past_drawing":
+            case "etc1":
+            case "etc1a4":
+            case "draw_ranges":
+            case "gpu_thread":
+            case "recompiled":
+            case "prewarm":
+            case "read_ahead":
+            case "background_shaders":
+            case "new3ds":
+            case "third_core":
+                return "On";
+            case "shown_only":
+            case "generic_shaders":
+            case "generic_lighting":
+            case "realtime_gpu":
+            case "exact_events":
+            case "separable_shaders":
+            case "second_core":
+                return "Off";
+            default:
+                return "";
+        }
+    }
+}
