@@ -909,10 +909,15 @@ final class PocketUi {
     }
 
     static Drawable icon(Context context, String drawableName, int color) {
-        int id = context.getResources().getIdentifier(drawableName, "drawable",
-                context.getPackageName());
-        if (id == 0) return null;
-        Drawable drawable = context.getDrawable(id);
+        Drawable drawable;
+        if (drawableName != null && drawableName.startsWith("pi_")) {
+            drawable = Icons.get(context, drawableName.substring(3), Icons.Ink.NORMAL);
+        } else {
+            int id = context.getResources().getIdentifier(drawableName, "drawable",
+                    context.getPackageName());
+            if (id == 0) return null;
+            drawable = context.getDrawable(id);
+        }
         if (drawable == null) return null;
         drawable = drawable.mutate();
         drawable.setTint(color);
