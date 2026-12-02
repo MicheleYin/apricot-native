@@ -5537,8 +5537,10 @@ public final class Launcher extends Activity {
         settingsButton.setTextSize(10);
         settingsButton.setGravity(Gravity.CENTER);
         settingsButton.setCompoundDrawablesRelativeWithIntrinsicBounds(null,
-                PocketUi.icon(this, "pi_settings", PocketUi.textColor(this)), null, null);
-        settingsButton.setCompoundDrawablePadding(dp(2));
+                PocketUi.icon(this, "pi_settings", PocketUi.textColor(this)),
+                PocketUi.keyGlyph(this, "X", 14), null);
+        settingsButton.setContentDescription("Settings (X)");
+        settingsButton.setCompoundDrawablePadding(dp(4));
         settingsButton.setPadding(dp(8), dp(2), dp(8), dp(2));
         styleSelected(settingsButton, false);
         settingsAction = v -> showDevice(true);
@@ -7156,6 +7158,8 @@ public final class Launcher extends Activity {
             showGameSettings(gameSettingsFocusFolder);
         } else if (devicePage.getVisibility() == View.VISIBLE) {
             showDevice(true);
+        } else if (isHomeScreen() && libraryPage != null) {
+            updateGameList();
         }
     }
 
@@ -7233,6 +7237,13 @@ public final class Launcher extends Activity {
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         int keyCode = event.getKeyCode();
+        if (keyCode == KeyEvent.KEYCODE_BUTTON_X && isHomeScreen()) {
+            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0
+                    && settingsAction != null) {
+                settingsAction.onClick(settingsButton);
+            }
+            return true;
+        }
         boolean pageOverlay = LauncherNav.hasOverlay(gameSettingsPageVisible, gameOverviewVisible,
                 devicePage.getVisibility() == View.VISIBLE)
                 || (manageSheetDialog != null && manageSheetDialog.isShowing());
@@ -7280,6 +7291,13 @@ public final class Launcher extends Activity {
             return true;
         }
         return super.dispatchKeyEvent(event);
+    }
+
+    private boolean isHomeScreen() {
+        return gamesPage != null && gamesPage.getVisibility() == View.VISIBLE
+                && devicePage.getVisibility() != View.VISIBLE
+                && !gameOverviewVisible && !gameSettingsPageVisible && !gameSavesPageVisible
+                && !buildsPageVisible;
     }
 
     private static View findTagged(View root, Object tag) {

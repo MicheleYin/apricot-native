@@ -11,6 +11,9 @@ final class HomeViews {
 
     static final String[] KEYS = {"grid", "row", "compact", "carousel", "covers"};
     static final String[] LABELS = {"Grid", "Row", "Compact", "Carousel", "Covers"};
+    private static final String[] ICONS = {
+            "pi_library", "pi_screen_landscape", "pi_list", "pi_display", "pi_picture"
+    };
 
     private HomeViews() {}
 
@@ -39,8 +42,57 @@ final class HomeViews {
         return LABELS[clamp(view)];
     }
 
+    static String icon(int view) {
+        return ICONS[clamp(view)];
+    }
+
+    static boolean shelf(int view) {
+        return clamp(view) == ROW || clamp(view) == CAROUSEL;
+    }
+
     static boolean dock(int widthDp, int heightDp, int smallestWidthDp) {
         return smallestWidthDp < 600 && heightDp > widthDp;
+    }
+
+    static int bigCover(int view, int contentDp, int screenHeightDp, boolean upright,
+            int belowDp) {
+        if (upright) {
+            return Math.round(contentDp * (clamp(view) == CAROUSEL ? 0.80f : 0.77f));
+        }
+        int byWidth = Math.round(contentDp * (clamp(view) == CAROUSEL ? 0.30f : 0.31f));
+        return Math.max(96, Math.min(byWidth, screenHeightDp - 148 - belowDp));
+    }
+
+    static int smallCover(int view, int big) {
+        return Math.round(big * (clamp(view) == CAROUSEL ? 0.69f : 0.67f));
+    }
+
+    static float size(float distance, float big, float small) {
+        float fraction = Math.min(1f, Math.abs(distance));
+        return big + (small - big) * fraction;
+    }
+
+    static float rowX(float distance, float big, float small, float gap) {
+        if (distance >= 1) return big + gap + (distance - 1) * (small + gap);
+        if (distance >= 0) return distance * (big + gap);
+        return distance * (small + gap);
+    }
+
+    static float carouselX(float distance, float big, float small, float gap) {
+        float absolute = Math.abs(distance);
+        float near = (big + small) / 2f + gap;
+        return absolute <= 1 ? distance * near
+                : Math.signum(distance) * (near + (absolute - 1) * (small + gap));
+    }
+
+    static int settle(float position, float velocity, int count) {
+        if (count <= 0) return 0;
+        int nearest = Math.round(position);
+        int target = Math.round(position + velocity * 0.12f);
+        if (target == nearest && Math.abs(velocity) > 1.2f) {
+            target += velocity > 0 ? 1 : -1;
+        }
+        return Math.max(0, Math.min(count - 1, target));
     }
 
     static int columns(int view, int widthDp) {

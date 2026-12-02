@@ -216,6 +216,7 @@ final class LibraryPage {
     private final ScrollView scroll;
     private Model model;
     private String selectedId;
+    private HomeShelf shelf;
     private GameItem continueItem;
     private final Map<String, View> gameCards = new HashMap<>();
     private TextView pinnedStatus;
@@ -446,6 +447,7 @@ final class LibraryPage {
 
     void render(Model next) {
         model = next;
+        shelf = null;
         String findLabel = next.query.isEmpty() ? "Find" : next.query;
         findAction.label.setText(findLabel);
         findAction.icon.setContentDescription(next.query.isEmpty()
@@ -533,10 +535,11 @@ final class LibraryPage {
             return;
         }
         int widthDp = context.getResources().getConfiguration().screenWidthDp;
+        int heightDp = context.getResources().getConfiguration().screenHeightDp;
         if (next.view == HomeViews.COMPACT) {
             renderCompact(next);
         } else if (next.view == HomeViews.ROW || next.view == HomeViews.CAROUSEL) {
-            renderShelf(next, widthDp);
+            renderShelf(next, widthDp, heightDp);
         } else {
             renderGrid(next, widthDp);
         }
@@ -599,43 +602,86 @@ final class LibraryPage {
         }
     }
 
-    private void renderShelf(Model next, int widthDp) {
+    private void renderShelf(Model next, int widthDp, int heightDp) {
         int selected = selectedIndex(next.games);
-        int largeDp = Math.max(168, Math.min(256, widthDp * 55 / 100));
-        int smallDp = Math.max(112, Math.min(176, widthDp * 38 / 100));
-        HorizontalScrollView horizontal = new HorizontalScrollView(context);
-        horizontal.setHorizontalScrollBarEnabled(false);
-        horizontal.setFillViewport(false);
-        horizontal.setFocusable(false);
-        horizontal.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
-        LinearLayout strip = new LinearLayout(context);
-        strip.setOrientation(LinearLayout.HORIZONTAL);
-        strip.setGravity(Gravity.TOP);
-        strip.setFocusable(false);
-        int selectedOffset = 0;
+        boolean upright = heightDp > widthDp;
+        int contentDp = Math.max(0, Math.min(widthDp, 900) - 40);
+        int largeDp = Math.max(96, Math.min(256,
+                HomeViews.bigCover(next.view, contentDp, heightDp, upright,
+                        next.view == HomeViews.CAROUSEL ? 88 : 54)));
+        int smallDp = HomeViews.smallCover(next.view, largeDp);
+        List<View> tiles = new ArrayList<>();
+        List<String> ids = new ArrayList<>();
         for (int i = 0; i < next.games.size(); i++) {
-            boolean isSelected = i == selected;
-            int width = isSelected ? largeDp : smallDp;
-            if (i < selected) selectedOffset += PocketUi.dp(context, width + PocketUi.GAP);
-            View tile = coverTile(next.games.get(i), width, isSelected, true);
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                    PocketUi.dp(context, width), ViewGroup.LayoutParams.WRAP_CONTENT);
-            if (i > 0) params.leftMargin = PocketUi.dp(context, PocketUi.GAP);
-            strip.addView(tile, params);
+            GameItem game = next.games.get(i);
+            tiles.add(coverTile(game, largeDp, i == selected, true));
+            ids.add(game.id);
         }
-        horizontal.addView(strip);
-        list.addView(horizontal, PocketUi.fill());
-        final int targetOffset = selectedOffset;
-        horizontal.post(() -> {
-            if (next.view == HomeViews.CAROUSEL) {
-                int side = Math.max(0, (horizontal.getWidth()
-                        - PocketUi.dp(context, largeDp)) / 2);
-                strip.setPadding(side, 0, side, 0);
-                horizontal.smoothScrollTo(targetOffset, 0);
-            } else {
-                horizontal.smoothScrollTo(targetOffset, 0);
-            }
+        boolean carousel = next.view == HomeViews.CAROUSEL;
+        shelf = new HomeShelf(context, carousel, index -> {
+            if (index < 0 || index >= next.games.size()) return;
+            GameItem game = next.games.get(index);
+            selectedId = game.id;
+            refreshKeyBar();
+            if (callbacks != null) callbacks.onGameSelected(game.id);
         });
+        shelf.setItems(tiles, ids, selected, PocketUi.dp(context, largeDp),
+                PocketUi.dp(context, smallDp), PocketUi.dp(context, carousel ? 16 : 14));
+        list.addView(shelf, PocketUi.fill());
+    }
+
+    private boolean moveShelfFocus(GameItem game, int direction) {
+        return shelf != null && shelf.focusAdjacent(game.id, direction);
+    }
+
+    private void selectGame(GameItem game) {
+        selectedId = game.id;
+        if (selectedTitleView != null) selectedTitleView.setText(game.title);
+        if (shelf != null) shelf.selectById(game.id, true);
+        refreshKeyBar();
+        if (callbacks != null) callbacks.onGameSelected(game.id);
+    }
+
+    private static String viewIcon(int view) {
+        return HomeViews.icon(view);
+    }
+
+    private void chooseView() {
+        Activity activity = PocketUi.activityOf(context);
+        int selected = model == null ? HomeViews.GRID : model.view;
+        LinearLayout options = new LinearLayout(context);
+        options.setOrientation(LinearLayout.VERTICAL);
+        android.widget.RadioGroup group = new android.widget.RadioGroup(context);
+        android.widget.RadioButton[] buttons = new android.widget.RadioButton[HomeViews.COUNT];
+        for (int i = 0; i < HomeViews.COUNT; i++) {
+            android.widget.RadioButton option = new android.widget.RadioButton(context);
+            option.setId(View.generateViewId());
+            option.setText(HomeViews.label(i));
+            option.setTag(i);
+            option.setMinHeight(PocketUi.dp(context, 48));
+            android.graphics.drawable.Drawable icon = PocketUi.icon(context,
+                    HomeViews.icon(i), PocketUi.textColor(context));
+            if (icon != null) {
+                option.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, null, null, null);
+                option.setCompoundDrawablePadding(PocketUi.dp(context, 12));
+            }
+            buttons[i] = option;
+            group.addView(option, new android.widget.RadioGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        buttons[selected].setChecked(true);
+        options.addView(group, PocketUi.fill());
+        AlertDialog dialog = PocketUi.sheet(activity, "Home view", options)
+                .setNegativeButton("Cancel", null).create();
+        group.setOnCheckedChangeListener((view, id) -> {
+            View checked = group.findViewById(id);
+            if (checked == null) return;
+            int choice = (Integer) checked.getTag();
+            if (choice == selected) return;
+            if (callbacks != null) callbacks.onViewChanged(choice);
+            checked.postDelayed(dialog::dismiss, 160);
+        });
+        dialog.show();
     }
 
     private View compactTile(GameItem game, boolean first) {
@@ -688,21 +734,6 @@ final class LibraryPage {
             }
         }
         return 0;
-    }
-
-    private static String viewIcon(int view) {
-        switch (HomeViews.clamp(view)) {
-            case HomeViews.COMPACT:
-                return "pi_list";
-            case HomeViews.COVERS:
-                return "pi_picture";
-            case HomeViews.ROW:
-                return "pi_library";
-            case HomeViews.CAROUSEL:
-                return "pi_display";
-            default:
-                return "pi_library";
-        }
     }
 
     /**
@@ -1067,19 +1098,27 @@ final class LibraryPage {
             if (title != null) {
                 title.setTextColor(focused ? PocketUi.bananaColor() : PocketUi.textColor(context));
             }
-            Motion.focus(art, focused, false);
+            if (model == null || !HomeViews.shelf(model.view)) {
+                Motion.focus(art, focused, false);
+            }
             if (focused) {
-                selectedId = game.id;
-                if (selectedTitleView != null) selectedTitleView.setText(game.title);
-                refreshKeyBar();
-                if (callbacks != null) callbacks.onGameSelected(game.id);
+                selectGame(game);
             }
         });
         target.setOnKeyListener((view, keyCode, event) -> {
             Haptics.focusKey(view, event);
+            if (shelf != null && model != null && HomeViews.shelf(model.view)
+                    && (keyCode == KeyEvent.KEYCODE_DPAD_LEFT
+                    || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                    moveShelfFocus(game,
+                            keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1);
+                }
+                return true;
+            }
             if (keyCode == KeyEvent.KEYCODE_BUTTON_Y && event.getAction() == KeyEvent.ACTION_DOWN
                     && event.getRepeatCount() == 0 && callbacks != null) {
-                callbacks.onGameSelected(game.id);
+                selectGame(game);
                 callbacks.onGameOptions(game.id);
                 return true;
             }
@@ -1088,7 +1127,7 @@ final class LibraryPage {
         // Peanuts Home: Ready → Play; Build needed → Manage/Build sheet; Building → cover progress.
         View.OnClickListener open = Feel.launch(view -> {
             if (callbacks == null) return;
-            callbacks.onGameSelected(game.id);
+            selectGame(game);
             if (game.building) callbacks.onOpenBuildProgress(game.id);
             else if (game.ready) callbacks.onPlay(game.id);
             else callbacks.onGameOptions(game.id);
@@ -1097,7 +1136,7 @@ final class LibraryPage {
         target.setOnLongClickListener(view -> {
             if (callbacks == null) return false;
             Haptics.play(view, Haptics.Word.HEAVY);
-            callbacks.onGameSelected(game.id);
+            selectGame(game);
             callbacks.onGameOptions(game.id);
             return true;
         });
