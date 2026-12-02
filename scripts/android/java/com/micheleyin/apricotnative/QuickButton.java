@@ -5,7 +5,6 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.view.InputDevice;
 import android.view.KeyEvent;
-import android.widget.Toast;
 
 /**
  * Player-picked controller key that opens the in-game pause menu (Peanuts QuickButton).
@@ -157,7 +156,7 @@ final class QuickButton {
 
     private static void take(Activity a, int k, Runnable done) {
         ControllerPrefs.quickKey(a, k);
-        Toast.makeText(a, name(k) + " now opens the pause menu in a game", Toast.LENGTH_SHORT).show();
+        Popups.info(a, name(k) + " now opens the pause menu in a game", null);
         if (done != null) done.run();
     }
 }

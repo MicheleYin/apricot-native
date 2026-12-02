@@ -51,7 +51,6 @@ import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
-import android.widget.Toast;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -330,6 +329,7 @@ public final class Launcher extends Activity {
 
         setContentView(root);
         if (getWindow() != null) PadFocus.watch(getWindow());
+        Pads.watch(getApplicationContext(), this::refreshPadChrome);
         // targetSdk 34 enables predictive back: system Back (and B mapped to
         // KEYCODE_BACK) skips onBackPressed / key dispatch and would finish the
         // activity. Register so Settings / game details pop to the library.
@@ -363,6 +363,16 @@ public final class Launcher extends Activity {
         if (screensOffButton != null) {
             screensOffButton.setVisibility(active ? View.VISIBLE : View.GONE);
         }
+    }
+
+    /** Hotplug: redraw Home / Game page face-button footers. */
+    private void refreshPadChrome() {
+        runOnUiThread(() -> {
+            if (libraryPage != null) libraryPage.refreshKeyBar();
+            if (gameOverviewVisible && activeGamePageFolder != null) {
+                renderGameOverview();
+            }
+        });
     }
 
     private void registerLauncherBackCallback() {
@@ -408,7 +418,7 @@ public final class Launcher extends Activity {
                     showGameDetails(folder);
                 }
             } else {
-                Toast.makeText(this, "That game is not here any more", Toast.LENGTH_LONG).show();
+                Popups.warning(this, "That game is not here any more", "game-gone");
             }
         }
     }
@@ -421,7 +431,7 @@ public final class Launcher extends Activity {
     /** asks the home screen, Cocoon or any other, to put a game on it. */
     private void pin(File folder) {
         if (folder == null || !new File(folder, "game.3ds").isFile()) {
-            Toast.makeText(this, "That game is no longer available", Toast.LENGTH_LONG).show();
+            Popups.warning(this, "That game is no longer available", "game-gone");
             return;
         }
         GameShortcuts.pin(this, folder, name(folder));
@@ -1711,14 +1721,14 @@ public final class Launcher extends Activity {
                 || GamePage.AREA_ADVANCED.equals(areaId)) {
             showGameSettingsPage(folder, areaId);
         } else {
-            Toast.makeText(this, "That game area is not available", Toast.LENGTH_LONG).show();
+            Popups.warning(this, "That game area is not available", "game-area-missing");
         }
     }
 
     private void showGameSettingsPage(File folder, String areaId) {
         if (folder == null) return;
         if (titleIsRunning(folder)) {
-            Toast.makeText(this, "Close this game before changing its settings", Toast.LENGTH_LONG).show();
+            Popups.warning(this, "Close this game before changing its settings", "close-game-settings");
             return;
         }
         boolean samePage = gameSettingsPageVisible && gameSettingsFocusFolder != null
@@ -1735,7 +1745,7 @@ public final class Launcher extends Activity {
         String encoded = GameSettingsBridge.snapshot(folder.getAbsolutePath(),
                 getFilesDir().getAbsolutePath(), GpuDriver.selectedId(this));
         if (encoded == null) {
-            Toast.makeText(this, "Could not read this game's settings", Toast.LENGTH_LONG).show();
+            Popups.warning(this, "Could not read this game's settings", null);
             showLegacyGameSettingsFallback(folder);
             return;
         }
@@ -1842,12 +1852,10 @@ public final class Launcher extends Activity {
 
                 @Override public void onSettingChanged(String sectionId, String settingId, String value) {
                     if (titleIsRunning(folder)) {
-                        Toast.makeText(Launcher.this, "Close this game before changing its settings",
-                                Toast.LENGTH_LONG).show();
+                        Popups.warning(Launcher.this, "Close this game before changing its settings", "close-game-settings");
                     } else if (!GameSettingsBridge.set(folder.getAbsolutePath(),
                             getFilesDir().getAbsolutePath(), settingId, value)) {
-                        Toast.makeText(Launcher.this, "Could not save this game's setting",
-                                Toast.LENGTH_LONG).show();
+                        Popups.warning(Launcher.this, "Could not save this game's setting", "save-game-setting");
                     } else {
                         gameSettingsFocusId = settingId;
                         gameSettingsSectionName = titleByGenerated.get(sectionId);
@@ -1957,8 +1965,7 @@ public final class Launcher extends Activity {
             updateLauncherSecondDisplay();
         } catch (org.json.JSONException | IllegalArgumentException error) {
             gameSettingsPage = null;
-            Toast.makeText(this, "Could not read this game's settings: " + error.getMessage(),
-                    Toast.LENGTH_LONG).show();
+            Popups.warning(this, "Could not read this game's settings: " + error.getMessage(), null);
             showLegacyGameSettingsFallback(folder);
         }
     }
@@ -2171,13 +2178,11 @@ public final class Launcher extends Activity {
                 wait.dismiss();
                 refresh();
                 if (result != null) {
-                    Toast.makeText(this, "Migration stopped: " + result
-                                    + ". Completed copies are safe duplicates; originals remain.",
-                            Toast.LENGTH_LONG).show();
+                    Popups.warning(this, "Migration stopped: " + result
+                                    + ". Completed copies are safe duplicates; originals remain.", null);
                 } else {
-                    Toast.makeText(this, "Copied " + done + " game"
-                                    + (done == 1 ? "" : "s") + " into the chosen folder.",
-                            Toast.LENGTH_LONG).show();
+                    Popups.success(this, "Copied " + done + " game"
+                                    + (done == 1 ? "" : "s") + " into the chosen folder.", null);
                 }
             });
         }, "pn-legacy-migrate").start();
@@ -2196,8 +2201,7 @@ public final class Launcher extends Activity {
                         try {
                             startActivity(settings);
                         } catch (android.content.ActivityNotFoundException error) {
-                            Toast.makeText(this, "Could not open file access settings: " + error.getMessage(),
-                                    Toast.LENGTH_LONG).show();
+                            Popups.warning(this, "Could not open file access settings: " + error.getMessage(), null);
                         }
                     })
                     .setNegativeButton("Cancel", null)
@@ -2215,14 +2219,13 @@ public final class Launcher extends Activity {
         } catch (android.content.ActivityNotFoundException error) {
             pendingFolderKind = null;
             pendingFolderGame = null;
-            Toast.makeText(this, "Could not open the folder picker: " + error.getMessage(), Toast.LENGTH_LONG).show();
+            Popups.warning(this, "Could not open the folder picker: " + error.getMessage(), null);
         }
     }
 
     private boolean folderChangesAllowed() {
         if (gameProcess() != 0 || storageMoveActive || saveFlowActive || building || busyBuilding()) {
-            Toast.makeText(this, "Close the running game and finish other storage work before changing folders.",
-                    Toast.LENGTH_LONG).show();
+            Popups.warning(this, "Close the running game and finish other storage work before changing folders.", null);
             return false;
         }
         return true;
@@ -2241,14 +2244,14 @@ public final class Launcher extends Activity {
                 throw new IOException("the selected folder is not readable and writable");
             }
         } catch (IOException | RuntimeException error) {
-            Toast.makeText(this, "Could not use that folder: " + error.getMessage(), Toast.LENGTH_LONG).show();
+            Popups.warning(this, "Could not use that folder: " + error.getMessage(), null);
             return;
         }
         try {
             getContentResolver().takePersistableUriPermission(uri,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         } catch (SecurityException error) {
-            Toast.makeText(this, "The folder permission could not be kept: " + error.getMessage(), Toast.LENGTH_LONG).show();
+            Popups.warning(this, "The folder permission could not be kept: " + error.getMessage(), null);
             return;
         }
         if ("move_parent".equals(kind) && game != null) {
@@ -2297,15 +2300,14 @@ public final class Launcher extends Activity {
             if (hasLegacyGames()) {
                 offerLegacyMigration(selected);
             } else {
-                Toast.makeText(this, "Packs folder " + selected.getPath() + " · "
-                                + games.size() + " in library",
-                        Toast.LENGTH_LONG).show();
+                Popups.info(this, "Packs folder " + selected.getPath() + " · "
+                                + games.size() + " in library", "folder-picked");
             }
             return;
         }
         if ("originals_root".equals(kind)) {
             prefs().edit().putString(preference, selected.getPath()).apply();
-            Toast.makeText(this, "Originals folder " + selected.getPath(), Toast.LENGTH_LONG).show();
+            Popups.info(this, "Originals folder " + selected.getPath(), "folder-picked");
             return;
         }
         storageMoveActive = true;
@@ -2350,14 +2352,13 @@ public final class Launcher extends Activity {
                 storageMoveActive = false;
                 wait.dismiss();
                 if (result != null) {
-                    Toast.makeText(this, "The default folder was not changed: " + result
-                                    + ". Any completed copies are safe duplicates; originals remain unchanged.",
-                            Toast.LENGTH_LONG).show();
+                    Popups.info(this, "The default folder was not changed: " + result
+                                    + ". Any completed copies are safe duplicates; originals remain unchanged.", null);
                     return;
                 }
                 prefs().edit().putString(preference, selected.getPath()).apply();
                 refresh();
-                Toast.makeText(this, "Default folder selected. Original files were kept.", Toast.LENGTH_LONG).show();
+                Popups.success(this, "Default folder selected. Original files were kept.", null);
             });
         }, "pn-folder-migrate").start();
     }
@@ -2373,10 +2374,9 @@ public final class Launcher extends Activity {
                 String path = selected.getCanonicalPath();
                 prefs().edit().putString(locationKey(id), path).apply();
                 refresh();
-                Toast.makeText(this, "Game folder selected. The previous folder was left unchanged.",
-                        Toast.LENGTH_LONG).show();
+                Popups.success(this, "Game folder selected. The previous folder was left unchanged.", null);
             } catch (IOException error) {
-                Toast.makeText(this, "Could not use that game folder: " + error.getMessage(), Toast.LENGTH_LONG).show();
+                Popups.warning(this, "Could not use that game folder: " + error.getMessage(), null);
             }
             return;
         }
@@ -2393,12 +2393,12 @@ public final class Launcher extends Activity {
             old = saveDirectory(game);
             if (StorageLane.samePath(old, selected)) return;
         } catch (IOException error) {
-            Toast.makeText(this, "Could not locate the current save: " + error.getMessage(), Toast.LENGTH_LONG).show();
+            Popups.warning(this, "Could not locate the current save: " + error.getMessage(), null);
             return;
         }
         File[] entries = selected.listFiles();
         if (entries == null) {
-            Toast.makeText(this, "Could not read the selected save folder", Toast.LENGTH_LONG).show();
+            Popups.warning(this, "Could not read the selected save folder", null);
             return;
         }
         if (entries.length == 0 && old.isDirectory()) {
@@ -2426,7 +2426,7 @@ public final class Launcher extends Activity {
                 java.nio.file.Files.copy(manifest.toPath(), target.toPath());
             }
         } catch (IOException error) {
-            Toast.makeText(this, "Could not preserve the shader list: " + error.getMessage(), Toast.LENGTH_LONG).show();
+            Popups.warning(this, "Could not preserve the shader list: " + error.getMessage(), null);
             return;
         }
         setGameFolder(FolderLocations.buildKey(game.getName()), selected);
@@ -2449,7 +2449,7 @@ public final class Launcher extends Activity {
                 storageMoveActive = false;
                 wait.dismiss();
                 if (result != null) {
-                    Toast.makeText(this, "The save folder was not changed: " + result, Toast.LENGTH_LONG).show();
+                    Popups.info(this, "The save folder was not changed: " + result, null);
                     return;
                 }
                 setGameFolder(preference, target);
@@ -2461,14 +2461,13 @@ public final class Launcher extends Activity {
         try {
             prefs().edit().putString(preference, selected.getCanonicalPath()).apply();
             refresh();
-            Toast.makeText(this, "Folder selected. The previous folder was left unchanged.",
-                    Toast.LENGTH_LONG).show();
+            Popups.success(this, "Folder selected. The previous folder was left unchanged.", null);
             if (gameSavesPageVisible && activeGamePageFolder != null
                     && preference.equals(FolderLocations.saveKey(activeGamePageFolder.getName()))) {
                 showGameSavesPage(activeGamePageFolder);
             }
         } catch (IOException error) {
-            Toast.makeText(this, "Could not remember that folder: " + error.getMessage(), Toast.LENGTH_LONG).show();
+            Popups.warning(this, "Could not remember that folder: " + error.getMessage(), null);
         }
     }
 
@@ -2482,13 +2481,13 @@ public final class Launcher extends Activity {
     /** Legacy controller-aware editor retained as a fallback for older native settings data. */
     private void showGameSettingsLegacy(File folder) {
         if (titleIsRunning(folder)) {
-            Toast.makeText(this, "Close this game before changing its settings", Toast.LENGTH_LONG).show();
+            Popups.warning(this, "Close this game before changing its settings", "close-game-settings");
             return;
         }
         String encoded = GameSettingsBridge.snapshot(folder.getAbsolutePath(),
                 getFilesDir().getAbsolutePath(), GpuDriver.selectedId(this));
         if (encoded == null) {
-            Toast.makeText(this, "Could not read this game's settings", Toast.LENGTH_LONG).show();
+            Popups.warning(this, "Could not read this game's settings", null);
             return;
         }
         try {
@@ -2735,7 +2734,7 @@ public final class Launcher extends Activity {
             }
             updateLauncherSecondDisplay();
         } catch (Exception error) {
-            Toast.makeText(this, "Could not read this game's settings", Toast.LENGTH_LONG).show();
+            Popups.warning(this, "Could not read this game's settings", null);
         }
     }
 
@@ -2825,7 +2824,7 @@ public final class Launcher extends Activity {
 
     private void chooseGameSetting(File folder, String id, String label, JSONObject row) {
         if (titleIsRunning(folder)) {
-            Toast.makeText(this, "Close this game before changing its settings", Toast.LENGTH_LONG).show();
+            Popups.warning(this, "Close this game before changing its settings", "close-game-settings");
             return;
         }
         try {
@@ -2864,14 +2863,12 @@ public final class Launcher extends Activity {
                     .setTitle(label)
                     .setSingleChoiceItems(labels, selected, (dialog, which) -> {
                         if (titleIsRunning(folder)) {
-                            Toast.makeText(this, "Close this game before changing its settings",
-                                    Toast.LENGTH_LONG).show();
+                            Popups.warning(this, "Close this game before changing its settings", "close-game-settings");
                             return;
                         }
                         if (!GameSettingsBridge.set(folder.getAbsolutePath(),
                                 getFilesDir().getAbsolutePath(), id, values[which])) {
-                            Toast.makeText(this, "Could not save this game's setting",
-                                    Toast.LENGTH_LONG).show();
+                            Popups.warning(this, "Could not save this game's setting", "save-game-setting");
                             return;
                         }
                         gameSettingsFocusId = id;
@@ -2888,7 +2885,7 @@ public final class Launcher extends Activity {
             });
             gameSettingsChoiceDialog.show();
         } catch (Exception error) {
-            Toast.makeText(this, "Could not open this setting", Toast.LENGTH_LONG).show();
+            Popups.warning(this, "Could not open this setting", null);
         }
     }
 
@@ -2930,7 +2927,7 @@ public final class Launcher extends Activity {
 
     private void confirmResetGameSettings(File folder) {
         if (titleIsRunning(folder)) {
-            Toast.makeText(this, "Close this game before resetting its settings", Toast.LENGTH_LONG).show();
+            Popups.warning(this, "Close this game before resetting its settings", null);
             return;
         }
         gameSettingsConfirmDialog = PocketUi.dialog(this)
@@ -2938,11 +2935,11 @@ public final class Launcher extends Activity {
                 .setMessage("This removes this game's overrides and restores global and profile defaults. The game, saves, shader data, global settings and storage location are kept.")
                 .setPositiveButton("Reset all", (dialog, which) -> {
                     if (titleIsRunning(folder)) {
-                        Toast.makeText(this, "Close this game before resetting its settings", Toast.LENGTH_LONG).show();
+                        Popups.warning(this, "Close this game before resetting its settings", null);
                     } else if (!GameSettingsBridge.reset(folder.getAbsolutePath())) {
-                        Toast.makeText(this, "Could not reset this game's settings", Toast.LENGTH_LONG).show();
+                        Popups.warning(this, "Could not reset this game's settings", null);
                     } else {
-                        Toast.makeText(this, "Game settings reset", Toast.LENGTH_SHORT).show();
+                        Popups.success(this, "Game settings reset", null);
                         refreshGameSettingsRowsInPlace(folder);
                         updateLauncherSecondDisplay();
                     }
@@ -2956,7 +2953,7 @@ public final class Launcher extends Activity {
 
     private void confirmResetAdvancedSettings(File folder) {
         if (titleIsRunning(folder)) {
-            Toast.makeText(this, "Close this game before resetting its settings", Toast.LENGTH_LONG).show();
+            Popups.warning(this, "Close this game before resetting its settings", null);
             return;
         }
         gameSettingsConfirmDialog = PocketUi.dialog(this)
@@ -2964,9 +2961,9 @@ public final class Launcher extends Activity {
                 .setMessage("This clears this game's advanced overrides so it follows Settings › Advanced (then the title profile, then built-in defaults). Other game settings are unchanged.")
                 .setPositiveButton("Reset advanced", (dialog, which) -> {
                     if (titleIsRunning(folder)) {
-                        Toast.makeText(this, "Close this game before resetting its settings", Toast.LENGTH_LONG).show();
+                        Popups.warning(this, "Close this game before resetting its settings", null);
                     } else if (!GameSettingsBridge.set(folder.getAbsolutePath(), getFilesDir().getAbsolutePath(), "advanced-reset", "default")) {
-                        Toast.makeText(this, "Could not reset advanced settings", Toast.LENGTH_LONG).show();
+                        Popups.warning(this, "Could not reset advanced settings", "reset-advanced-fail");
                     } else {
                         refreshGameSettingsRowsInPlace(folder);
                         updateLauncherSecondDisplay();
@@ -3025,8 +3022,7 @@ public final class Launcher extends Activity {
 
     private void chooseMoveTarget(File folder) {
         if (!isCanonicalLocation(folder)) {
-            Toast.makeText(this, "This is an older copy. Make its remembered folder available before moving it.",
-                    Toast.LENGTH_LONG).show();
+            Popups.warning(this, "This is an older copy. Make its remembered folder available before moving it.", null);
             return;
         }
         PocketUi.dialog(this).setTitle("Copy " + name(folder))
@@ -3039,12 +3035,11 @@ public final class Launcher extends Activity {
 
     private void moveGame(File source, File parent) {
         if (!isCanonicalLocation(source)) {
-            Toast.makeText(this, "This is an older copy. Make its remembered folder available before moving it.",
-                    Toast.LENGTH_LONG).show();
+            Popups.warning(this, "This is an older copy. Make its remembered folder available before moving it.", null);
             return;
         }
         if (storageMoveActive || saveFlowActive || building || busyBuilding() || gameProcess() != 0) {
-            Toast.makeText(this, "Close the running game and finish other storage work first", Toast.LENGTH_LONG).show();
+            Popups.warning(this, "Close the running game and finish other storage work first", null);
             return;
         }
         File target = new File(parent, source.getName());
@@ -3145,21 +3140,18 @@ public final class Launcher extends Activity {
         BuildTrace.mark(this, "rebuildGame path=" + (folder == null ? "null" : folder.getPath()));
         if (!isCanonicalLocation(folder)) {
             BuildTrace.mark(this, "rebuildGame abort: not canonical");
-            Toast.makeText(this, "This is an older copy. Make the game's remembered folder available before rebuilding it.",
-                    Toast.LENGTH_LONG).show();
+            Popups.warning(this, "This is an older copy. Make the game's remembered folder available before rebuilding it.", null);
             return;
         }
         if (saveFlowActive) {
             BuildTrace.mark(this, "rebuildGame abort: save flow active");
-            Toast.makeText(this, "Finish managing the save first", Toast.LENGTH_LONG).show();
+            Popups.warning(this, "Finish managing the save first", null);
             return;
         }
         if (building || busyBuilding()) {
             BuildTrace.mark(this, "rebuildGame abort: already building=" + building
                     + " busyBuilding=" + busyBuilding());
-            Toast.makeText(this,
-                    "Building now: progress is on the cover.",
-                    Toast.LENGTH_LONG).show();
+            Popups.info(this, "Building now: progress is on the cover.", null);
             libraryFilter = LibraryReadiness.FILTER_BUILDING;
             showLibrary();
             return;
@@ -3179,17 +3171,17 @@ public final class Launcher extends Activity {
                     + (verdict.length > 1 ? " jobs=" + verdict[1] : ""));
         } catch (LinkageError error) {
             BuildTrace.mark(this, "capability check: native missing", error);
-            Toast.makeText(this, "Building isn't in this version of the app", Toast.LENGTH_LONG).show();
+            Popups.info(this, "Building isn't in this version of the app", null);
             return;
         }
         if (verdict.length < 2) {
-            Toast.makeText(this, "Building isn't in this version of the app", Toast.LENGTH_LONG).show();
+            Popups.info(this, "Building isn't in this version of the app", null);
             return;
         }
         try {
             buildJobs = Integer.parseInt(verdict[1]);
         } catch (NumberFormatException error) {
-            Toast.makeText(this, "Building isn't in this version of the app", Toast.LENGTH_LONG).show();
+            Popups.info(this, "Building isn't in this version of the app", null);
             return;
         }
         String why = verdict.length > 2 ? verdict[2] : "building is unavailable";
@@ -3216,7 +3208,7 @@ public final class Launcher extends Activity {
                 + (folder == null ? "null" : folder.getPath()));
         if (folder == null || !new File(folder, "game.3ds").isFile()) {
             BuildTrace.mark(this, "startImmediateGameBuild abort: no game.3ds");
-            Toast.makeText(this, "This game has no game.3ds to build", Toast.LENGTH_LONG).show();
+            Popups.info(this, "This game has no game.3ds to build", null);
             return;
         }
         if (configuredGameRoot() == null) {
@@ -3297,7 +3289,7 @@ public final class Launcher extends Activity {
                 + (rom == null ? "null" : rom.getPath()));
         if (rom == null || !GameLibraryScan.isSupportedRom(rom)) {
             BuildTrace.mark(this, "startImmediateDumpBuild abort: not a supported dump");
-            Toast.makeText(this, "This is not a supported dump", Toast.LENGTH_LONG).show();
+            Popups.info(this, "This is not a supported dump", null);
             return;
         }
         if (configuredGameRoot() == null) {
@@ -3312,11 +3304,11 @@ public final class Launcher extends Activity {
             return;
         }
         if (saveFlowActive) {
-            Toast.makeText(this, "Finish managing the save first", Toast.LENGTH_LONG).show();
+            Popups.warning(this, "Finish managing the save first", null);
             return;
         }
         if (building || busyBuilding()) {
-            Toast.makeText(this, "Building now: progress is on the cover.", Toast.LENGTH_LONG).show();
+            Popups.info(this, "Building now: progress is on the cover.", null);
             libraryFilter = LibraryReadiness.FILTER_BUILDING;
             showLibrary();
             return;
@@ -3354,7 +3346,7 @@ public final class Launcher extends Activity {
     private void confirmClearBuild(File folder) {
         if (folder == null) return;
         if (isLibraryGameBuilding(folder.getName()) || building) {
-            Toast.makeText(this, "Wait for the build to finish", Toast.LENGTH_LONG).show();
+            Popups.warning(this, "Wait for the build to finish", null);
             return;
         }
         PocketUi.confirmDanger(this, "Clear build for " + name(folder) + "?",
@@ -3364,7 +3356,7 @@ public final class Launcher extends Activity {
                     File packs = configuredGameRoot();
                     File scratch = new File(getNoBackupFilesDir(), "build");
                     String summary = BuildCleanup.clear(folder, getFilesDir(), packs, scratch);
-                    Toast.makeText(this, summary, Toast.LENGTH_LONG).show();
+                    Popups.info(this, summary, null);
                     if (gameOverviewVisible && activeGamePageFolder != null
                             && activeGamePageFolder.getName().equals(folder.getName())) {
                         renderGameOverview();
@@ -3381,15 +3373,14 @@ public final class Launcher extends Activity {
     private void confirmRemoveFromLibrary(File folder) {
         if (folder == null) return;
         if (isLibraryGameBuilding(folder.getName()) || building) {
-            Toast.makeText(this, "Wait for the build to finish", Toast.LENGTH_LONG).show();
+            Popups.warning(this, "Wait for the build to finish", null);
             return;
         }
         final File save;
         try {
             save = saveDirectory(folder);
         } catch (IOException error) {
-            Toast.makeText(this, "Could not locate this game's save: " + error.getMessage(),
-                    Toast.LENGTH_LONG).show();
+            Popups.warning(this, "Could not locate this game's save: " + error.getMessage(), null);
             return;
         }
         boolean saveInsidePack = isNestedPath(folder, save);
@@ -3442,9 +3433,9 @@ public final class Launcher extends Activity {
         }
         refresh();
         showLibrary();
-        Toast.makeText(this, deleteFiles
+        Popups.success(this, deleteFiles
                 ? title + " removed and pack files deleted"
-                : title + " removed from the list", Toast.LENGTH_LONG).show();
+                : title + " removed from the list", null);
     }
 
     /** True when {@code child} is the same as or under {@code parent}. */
@@ -3468,12 +3459,11 @@ public final class Launcher extends Activity {
     private void showGameSavesPage(File folder) {
         if (folder == null) return;
         if (!isCanonicalLocation(folder)) {
-            Toast.makeText(this, "This is an older copy. Make the game's remembered folder available before managing its save.",
-                    Toast.LENGTH_LONG).show();
+            Popups.warning(this, "This is an older copy. Make the game's remembered folder available before managing its save.", null);
             return;
         }
         if (titleIsRunning(folder)) {
-            Toast.makeText(this, "Close this game before managing its save", Toast.LENGTH_LONG).show();
+            Popups.warning(this, "Close this game before managing its save", null);
             return;
         }
         if (storageMoveActive || saveFlowActive) {
@@ -3486,8 +3476,7 @@ public final class Launcher extends Activity {
             save = checkedSaveDirectory(folder);
             latest = SaveArchive.latestBackup(getFilesDir(), folder, save);
         } catch (IOException error) {
-            Toast.makeText(this, "Could not locate this game's save: " + error.getMessage(),
-                    Toast.LENGTH_LONG).show();
+            Popups.warning(this, "Could not locate this game's save: " + error.getMessage(), null);
             return;
         }
         boolean hasSave = save.isDirectory();
@@ -3515,7 +3504,7 @@ public final class Launcher extends Activity {
         LinearLayout actions = PocketUi.listCard(this);
         actions.addView(PocketUi.setting(this, "save-up", GameSavesCatalog.EXPORT_BACKUP, v -> {
             if (!hasSave) {
-                Toast.makeText(this, "There is no save to export", Toast.LENGTH_LONG).show();
+                Popups.warning(this, "There is no save to export", null);
                 return;
             }
             chooseSaveExportFormat(folder);
@@ -3534,7 +3523,7 @@ public final class Launcher extends Activity {
         }
         actions.addView(PocketUi.setting(this, "trash", GameSavesCatalog.CLEAR_SAVE, v -> {
             if (!hasSave) {
-                Toast.makeText(this, "There is no save to clear", Toast.LENGTH_LONG).show();
+                Popups.warning(this, "There is no save to clear", null);
                 return;
             }
             confirmSaveDelete(folder);
@@ -3562,7 +3551,7 @@ public final class Launcher extends Activity {
                         .setMessage("This game will use the global or pack default save location again. Files in the custom folder stay where they are and are not moved.")
                         .setPositiveButton("Reset", (d, w) -> {
                             prefs().edit().remove(FolderLocations.saveKey(folder.getName())).apply();
-                            Toast.makeText(this, "Save folder reset to default", Toast.LENGTH_SHORT).show();
+                            Popups.success(this, "Save folder reset to default", null);
                             showGameSavesPage(folder);
                         })
                         .setNegativeButton("Cancel", null)
@@ -3591,15 +3580,15 @@ public final class Launcher extends Activity {
 
     private boolean saveAllowed() {
         if (storageMoveActive) {
-            Toast.makeText(this, "Wait for the game storage copy to finish", Toast.LENGTH_LONG).show();
+            Popups.warning(this, "Wait for the game storage copy to finish", "wait-storage-copy");
             return false;
         }
         if (saveFlowActive) {
-            Toast.makeText(this, "Finish the current save operation first", Toast.LENGTH_LONG).show();
+            Popups.warning(this, "Finish the current save operation first", null);
             return false;
         }
         if (gameProcess() != 0) {
-            Toast.makeText(this, "Close the running game before managing its save", Toast.LENGTH_LONG).show();
+            Popups.warning(this, "Close the running game before managing its save", "close-game-save");
             return false;
         }
         return true;
@@ -3655,7 +3644,7 @@ public final class Launcher extends Activity {
             startActivityForResult(create, SAVE_EXPORT);
         } catch (IOException | android.content.ActivityNotFoundException error) {
             cancelSaveFlow();
-            Toast.makeText(this, "Could not start save export: " + error.getMessage(), Toast.LENGTH_LONG).show();
+            Popups.warning(this, "Could not start save export: " + error.getMessage(), null);
         }
     }
 
@@ -3674,7 +3663,7 @@ public final class Launcher extends Activity {
             startActivityForResult(open, SAVE_IMPORT);
         } catch (IOException | android.content.ActivityNotFoundException error) {
             cancelSaveFlow();
-            Toast.makeText(this, "Could not start save import: " + error.getMessage(), Toast.LENGTH_LONG).show();
+            Popups.warning(this, "Could not start save import: " + error.getMessage(), null);
         }
     }
 
@@ -3732,7 +3721,7 @@ public final class Launcher extends Activity {
     private void showSaveImportConfirm(File folder, SaveInterop.Detection detected) {
         if (saveFlowImportSpool == null || !saveFlowImportSpool.isFile()) {
             cancelSaveFlow();
-            Toast.makeText(this, "The imported save could not be prepared", Toast.LENGTH_LONG).show();
+            Popups.warning(this, "The imported save could not be prepared", null);
             return;
         }
         String checkpointNote = detected.kind == SaveInterop.Kind.CHECKPOINT
@@ -3799,7 +3788,7 @@ public final class Launcher extends Activity {
         try {
             File save = checkedSaveDirectory(folder);
             if (!save.isDirectory()) {
-                Toast.makeText(this, "There is no save to delete", Toast.LENGTH_LONG).show();
+                Popups.warning(this, "There is no save to delete", "no-save-delete");
                 return;
             }
             saveFlowGame = folder;
@@ -3821,14 +3810,14 @@ public final class Launcher extends Activity {
                     .setOnCancelListener(dialog -> cancelSaveFlow())
                     .show();
         } catch (IOException error) {
-            Toast.makeText(this, "Could not locate this game's save: " + error.getMessage(), Toast.LENGTH_LONG).show();
+            Popups.warning(this, "Could not locate this game's save: " + error.getMessage(), null);
         }
     }
 
     private void runSaveWork(String title, Work work) {
         if (gameProcess() != 0) {
             cancelSaveFlow();
-            Toast.makeText(this, "Close the running game before managing its save", Toast.LENGTH_LONG).show();
+            Popups.warning(this, "Close the running game before managing its save", "close-game-save");
             return;
         }
         final File refreshFolder = saveFlowGame;
@@ -3868,21 +3857,19 @@ public final class Launcher extends Activity {
      */
     private void play(File folder) {
         if (storageMoveActive) {
-            Toast.makeText(this, "Wait for the game storage copy to finish", Toast.LENGTH_LONG).show();
+            Popups.warning(this, "Wait for the game storage copy to finish", "wait-storage-copy");
             return;
         }
         if (!isCanonicalLocation(folder)) {
-            Toast.makeText(this, "This is an older copy. Make the game's remembered folder available before playing it.",
-                    Toast.LENGTH_LONG).show();
+            Popups.warning(this, "This is an older copy. Make the game's remembered folder available before playing it.", null);
             return;
         }
         if (!new File(folder, "game.3ds").isFile()) {
-            Toast.makeText(this, "Game files are unavailable. Check All files access and mount the selected storage.",
-                    Toast.LENGTH_LONG).show();
+            Popups.warning(this, "Game files are unavailable. Check All files access and mount the selected storage.", null);
             return;
         }
         if (saveFlowActive) {
-            Toast.makeText(this, "Finish managing the save before playing", Toast.LENGTH_LONG).show();
+            Popups.warning(this, "Finish managing the save before playing", "finish-save-flow");
             return;
         }
         int pid = gameProcess();
@@ -3931,7 +3918,7 @@ public final class Launcher extends Activity {
         try {
             save = saveDirectory(folder);
         } catch (IOException error) {
-            Toast.makeText(this, "Could not locate this game's save: " + error.getMessage(), Toast.LENGTH_LONG).show();
+            Popups.warning(this, "Could not locate this game's save: " + error.getMessage(), null);
             return;
         }
         Intent intent = new Intent(this, Game.class);
@@ -3951,7 +3938,7 @@ public final class Launcher extends Activity {
                     java.nio.file.Files.copy(oldManifest.toPath(), newManifest.toPath());
                 }
             } catch (IOException error) {
-                Toast.makeText(this, "Could not prepare shader data: " + error.getMessage(), Toast.LENGTH_LONG).show();
+                Popups.warning(this, "Could not prepare shader data: " + error.getMessage(), null);
                 return;
             }
             intent.putExtra("shader_data", shaderData.getPath());
@@ -4014,7 +4001,7 @@ public final class Launcher extends Activity {
 
     private void libraryFolderAction() {
         if (storageMoveActive) {
-            Toast.makeText(this, "Wait for the game storage copy to finish", Toast.LENGTH_LONG).show();
+            Popups.warning(this, "Wait for the game storage copy to finish", "wait-storage-copy");
             return;
         }
         if (configuredGameRoot() == null) {
@@ -4022,7 +4009,7 @@ public final class Launcher extends Activity {
             return;
         }
         refresh();
-        Toast.makeText(this, games.size() + " games in library", Toast.LENGTH_SHORT).show();
+        Popups.info(this, games.size() + " games in library", null);
     }
 
     private static Intent openable() {
@@ -4112,7 +4099,7 @@ public final class Launcher extends Activity {
                         == android.content.pm.PackageManager.PERMISSION_GRANTED ? "granted" : "denied")));
         if (storageMoveActive) {
             BuildTrace.mark(this, "startBuilds abort: storage move");
-            Toast.makeText(this, "Wait for the game storage copy to finish", Toast.LENGTH_LONG).show();
+            Popups.warning(this, "Wait for the game storage copy to finish", "wait-storage-copy");
             return;
         }
         ArrayList<String> uris = new ArrayList<>(), names = new ArrayList<>(), shaderDirs = new ArrayList<>();
@@ -4135,7 +4122,7 @@ public final class Launcher extends Activity {
         }
         if (uris.isEmpty()) {
             BuildTrace.mark(this, "startBuilds abort: empty uris");
-            Toast.makeText(this, "Nothing to build", Toast.LENGTH_LONG).show();
+            Popups.warning(this, "Nothing to build", "nothing-to-build");
             return;
         }
         if (cia > 0 && !keysFile().isFile()) {
@@ -4178,8 +4165,7 @@ public final class Launcher extends Activity {
             BuildTrace.mark(this, "startForegroundService returned");
         } catch (RuntimeException error) {
             BuildTrace.mark(this, "startForegroundService threw", error);
-            Toast.makeText(this, "Could not start the builder: " + error.getMessage(),
-                    Toast.LENGTH_LONG).show();
+            Popups.warning(this, "Could not start the builder: " + error.getMessage(), null);
             return;
         }
         building = true;
@@ -4260,7 +4246,7 @@ public final class Launcher extends Activity {
                 } else if (warning != null && !warning.isEmpty()) {
                     buildFailures += name + " (warning): " + warning + "\n";
                     buildProgressNote = warning;
-                    Toast.makeText(Launcher.this, name + ": " + warning, Toast.LENGTH_LONG).show();
+                    Popups.info(Launcher.this, name + ": " + warning, null);
                 }
                 buildActiveIndex = index + 1;
                 takeBuiltQuietly(dumpSource);
@@ -4561,7 +4547,7 @@ public final class Launcher extends Activity {
             runOnUiThread(() -> {
                 refresh();
                 if (!failed.isEmpty()) {
-                    Toast.makeText(this, "Could not add built game: " + failed.get(0), Toast.LENGTH_LONG).show();
+                    Popups.warning(this, "Could not add built game: " + failed.get(0), null);
                 }
             });
         }, "apricot-take-built").start();
@@ -4685,7 +4671,7 @@ public final class Launcher extends Activity {
                 box.addView(PocketUi.setting(this, "library", title, v -> {
                             LibraryExclusion.unhide(prefs(), id);
                             refresh();
-                            Toast.makeText(this, title + " shown again", Toast.LENGTH_SHORT).show();
+                            Popups.success(this, title + " shown again", null);
                             if (dialog[0] != null) dialog[0].dismiss();
                             showDevice(true);
                             showHiddenGames();
@@ -4696,8 +4682,8 @@ public final class Launcher extends Activity {
             box.addView(PocketUi.button(this, "Show all again", PocketUi.Kind.TONAL, v -> {
                 int cleared = LibraryExclusion.clearAll(prefs());
                 refresh();
-                Toast.makeText(this, cleared + " game" + (cleared == 1 ? "" : "s")
-                        + " shown again", Toast.LENGTH_SHORT).show();
+                Popups.success(this, cleared + " game" + (cleared == 1 ? "" : "s")
+                        + " shown again", null);
                 if (dialog[0] != null) dialog[0].dismiss();
                 showDevice(true);
             }), PocketUi.gapTop(this, PocketUi.SPACE_2));
@@ -4874,7 +4860,7 @@ public final class Launcher extends Activity {
                 } else {
                     message = "Could not delete " + dumpName;
                 }
-                Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+                Popups.info(this, message, null);
                 refresh();
                 if (after != null) after.run();
             });
@@ -4927,7 +4913,7 @@ public final class Launcher extends Activity {
             }
             if (gameProcess() != 0 || saveFlowGame == null) {
                 cancelSaveFlow();
-                Toast.makeText(this, "Close the running game before managing its save", Toast.LENGTH_LONG).show();
+                Popups.warning(this, "Close the running game before managing its save", "close-game-save");
                 return;
             }
             Uri saveUri = data.getData();
@@ -5032,7 +5018,7 @@ public final class Launcher extends Activity {
             runOnUiThread(() -> {
                 dialog.dismiss();
                 if (shown != null) {
-                    Toast.makeText(this, shown, Toast.LENGTH_LONG).show();
+                    Popups.info(this, shown, null);
                 }
                 refresh();
                 if (after != null) after.run();
@@ -5437,8 +5423,7 @@ public final class Launcher extends Activity {
             @Override public void onAction(String actionId) {
                 if ("rescan-games".equals(actionId)) {
                     refresh();
-                    Toast.makeText(Launcher.this, games.size() + " games in library",
-                            Toast.LENGTH_SHORT).show();
+                    Popups.info(Launcher.this, games.size() + " games in library", null);
                 } else if ("free-up-space".equals(actionId)) {
                     freeUpSpace();
                 } else if ("manage-hidden-games".equals(actionId)) {
@@ -5467,14 +5452,12 @@ public final class Launcher extends Activity {
                     try {
                         startActivityForResult(pick, PICK_GPU_DRIVER);
                     } catch (android.content.ActivityNotFoundException missing) {
-                        Toast.makeText(Launcher.this,
-                                "No file picker for driver zips", Toast.LENGTH_LONG).show();
+                        Popups.warning(Launcher.this, "No file picker for driver zips", "no-driver-picker");
                     }
                 } else if ("remove-gpu-driver".equals(actionId)) {
                     String id = GpuDriver.selectedId(Launcher.this);
                     if (GpuDriver.SYSTEM.equals(id)) {
-                        Toast.makeText(Launcher.this, "No custom GPU driver is picked",
-                                Toast.LENGTH_SHORT).show();
+                        Popups.warning(Launcher.this, "No custom GPU driver is picked", "no-gpu-driver");
                         return;
                     }
                     inBackground("Removing GPU driver", progress -> {
@@ -5735,6 +5718,11 @@ public final class Launcher extends Activity {
         values.put("name", serializedSetting("name", "\"\""));
         values.put("haptics", Haptics.hapticsOff(this) ? "false" : "true");
         values.put("motion", Motion.motionReduced(this) ? "false" : "true");
+        values.put("popups_on", Popups.enabled(this) ? "true" : "false");
+        values.put("popups_place", PopupQueue.PLACES[Popups.placeIndex(this)]);
+        values.put("popups_time", PopupQueue.TIMES[Popups.timeIndex(this)]);
+        values.put("popups_size", PopupQueue.SIZES[Popups.sizeIndex(this)]);
+        values.put("popups_at_once", PopupQueue.AT_ONCE[Popups.atOnceIndex(this)]);
         values.put("panel_pad", String.valueOf(ControllerPrefs.panelPad(this)));
         putGlobalAdvancedSerialized(values);
         return values;
@@ -5807,9 +5795,9 @@ public final class Launcher extends Activity {
         } else if ("gpu_backend".equals(id)) {
             putSetting("gpu_backend", "\"" + value + "\"");
             if ("vulkan".equals(value)) {
-                Toast.makeText(this,
+                Popups.info(this,
                         "Vulkan is prepared in Settings; Android still presents with OpenGL ES until the Presenter path lands.",
-                        Toast.LENGTH_LONG).show();
+                        "gpu-backend-vulkan");
             }
         } else if ("gpu_driver".equals(id)) {
             GpuDriver.select(this, value);
@@ -5865,27 +5853,40 @@ public final class Launcher extends Activity {
         } else if ("motion".equals(id)) {
             Motion.setMotionReduced(this, !"true".equals(value));
             Motion.refresh(this);
+        } else if ("popups_on".equals(id)) {
+            Popups.setEnabled(this, "true".equals(value));
+            if (Popups.enabled(this)) Popups.sample(this);
+        } else if ("popups_place".equals(id)) {
+            Popups.setPlaceIndex(this, Popups.indexOf(PopupQueue.PLACES, value, 0));
+            Popups.sample(this);
+        } else if ("popups_time".equals(id)) {
+            Popups.setTimeIndex(this, Popups.indexOf(PopupQueue.TIMES, value, 1));
+            Popups.sample(this);
+        } else if ("popups_size".equals(id)) {
+            Popups.setSizeIndex(this, Popups.indexOf(PopupQueue.SIZES, value, 1));
+            Popups.sample(this);
+        } else if ("popups_at_once".equals(id)) {
+            Popups.setAtOnceIndex(this, Popups.indexOf(PopupQueue.AT_ONCE, value, 0));
+            Popups.sample(this);
         } else if (id != null && id.startsWith("advanced:")) {
             try {
                 Builder.ensureNative();
                 if (!GameSettingsBridge.set(getFilesDir().getAbsolutePath(),
                         getFilesDir().getAbsolutePath(), "global:" + id, value)) {
-                    Toast.makeText(this, "Could not save advanced setting", Toast.LENGTH_LONG)
-                            .show();
+                    Popups.warning(this, "Could not save advanced setting", "save-advanced");
                 }
             } catch (LinkageError | RuntimeException error) {
-                Toast.makeText(this, "Could not save advanced setting", Toast.LENGTH_LONG).show();
+                Popups.warning(this, "Could not save advanced setting", "save-advanced");
             }
         } else if ("advanced-reset".equals(id)) {
             try {
                 Builder.ensureNative();
                 if (!GameSettingsBridge.set(getFilesDir().getAbsolutePath(),
                         getFilesDir().getAbsolutePath(), "global:advanced-reset", "default")) {
-                    Toast.makeText(this, "Could not reset advanced defaults", Toast.LENGTH_LONG)
-                            .show();
+                    Popups.warning(this, "Could not reset advanced defaults", null);
                 }
             } catch (LinkageError | RuntimeException error) {
-                Toast.makeText(this, "Could not reset advanced defaults", Toast.LENGTH_LONG).show();
+                Popups.warning(this, "Could not reset advanced defaults", null);
             }
         }
     }
@@ -5975,7 +5976,7 @@ public final class Launcher extends Activity {
         addSearchable(libraryGroup, discovery, "discover scan packs game folder");
         Button rescanGames = button("Rescan game packs", v -> {
             refresh();
-            Toast.makeText(this, games.size() + " games in library", Toast.LENGTH_SHORT).show();
+            Popups.info(this, games.size() + " games in library", null);
         });
         addSearchable(libraryGroup, rescanGames, "rescan refresh discover packs game folders");
         Button freeUp = button("Free up space", v -> freeUpSpace());
@@ -6631,7 +6632,7 @@ public final class Launcher extends Activity {
                         try {
                             startActivity(Intent.createChooser(send, "Share game report"));
                         } catch (android.content.ActivityNotFoundException error) {
-                            Toast.makeText(this, "No app can share this report", Toast.LENGTH_LONG).show();
+                            Popups.info(this, "No app can share this report", null);
                         }
                     });
                     return;
@@ -6642,7 +6643,13 @@ public final class Launcher extends Activity {
                 said = "Could not copy the logs, " + e.getMessage();
             }
             String shown = said;
-            runOnUiThread(() -> Toast.makeText(this, shown, Toast.LENGTH_LONG).show());
+            runOnUiThread(() -> {
+                if (shown.startsWith("Could not")) {
+                    Popups.warning(this, shown, "copy-logs");
+                } else {
+                    Popups.success(this, shown, "copy-logs");
+                }
+            });
         }).start();
     }
 
@@ -6871,7 +6878,7 @@ public final class Launcher extends Activity {
         try (FileOutputStream out = new FileOutputStream(file)) {
             out.write((String.join("\n", lines) + "\n").getBytes(StandardCharsets.UTF_8));
         } catch (IOException error) {
-            Toast.makeText(this, "Could not save the setting: " + error.getMessage(), Toast.LENGTH_LONG).show();
+            Popups.warning(this, "Could not save the setting: " + error.getMessage(), null);
         }
         updateLauncherSecondDisplay();
     }
@@ -7056,7 +7063,7 @@ public final class Launcher extends Activity {
     }
 
     private void update() {
-        Toast.makeText(this, "Looking for a new version...", Toast.LENGTH_SHORT).show();
+        Popups.info(this, "Looking for a new version...", null);
         new Thread(() -> {
             String message = null;
             try {
@@ -7094,7 +7101,13 @@ public final class Launcher extends Activity {
             }
             String shown = message;
             if (shown != null) {
-                runOnUiThread(() -> Toast.makeText(this, shown, Toast.LENGTH_LONG).show());
+                runOnUiThread(() -> {
+                    if (shown.startsWith("Could not") || shown.toLowerCase().contains("fail")) {
+                        Popups.warning(this, shown, "app-update");
+                    } else {
+                        Popups.info(this, shown, "app-update");
+                    }
+                });
             }
         }).start();
     }
