@@ -11,6 +11,18 @@ public final class HomeViewsTest {
         check(HomeViews.dock(390, 844, 390), "portrait phone uses dock");
         check(!HomeViews.dock(844, 390, 390), "landscape phone does not use dock");
         check(!HomeViews.dock(800, 1200, 800), "tablet does not use dock");
+        check(HomeViews.split(HomeViews.GRID, false, false, 900, 600),
+                "wide single-screen home splits");
+        check(!HomeViews.split(HomeViews.GRID, true, false, 900, 600),
+                "second display disables split");
+        check(!HomeViews.split(HomeViews.CAROUSEL, false, false, 900, 600),
+                "cover shelves do not split");
+        check(!HomeViews.split(HomeViews.GRID, false, true, 900, 600),
+                "docked home does not split");
+        check(!HomeViews.split(HomeViews.GRID, false, false, 839, 600),
+                "split requires the wide-screen threshold");
+        check(!HomeViews.split(HomeViews.GRID, false, false, 900, 559),
+                "split requires enough vertical room");
         check(HomeViews.icon(HomeViews.CAROUSEL).equals("pi_display"),
                 "carousel has its own view icon");
         check(HomeViews.bigCover(HomeViews.ROW, 350, 844, true, 54) == 270,
@@ -33,6 +45,19 @@ public final class HomeViewsTest {
         check(HomeViews.columns(HomeViews.GRID, 700) == 4, "grid columns");
         check(HomeViews.columns(HomeViews.COVERS, 700) == 6, "covers columns");
         check(HomeViews.columns(HomeViews.COMPACT, 390) == 1, "compact phone column");
+        check(HomeViews.columns(HomeViews.GRID, 700, 1) == 5,
+                "grid zoom adds a column");
+        check(HomeViews.columns(HomeViews.COVERS, 700, -1) == 5,
+                "covers zoom removes a column");
+        check(HomeViews.columns(HomeViews.COVERS, 700, 20) == 10,
+                "covers zoom is capped");
+        check(HomeViews.columns(HomeViews.COVERS, 700, -20) == 3,
+                "covers zoom keeps its minimum");
+        check(HomeViews.zoomStep(HomeViews.GRID, 700, 3, 1) == 3,
+                "grid zoom stops at its maximum");
+        check(HomeViews.zoomStep(HomeViews.ROW, 700, 0, 1) == 0,
+                "row does not zoom");
+        check(HomeViews.splitGridWidth(900) == 584, "split pane reserves its width");
         System.out.println("HomeViewsTest OK");
     }
 

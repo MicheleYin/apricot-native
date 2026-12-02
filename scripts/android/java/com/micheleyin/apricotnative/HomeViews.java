@@ -54,6 +54,21 @@ final class HomeViews {
         return smallestWidthDp < 600 && heightDp > widthDp;
     }
 
+    static boolean split(int view, boolean hasSecondDisplay, boolean docked,
+            int widthDp, int heightDp) {
+        return !hasSecondDisplay && !docked && !shelf(view)
+                && widthDp >= 840 && heightDp >= 560;
+    }
+
+    static int splitGridWidth(int widthDp) {
+        return Math.max(1, widthDp - 316);
+    }
+
+    static boolean zooms(int view) {
+        int clamped = clamp(view);
+        return clamped == GRID || clamped == COVERS;
+    }
+
     static int bigCover(int view, int contentDp, int screenHeightDp, boolean upright,
             int belowDp) {
         if (upright) {
@@ -107,5 +122,23 @@ final class HomeViews {
             default:
                 return widthDp >= 700 ? 4 : widthDp >= 540 ? 3 : 2;
         }
+    }
+
+    static int columns(int view, int widthDp, int zoom) {
+        int clamped = clamp(view);
+        int base = columns(clamped, widthDp);
+        if (!zooms(clamped)) return base;
+        boolean covers = clamped == COVERS;
+        int min = covers ? 3 : 2;
+        int max = covers
+                ? (widthDp >= 700 ? 10 : widthDp >= 540 ? 7 : 6)
+                : (widthDp >= 700 ? 7 : widthDp >= 540 ? 5 : 4);
+        return Math.max(min, Math.min(max, base + zoom));
+    }
+
+    static int zoomStep(int view, int widthDp, int zoom, int direction) {
+        if (!zooms(view) || direction == 0) return zoom;
+        int next = zoom + (direction > 0 ? 1 : -1);
+        return columns(view, widthDp, next) == columns(view, widthDp, zoom) ? zoom : next;
     }
 }
