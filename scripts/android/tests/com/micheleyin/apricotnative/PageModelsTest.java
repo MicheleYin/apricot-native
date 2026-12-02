@@ -130,6 +130,15 @@ public final class PageModelsTest {
                         && item(sections, "app", "theme").description.toLowerCase()
                                 .contains("orchard mist"),
                 "App settings expose Theme stub with Classic Orchard Mist");
+        check(itemIds(sections, "app").containsAll(Arrays.asList(
+                "theme",
+                "haptics", "motion", "popups_on", "popups_place", "popups_time",
+                "popups_size", "popups_at_once")),
+                "App settings expose Feel and Pop-ups rows");
+        check(item(sections, "app", "popups_on") instanceof PageModels.Setting
+                && item(sections, "app", "popups_on").description.toLowerCase()
+                        .contains("toast"),
+                "Pop-ups row explains toast replacement");
         check(BuildInfo.RELEASES_API.contains(BuildInfo.RELEASES_REPO)
                 && BuildInfo.RELEASES_REPO.equals("MicheleYin/apricot-native"),
                 "self-update targets MicheleYin/apricot-native releases");

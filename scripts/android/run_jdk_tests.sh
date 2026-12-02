@@ -98,9 +98,38 @@ if [ "$coverage" = 1 ]; then
   jacoco_home="$out/jacoco"
   zip="$jacoco_home/jacoco-$jacoco_version.zip"
   if [ ! -f "$jacoco_home/lib/jacocoagent.jar" ]; then
-    echo "== downloading JaCoCo $jacoco_version"
-    curl -fsSL -o "$zip" \
-      "https://repo1.maven.org/maven2/org/jacoco/jacoco/$jacoco_version/jacoco-$jacoco_version.zip"
+    jacoco_url="https://repo1.maven.org/maven2/org/jacoco/jacoco/$jacoco_version/jacoco-$jacoco_version.zip"
+    jacoco_cache="${JACOCO_CACHE:-}"
+    cached_zip=""
+    if [ -n "$jacoco_cache" ] && [ -f "$jacoco_cache/jacoco-$jacoco_version.zip" ]; then
+      cached_zip="$jacoco_cache/jacoco-$jacoco_version.zip"
+    fi
+    if [ -n "$cached_zip" ]; then
+      echo "== using cached JaCoCo $jacoco_version"
+      cp "$cached_zip" "$zip"
+    else
+      echo "== downloading JaCoCo $jacoco_version"
+      # Maven Central occasionally returns 429 under CI concurrency; retry with backoff.
+      attempt=1
+      while true; do
+        if curl -fsSL --retry 0 -o "$zip" "$jacoco_url"; then
+          break
+        fi
+        if [ "$attempt" -ge 5 ]; then
+          echo "run_jdk_tests: failed to download JaCoCo $jacoco_version after $attempt attempts" >&2
+          exit 2
+        fi
+        sleep=$((attempt * attempt * 2))
+        echo "run_jdk_tests: JaCoCo download failed (attempt $attempt); retrying in ${sleep}s" >&2
+        sleep "$sleep"
+        attempt=$((attempt + 1))
+        rm -f "$zip"
+      done
+      if [ -n "$jacoco_cache" ]; then
+        mkdir -p "$jacoco_cache"
+        cp "$zip" "$jacoco_cache/jacoco-$jacoco_version.zip"
+      fi
+    fi
     unzip -q -o "$zip" -d "$jacoco_home"
   fi
   jacoco_exec="$cov_dir/jacoco.exec"
