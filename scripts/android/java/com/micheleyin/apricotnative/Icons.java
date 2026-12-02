@@ -23,6 +23,7 @@ final class Icons {
     private static final Map<String, Integer> IDS = new HashMap<>();
     private static final Map<Ink, Resources.Theme> THEMES = new HashMap<>();
     private static int night = -1;
+    private static Resources.Theme solidMenuTheme;
 
     private Icons() {}
 
@@ -49,6 +50,7 @@ final class Icons {
                 & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
         if (mode != night) {
             THEMES.clear();
+            solidMenuTheme = null;
             night = mode;
         }
         Resources.Theme t = THEMES.get(ink);
@@ -69,14 +71,47 @@ final class Icons {
 
     /** Replace a Setting row's emoji tile with {@code pi_<name>}; false keeps emoji. */
     static boolean tile(TextView tile, String name) {
-        Context c = tile.getContext();
-        Drawable d = get(c, name, Ink.NORMAL);
+        return tile(tile, get(tile.getContext(), name, Ink.NORMAL));
+    }
+
+    /** Replace a pause-menu tile with its solid {@code pis_<name>} Look icon. */
+    static boolean inGameTile(TextView tile, String name) {
+        return tile(tile, inGame(tile.getContext(), name));
+    }
+
+    private static boolean tile(TextView tile, Drawable d) {
         if (d == null) return false;
+        Context c = tile.getContext();
         int size = tile.getLayoutParams() != null && tile.getLayoutParams().width > 0
                 ? tile.getLayoutParams().width : PocketUi.dp(c, 36);
         int inset = Math.max(0, (size - PocketUi.dp(c, size >= PocketUi.dp(c, 32) ? 22 : 18)) / 2);
         tile.setText("");
         tile.setForeground(new InsetDrawable(d, inset));
         return true;
+    }
+
+    private static Drawable inGame(Context c, String name) {
+        if (name == null || name.isEmpty()) return null;
+        int drawable = id(c, "pis_" + name.replace('-', '_'), "drawable");
+        if (drawable == 0) return null;
+        int mode = c.getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
+        if (mode != night) {
+            THEMES.clear();
+            solidMenuTheme = null;
+            night = mode;
+        }
+        if (solidMenuTheme == null) {
+            int style = id(c, "PeanutsSolidMenu", "style");
+            if (style == 0) return null;
+            solidMenuTheme = c.getResources().newTheme();
+            solidMenuTheme.setTo(c.getTheme());
+            solidMenuTheme.applyStyle(style, true);
+        }
+        try {
+            return c.getResources().getDrawable(drawable, solidMenuTheme);
+        } catch (Resources.NotFoundException e) {
+            return null;
+        }
     }
 }
