@@ -151,7 +151,9 @@ final class LibraryPage {
     private final LinearLayout filters;
     private final LinearLayout list;
     private final TextView count;
+    private final LinearLayout keyBar;
     private Model model;
+    private String selectedId;
     private final Map<String, View> gameCards = new HashMap<>();
     private TextView pinnedStatus;
     private TextView pinnedBody;
@@ -209,11 +211,57 @@ final class LibraryPage {
         scroll.addView(list);
         root.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+
+        // Console-style footer: face-button glyphs when a pad is connected on a wide screen.
+        keyBar = new LinearLayout(context);
+        keyBar.setOrientation(LinearLayout.HORIZONTAL);
+        keyBar.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
+        keyBar.setMinimumHeight(PocketUi.dp(context, 40));
+        keyBar.setBackground(PocketUi.keyBarLine(context));
+        keyBar.setVisibility(View.GONE);
+        LinearLayout.LayoutParams keyParams = PocketUi.fill();
+        keyParams.topMargin = PocketUi.dp(context, PocketUi.SPACE_2);
+        root.addView(keyBar, keyParams);
+
         render(model);
     }
 
     View view() {
         return root;
+    }
+
+    /** Rebuild the pad key bar after hotplug or selection changes. */
+    void refreshKeyBar() {
+        boolean wide = context.getResources().getConfiguration().screenWidthDp >= 600;
+        boolean show = Pads.connected(context) && wide && model != null && !model.games.isEmpty();
+        keyBar.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (!show) return;
+        keyBar.setBackground(PocketUi.keyBarLine(context));
+        keyBar.removeAllViews();
+        GameItem game = findSelected();
+        if (game == null) game = model.games.get(0);
+        final GameItem g = game;
+        String aLabel = g.building ? "Progress" : g.ready ? "Play" : "Build";
+        keyBar.addView(PocketUi.keyHint(context, "A", aLabel, () -> {
+            if (callbacks == null) return;
+            callbacks.onGameSelected(g.id);
+            if (g.building) callbacks.onOpenBuildProgress(g.id);
+            else if (g.ready) callbacks.onPlay(g.id);
+            else callbacks.onGameOptions(g.id);
+        }, g.ready && !g.building), PocketUi.wrap());
+        keyBar.addView(PocketUi.keyHint(context, "Y", "Manage", () -> {
+            if (callbacks == null) return;
+            callbacks.onGameSelected(g.id);
+            callbacks.onGameOptions(g.id);
+        }, false), PocketUi.wrap());
+    }
+
+    private GameItem findSelected() {
+        if (model == null || selectedId == null) return null;
+        for (GameItem game : model.games) {
+            if (selectedId.equals(game.id)) return game;
+        }
+        return null;
     }
 
     void render(Model next) {
@@ -243,15 +291,18 @@ final class LibraryPage {
         if (next.games.isEmpty() && next.pinnedProgress == null) {
             list.addView(next.setupEmpty ? setupCard() : plainEmpty(next.emptyMessage),
                     PocketUi.fill());
+            refreshKeyBar();
             return;
         }
         if (next.games.isEmpty() && next.filter == LibraryReadiness.FILTER_BUILDING
                 && next.pinnedProgress != null) {
             // Progress card alone is enough while a loose dump builds.
+            refreshKeyBar();
             return;
         }
         if (next.games.isEmpty()) {
             list.addView(plainEmpty(next.emptyMessage), PocketUi.fill());
+            refreshKeyBar();
             return;
         }
         // Peanuts Home: square cover grid; focus lands on each cover, not the scroll wrap.
@@ -293,6 +344,7 @@ final class LibraryPage {
             }
         }
         list.addView(grid, PocketUi.fill());
+        refreshKeyBar();
     }
 
     /**
@@ -597,7 +649,11 @@ final class LibraryPage {
         cover.setOnFocusChangeListener((view, focused) -> {
             title.setTextColor(focused ? PocketUi.bananaColor() : PocketUi.textColor(context));
             Motion.focus(art, focused, false);
-            if (focused && callbacks != null) callbacks.onGameSelected(game.id);
+            if (focused) {
+                selectedId = game.id;
+                refreshKeyBar();
+                if (callbacks != null) callbacks.onGameSelected(game.id);
+            }
         });
         cover.setOnKeyListener((view, keyCode, event) -> {
             Haptics.focusKey(view, event);
