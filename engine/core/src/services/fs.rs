@@ -1079,26 +1079,30 @@ fn system_archive_data(path: NcchArchivePath, data_dir: Option<&std::path::Path>
 fn open_ncch_kind(system: &mut System, kind: u32) -> Option<u32> {
     match kind {
         SELF_NCCH_UPDATE_ROMFS => {
-            // Prefer the baked update RomFS; fall back to the base game's.
-            if let Some(update) = system.title_update.as_ref() {
-                if let Some(romfs) = update.romfs.as_ref() {
-                    let size = update.ncch.romfs_size.saturating_sub(0x1000);
-                    let offset = romfs.base;
-                    log::debug!(
-                        "fs: opened SelfNCCH update RomFS at file offset 0x{offset:X}, {} MiB",
-                        size / (1024 * 1024)
-                    );
-                    return Some(system.services.fs.add_file(OpenFile {
-                        path: "romfs:update:/".into(),
-                        backing: FileBacking::RomImage {
-                            offset,
-                            size,
-                            source: RomSource::Update,
-                        },
-                    }));
-                }
-            }
-            open_base_romfs(system)
+            // Only the update's own RomFS. Falling back to the base while
+            // GetPatchTitleInfos says a patch is installed crashes titles that
+            // expect patch files here. Code-only updates have no update RomFS.
+            let Some(update) = system.title_update.as_ref() else {
+                return open_base_romfs(system);
+            };
+            let Some(romfs) = update.romfs.as_ref() else {
+                log::debug!("fs: SelfNCCH update RomFS requested, baked update has none");
+                return None;
+            };
+            let size = update.ncch.romfs_size.saturating_sub(0x1000);
+            let offset = romfs.base;
+            log::debug!(
+                "fs: opened SelfNCCH update RomFS at file offset 0x{offset:X}, {} MiB",
+                size / (1024 * 1024)
+            );
+            Some(system.services.fs.add_file(OpenFile {
+                path: "romfs:update:/".into(),
+                backing: FileBacking::RomImage {
+                    offset,
+                    size,
+                    source: RomSource::Update,
+                },
+            }))
         }
         SELF_NCCH_ROMFS => open_base_romfs(system),
         SELF_NCCH_CODE | SELF_NCCH_EXEFS => {

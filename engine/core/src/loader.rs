@@ -30,6 +30,8 @@ pub fn load(path: impl AsRef<std::path::Path>, mut config: Config) -> Result<Sys
     let title = Title::load(path)?;
     log::info!("loaded {}", title.describe());
 
+    // If update.cia sits beside the pack it was baked in: failing soft here
+    // would map base .code while title.so may still be the update build.
     let title_update = match TitleUpdate::load_beside_pack(path, title.program_id()) {
         Ok(Some(update)) => {
             log::info!(
@@ -42,8 +44,11 @@ pub fn load(path: impl AsRef<std::path::Path>, mut config: Config) -> Result<Sys
         }
         Ok(None) => None,
         Err(error) => {
-            log::warn!("could not load baked update beside {}: {error}", path.display());
-            None
+            log::error!(
+                "baked update beside {} is unreadable: {error}",
+                path.display()
+            );
+            return Err(LoadError::Fs(error));
         }
     };
 
