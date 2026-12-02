@@ -436,10 +436,10 @@ final class GamePage {
             keyBar.setBackground(PocketUi.keyBarLine(context));
             String primaryLabel = model.building ? "Building…"
                     : model.ready ? "Play" : "Build";
-            keyBar.addView(PocketUi.keyHint(context, "Y", primaryLabel, view -> {
+            keyBar.addView(PocketUi.keyHint(context, "Y", primaryLabel, () -> {
                 if (!model.building && callbacks != null) callbacks.onPrimaryAction(model.id);
             }, model.ready && !model.building), PocketUi.wrap());
-            keyBar.addView(PocketUi.keyHint(context, "B", "Back", view -> onBack.run(), false),
+            keyBar.addView(PocketUi.keyHint(context, "B", "Back", onBack, false),
                     PocketUi.wrap());
             root.addView(keyBar, PocketUi.fill());
         }
