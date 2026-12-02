@@ -81,7 +81,7 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 
 ## 5. Library UX
 
-**Landed:** cover grid (3/4), filters, Find, banana background, setup card, Manage sheet, status dots, pinned build card.
+**Landed:** cover grid (3/4), filters, Find, banana background, setup card, Manage sheet, status dots, pinned build card, **BuildPill + animated Hammer** (queued hourglass `#n`; cover Strip removed).
 
 **Still unlike Peanuts Home:**
 
