@@ -1,8 +1,10 @@
 # Peanuts UI → Pocket UI parity
 
-Reference: [igawa6/peanuts-native](https://github.com/igawa6/peanuts-native) @ `c10d5fea` (same tip as MicheleYin/peanuts-native). Platform differences (Switch vs 3DS) are ignored; the goal is for Pocket’s Android launcher and in-game chrome to *feel* like Peanuts: same icons, type, spacing, interactions, pages, and Back/B behaviour.
+Reference: [igawa6/peanuts-native](https://github.com/igawa6/peanuts-native). Historical pin for this gap list: `c10d5fea` (0.1.9). **Latest Peanuts release compared later:** **v0.1.10-1** (`ee7947e`). Platform differences (Switch vs 3DS) are ignored; the goal is for Pocket’s Android launcher and in-game chrome to *feel* like Peanuts: same icons, type, spacing, interactions, pages, and Back/B behaviour.
 
-Branch `feature/android-app-feature-parity` already landed banana chrome, cover grid, Manage sheet, Feel/Haptics/Motion, settings hub, Back/B reliability, and in-game Look colours. **Popups infra** (`PopupQueue` / `Popups` + Settings › App › Pop-ups) is landed; Toast migration is a follow-up. This document is the **current** gap list (verified against both trees) plus how to close it — including a Peanuts-like **build/import** simplification.
+**Claimed 0.1.10 workstreams (resume here):** [`docs/peanuts-parity/`](peanuts-parity/README.md) — Themes, Home views, Builds page, BuildPill, Screens Off, key bar, Popups, Game page behaviour, second-screen explain. Note: Peanuts 0.1.10 **reintroduced a Builds page**; §8 “no Build page” below is stale relative to that release.
+
+Branch `feature/android-app-feature-parity` already landed banana chrome, cover grid, Manage sheet, Feel/Haptics/Motion, settings hub, Back/B reliability, and in-game Look colours. **Popups infra** (`PopupQueue` / `Popups` + Settings › App › Pop-ups) is landed; Toast migration is a follow-up. This document remains the **historical** 0.1.9 gap list plus how to close it — including a Peanuts-like **build/import** simplification.
 
 ---
 
