@@ -42,6 +42,7 @@ Versions shown in Settings › About come from `BuildInfo.java` /
 | Android launcher, packs, originals, Free up space | [`README.md`](README.md#android-launcher), Java under `scripts/android/java/com/micheleyin/apricotnative/` |
 | Compatibility | [`docs/compatibility.md`](docs/compatibility.md) |
 | Save import/export vs Citra/Azahar | [`docs/save-interop.md`](docs/save-interop.md) |
+| Title updates (bake at build) | [`docs/title-updates.md`](docs/title-updates.md) |
 | Peanuts UI parity work | [`docs/peanuts-ui-parity.md`](docs/peanuts-ui-parity.md) |
 | Orchard Mist brand tokens | [`design/apricot-native/README.md`](design/apricot-native/README.md) |
 | Credits / fork wording | [`CREDITS.md`](CREDITS.md) |

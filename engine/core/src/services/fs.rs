@@ -98,11 +98,22 @@ const OPEN_CREATE: u32 = 1 << 2;
 /// size of one entry a directory read returns.
 const DIRECTORY_ENTRY_SIZE: u32 = 0x228;
 
+/// which ROM image a [`FileBacking::RomImage`] window reads from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RomSource {
+    Base,
+    Update,
+}
+
 /// an open file, and where its bytes come from.
 #[derive(Debug, Clone)]
 pub enum FileBacking {
-    /// a window into the loaded ROM image.
-    RomImage { offset: u64, size: u64 },
+    /// a window into the loaded ROM image (base game or baked update).
+    RomImage {
+        offset: u64,
+        size: u64,
+        source: RomSource,
+    },
     /// a file in one of the writable archives, kept on the host.
     Host(PathBuf),
     /// read-only bytes generated in memory.
@@ -115,6 +126,15 @@ impl FileBacking {
             FileBacking::RomImage { size, .. } => *size,
             FileBacking::Host(path) => host_archive::size_of(path),
             FileBacking::Memory(data) => data.len() as u64,
+        }
+    }
+}
+
+impl RomSource {
+    fn image<'a>(&self, system: &'a System) -> Option<&'a [u8]> {
+        match self {
+            RomSource::Base => Some(system.title.as_ref()?.image().data()),
+            RomSource::Update => Some(system.title_update.as_ref()?.image().data()),
         }
     }
 }
@@ -1057,27 +1077,41 @@ fn system_archive_data(path: NcchArchivePath, data_dir: Option<&std::path::Path>
 }
 
 fn open_ncch_kind(system: &mut System, kind: u32) -> Option<u32> {
-    let title = system.title.as_ref()?;
     match kind {
-        SELF_NCCH_ROMFS | SELF_NCCH_UPDATE_ROMFS => {
-            let romfs = title.romfs.as_ref()?;
-            let size = title.ncch.romfs_size.saturating_sub(0x1000);
-            let backing = FileBacking::RomImage {
-                offset: romfs.base,
-                size,
-            };
-            log::debug!(
-                "fs: opened SelfNCCH RomFS at file offset 0x{:X}, {} MiB",
-                romfs.base,
-                size / (1024 * 1024)
-            );
-            Some(system.services.fs.add_file(OpenFile {
-                path: "romfs:/".into(),
-                backing,
-            }))
+        SELF_NCCH_UPDATE_ROMFS => {
+            // Prefer the baked update RomFS; fall back to the base game's.
+            if let Some(update) = system.title_update.as_ref() {
+                if let Some(romfs) = update.romfs.as_ref() {
+                    let size = update.ncch.romfs_size.saturating_sub(0x1000);
+                    let offset = romfs.base;
+                    log::debug!(
+                        "fs: opened SelfNCCH update RomFS at file offset 0x{offset:X}, {} MiB",
+                        size / (1024 * 1024)
+                    );
+                    return Some(system.services.fs.add_file(OpenFile {
+                        path: "romfs:update:/".into(),
+                        backing: FileBacking::RomImage {
+                            offset,
+                            size,
+                            source: RomSource::Update,
+                        },
+                    }));
+                }
+            }
+            open_base_romfs(system)
         }
+        SELF_NCCH_ROMFS => open_base_romfs(system),
         SELF_NCCH_CODE | SELF_NCCH_EXEFS => {
-            let data = title.exefs_file(".code")?.to_vec();
+            let title = system.title.as_ref()?;
+            let data = if let Some(update) = system.title_update.as_ref() {
+                if update.has_code() {
+                    update.exefs_file(".code")?.to_vec()
+                } else {
+                    title.exefs_file(".code")?.to_vec()
+                }
+            } else {
+                title.exefs_file(".code")?.to_vec()
+            };
             Some(system.services.fs.add_file(OpenFile {
                 path: "exefs:/.code".into(),
                 backing: FileBacking::Memory(data),
@@ -1088,6 +1122,25 @@ fn open_ncch_kind(system: &mut System, kind: u32) -> Option<u32> {
             None
         }
     }
+}
+
+fn open_base_romfs(system: &mut System) -> Option<u32> {
+    let title = system.title.as_ref()?;
+    let romfs = title.romfs.as_ref()?;
+    let size = title.ncch.romfs_size.saturating_sub(0x1000);
+    let offset = romfs.base;
+    log::debug!(
+        "fs: opened SelfNCCH RomFS at file offset 0x{offset:X}, {} MiB",
+        size / (1024 * 1024)
+    );
+    Some(system.services.fs.add_file(OpenFile {
+        path: "romfs:/".into(),
+        backing: FileBacking::RomImage {
+            offset,
+            size,
+            source: RomSource::Base,
+        },
+    }))
 }
 
 /// how long a read of length bytes takes on the console, in nanoseconds,
@@ -1129,16 +1182,17 @@ fn read_file(system: &mut System, file_id: u32, offset: u64, size: u32, dest: u3
         FileBacking::RomImage {
             offset: base,
             size: total,
+            source,
         } => {
             if offset >= total {
                 return 0;
             }
             let count = (size as u64).min(total - offset) as usize;
-            let Some(title) = system.title.as_ref() else {
+            let Some(image) = source.image(system) else {
                 return 0;
             };
             let start = (base + offset) as usize;
-            let Some(slice) = title.image().data().get(start..start + count) else {
+            let Some(slice) = image.get(start..start + count) else {
                 log::warn!("fs: read past the end of the ROM image");
                 return 0;
             };

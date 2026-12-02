@@ -1,0 +1,57 @@
+# Title updates (bake at build)
+
+Apricot Native applies Nintendo 3DS **title updates** (`0004000E…` CIAs)
+by **baking them into the pack at build time**, not by installing them
+while you play.
+
+## Why bake
+
+The pack’s native library is AOT-recompiled. If an update replaces
+`.code`, that code must be recompiled into `title.so` when the pack is
+built. Dropping an update CIA next to a finished pack at play time is not
+enough.
+
+RomFS-only updates are still sealed into the pack at build so the
+handheld always has a self-contained title folder.
+
+## Pack layout
+
+```text
+packs/<baseTitleId>/
+  game.3ds       # base dump (unchanged)
+  update.cia     # decrypted update content, when one was baked
+  update.txt     # optional: update title id + version stamp
+  title.so       # recompiled from update .code when present, else base
+  …
+```
+
+Base title id stays `00040000xxxxxxxx`. The update’s id is the same low
+word with high word `0004000E`.
+
+## Build inputs
+
+Put the update beside the base dump before Build, for example:
+
+- `Something.3ds` + `Something.update.cia`
+- or `update.cia` in the same folder as the dump
+- or `update.cia` already inside a settled pack folder (rebuild keeps it)
+
+Encrypted update CIAs need the same `aes_keys.txt` as eShop game CIAs.
+
+## Runtime
+
+- `game.3ds` remains the base title (saves, program id, base RomFS).
+- When `update.cia` is present, Zakuro loads it as the update overlay:
+  - SelfNCCH **update RomFS** comes from the update when it has one
+  - otherwise it falls back to the base RomFS
+  - if the update has `.code`, that code is what was recompiled and what
+    the loader maps
+- `am:app` **GetPatchTitleInfos** reports the baked update as installed.
+  DLC (`0004008C`) is still out of scope.
+
+## Out of scope (for now)
+
+- DLC / add-on content CIAs
+- Applying an update without rebuilding the pack
+- Peanuts-style Manage rows for picking updates in the UI (attach by file
+  layout first)

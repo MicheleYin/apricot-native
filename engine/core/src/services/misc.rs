@@ -1,10 +1,15 @@
 //! small services that need only a handful of commands to keep a title moving.
 
-use crate::kernel::ipc::{CommandBuffer, Header};
+use crate::kernel::ipc::{CommandBuffer, Descriptor, Header};
 use crate::System;
 
 /// what am answers for a title that is not installed.
 const TITLE_NOT_FOUND: u32 = 0xD8A0_83FA;
+/// invalid title id in a GetPatchTitleInfos list.
+const INVALID_TID_IN_LIST: u32 = 0xE0E0_8002;
+
+/// AM TitleInfo size (title id, size, version, type).
+const TITLE_INFO_SIZE: usize = 0x18;
 
 pub fn handle(
     system: &mut System,
@@ -60,18 +65,27 @@ pub fn handle(
         },
 
         // -- Installed titles -----------------------------------------------
-        // no add-on content or update is installed, a title asking about one
-        // hears it is not there instead of reading an empty description
+        // DLC is still absent. A baked pack update answers GetPatchTitleInfos.
         "am:app" => match command {
             // GetDLCContentInfoCount, FindDLCContentInfos, ListDLCContentInfos,
-            // GetDLCTitleInfos and GetPatchTitleInfos
-            0x1001 | 0x1002 | 0x1003 | 0x1005 | 0x1006 | 0x1009 => {
+            // GetDLCTitleInfos, GetDLCOrLicenseNumTickets
+            0x1001 | 0x1002 | 0x1003 | 0x1005 | 0x1006 => {
                 buffer.reply_error(&mut system.memory, command, TITLE_NOT_FOUND);
                 true
             }
             // ListDataTitleTicketInfos, no tickets
             0x1007 => {
                 buffer.reply(&mut system.memory, command, &[0]);
+                true
+            }
+            // IsDLCTitleInUse — no DLC
+            0x1009 => {
+                buffer.reply(&mut system.memory, command, &[0]);
+                true
+            }
+            // GetPatchTitleInfos
+            0x100D => {
+                reply_patch_title_infos(system, buffer, header);
                 true
             }
             _ => false,
@@ -130,3 +144,80 @@ pub fn handle(
 
 /// the one account's UUID, the same on every run.
 const ACCOUNT_UUID: [u32; 4] = [0x5A61_6B75, 0x726F_4000, 0x8000_0000, 0x0000_0001];
+
+fn reply_patch_title_infos(system: &mut System, buffer: &CommandBuffer, header: Header) {
+    let title_count = buffer.get(&mut system.memory, 2) as usize;
+    let mapped = mapped_buffers(system, buffer, header);
+    let Some(&(_, ids_addr)) = mapped.first() else {
+        buffer.reply_error(&mut system.memory, header.command_id(), TITLE_NOT_FOUND);
+        return;
+    };
+    let Some(&(_, infos_addr)) = mapped.get(1) else {
+        buffer.reply_error(&mut system.memory, header.command_id(), TITLE_NOT_FOUND);
+        return;
+    };
+
+    let Some(update) = system.title_update.as_ref() else {
+        reply_with_mapped(system, buffer, header, TITLE_NOT_FOUND);
+        return;
+    };
+    let update_id = update.update_title_id();
+    let size = update.ncch.content_size;
+    let version = update.version();
+
+    for i in 0..title_count {
+        let mut id_bytes = [0u8; 8];
+        system
+            .memory
+            .read_bytes(ids_addr + (i as u32) * 8, &mut id_bytes);
+        let id = u64::from_le_bytes(id_bytes);
+        if !zakuro_fs::is_update(id) {
+            reply_with_mapped(system, buffer, header, INVALID_TID_IN_LIST);
+            return;
+        }
+        if id != update_id {
+            reply_with_mapped(system, buffer, header, TITLE_NOT_FOUND);
+            return;
+        }
+        let mut info = [0u8; TITLE_INFO_SIZE];
+        info[0..8].copy_from_slice(&id.to_le_bytes());
+        info[8..16].copy_from_slice(&size.to_le_bytes());
+        info[16..18].copy_from_slice(&version.to_le_bytes());
+        // type 0 = CTR
+        system.memory.write_bytes(infos_addr + (i as u32) * TITLE_INFO_SIZE as u32, &info);
+    }
+    reply_with_mapped(system, buffer, header, 0);
+}
+
+fn mapped_buffers(system: &mut System, buffer: &CommandBuffer, header: Header) -> Vec<(u32, u32)> {
+    let mut found = Vec::new();
+    let mut at = 1 + header.normal_params();
+    let end = at + header.translate_params();
+    while at < end {
+        let descriptor = buffer.get(&mut system.memory, at);
+        at += match Descriptor::parse(descriptor) {
+            Descriptor::Handles { count, .. } => 1 + count,
+            Descriptor::MappedBuffer { .. } => {
+                found.push((descriptor, buffer.get(&mut system.memory, at + 1)));
+                2
+            }
+            _ => 2,
+        };
+    }
+    found
+}
+
+fn reply_with_mapped(system: &mut System, buffer: &CommandBuffer, header: Header, result: u32) {
+    let buffers = mapped_buffers(system, buffer, header);
+    let normal = 1u32;
+    buffer.set(
+        &mut system.memory,
+        0,
+        Header::new(header.command_id(), normal, 2 * buffers.len() as u32).0,
+    );
+    buffer.set(&mut system.memory, 1, result);
+    for (i, &(descriptor, address)) in buffers.iter().enumerate() {
+        buffer.set(&mut system.memory, 1 + normal + 2 * i as u32, descriptor);
+        buffer.set(&mut system.memory, 2 + normal + 2 * i as u32, address);
+    }
+}

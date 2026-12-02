@@ -64,6 +64,8 @@ pub fn run(kit: &Kit, events: &(dyn Fn(Event) + Sync)) -> Result<(), String> {
 /// title id, and its C, in dir, with the library it compiles to.
 pub struct Prepared {
     pub game: PathBuf,
+    /// Decrypted title update baked beside the pack, when one was found.
+    pub update: Option<PathBuf>,
     pub id: String,
     pub dir: PathBuf,
     pub sources: Vec<String>,
@@ -78,16 +80,27 @@ impl Prepared {
 
     pub fn save(&self, work: &Path) -> Result<(), String> {
         let mut text = format!("game\t{}\nid\t{}\ndir\t{}\nlibrary\t{}\n", self.game.display(), self.id, self.dir.display(), self.library.display());
+        if let Some(update) = &self.update {
+            text += &format!("update\t{}\n", update.display());
+        }
         self.sources.iter().for_each(|source| text += &format!("source\t{source}\n"));
         std::fs::write(Self::path(work), text).map_err(|e| format!("{}, {e}", Self::path(work).display()))
     }
 
     pub fn load(work: &Path) -> Result<Prepared, String> {
         let text = std::fs::read_to_string(Self::path(work)).map_err(|e| format!("{}, {e}, the game isn't prepared", Self::path(work).display()))?;
-        let mut prepared = Prepared { game: PathBuf::new(), id: String::new(), dir: PathBuf::new(), sources: Vec::new(), library: PathBuf::new() };
+        let mut prepared = Prepared {
+            game: PathBuf::new(),
+            update: None,
+            id: String::new(),
+            dir: PathBuf::new(),
+            sources: Vec::new(),
+            library: PathBuf::new(),
+        };
         for (key, value) in text.lines().filter_map(|line| line.split_once('\t')) {
             match key {
                 "game" => prepared.game = value.into(),
+                "update" => prepared.update = Some(value.into()),
                 "id" => prepared.id = value.into(),
                 "dir" => prepared.dir = value.into(),
                 "library" => prepared.library = value.into(),
@@ -117,6 +130,15 @@ pub fn prepare(kit: &Kit, events: &(dyn Fn(Event) + Sync)) -> Result<Prepared, S
         .and_then(|profile| profile.lines().find_map(|line| line.strip_prefix("name = \"")?.strip_suffix('"').map(str::to_owned)));
     say(format!("== {id} {}", name.as_deref().unwrap_or("(no profile yet)")));
 
+    let baked_update = bake_update(kit, &id, keys.as_ref(), &say)?;
+    let code_rom = match baked_update.as_ref() {
+        Some(update) if update_has_code(update) => {
+            say("== recompiling from the baked title update (.code overlay)".to_owned());
+            update.clone()
+        }
+        _ => game.clone(),
+    };
+
     say("== recompiling the game for the handheld".to_owned());
     // the places the handheld ran the interpreter at, for the build to take,
     // and none of this PC's own
@@ -127,13 +149,20 @@ pub fn prepare(kit: &Kit, events: &(dyn Fn(Event) + Sync)) -> Result<Prepared, S
     }
     let recomp = kit.work.join("recomp").join(&id);
     let overrides = kit.kit.join("titles").join(&id).join("overrides");
-    let generated = build::generate(&game, |_| recomp.clone(), overrides.is_dir().then_some(overrides.as_path()), events)?;
+    let generated = build::generate(&code_rom, |_| recomp.clone(), overrides.is_dir().then_some(overrides.as_path()), events)?;
     if let Some(parts) = generated.title.mii_parts() {
         std::fs::write(generated.dir.join("CFL_Res.dat"), parts).map_err(|error| format!("could not write the Mii parts, {error}"))?;
         say("the game carries the console's Mii parts, kept for Mii heads (experimental)".to_owned());
     }
     let library = generated.dir.join(recomp_abi::library_name(generated.title.program_id()));
-    let prepared = Prepared { game, id, dir: generated.dir, sources: generated.sources, library };
+    let prepared = Prepared {
+        game,
+        update: baked_update,
+        id,
+        dir: generated.dir,
+        sources: generated.sources,
+        library,
+    };
     prepared.save(kit.work)?;
     Ok(prepared)
 }
@@ -242,8 +271,21 @@ pub fn finish(kit: &Kit, prepared: &Prepared, events: &(dyn Fn(Event) + Sync)) -
     }
     drop(from);
     std::fs::rename(&part, &target).map_err(|e| at(&target, e))?;
+    if let Some(update) = &prepared.update {
+        say("== copying the baked title update".to_owned());
+        copy(update, &games.join("update.cia"))?;
+        let stamp = format!(
+            "title={}\nsource={}\n",
+            update_title_id(update).unwrap_or_else(|_| "unknown".into()),
+            update.display()
+        );
+        std::fs::write(games.join("update.txt"), stamp).map_err(|e| at(&games.join("update.txt"), e))?;
+    } else {
+        let _ = std::fs::remove_file(games.join("update.cia"));
+        let _ = std::fs::remove_file(games.join("update.txt"));
+    }
     // the unpacked and decrypted copies, up to a card's size each
-    for name in ["game.cci", "game.cia", "game.3ds", "game.decrypted.3ds"] {
+    for name in ["game.cci", "game.cia", "game.3ds", "game.decrypted.3ds", "update.cia", "update.raw"] {
         let _ = std::fs::remove_file(kit.work.join(name));
     }
     let kept = games.join("vertex");
@@ -279,6 +321,164 @@ fn stripped(from: &Path, to: &Path) -> Result<(), String> {
         std::fs::create_dir_all(parent).map_err(|e| format!("{}, {e}", parent.display()))?;
     }
     if strip.status().is_ok_and(|s| s.success()) { Ok(()) } else { copy(from, to) }
+}
+
+/// Look for a title-update dump beside the base ROM (or already in a pack).
+fn find_update_rom(rom: &Path) -> Option<PathBuf> {
+    let parent = rom.parent()?;
+    let stem = rom.file_stem()?.to_string_lossy();
+    let names = [
+        format!("{stem}.update.cia"),
+        format!("{stem}.update.zcia"),
+        "update.cia".into(),
+        "update.zcia".into(),
+    ];
+    names.into_iter().map(|name| parent.join(name)).find(|path| path.is_file())
+}
+
+/// Decrypt/unpack an update CIA into `work/update.cia` for the pack.
+fn bake_update(
+    kit: &Kit,
+    base_id: &str,
+    keys: Option<&Keys>,
+    say: &dyn Fn(String),
+) -> Result<Option<PathBuf>, String> {
+    let Some(found) = find_update_rom(kit.rom) else {
+        return Ok(None);
+    };
+    say(format!("== baking title update from {}", found.display()));
+    let base = u64::from_str_radix(base_id, 16)
+        .map_err(|_| format!("bad title id {base_id}"))?;
+    let baked = kit.work.join("update.cia");
+    let extension = found
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    let mut source = found.clone();
+    if extension == "zcia" {
+        // Reuse the Z3DS path via a side name so we do not clobber game.3ds.
+        let zstd_out = kit.work.join("update.raw");
+        say("== decompressing the .zcia (Z3DS)".to_owned());
+        source = unpack_z3ds(&found, &zstd_out)?;
+    }
+    if source.extension().is_some_and(|e| e.eq_ignore_ascii_case("cia"))
+        || encrypted(&source).unwrap_or(false)
+    {
+        say("== decrypting the title update".to_owned());
+        decrypt::decrypt(&source, &baked, keys)?;
+    } else {
+        copy(&source, &baked)?;
+    }
+    let update_id = update_title_id(&baked)?;
+    let update_num = u64::from_str_radix(&update_id, 16)
+        .map_err(|_| format!("bad update title id {update_id}"))?;
+    if (update_num & 0xFFFF_FFFF) != (base & 0xFFFF_FFFF) {
+        return Err(format!(
+            "update {update_id} does not match base game {base_id}"
+        ));
+    }
+    if update_num >> 32 != 0x0004_000E {
+        return Err(format!(
+            "{} is not a title update (expected title id 0004000E…)",
+            found.display()
+        ));
+    }
+    say(format!("== update {update_id} matched base {base_id}"));
+    Ok(Some(baked))
+}
+
+fn unpack_z3ds(rom: &Path, out: &Path) -> Result<PathBuf, String> {
+    use std::io::{BufRead, Read, Seek};
+    use ruzstd::decoding::errors::{FrameDecoderError, ReadFrameHeaderError};
+    let mut data = std::fs::File::open(rom).map_err(|e| format!("{}, {e}", rom.display()))?;
+    let mut head = [0u8; 32];
+    data.read_exact(&mut head).map_err(|_| "the Z3DS header is cut short")?;
+    let skip = u16::from_le_bytes([head[10], head[11]]) as u64
+        + u32::from_le_bytes(head[12..16].try_into().unwrap()) as u64;
+    let size = u64::from_le_bytes(head[24..32].try_into().unwrap());
+    data.seek(std::io::SeekFrom::Start(skip))
+        .map_err(|e| format!("{}, {e}", rom.display()))?;
+    let mut data = std::io::BufReader::new(data);
+    let mut file = std::fs::File::create(out).map_err(|e| format!("{}, {e}", out.display()))?;
+    let failed = |e: std::io::Error| format!("decompressing, {e}");
+    let mut written = 0;
+    while !data.fill_buf().map_err(failed)?.is_empty() {
+        let skipped = match ruzstd::decoding::StreamingDecoder::new(&mut data) {
+            Ok(mut frame) => {
+                written += std::io::copy(&mut frame, &mut file).map_err(failed)?;
+                0
+            }
+            Err(FrameDecoderError::ReadFrameHeaderError(ReadFrameHeaderError::SkipFrame {
+                length,
+                ..
+            })) => length as u64,
+            Err(e) => return Err(format!("the Z3DS data, {e}")),
+        };
+        std::io::copy(&mut (&mut data).take(skipped), &mut std::io::sink()).map_err(failed)?;
+    }
+    if size != 0 && written != size {
+        return Err(format!(
+            "the Z3DS game came out {written} bytes, its header says {size}"
+        ));
+    }
+    Ok(out.to_path_buf())
+}
+
+fn update_has_code(update: &Path) -> bool {
+    crate::rom::Title::load(update).is_ok()
+}
+
+/// Title id from an update image (CIA / NCSD / NCCH), 16 hex digits.
+fn update_title_id(update: &Path) -> Result<String, String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = std::fs::File::open(update).map_err(|e| format!("{}, {e}", update.display()))?;
+    let mut start = [0u8; 0x200];
+    file.read_exact(&mut start).map_err(|_| format!("{} is cut short", update.display()))?;
+    let ncch_at = if &start[0x100..0x104] == b"NCSD" {
+        u32::from_le_bytes(start[0x120..0x124].try_into().unwrap()) as u64 * 0x200
+    } else if &start[0x100..0x104] == b"NCCH" {
+        0
+    } else if u32::from_le_bytes(start[0..4].try_into().unwrap()) == 0x2020 {
+        // CIA: walk to content 0 like rom::cia_executable, enough for the id.
+        return cia_update_title_id(update);
+    } else {
+        return Err(format!("{} is not an update image", update.display()));
+    };
+    let mut ncch = [0u8; 0x200];
+    file.seek(SeekFrom::Start(ncch_at))
+        .and_then(|_| file.read_exact(&mut ncch))
+        .map_err(|_| "the update NCCH is cut short".to_owned())?;
+    if &ncch[0x100..0x104] != b"NCCH" {
+        return Err("the update has no NCCH header".into());
+    }
+    let id = u64::from_le_bytes(ncch[0x118..0x120].try_into().unwrap());
+    Ok(format!("{id:016X}"))
+}
+
+fn cia_update_title_id(update: &Path) -> Result<String, String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = std::fs::File::open(update).map_err(|e| format!("{}, {e}", update.display()))?;
+    let mut header = [0u8; 0x2020];
+    file.read_exact(&mut header).map_err(|_| format!("{} is cut short", update.display()))?;
+    let align = |n: u64| n.next_multiple_of(0x40);
+    let tmd_offset = align(
+        align(align(0x2020) + u32::from_le_bytes(header[0x08..0x0C].try_into().unwrap()) as u64)
+            + u32::from_le_bytes(header[0x0C..0x10].try_into().unwrap()) as u64,
+    );
+    let tmd_size = u32::from_le_bytes(header[0x10..0x14].try_into().unwrap()) as usize;
+    let mut tmd = vec![0u8; tmd_size];
+    file.seek(SeekFrom::Start(tmd_offset))
+        .and_then(|_| file.read_exact(&mut tmd))
+        .map_err(|_| "the update TMD is cut short".to_owned())?;
+    let signature = match u32::from_be_bytes(tmd[..4].try_into().unwrap()) & 0xFFFF {
+        0x0000 | 0x0003 => 0x240,
+        0x0001 | 0x0004 => 0x140,
+        0x0002 | 0x0005 => 0x80,
+        _ => return Err("the update TMD has an unknown signature".into()),
+    };
+    let id = u64::from_be_bytes(tmd[signature + 0x4C..signature + 0x54].try_into().unwrap());
+    Ok(format!("{id:016X}"))
 }
 
 /// the game itself, decrypted into work when it is a .cia or still

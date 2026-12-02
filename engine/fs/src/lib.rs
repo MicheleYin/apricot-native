@@ -10,6 +10,8 @@ pub mod ncsd;
 mod reader;
 pub mod romfs;
 pub mod romfs_build;
+pub mod title_id;
+pub mod update;
 
 use std::path::{Path, PathBuf};
 
@@ -20,6 +22,8 @@ pub use exefs::ExeFs;
 pub use ncch::{n3ds_application_memory, CodeSetInfo, ExHeader, MemoryType, NcchHeader, SystemMode};
 pub use ncsd::Ncsd;
 pub use romfs::RomFs;
+pub use title_id::{base_id, is_update, update_id, update_matches_base};
+pub use update::TitleUpdate;
 
 #[derive(Debug, thiserror::Error)]
 pub enum FsError {
@@ -50,6 +54,11 @@ pub enum FsError {
 
     #[error("this .cia is {0}, not a game")]
     NotAGame(&'static str),
+
+    #[error(
+        "update title {update:016X} does not match base game {base:016X}"
+    )]
+    UpdateMismatch { update: u64, base: u64 },
 
     #[error("malformed CIA: {0}")]
     BadCia(&'static str),
