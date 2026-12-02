@@ -177,7 +177,7 @@ final class PauseMenu {
         }
         if (secondAvailable) {
             return "Secondary Off: Screen layout and Aspect ratio shape this panel. "
-                    + "The companion stays black so Android does not mirror this screen. "
+                    + "Any unused second display stays black so Android does not mirror. "
                     + "Stretch panels is ready for when you enable the companion. "
                     + "Render resolution needs a restart.";
         }
@@ -381,8 +381,9 @@ final class PauseMenu {
                                 id,
                                 choiceValues.get(which));
                         if (ok) {
+                            String screensApplied = null;
                             if ("global:screens".equals(id)) {
-                                applyScreensLive(activity, choiceValues.get(which));
+                                screensApplied = applyScreensLive(activity, choiceValues.get(which));
                             }
                             changed.set(true);
                             selected[0] = which;
@@ -392,13 +393,9 @@ final class PauseMenu {
                             if (needsRestart && requestRestart != null) {
                                 requestRestart.run();
                             } else if ("global:screens".equals(id) && action != null && done != null) {
-                                String mode = choiceValues.get(which);
-                                String toast = "off".equals(mode) || "both".equals(mode)
-                                        ? "Secondary off — both on main, companion black"
-                                        : "top".equals(mode)
-                                                ? "Top screen on the secondary display"
-                                                : "Bottom screen on the secondary display";
-                                Toast.makeText(activity, toast, Toast.LENGTH_SHORT).show();
+                                Toast.makeText(activity,
+                                        screensToast(choiceValues.get(which), screensApplied),
+                                        Toast.LENGTH_SHORT).show();
                                 // Close so layout::shown reloads with/without second_window.
                                 finish(ACTION_CHANGED, action, done);
                             }
@@ -415,21 +412,33 @@ final class PauseMenu {
     }
 
     /**
-     * Match Azahar secondary: Off blanks the companion / virtual mirror sink
-     * (both 3DS screens on main); Bottom/Top show game content on a device
-     * Screen-2 when one exists, otherwise blank any virtual sink so Android
-     * cannot mirror main onto it.
+     * Azahar secondary via {@link SecondScreen#applySecondary}: content on a
+     * device companion when Bottom/Top and one exists; otherwise blank any
+     * mirror sink (device or virtual/overlay) so Android cannot mirror main.
+     *
+     * @return {@code content}, {@code blank}, or {@code none}
      */
-    private static void applyScreensLive(Game activity, String value) {
-        if ("off".equals(value) || "both".equals(value)) {
-            if (!SecondScreen.blank(activity)) {
-                SecondScreen.hide();
-            }
-        } else if (DisplayScreens.available(activity)) {
-            SecondScreen.show(activity);
-        } else if (!SecondScreen.blank(activity)) {
-            SecondScreen.hide();
+    private static String applyScreensLive(Game activity, String value) {
+        boolean wantContent = !"off".equals(value) && !"both".equals(value);
+        return SecondScreen.applySecondary(activity, wantContent);
+    }
+
+    /** Toast that matches what {@link #applyScreensLive} actually did. */
+    private static String screensToast(String mode, String applied) {
+        if ("off".equals(mode) || "both".equals(mode)) {
+            return "blank".equals(applied)
+                    ? "Secondary off — both on main; unused second display black"
+                    : "Secondary off — both screens on main";
         }
+        if ("content".equals(applied)) {
+            return "top".equals(mode)
+                    ? "Top screen on the secondary display"
+                    : "Bottom screen on the secondary display";
+        }
+        if ("blank".equals(applied)) {
+            return "No device companion — second display blank (not mirrored)";
+        }
+        return "No second display — both screens on main";
     }
 
     private static String displayValue(boolean follows, List<String> choiceLabels,

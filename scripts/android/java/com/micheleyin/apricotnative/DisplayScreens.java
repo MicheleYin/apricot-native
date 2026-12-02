@@ -18,9 +18,11 @@ import java.util.Map;
 /**
  * Which display is which for Pocket's second screen: the launcher overview and the
  * in-game 3DS bottom panel. Presentation displays are listed first (AYN Thor Screen-2
- * often appears only there), then the plain list. Game content uses only
- * {@link ScreenRole#DEVICE} screens. {@link #blankFor} also covers public virtual /
- * overlay sinks so Secondary Off (or a missing companion) can block Android mirroring.
+ * often appears only there), then the plain list. Game content
+ * ({@link SecondScreen#show}) uses only {@link ScreenRole#DEVICE} screens.
+ * {@link #blankFor} also covers public virtual / overlay sinks so
+ * {@link SecondScreen#applySecondary} can block Android mirroring when content
+ * is not using a companion.
  */
 final class DisplayScreens {
     private static final String TAG = "PocketNative";

@@ -14,21 +14,21 @@ import android.view.Window;
 import android.view.WindowManager;
 
 /**
- * One of the 3DS's screens on the handheld's second display, the bottom one
- * on the RG DS / AYN Thor Screen-2: a Presentation holding a SurfaceView, whose
- * surface the renderer draws into and whose touches go to the 3DS's touch screen.
- * Only a {@link ScreenRole#DEVICE} display is used — never a TV or cast target.
- * The native methods are registered by android/src/lib.rs.
+ * In-game ownership of a second Android display (Thor Screen-2, RG DS bottom,
+ * emulator / overlay sinks). Native methods are registered by android/src/lib.rs.
  * <p>
- * When Secondary display is Off — or the device has only a virtual / overlay
- * second display — {@link #blank} owns that panel with a solid black view.
- * Otherwise Android mirrors the activity onto it (Thor Screen-2, emulator
- * extras, {@code overlay_display_devices}). Blank uses no SurfaceView, so the
- * renderer keeps {@code second_window} off and lays both screens out on main.
- * <p>
- * A Presentation outlives its activity's stop, so Home / another app in front
- * must explicitly free Screen-2 ({@link #away}) and restore it when the game
- * returns ({@link #back}) — Peanuts {@code Companion.away} / {@code back}.
+ * One policy covers physical and virtual seconds:
+ * <ul>
+ *   <li>{@link #MODE_CONTENT} — SurfaceView on a {@link ScreenRole#DEVICE}
+ *       companion; the renderer draws one 3DS screen there.</li>
+ *   <li>{@link #MODE_BLANK} — solid black, no SurfaceView, on a device companion
+ *       <em>or</em> a public virtual/overlay sink. Blocks Android from mirroring
+ *       the activity onto that panel while both 3DS screens stay on main.</li>
+ *   <li>{@link #MODE_OFF} — Presentation gone (destroy / leave to Android).</li>
+ * </ul>
+ * Prefer {@link #applySecondary} from pause and startup so those paths stay
+ * aligned. A Presentation outlives activity stop, so Home must {@link #away}
+ * and {@link #back} (Peanuts Companion).
  */
 public final class SecondScreen implements SurfaceHolder.Callback, View.OnTouchListener {
     static native void surfaceReady(Surface surface);
@@ -37,33 +37,50 @@ public final class SecondScreen implements SurfaceHolder.Callback, View.OnTouchL
 
     static native void touched(boolean pressed, float x, float y, int width, int height);
 
-    /** No Presentation (fully leave Screen-2 to Android). */
+    /** No Presentation (fully leave the second display to Android). */
     private static final int MODE_OFF = 0;
-    /** SurfaceView for one 3DS screen (Secondary Bottom / Top). */
+    /** SurfaceView for one 3DS screen on a device companion. */
     private static final int MODE_CONTENT = 1;
-    /** Solid black, no native surface (Secondary Off — block system mirror). */
+    /** Solid black, no native surface — block system mirroring. */
     private static final int MODE_BLANK = 2;
 
     /** kept so that it is not collected while it shows. */
     private static Presentation shown;
 
-    /** What this run wants on Screen-2; survives {@link #away}. */
+    /** What this run wants on the second display; survives {@link #away}. */
     private static int desired = MODE_OFF;
 
-    /** Game activity is stopped (Home / other app); Presentation is off Screen-2. */
+    /** Game activity is stopped (Home / other app); Presentation is off. */
     private static boolean away;
 
     /**
-     * Whether the content SurfaceView Presentation is up (Secondary Bottom/Top).
-     * Blank (Secondary Off) returns false so Picture settings treat dual as off.
+     * Whether the content SurfaceView is up. Blank returns false so Picture
+     * settings treat dual as off.
      */
     public static boolean isShowing() {
         return shown != null && desired == MODE_CONTENT;
     }
 
     /**
-     * Fully releases Screen-2 (destroy / leave to Android). Prefer {@link #blank}
-     * for Secondary → Off so the system does not mirror the main panel.
+     * Shared Secondary policy for pause toggles and game startup.
+     *
+     * @param wantContent true for Bottom/Top (device companion); false for Off
+     * @return {@code "content"}, {@code "blank"}, or {@code "none"}
+     */
+    public static String applySecondary(Activity activity, boolean wantContent) {
+        if (wantContent && DisplayScreens.available(activity) && show(activity)) {
+            return "content";
+        }
+        if (blank(activity)) {
+            return "blank";
+        }
+        hide();
+        return "none";
+    }
+
+    /**
+     * Fully releases the second display (destroy / leave to Android). Prefer
+     * {@link #applySecondary}{@code (…, false)} so unused sinks stay blank.
      */
     public static void hide() {
         desired = MODE_OFF;
@@ -72,18 +89,15 @@ public final class SecondScreen implements SurfaceHolder.Callback, View.OnTouchL
     }
 
     /**
-     * Own the companion (or a virtual / overlay mirror sink) with solid black
-     * so Android cannot mirror the activity onto it. Used for Secondary Off and
-     * when there is no device Screen-2 for game content.
+     * Own a mirror sink with solid black (device companion, virtual, or overlay).
      */
     public static boolean blank(final Activity activity) {
         return present(activity, MODE_BLANK);
     }
 
     /**
-     * Game left the foreground ({@code Game.onStop}): take the companion off
-     * Screen-2 so Home or another app can use it. Peanuts {@code Companion.away}:
-     * a Presentation is not closed by its activity stopping.
+     * Game left the foreground ({@code Game.onStop}): take the Presentation off
+     * so Home or another app can use the display. Peanuts {@code Companion.away}.
      */
     public static void away() {
         away = true;
@@ -95,8 +109,8 @@ public final class SecondScreen implements SurfaceHolder.Callback, View.OnTouchL
     }
 
     /**
-     * Game is in front again ({@code Game.onStart}): restore content or blank
-     * when this run still wants Screen-2. Peanuts {@code Companion.back}.
+     * Game is in front again ({@code Game.onStart}): restore content or blank.
+     * Peanuts {@code Companion.back}.
      */
     public static void back(Activity activity) {
         if (!away) {
@@ -113,9 +127,7 @@ public final class SecondScreen implements SurfaceHolder.Callback, View.OnTouchL
     }
 
     /**
-     * Shows one 3DS screen on the first device-owned display that is not the
-     * activity's, from the activity's own thread, and says whether there was
-     * such a display.
+     * Shows one 3DS screen on the first device-owned second display.
      */
     public static boolean show(final Activity activity) {
         return present(activity, MODE_CONTENT);
@@ -148,8 +160,6 @@ public final class SecondScreen implements SurfaceHolder.Callback, View.OnTouchL
                 if (mode == MODE_BLANK) {
                     View black = new View(presentation.getContext());
                     black.setBackgroundColor(Color.BLACK);
-                    // Swallow touches so the mirrored Android launcher cannot
-                    // sit under a pass-through; blank owns the panel alone.
                     black.setOnTouchListener(new View.OnTouchListener() {
                         @Override
                         public boolean onTouch(View v, MotionEvent event) {
@@ -167,7 +177,6 @@ public final class SecondScreen implements SurfaceHolder.Callback, View.OnTouchL
                 presentation.setCancelable(false);
                 Window window = presentation.getWindow();
                 if (window != null) {
-                    // touchable, but never taking the buttons from the game
                     window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                             | WindowManager.LayoutParams.FLAG_FULLSCREEN
                             | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
