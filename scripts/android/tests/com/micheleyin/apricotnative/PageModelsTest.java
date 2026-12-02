@@ -205,8 +205,26 @@ public final class PageModelsTest {
             for (PageModels.Item row : section.items) {
                 check(row.description != null && !row.description.trim().isEmpty(),
                         section.id + "/" + row.id + " needs a second-display description");
+                if (row instanceof PageModels.Setting) {
+                    check(!SettingsDefaults.forItem(row).isEmpty(),
+                            section.id + "/" + row.id + " needs a second-display default");
+                }
             }
         }
+        check(SettingsDefaults.forItem(item(sections, "display", "resolution"))
+                        .contains("2x"),
+                "resolution explains its device-dependent app default");
+        check(SettingsDefaults.forItem(item(sections, "advanced", "advanced:third_core"))
+                        .equals("On"),
+                "advanced defaults include the New 3DS third core");
+        check(SettingsDefaults.forItem(item(sections, "advanced", "advanced:fast"))
+                        .equals("On")
+                        && SettingsDefaults.forItem(
+                                item(sections, "advanced", "advanced:skip_bottom"))
+                                .contains("standard devices"),
+                "advanced defaults match the host defaults, including device-dependent ones");
+        check(SettingsDefaults.forItem(item(sections, "app", "theme")).equals("Classic"),
+                "theme explains its app default");
         check(item(sections, "system", "edit-console-name") instanceof PageModels.Action
                 && item(sections, "system", "edit-console-name").description.equals("Current name: Player"),
                 "3DS console name is editable from global settings");

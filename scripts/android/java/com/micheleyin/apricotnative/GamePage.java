@@ -254,6 +254,11 @@ final class GamePage {
         return area == null ? (areaId == null ? "" : areaId) : area.title;
     }
 
+    static String areaDescription(String areaId) {
+        GameAreas3ds.Area area = GameAreas3ds.area(areaId);
+        return area == null ? "" : area.line;
+    }
+
     static View create(Context context, Model model, Callbacks callbacks) {
         LinearLayout shell = new LinearLayout(context);
         shell.setOrientation(LinearLayout.VERTICAL);

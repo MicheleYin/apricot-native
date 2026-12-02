@@ -64,6 +64,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -162,7 +163,7 @@ public final class Launcher extends Activity {
     private FrameLayout devicePage;
     private FrameLayout toolbarHost;
     private Button settingsButton;
-    private ImageView screensOffButton;
+    private View screensOffButton;
     private View.OnClickListener settingsAction;
     private boolean resumedBefore;
     private AlertDialog gameSettingsDialog;
@@ -185,6 +186,7 @@ public final class Launcher extends Activity {
     private final Map<String, GameSettingInfo> gameSettingsRows = new LinkedHashMap<>();
     private final Map<String, String> gameSettingsFirstRow = new LinkedHashMap<>();
     private File activeGamePageFolder;
+    private String activeGameAreaId;
     private String activeGameSettingsArea = GamePage.AREA_PROFILE_OPTIONS;
     private GamePage.Model activeGamePageModel;
     private GamePage.Callbacks activeGamePageCallbacks;
@@ -265,6 +267,26 @@ public final class Launcher extends Activity {
                     @Override public void onFilterChanged(int filter) {
                         libraryFilter = filter;
                         updateGameList();
+                    }
+
+                    @Override public void onSortChanged(String sort) {
+                        prefs().edit().putString("library_sort",
+                                LibrarySort.MODES[LibrarySort.index(sort)]).apply();
+                        updateGameList();
+                    }
+
+                    @Override public void onViewChanged(int view) {
+                        prefs().edit().putString("library_view", HomeViews.key(view)).apply();
+                        updateGameList();
+                    }
+
+                    @Override public void onZoomChanged(int view, int zoom) {
+                        prefs().edit().putInt("library_zoom_" + HomeViews.key(view), zoom).apply();
+                        updateGameList();
+                    }
+
+                    @Override public void onBuildAll() {
+                        buildAllFromHome();
                     }
 
                     @Override public void onGameSelected(String gameId) {
@@ -350,13 +372,23 @@ public final class Launcher extends Activity {
                 });
         gamesPage = libraryPage.view();
         body.addView(gamesPage);
+        showLibraryChrome();
         devicePage = new FrameLayout(this);
         devicePage.setVisibility(View.GONE);
         body.addView(devicePage);
         root.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
-        screensOffButton = PocketUi.iconButton(this, "pi_screens_cover",
-                "Screens off while a build runs", PocketUi.Kind.QUIET, v -> showScreensOff());
+        LinearLayout screensOffAction = new LinearLayout(this);
+        screensOffAction.setOrientation(LinearLayout.VERTICAL);
+        screensOffAction.setGravity(Gravity.CENTER_HORIZONTAL);
+        screensOffAction.addView(PocketUi.iconButton(this, "pi_screens_cover",
+                "Screens off while a build runs", PocketUi.Kind.QUIET, v -> showScreensOff()));
+        TextView screensOffLabel = PocketUi.text(this, "Screens off", 10,
+                PocketUi.accentColor(this), 700);
+        screensOffLabel.setGravity(Gravity.CENTER);
+        screensOffLabel.setSingleLine(true);
+        screensOffAction.addView(screensOffLabel);
+        screensOffButton = screensOffAction;
         screensOffButton.setVisibility(View.GONE);
         ScreensOff.setAfterHide(() -> runOnUiThread(this::updateLauncherSecondDisplay));
 
@@ -403,6 +435,7 @@ public final class Launcher extends Activity {
     private void refreshPadChrome() {
         runOnUiThread(() -> {
             if (libraryPage != null) libraryPage.refreshKeyBar();
+            if (launcherSecondDisplay != null) launcherSecondDisplay.refreshPadGlyphs();
             if (gameOverviewVisible && activeGamePageFolder != null) {
                 renderGameOverview();
             }
@@ -777,45 +810,50 @@ public final class Launcher extends Activity {
         }
     }
 
-    private void styleLibraryFilter(TextView button, boolean selected) {
-        int fill = selected ? PocketUi.bananaColor() : PocketUi.tonalSurfaceColor(this);
-        button.setSelected(selected);
-        button.setTextColor(selected ? PocketUi.onBananaColor() : PocketUi.textColor(this));
-        button.setMinHeight(dp(PocketUi.CONTROL_MIN));
-        button.setPadding(dp(18), 0, dp(18), 0);
-        button.setBackground(PocketUi.ripple(this,
-                PocketUi.round(this, fill, PocketUi.RADIUS_CONTROL, 0, 0)));
-    }
-
-    private void styleLibraryFilterChips() {
-        if (!(libraryPage.view() instanceof ViewGroup)) return;
-        ViewGroup root = (ViewGroup) libraryPage.view();
-        ViewGroup filters = null;
-        for (int i = 0; i < root.getChildCount(); i++) {
-            View child = root.getChildAt(i);
-            if (child instanceof ViewGroup && "library-filters".equals(child.getTag())) {
-                filters = (ViewGroup) child;
-                break;
-            }
-        }
-        if (filters == null) return;
-        for (int i = 0; i < filters.getChildCount(); i++) {
-            View child = filters.getChildAt(i);
-            if (child instanceof TextView) {
-                Object tag = child.getTag();
-                int filterId = tag instanceof Integer ? (Integer) tag : i;
-                styleLibraryFilter((TextView) child, filterId == libraryFilter);
-            }
-        }
-    }
-
-    /** Filter by readiness and keep the library alphabetic. */
+    /** Build the Home view model from readiness, search, history, and saved sort choices. */
     private void updateGameList() {
         if (libraryPage == null) {
             return;
         }
+        File playLedgerFile = new File(getFilesDir(), "apricot-play-ledger.tsv");
+        Map<String, PlayLedger.Stats> playStats;
+        boolean historyReadable = true;
+        try {
+            playStats = PlayLedger.read(playLedgerFile);
+        } catch (IOException error) {
+            android.util.Log.w("ApricotNative", "Could not read play history", error);
+            playStats = new HashMap<>();
+            historyReadable = false;
+        }
+        boolean historyChanged = false;
+        long historyNow = System.currentTimeMillis();
         boolean showBuilding = isBuildProgressVisible();
         if (!showBuilding && libraryFilter == LibraryReadiness.FILTER_BUILDING) {
+            libraryFilter = LibraryReadiness.FILTER_ALL;
+        }
+        int readyTotal = 0;
+        int buildNeededTotal = 0;
+        int buildAllTotal = 0;
+        for (File folder : games) {
+            if (isLibraryGameBuilding(folder.getName())) continue;
+            boolean ready = LibraryReadiness.ready(folder, codeFor(folder.getName()));
+            if (ready) readyTotal++;
+            else buildNeededTotal++;
+            if (new File(folder, "game.3ds").isFile()
+                    && (!ready || builtWith(folder).isEmpty() || gameNeedsAppUpdate(folder))) {
+                buildAllTotal++;
+            }
+        }
+        for (File rom : looseDumps) {
+            if (!isLibraryGameBuilding(dumpBuildKey(rom))) {
+                buildNeededTotal++;
+                if (GameLibraryScan.isSupportedRom(rom)) buildAllTotal++;
+            }
+        }
+        int buildingTotal = showBuilding ? Math.max(1, buildTargetKeys.size()) : 0;
+        if ((libraryFilter == LibraryReadiness.FILTER_READY && readyTotal == 0)
+                || (libraryFilter == LibraryReadiness.FILTER_BUILD_NEEDED
+                        && buildNeededTotal == 0)) {
             libraryFilter = LibraryReadiness.FILTER_ALL;
         }
         String query = libraryQuery.trim().toLowerCase(Locale.ROOT);
@@ -850,30 +888,9 @@ public final class Launcher extends Activity {
             }
             displayedDumps.add(rom);
         }
-        Collections.sort(displayedGames, (a, b) -> {
-            boolean aBuilding = isLibraryGameBuilding(a.getName());
-            boolean bBuilding = isLibraryGameBuilding(b.getName());
-            if (aBuilding != bBuilding) {
-                return aBuilding ? -1 : 1;
-            }
-            int order = name(a).compareToIgnoreCase(name(b));
-            return order != 0 ? order : a.getName().compareToIgnoreCase(b.getName());
-        });
-        Collections.sort(displayedDumps, (a, b) -> {
-            boolean aBuilding = isLibraryGameBuilding(dumpBuildKey(a));
-            boolean bBuilding = isLibraryGameBuilding(dumpBuildKey(b));
-            if (aBuilding != bBuilding) {
-                return aBuilding ? -1 : 1;
-            }
-            return dumpTitle(a).compareToIgnoreCase(dumpTitle(b));
-        });
-        int readyCount = 0;
         List<LibraryPage.GameItem> items = new ArrayList<>();
         for (File folder : displayedGames) {
             boolean ready = LibraryReadiness.ready(folder, codeFor(folder.getName()));
-            if (ready) {
-                readyCount++;
-            }
             String built = builtWith(folder);
             boolean buildingGame = isLibraryGameBuilding(folder.getName());
             boolean queued = buildingGame && !isActiveBuildTarget(folder.getName());
@@ -906,9 +923,16 @@ public final class Launcher extends Activity {
             } else {
                 status = "Ready · update available · built with " + built;
             }
+            PlayLedger.Stats stats = playStats.get(folder.getName().toUpperCase(Locale.ROOT));
+            if (stats == null || stats.addedAt == 0) {
+                stats = PlayLedger.rememberAdded(playStats, folder.getName(),
+                        folder.lastModified(), historyNow);
+                historyChanged = true;
+            }
             items.add(new LibraryPage.GameItem(folder.getName(), name(folder), status,
                     new File(folder, "icon.png").getPath(), ready, buildingGame, queued,
-                    percent, detail, queuePlace));
+                    percent, detail, queuePlace, stats == null ? 0 : stats.lastPlayed,
+                    stats.addedAt, stats.playTime));
         }
         for (File rom : displayedDumps) {
             String key = dumpBuildKey(rom);
@@ -937,12 +961,37 @@ public final class Launcher extends Activity {
                 status = "Build needed";
                 detail = "Original dump · tap to build into packs";
             }
+            PlayLedger.Stats stats = playStats.get(key.toUpperCase(Locale.ROOT));
+            if (stats == null || stats.addedAt == 0) {
+                stats = PlayLedger.rememberAdded(playStats, key, rom.lastModified(), historyNow);
+                historyChanged = true;
+            }
             items.add(new LibraryPage.GameItem(key, dumpTitle(rom), status, null,
-                    false, buildingDump, queued, percent, detail, queuePlace));
+                    false, buildingDump, queued, percent, detail, queuePlace,
+                    stats.lastPlayed, stats.addedAt, stats.playTime));
         }
+        if (historyChanged && historyReadable) {
+            try {
+                PlayLedger.write(playLedgerFile, playStats);
+            } catch (IOException error) {
+                android.util.Log.w("ApricotNative", "Could not save library history", error);
+            }
+        }
+        java.util.Comparator<LibraryPage.GameItem> order = LibrarySort.order(
+                prefs().getString("library_sort", LibrarySort.LAST), item -> item.title,
+                item -> item.lastPlayed, item -> item.addedAt, item -> item.playTime,
+                item -> item.building, item -> item.ready);
+        Collections.sort(items, (left, right) -> {
+            if (left.building && right.building) {
+                if (left.queued != right.queued) return left.queued ? 1 : -1;
+                if (left.queued && left.queuePlace != right.queuePlace) {
+                    return Integer.compare(left.queuePlace, right.queuePlace);
+                }
+            }
+            return order.compare(left, right);
+        });
         int listed = displayedGames.size() + displayedDumps.size();
         int total = games.size() + looseDumps.size();
-        int needBuild = (games.size() - readyCount) + looseDumps.size();
         String count;
         if (filter == LibraryReadiness.FILTER_READY) {
             count = displayedGames.size() + " ready to play · " + total + " total";
@@ -952,7 +1001,7 @@ public final class Launcher extends Activity {
             count = buildingCountLabel();
         } else {
             count = listed + " of " + total + " games · "
-                    + readyCount + " ready · " + needBuild + " need a build"
+                    + readyTotal + " ready · " + buildNeededTotal + " need a build"
                     + (showBuilding ? " · building" : "");
         }
         File root = configuredGameRoot();
@@ -978,9 +1027,23 @@ public final class Launcher extends Activity {
         String folderAction = root == null ? "Choose packs" : "Rescan";
         LibraryPage.BuildProgress pinned = showBuilding ? pinnedBuildProgress() : null;
         boolean setupEmpty = root == null && games.isEmpty() && looseDumps.isEmpty() && !showBuilding;
+        boolean showFilterTabs = LibraryReadiness.showFilterTabs(
+                buildingTotal, readyTotal, buildNeededTotal);
+        int view = HomeViews.fromKey(prefs().getString("library_view", HomeViews.KEYS[0]));
+        int widthDp = getResources().getConfiguration().screenWidthDp;
+        int heightDp = getResources().getConfiguration().screenHeightDp;
+        boolean dock = HomeViews.dock(widthDp, heightDp,
+                getResources().getConfiguration().smallestScreenWidthDp);
+        boolean split = HomeViews.split(view, DisplayScreens.available(this), dock,
+                widthDp, heightDp) && filter != LibraryReadiness.FILTER_BUILDING;
+        int zoom = prefs().getInt("library_zoom_" + HomeViews.key(view), 0);
         libraryPage.render(new LibraryPage.Model(libraryQuery, filter, count, emptyMessage,
-                folderAction, showBuilding, pinned, setupEmpty, items));
-        styleLibraryFilterChips();
+                folderAction, showBuilding, pinned, setupEmpty,
+                view,
+                prefs().getString("library_sort", LibrarySort.LAST),
+                dock, total, buildingTotal, readyTotal, buildNeededTotal, showFilterTabs,
+                buildAllTotal > 0, split, zoom,
+                items));
         if (selectedGame != null && !displayedGames.contains(selectedGame)) {
             selectedGame = null;
         }
@@ -1326,6 +1389,12 @@ public final class Launcher extends Activity {
                     "Export, import, or clear this game's save, and choose its save folder.",
                     "", "", SecondDisplayChrome.BACK_TO_GAME, dimmed);
         }
+        if (activeGameAreaId != null && activeGamePageFolder != null
+                && devicePage.getVisibility() == View.VISIBLE) {
+            return LauncherSecondDisplay.State.explain(GamePage.areaTitle(activeGameAreaId),
+                    name(activeGamePageFolder), GamePage.areaDescription(activeGameAreaId),
+                    "", "", SecondDisplayChrome.BACK_TO_GAME, dimmed);
+        }
         if (gameOverviewVisible && devicePage.getVisibility() == View.VISIBLE
                 && activeGamePageFolder != null) {
             File folder = activeGamePageFolder;
@@ -1377,10 +1446,16 @@ public final class Launcher extends Activity {
         }
         if (devicePage.getVisibility() == View.VISIBLE) {
             if (deviceSettingsPage != null && deviceSettingsPage.atHub()) {
+                PageModels.Section focusedSection = deviceSettingsPage.section(
+                        deviceFocusSectionId);
+                if (focusedSection != null) {
+                    return LauncherSecondDisplay.State.explain(focusedSection.title,
+                            "Settings", focusedSection.summary, "", "", null, dimmed);
+                }
                 return LauncherSecondDisplay.State.explain("Settings",
                         "Choose a section",
                         "Open Library, Storage, Screen, Performance, Controls, 3DS system, App, Help or About.",
-                        "", "", SecondDisplayChrome.settingsPrimaryLabel(true), dimmed);
+                        "", "", null, dimmed);
             }
             int section = Math.max(0, Math.min(deviceSection, DEVICE_SECTIONS.length - 1));
             // SettingsPage path: explain the focused row (Peanuts SettingsPage.explainRow).
@@ -1419,12 +1494,12 @@ public final class Launcher extends Activity {
                         + (root == null ? "Choose a packs folder to scan."
                                 : "Packs folder: " + root.getPath());
             } else {
-                body = "Applies to every game. Apricot Native " + version();
+                body = "Settings for this device.";
             }
             String title = modelSection != null ? modelSection.title : DEVICE_SECTIONS[section];
             return LauncherSecondDisplay.State.explain(title,
                     "Settings", body, "", "",
-                    SecondDisplayChrome.settingsPrimaryLabel(false), dimmed);
+                    null, dimmed);
         }
         if (selectedGame == null) {
             File root = configuredGameRoot();
@@ -1717,6 +1792,7 @@ public final class Launcher extends Activity {
         if (folder == null) return;
         selectedGame = folder;
         activeGamePageFolder = folder;
+        activeGameAreaId = null;
         focusedGameAreaId = "";
         focusedGameActionId = "";
         gamePlayFocused = false;
@@ -1913,6 +1989,7 @@ public final class Launcher extends Activity {
     /** Peanuts Builds page: Now / History over the library body. */
     private void showBuildsPage(String focusId) {
         buildsPageVisible = true;
+        activeGameAreaId = null;
         gameOverviewVisible = false;
         gameSettingsPageVisible = false;
         gameSavesPageVisible = false;
@@ -2239,6 +2316,7 @@ public final class Launcher extends Activity {
             }
             activeGamePageFolder = folder;
             activeGameSettingsArea = areaId;
+            activeGameAreaId = null;
             gameSettingsFocusFolder = folder;
             activeGamePageFolder = folder;
             gameOverviewVisible = false;
@@ -2388,6 +2466,7 @@ public final class Launcher extends Activity {
 
     private void showLegacyGameSettingsFallback(File folder, String areaId) {
         activeGamePageFolder = folder;
+        activeGameAreaId = null;
         gameOverviewVisible = false;
         gameSettingsPageVisible = true;
         gameSavesPageVisible = false;
@@ -3555,6 +3634,42 @@ public final class Launcher extends Activity {
         showGameAreaPage(folder, GamePage.AREA_HELP, content);
     }
 
+    private void showGameAreaPage(File folder, String areaId, View content) {
+        if (folder == null || areaId == null || content == null) return;
+        if (activeGamePageModel == null || !folder.getName().equals(activeGamePageModel.id)) {
+            activeGamePageFolder = folder;
+            activeGamePageModel = gamePageModel(folder);
+            activeGamePageCallbacks = gamePageCallbacks(folder);
+        }
+        activeGamePageFolder = folder;
+        activeGameAreaId = areaId;
+        activeGameSettingsArea = areaId;
+        gameOverviewVisible = false;
+        gameSettingsPageVisible = true;
+        gameSavesPageVisible = GamePage.AREA_SAVES.equals(areaId);
+        deviceSettingsPage = null;
+        gamesPage.setVisibility(View.GONE);
+        devicePage.setVisibility(View.VISIBLE);
+        focusedGameAreaId = "";
+        focusedGameActionId = "";
+        gamePlayFocused = false;
+        showBackChrome(name(folder), () -> showGameDetails(folder));
+        View page = GamePage.areaPage(this, activeGamePageModel, activeGamePageCallbacks,
+                areaId, content, gameSettingsPage != null,
+                () -> showGameDetails(folder));
+        devicePage.removeAllViews();
+        devicePage.addView(page, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        PocketUi.enter(page);
+        page.post(() -> {
+            View contentRoot = GamePage.areaContent(page);
+            View focus = contentRoot == null ? null : firstFocusable(contentRoot);
+            if (focus == null) focus = firstFocusable(page);
+            if (focus != null) focus.requestFocus();
+        });
+        updateLauncherSecondDisplay();
+    }
+
     private String gameDiagnosticSummary(File folder) {
         File game = new File(folder, "game.3ds");
         String built = builtWith(folder);
@@ -3655,6 +3770,90 @@ public final class Launcher extends Activity {
         } else {
             proceed.run();
         }
+    }
+
+    private void buildAllFromHome() {
+        if (storageMoveActive) {
+            Popups.warning(this, "Wait for the game storage copy to finish", "wait-storage-copy");
+            return;
+        }
+        if (saveFlowActive) {
+            Popups.warning(this, "Finish managing the save first", null);
+            return;
+        }
+        if (building || busyBuilding()) {
+            Popups.info(this, "Building now: progress is on the cover.", null);
+            libraryFilter = LibraryReadiness.FILTER_BUILDING;
+            showLibrary();
+            return;
+        }
+        ArrayList<File> entries = new ArrayList<>();
+        for (File folder : games) {
+            if (isLibraryGameBuilding(folder.getName())
+                    || !new File(folder, "game.3ds").isFile()) continue;
+            boolean ready = LibraryReadiness.ready(folder, codeFor(folder.getName()));
+            if (!ready || builtWith(folder).isEmpty() || gameNeedsAppUpdate(folder)) {
+                entries.add(folder);
+            }
+        }
+        for (File rom : looseDumps) {
+            if (GameLibraryScan.isSupportedRom(rom)
+                    && !isLibraryGameBuilding(dumpBuildKey(rom))) {
+                entries.add(rom);
+            }
+        }
+        if (entries.isEmpty()) {
+            Popups.info(this, "Every game is built with this version of Apricot Native.",
+                    null);
+            return;
+        }
+        int count = entries.size();
+        PocketUi.dialog(this).setTitle(count == 1 ? "Build 1 game?" : "Build " + count + " games?")
+                .setMessage("These titles will build one after another. Games built with an earlier app version may be rebuilt.")
+                .setPositiveButton("Build all",
+                        (dialog, which) -> runBuildCapabilityCheck(
+                                () -> startHomeBuildAll(entries)))
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void startHomeBuildAll(List<File> entries) {
+        if (entries == null || entries.isEmpty()) return;
+        if (storageMoveActive) {
+            Popups.warning(this, "Wait for the game storage copy to finish", "wait-storage-copy");
+            return;
+        }
+        if (saveFlowActive) {
+            Popups.warning(this, "Finish managing the save first", null);
+            return;
+        }
+        if (building || busyBuilding()) {
+            Popups.info(this, "Building now: progress is on the cover.", null);
+            return;
+        }
+        if (configuredGameRoot() == null) {
+            PocketUi.dialog(this).setTitle("Packs folder needed")
+                    .setMessage("Choose a packs folder under Settings > Storage before building.")
+                    .setPositiveButton("Open Storage", (dialog, which) -> {
+                        deviceSection = sectionIndex("Storage");
+                        showDevice(true);
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .show();
+            return;
+        }
+        buildQueue.clear();
+        buildQueue.addAll(entries);
+        buildCurrentStatus = "Starting...";
+        buildCurrentProgress = 0;
+        buildCurrentIndeterminate = true;
+        buildTotalStatus = "";
+        buildTotalProgress = 0;
+        buildProgressNote = "";
+        buildFailures = "";
+        libraryFilter = LibraryReadiness.FILTER_BUILDING;
+        showLibrary();
+        startBuilds();
     }
 
     /**
@@ -3940,6 +4139,7 @@ public final class Launcher extends Activity {
         boolean customFolder = override != null && !override.isEmpty();
 
         activeGamePageFolder = folder;
+        activeGameAreaId = GamePage.AREA_SAVES;
         gameOverviewVisible = false;
         gameSettingsPageVisible = true;
         gameSavesPageVisible = true;
@@ -4828,7 +5028,6 @@ public final class Launcher extends Activity {
             String detail = !buildProgressNote.isEmpty() ? buildProgressNote : buildCurrentStatus;
             libraryPage.updateLiveProgress(pinnedBuildProgress(), activeId, percent,
                     buildCurrentIndeterminate, statusLabel, detail, buildingCountLabel());
-            styleLibraryFilterChips();
         }
         boolean onBuildArea = gameSettingsPageVisible && activeGamePageFolder != null
                 && GamePage.AREA_BUILD.equals(activeGameSettingsArea);
@@ -5843,6 +6042,7 @@ public final class Launcher extends Activity {
     }
 
     private void showLibrary() {
+        activeGameAreaId = null;
         gameOverviewVisible = false;
         gameSettingsPageVisible = false;
         gameSavesPageVisible = false;
@@ -5859,13 +6059,27 @@ public final class Launcher extends Activity {
     /** Peanuts-style single chrome: library = app title; other screens = back + screen title. */
     private void showLibraryChrome() {
         settingsButton.setText("Settings");
+        settingsButton.setTextSize(10);
+        settingsButton.setGravity(Gravity.CENTER);
+        settingsButton.setCompoundDrawablesRelativeWithIntrinsicBounds(null,
+                PocketUi.icon(this, "pi_settings", PocketUi.textColor(this)),
+                PocketUi.keyGlyph(this, "X", 14), null);
+        settingsButton.setContentDescription("Settings (X)");
+        settingsButton.setCompoundDrawablePadding(dp(4));
+        settingsButton.setPadding(dp(8), dp(2), dp(8), dp(2));
         styleSelected(settingsButton, false);
         settingsAction = v -> showDevice(true);
-        setToolbarChrome(null, "Apricot Native", version(), true);
+        setToolbarChrome(null, "Apricot Native", version(), true,
+                libraryPage == null ? null : libraryPage.headerTools());
     }
 
     private void setToolbarChrome(View leading, CharSequence title, CharSequence subtitle,
             boolean showSettings) {
+        setToolbarChrome(leading, title, subtitle, showSettings, null);
+    }
+
+    private void setToolbarChrome(View leading, CharSequence title, CharSequence subtitle,
+            boolean showSettings, View homeTools) {
         toolbarHost.removeAllViews();
         // settingsButton is reused across chrome swaps. removeAllViews() detaches the old
         // bar but leaves the button parented to the old trailing row, which crashed
@@ -5876,8 +6090,12 @@ public final class Launcher extends Activity {
         if (ViewReparent.needsDetach(screensOffButton != null && screensOffButton.getParent() != null)) {
             detachFromParent(screensOffButton);
         }
+        if (ViewReparent.needsDetach(homeTools != null && homeTools.getParent() != null)) {
+            detachFromParent(homeTools);
+        }
         LinearLayout trailing = PocketUi.row(this);
         if (showSettings) {
+            if (homeTools != null) trailing.addView(homeTools, PocketUi.wrap());
             if (screensOffButton != null) {
                 LinearLayout.LayoutParams offParams = PocketUi.wrap();
                 offParams.rightMargin = PocketUi.dp(this, PocketUi.SPACE_2);
@@ -5923,6 +6141,7 @@ public final class Launcher extends Activity {
         }
         PagePlace keep = deviceSettingsPage != null && !deviceSettingsPage.atHub()
                 ? PagePlace.of(deviceSettingsPage.contentScroll()) : null;
+        activeGameAreaId = null;
         gameOverviewVisible = false;
         gameSettingsPageVisible = false;
         gameSavesPageVisible = false;
@@ -6068,6 +6287,15 @@ public final class Launcher extends Activity {
                 deviceSettingFocusLabel = "";
                 deviceFocusSectionId = sectionId == null ? "" : sectionId;
                 deviceFocusItemId = "";
+                updateLauncherSecondDisplay();
+            }
+
+            @Override public void onSectionFocused(String sectionId) {
+                deviceSection = deviceSectionIndex(sectionId);
+                deviceNavFocused = true;
+                deviceFocusSectionId = sectionId == null ? "" : sectionId;
+                deviceFocusItemId = "";
+                deviceSettingFocusLabel = "";
                 updateLauncherSecondDisplay();
             }
 
@@ -6666,12 +6894,6 @@ public final class Launcher extends Activity {
         copyLogs.setMinimumHeight(dp(PocketUi.CONTROL_MIN));
         addSearchable(diagnosticsGroup, copyLogs, "copy game logs to downloads diagnostics report");
 
-        TextView note = new TextView(this);
-        note.setText("Changes take effect the next time a game starts. More settings are in the menu in game, the Menu button or Back, where Edit touch controls moves and sizes them.\n\nApricot Native " + version());
-        note.setTextColor(PocketUi.mutedColor(this));
-        note.setTextSize(TypedValue.COMPLEX_UNIT_SP, PocketUi.TEXT_SMALL);
-        note.setPadding(0, dp(PocketUi.SPACE_5), 0, 0);
-        note.setTag("device-settings-note");
         TextView noResults = PocketUi.body(this, "No matching settings.");
         noResults.setTextColor(PocketUi.mutedColor(this));
         noResults.setPadding(dp(PocketUi.SPACE_4), dp(PocketUi.SPACE_5),
@@ -6682,7 +6904,6 @@ public final class Launcher extends Activity {
         for (String section : DEVICE_SECTIONS) {
             content.addView(groups.get(section), PocketUi.gapBottom(this, PocketUi.SPACE_3));
         }
-        content.addView(note);
         content.addView(noResults);
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -7112,10 +7333,6 @@ public final class Launcher extends Activity {
         boolean hasVisibleGroup = false;
         for (int i = 0; i < content.getChildCount(); i++) {
             View child = content.getChildAt(i);
-            if ("device-settings-note".equals(child.getTag())) {
-                child.setVisibility(needle.isEmpty() ? View.VISIBLE : View.GONE);
-                continue;
-            }
             if ("device-settings-empty".equals(child.getTag())) {
                 continue;
             }
@@ -7459,6 +7676,8 @@ public final class Launcher extends Activity {
         // turned: the choices laid out again for the new width
         if (gameSettingsPageVisible && activeGamePageFolder != null) {
             routeGameArea(activeGamePageFolder, activeGameSettingsArea);
+        } else if (activeGameAreaId != null && activeGamePageFolder != null) {
+            routeGameArea(activeGamePageFolder, activeGameAreaId);
         } else if (gameOverviewVisible) {
             renderGameOverview();
         } else if (gameSettingsDialog != null && gameSettingsDialog.isShowing()
@@ -7467,6 +7686,8 @@ public final class Launcher extends Activity {
             showGameSettings(gameSettingsFocusFolder);
         } else if (devicePage.getVisibility() == View.VISIBLE) {
             showDevice(true);
+        } else if (isHomeScreen() && libraryPage != null) {
+            updateGameList();
         }
     }
 
@@ -7509,6 +7730,10 @@ public final class Launcher extends Activity {
             showGameDetails(activeGamePageFolder);
             return true;
         }
+        if (activeGameAreaId != null && activeGamePageFolder != null) {
+            showGameDetails(activeGamePageFolder);
+            return true;
+        }
         if (gameOverviewVisible || (devicePage.getVisibility() == View.VISIBLE
                 && deviceSettingsPage == null && activeGamePageFolder != null)) {
             returnToGameLibrary();
@@ -7544,6 +7769,13 @@ public final class Launcher extends Activity {
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         int keyCode = event.getKeyCode();
+        if (keyCode == KeyEvent.KEYCODE_BUTTON_X && isHomeScreen()) {
+            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0
+                    && settingsAction != null) {
+                settingsAction.onClick(settingsButton);
+            }
+            return true;
+        }
         boolean pageOverlay = LauncherNav.hasOverlay(gameSettingsPageVisible, gameOverviewVisible,
                 devicePage.getVisibility() == View.VISIBLE)
                 || (manageSheetDialog != null && manageSheetDialog.isShowing());
@@ -7601,6 +7833,13 @@ public final class Launcher extends Activity {
             return true;
         }
         return super.dispatchKeyEvent(event);
+    }
+
+    private boolean isHomeScreen() {
+        return gamesPage != null && gamesPage.getVisibility() == View.VISIBLE
+                && devicePage.getVisibility() != View.VISIBLE
+                && !gameOverviewVisible && !gameSettingsPageVisible && !gameSavesPageVisible
+                && !buildsPageVisible;
     }
 
     private static View findTagged(View root, Object tag) {

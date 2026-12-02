@@ -1,6 +1,6 @@
 # Home views / sort / behaviour
 
-**Status:** planned  
+**Status:** partial — the core views, sort choices, Home toolbar actions, and portrait-phone dock are implemented; the remaining parity items are listed below.
 **Peanuts:** v0.1.10-1 — `HomeViews`, `HomeDock`, `HomeOrder`, `HomeShelf`, `FlipCovers`, `CoverMarks`, `LibrarySort`, `Library.java`, `HOME.md`  
 **Wave:** 3 · **PRs:** 1–2 staged
 
@@ -8,7 +8,9 @@
 
 Five **views** (Grid / Row / Compact / Carousel / Covers), **sort** modes, phone **dock** (Find / Sort / View), **Continue** + **New**, **ZL/ZR** letter jump (+ letter rail), **FlipCovers** on view change, corner **cover marks** (ready / update / build / queue / New). Keep 3DS filter semantics. **Do not** implement BuildPill here (see [04-buildpill.md](04-buildpill.md)).
 
-**Today:** Grid only; Find + chips in-page; hard-coded building-first A–Z; status text under tile; no view/sort prefs, dock, letter jump, or marks.
+**Implemented:** Grid / Row / Compact / Carousel / Covers; persisted view and sort; Last played / Name A-Z / Recently added / Play time; building-first order; toolbar Find / Sort / View actions; a bottom dock on portrait phones; count-bearing underline tabs; Continue when a played, ready game is available; play-time tracking.
+
+**Remaining:** A Home-view / grouped-sort setting, New cover marks, ZL/ZR letter jump (+ letter rail), FlipCovers transitions, pinch zoom, tablet split pane, and the Not Supported / hidden-game filters. BuildPill remains a separate workstream.
 
 ## Apricot files to touch
 
@@ -22,15 +24,10 @@ Tests: `HomeViewsTest`, `LibrarySortTest`, `HomeOrderTest`, `HomeShelfTest`.
 
 ## Steps
 
-1. Data: `LibraryItem` model; prefs `library_sort` / `library_view` / grouped / zoom; `PlayLedger` + launch hooks.
-2. Sort: replace inline sorts with `LibrarySort`; building-first on All preserved.
-3. Views: refactor `LibraryPage.render()` per mode; Grid default; then Row/Carousel (`HomeShelf`), Compact, Covers + name bar.
-4. Header + phone dock: Find/Sort/View; scroll-hide dock; persist + FlipCovers.
-5. Continue pill + `HomeOrder.isNew` + New mark.
-6. Cover marks (not BuildPill); accessibility on title line.
-7. Input: L/R filters; ZL/ZR letter jump when A–Z; optional LetterRail.
-8. Tablet split pane when not dual-screen; pinch zoom prefs.
-9. Docs / settings copy; refresh `peanuts-ui-parity.md` §5.
+1. **Done:** Persisted view/sort, play ledger, building-first sort order, five library views, and Continue.
+2. **Done:** Find / Sort / View toolbar actions and portrait-phone dock; underline tabs with state counts and L1/R1 filter stepping.
+3. **Remaining:** `HomeOrder.isNew`, New marks, FlipCovers transitions, ZL/ZR letter jump, optional LetterRail, tablet split pane, and pinch zoom.
+4. **Docs:** Keep this plan and `peanuts-ui-parity.md` §5 current as remaining work lands.
 
 ## PR shape
 

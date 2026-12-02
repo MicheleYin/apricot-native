@@ -17,6 +17,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
+import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -149,6 +150,13 @@ final class LauncherSecondDisplay {
         if (resumed) {
             reconcile();
         }
+    }
+
+    void refreshPadGlyphs() {
+        if (destroyed || panel == null || state == null) {
+            return;
+        }
+        panel.refreshPadGlyphs();
     }
 
     /** Re-apply after Settings › Bottom screen changes (show or dismiss). */
@@ -368,8 +376,10 @@ final class LauncherSecondDisplay {
         private FrameLayout stage;
         private View scrim;
         private View hint;
+        private Button settingsButton;
         private View[] pages;
         private Mode page = null;
+        private State currentState;
 
         private TextView logoTitle;
         private TextView logoVersion;
@@ -480,6 +490,7 @@ final class LauncherSecondDisplay {
             if (state == null || stage == null) {
                 return;
             }
+            currentState = state;
             dim(state.dimmed);
             Window window = getWindow();
             if (window != null) {
@@ -512,6 +523,7 @@ final class LauncherSecondDisplay {
                     switchTo(Mode.LOGO);
                     break;
             }
+            applyPadGlyphs();
         }
 
         private void build() {
@@ -566,18 +578,12 @@ final class LauncherSecondDisplay {
             FrameLayout bar = new FrameLayout(context);
             int pad = PocketUi.dp(context, wide ? 24 : 16);
             bar.setPadding(pad, 0, pad, PocketUi.dp(context, 12));
-            android.widget.Button button = PocketUi.button(context, "Settings", PocketUi.Kind.QUIET,
+            settingsButton = PocketUi.button(context, "Settings", PocketUi.Kind.QUIET,
                     view -> actions.openSettings());
-            button.setCompoundDrawablePadding(PocketUi.dp(context, 10));
-            android.graphics.drawable.Drawable icon = PocketUi.icon(context, "ic_settings",
-                    PocketUi.accentColor(context));
-            if (icon != null) {
-                int size = PocketUi.dp(context, 22);
-                icon.setBounds(0, 0, size, size);
-                button.setCompoundDrawablesRelative(icon, null, null, null);
-            }
+            settingsButton.setCompoundDrawablePadding(PocketUi.dp(context, 10));
+            setSettingsGlyph(false);
             LinearLayout row = PocketUi.row(context);
-            row.addView(button, PocketUi.wrap());
+            row.addView(settingsButton, PocketUi.wrap());
             FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                     Gravity.CENTER_HORIZONTAL);
@@ -854,6 +860,45 @@ final class LauncherSecondDisplay {
             } else {
                 buildSecond.setVisibility(View.GONE);
             }
+        }
+
+        void refreshPadGlyphs() {
+            applyPadGlyphs();
+        }
+
+        private void applyPadGlyphs() {
+            if (currentState == null) return;
+            boolean pad = Pads.connected(getContext());
+            setSettingsGlyph(pad);
+            if (currentState.mode == Mode.CARD) {
+                setActionGlyph(cardPrimary, pad ? "A" : null, currentState.primaryIcon);
+                setActionGlyph(cardSecond, pad ? "Y" : null, currentState.secondaryIcon);
+            } else if (currentState.mode == Mode.BUILD) {
+                setActionGlyph(buildPrimary, pad ? "A" : null, currentState.primaryIcon);
+                setActionGlyph(buildSecond, pad ? "Y" : null, currentState.secondaryIcon);
+            }
+        }
+
+        private void setActionGlyph(PocketUi.Action action, String key, String fallbackIcon) {
+            if (action == null) return;
+            if (key == null) {
+                action.setIcon(fallbackIcon);
+                return;
+            }
+            android.graphics.drawable.Drawable glyph = PocketUi.keyGlyph(getContext(), key, 22);
+            action.icon.setImageDrawable(glyph);
+            action.icon.setVisibility(glyph == null ? View.GONE : View.VISIBLE);
+        }
+
+        private void setSettingsGlyph(boolean pad) {
+            if (settingsButton == null) return;
+            android.graphics.drawable.Drawable glyph = pad
+                    ? PocketUi.keyGlyph(getContext(), "X", 22)
+                    : PocketUi.icon(getContext(), "ic_settings", PocketUi.accentColor(getContext()));
+            if (glyph == null) return;
+            int size = PocketUi.dp(getContext(), 22);
+            glyph.setBounds(0, 0, size, size);
+            settingsButton.setCompoundDrawablesRelative(glyph, null, null, null);
         }
 
         private void switchTo(Mode mode) {

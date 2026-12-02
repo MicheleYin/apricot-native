@@ -47,4 +47,9 @@ final class LibraryReadiness {
     static boolean showPinnedBuildCard(int filter, boolean hasPinned) {
         return hasPinned && filter == FILTER_BUILDING;
     }
+
+    /** Show Home's tab row only when it distinguishes states or exposes active builds. */
+    static boolean showFilterTabs(int building, int ready, int buildNeeded) {
+        return building > 0 || ready > 0 && buildNeeded > 0;
+    }
 }
