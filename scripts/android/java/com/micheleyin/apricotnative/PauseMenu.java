@@ -3,7 +3,6 @@ package com.micheleyin.apricotnative;
 import android.app.AlertDialog;
 import android.view.View;
 import android.widget.LinearLayout;
-import android.widget.Toast;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -282,8 +281,7 @@ final class PauseMenu {
         String encoded = GameSettingsBridge.snapshot(folder.getAbsolutePath(),
                 activity.getFilesDir().getAbsolutePath(), GpuDriver.selectedId(activity));
         if (encoded == null) {
-            Toast.makeText(activity, "Could not read advanced settings", Toast.LENGTH_SHORT)
-                    .show();
+            Popups.warning(activity, "Could not read advanced settings", "read-advanced");
             return;
         }
         try {
@@ -324,12 +322,10 @@ final class PauseMenu {
                                 "advanced-reset", "default");
                         if (ok) {
                             changed.set(true);
-                            Toast.makeText(activity, "Advanced settings reset",
-                                    Toast.LENGTH_SHORT).show();
+                            Popups.success(activity, "Advanced settings reset", "reset-advanced-ok");
                             if (requestRestart != null) requestRestart.run();
                         } else {
-                            Toast.makeText(activity, "Could not reset advanced settings",
-                                    Toast.LENGTH_SHORT).show();
+                            Popups.warning(activity, "Could not reset advanced settings", "reset-advanced-fail");
                         }
                     }), PocketUi.gapTop(activity, PocketUi.SPACE_4));
             AlertDialog sheet = PocketUi.sheet(activity, "Advanced", page)
@@ -338,8 +334,7 @@ final class PauseMenu {
             PocketUi.onShow(sheet, ignored -> MenuFeel.open(page));
             sheet.show();
         } catch (Exception error) {
-            Toast.makeText(activity, "Could not open advanced settings", Toast.LENGTH_SHORT)
-                    .show();
+            Popups.warning(activity, "Could not open advanced settings", "open-advanced");
         }
     }
 
@@ -397,13 +392,12 @@ final class PauseMenu {
                                         : "top".equals(mode)
                                                 ? "Top screen on the secondary display"
                                                 : "Bottom screen on the secondary display";
-                                Toast.makeText(activity, toast, Toast.LENGTH_SHORT).show();
+                                Popups.info(activity, toast, null);
                                 // Close so layout::shown reloads with/without second_window.
                                 finish(ACTION_CHANGED, action, done);
                             }
                         } else {
-                            Toast.makeText(activity, "Could not save setting",
-                                    Toast.LENGTH_SHORT).show();
+                            Popups.warning(activity, "Could not save setting", "save-setting");
                         }
                     });
         }).chevron(activity).value(shown);
