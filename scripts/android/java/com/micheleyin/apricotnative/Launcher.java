@@ -407,6 +407,7 @@ public final class Launcher extends Activity {
     private void refreshPadChrome() {
         runOnUiThread(() -> {
             if (libraryPage != null) libraryPage.refreshKeyBar();
+            if (launcherSecondDisplay != null) launcherSecondDisplay.refreshPadGlyphs();
             if (gameOverviewVisible && activeGamePageFolder != null) {
                 renderGameOverview();
             }

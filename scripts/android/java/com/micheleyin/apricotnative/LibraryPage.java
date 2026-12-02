@@ -1116,6 +1116,12 @@ final class LibraryPage {
                 }
                 return true;
             }
+            if (keyCode == KeyEvent.KEYCODE_BUTTON_A) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                    target.performClick();
+                }
+                return true;
+            }
             if (keyCode == KeyEvent.KEYCODE_BUTTON_Y && event.getAction() == KeyEvent.ACTION_DOWN
                     && event.getRepeatCount() == 0 && callbacks != null) {
                 selectGame(game);
