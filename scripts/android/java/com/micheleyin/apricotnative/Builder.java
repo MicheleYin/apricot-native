@@ -103,6 +103,7 @@ public final class Builder extends Service {
         ArrayList<String> roms = intent == null ? null : intent.getStringArrayListExtra("roms");
         // Answer startForegroundService before any native load or other work —
         // otherwise Android kills the launcher process (reason 4).
+        // Order locked by BuilderStartPolicy.COLD_START_ORDER.
         try {
             ensureForeground("Building games", "Starting…");
             BuildTrace.mark(this, "builder ensureForeground ok");
@@ -110,17 +111,24 @@ public final class Builder extends Service {
             BuildTrace.mark(this, "builder ensureForeground threw", error);
             throw error;
         }
-        if (busy) {
+        String gamesPath = intent == null ? null : intent.getStringExtra("games");
+        int romCount = roms == null ? 0 : roms.size();
+        BuilderStartPolicy.Outcome outcome =
+                BuilderStartPolicy.afterHandshake(busy, romCount, gamesPath);
+        if (outcome == BuilderStartPolicy.Outcome.BUSY_HANDSHAKE_ONLY) {
             BuildTrace.mark(this, "builder already busy; handshake only");
             // Handshake answered; leave the in-progress build's FGS alone.
             return START_NOT_STICKY;
         }
-        String gamesPath = intent == null ? null : intent.getStringExtra("games");
-        if (roms == null || roms.isEmpty() || gamesPath == null || gamesPath.isEmpty()) {
+        if (outcome == BuilderStartPolicy.Outcome.IDLE_EMPTY) {
             BuildTrace.mark(this, "builder idle empty roms="
                     + (roms == null ? "null" : Integer.toString(roms.size()))
                     + " gamesPath=" + gamesPath);
             failIdle(startId, "Nothing to build", "The build request had no game to compile.");
+            return START_NOT_STICKY;
+        }
+        if (!BuilderStartPolicy.mayLoadNative(outcome, true)) {
+            failIdle(startId, "Builder failed to start", "Unexpected build start state.");
             return START_NOT_STICKY;
         }
         BuildTrace.mark(this, "builder ensureNative begin");
@@ -259,6 +267,10 @@ public final class Builder extends Service {
         BuildTrace.mark(this, "ensureForeground startForeground call");
         startForeground(SHOWN, shown.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
         BuildTrace.mark(this, "ensureForeground startForeground returned");
+        // Resolving Launcher.class before startForeground burns the FGS window.
+        if (!BuilderStartPolicy.mayResolveLauncherClass(true)) {
+            throw new IllegalStateException("Launcher content intent before foreground");
+        }
         Intent openApp = new Intent().setClassName(getPackageName(),
                 "com.micheleyin.apricotnative.Launcher");
         openApp.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
@@ -601,14 +613,10 @@ public final class Builder extends Service {
             }
         } catch (IOException ignored) {
         }
-        if (line != null && line.contains("skipping title update")) {
+        String skipWarning = BuildAddonWarnings.fromBuildLine(line);
+        if (skipWarning != null) {
             // Kit soft-skip (encrypted update / missing keys): build continues.
-            int colon = line.indexOf(':');
-            String detail = colon >= 0 && colon + 1 < line.length()
-                    ? line.substring(colon + 1).trim()
-                    : "could not decrypt";
-            warnAddon("Game update could not be baked (" + detail
-                    + "). Built base game only.");
+            warnAddon(skipWarning);
         }
         if (line.startsWith("== ")) {
             show(line.substring(3), 0, 0);
@@ -627,7 +635,7 @@ public final class Builder extends Service {
         if (dlc.size() > 1) {
             names = dlc.size() + " DLC dumps";
         }
-        warnAddon("DLC " + names + " was found but is not applied yet.");
+        warnAddon(BuildAddonWarnings.dlcNotBaked(names));
     }
 
     private synchronized void warnAddon(String message) {

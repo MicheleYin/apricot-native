@@ -416,6 +416,7 @@ fn bake_update(
     }
 }
 
+/// Encrypted / incomplete-keys update failures must not block baking the base.
 fn update_bake_skippable(error: &str) -> bool {
     let lower = error.to_ascii_lowercase();
     lower.contains("title key")
@@ -903,6 +904,17 @@ fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn update_bake_skips_missing_keys_and_encrypted_cia() {
+        assert!(update_bake_skippable("missing title key for update"));
+        assert!(update_bake_skippable("aes_keys.txt incomplete"));
+        assert!(update_bake_skippable("CIA is encrypted"));
+        assert!(update_bake_skippable("seeded title needs seeddb"));
+        assert!(update_bake_skippable("commonN key not in aes_keys"));
+        assert!(!update_bake_skippable("disk full while copying update.cia"));
+        assert!(!update_bake_skippable("TMD title id mismatch"));
+    }
 
     #[test]
     fn lz11_takes_literals_and_back_references() {

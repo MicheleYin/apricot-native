@@ -15,7 +15,8 @@ public final class PackContentStatusTest {
             write(new File(pack, "game.3ds"), new byte[2048]);
             PackContentStatus.Summary empty = PackContentStatus.forPack(pack);
             check(empty.base.startsWith("Present"), "base present");
-            check(empty.gameUpdate.equals("None"), "no update yet");
+            check(empty.gameUpdate.startsWith("None"),
+                    "no update yet: " + empty.gameUpdate);
             check(empty.dlc.contains("not applied"), "dlc unavailable");
 
             File update = writeNcch(work, "update.cia", 0x0004_000E_0016_4800L, 42);

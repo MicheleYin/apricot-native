@@ -375,6 +375,34 @@ cargo build --release -p pocket-native
 cargo test --workspace --features zakuro-gpu/gles
 ```
 
+Android launcher unit tests (JDK-only, no emulator) live under
+`scripts/android/tests/` and run in CI via:
+
+```bash
+bash scripts/android/run_jdk_tests.sh
+```
+
+### Code coverage
+
+Rust (workspace, needs `cargo-llvm-cov` and `llvm-tools-preview`):
+
+```bash
+cargo install cargo-llvm-cov --locked
+bash scripts/coverage-rust.sh
+# → coverage/rust/{lcov.info,cobertura.xml,html/}
+```
+
+Java launcher suite (JaCoCo over the same JDK tests):
+
+```bash
+bash scripts/android/run_jdk_tests.sh --coverage
+# → coverage/java/{jacoco.xml,html/}
+```
+
+CI uploads both as workflow artifacts (`coverage-rust`, `coverage-java`).
+Java coverage only includes sources that `run_jdk_tests.sh` compiles
+(no `import android.*` yet).
+
 GitHub Actions builds an Android test APK on pushes and pull requests. Open
 the **Build Android test APK** run and download its `apricot-native-test-apk`
 artifact; you can also trigger the
