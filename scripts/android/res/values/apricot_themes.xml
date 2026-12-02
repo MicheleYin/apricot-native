@@ -34,4 +34,59 @@
         <item name="anDangerTint">@color/an_classic_danger_tint</item>
         <item name="anWarnTint">@color/an_classic_warn_tint</item>
     </style>
+
+    <style name="ApricotColors.Black" parent="">
+        <item name="anBg">#FF000000</item>
+        <item name="anCard">#FF141210</item>
+        <item name="anCardStroke">#FF2A2622</item>
+        <item name="anTint">#FF221F1B</item>
+        <item name="anBanana">#FFFFD43B</item>
+        <item name="anBananaDeep">#FFF2B705</item>
+        <item name="anOnBanana">#FF3B2611</item>
+        <item name="anText">#FFF7F2EA</item>
+        <item name="anText2">#FFADA497</item>
+        <item name="anAccent">#FFFFD43B</item>
+        <item name="anLeaf">#FF7FC79A</item>
+        <item name="anOnLeaf">#FF0E2117</item>
+        <item name="anDanger">#FFFF8A65</item>
+        <item name="anDangerTint">#FF2B1510</item>
+        <item name="anWarnTint">#FF2B2311</item>
+    </style>
+
+    <style name="ApricotColors.Paper" parent="">
+        <item name="anBg">#FFF5F2EA</item>
+        <item name="anCard">#FFFFFDF8</item>
+        <item name="anCardStroke">#FFE3DDD0</item>
+        <item name="anTint">#FFECE6DA</item>
+        <item name="anBanana">#FF2D5BA8</item>
+        <item name="anBananaDeep">#FF24498A</item>
+        <item name="anOnBanana">#FFFFFFFF</item>
+        <item name="anText">#FF1E2226</item>
+        <item name="anText2">#FF5A616B</item>
+        <item name="anAccent">#FF2D5BA8</item>
+        <item name="anLeaf">#FF2E7A4E</item>
+        <item name="anOnLeaf">#FFFFFFFF</item>
+        <item name="anDanger">#FFB3261E</item>
+        <item name="anDangerTint">#FFF8DEDB</item>
+        <item name="anWarnTint">#FFF4E6C2</item>
+    </style>
+
+    <style name="ApricotColors.Contours" parent="">
+        <item name="anBg">#FF12171A</item>
+        <item name="anCard">#FF1A2125</item>
+        <item name="anCardStroke">#FF2A3338</item>
+        <item name="anTint">#FF232C31</item>
+        <item name="anBanana">#FFFF9F5A</item>
+        <item name="anBananaDeep">#FFF07F33</item>
+        <item name="anOnBanana">#FF2E1404</item>
+        <item name="anText">#FFECEFEA</item>
+        <item name="anText2">#FFA3AEAA</item>
+        <item name="anAccent">#FFFF9F5A</item>
+        <item name="anLeaf">#FF8BD3A4</item>
+        <item name="anOnLeaf">#FF0F2418</item>
+        <item name="anDanger">#FFFF8C82</item>
+        <item name="anDangerTint">#FF3A1D1B</item>
+        <item name="anWarnTint">#FF352A18</item>
+    </style>
 </resources>
+

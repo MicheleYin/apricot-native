@@ -1118,6 +1118,7 @@ final class PocketUi {
     }
 
     private static boolean isDark(Context context) {
+        if (Themes.forcesLight(context)) return false;
         int mode = context.getResources().getConfiguration().uiMode
                 & Configuration.UI_MODE_NIGHT_MASK;
         return mode == Configuration.UI_MODE_NIGHT_YES;
