@@ -57,13 +57,21 @@ final class LibraryPage {
         /** 0–100 when known; negative while indeterminate. */
         final int buildPercent;
         final String buildDetail;
+        /** 1-based place in the build queue when {@link #queued}; else 0. */
+        final int queuePlace;
 
         GameItem(String id, String title, String status, String iconPath, boolean ready) {
-            this(id, title, status, iconPath, ready, false, false, -1, "");
+            this(id, title, status, iconPath, ready, false, false, -1, "", 0);
         }
 
         GameItem(String id, String title, String status, String iconPath, boolean ready,
                 boolean building, boolean queued, int buildPercent, String buildDetail) {
+            this(id, title, status, iconPath, ready, building, queued, buildPercent, buildDetail, 0);
+        }
+
+        GameItem(String id, String title, String status, String iconPath, boolean ready,
+                boolean building, boolean queued, int buildPercent, String buildDetail,
+                int queuePlace) {
             this.id = required(id);
             this.title = required(title);
             this.status = status == null ? "" : status;
@@ -73,6 +81,7 @@ final class LibraryPage {
             this.queued = queued;
             this.buildPercent = buildPercent;
             this.buildDetail = buildDetail == null ? "" : buildDetail;
+            this.queuePlace = Math.max(0, queuePlace);
         }
     }
 
@@ -285,8 +294,8 @@ final class LibraryPage {
         pinnedPercent = null;
         pinnedBar = null;
         list.removeAllViews();
-        if (next.pinnedProgress != null && (next.filter == LibraryReadiness.FILTER_BUILDING
-                || next.filter == LibraryReadiness.FILTER_ALL)) {
+        // Peanuts: pinned build card only on the Building filter (not All).
+        if (LibraryReadiness.showPinnedBuildCard(next.filter, next.pinnedProgress != null)) {
             list.addView(pinnedBuildCard(next.pinnedProgress),
                     PocketUi.gapBottom(context, PocketUi.GAP));
         }
@@ -396,14 +405,9 @@ final class LibraryPage {
         if (detailView != null) {
             detailView.setText(detail == null || detail.isEmpty() ? statusLabel : detail);
         }
-        ProgressBar strip = card.findViewWithTag("build-strip");
-        if (strip != null) {
-            strip.setVisibility(View.VISIBLE);
-            strip.setIndeterminate(indeterminate);
-            if (!indeterminate) {
-                strip.setMax(100);
-                strip.setProgress(Math.max(0, Math.min(100, percent)));
-            }
+        View pillView = card.findViewWithTag("build-pill");
+        if (pillView instanceof CoverMarks.BuildPill) {
+            ((CoverMarks.BuildPill) pillView).percent(indeterminate ? -1 : percent);
         }
     }
 
@@ -555,7 +559,7 @@ final class LibraryPage {
         card.addView(pinnedPercent, PocketUi.gapTop(context, PocketUi.SPACE_1));
         LinearLayout actions = PocketUi.row(context);
         actions.setGravity(Gravity.CENTER_VERTICAL);
-        PocketUi.Action open = PocketUi.action(context, "ic_build", "Open progress",
+        PocketUi.Action open = PocketUi.action(context, "ic_build", "Open Builds",
                 PocketUi.Kind.TONAL, view -> {
                     if (callbacks != null) callbacks.onOpenBuildProgress(null);
                 });
@@ -601,19 +605,18 @@ final class LibraryPage {
                 ViewGroup.LayoutParams.MATCH_PARENT, PocketUi.dp(context, artDp)));
         cover.addView(art);
 
-        if (game.building && !game.queued) {
-            ProgressBar strip = Strip.card(context);
-            strip.setTag("build-strip");
-            strip.setMax(100);
-            strip.setIndeterminate(game.buildPercent < 0);
-            if (game.buildPercent >= 0) {
-                strip.setProgress(Math.max(0, Math.min(100, game.buildPercent)));
+        if (game.building) {
+            int markDp = CoverMarks.size(artDp);
+            if (game.queued) {
+                View queued = CoverMarks.queued(context, markDp, game.queuePlace);
+                cover.addView(queued, CoverMarks.place(context, markDp));
+            } else {
+                CoverMarks.BuildPill pill = new CoverMarks.BuildPill(context, markDp,
+                        game.buildPercent, false);
+                pill.setTag("build-pill");
+                cover.addView(pill, CoverMarks.place(context, markDp));
+                pill.grow();
             }
-            FrameLayout.LayoutParams stripParams = new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, PocketUi.dp(context, 4),
-                    Gravity.BOTTOM);
-            stripParams.setMargins(ring, 0, ring, ring);
-            cover.addView(strip, stripParams);
         }
         cell.addView(cover, PocketUi.fill());
 
