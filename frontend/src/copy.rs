@@ -417,7 +417,7 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "app.section_summary",
-        "Theme, updates, haptics, motion, Smooth Experience, and how the launcher feels",
+        "Theme, updates, haptics, motion, menu tones, Smooth Experience, and how the launcher feels",
     ),
     (
         "app.theme",
@@ -474,6 +474,10 @@ const ENTRIES: &[(&str, &str)] = &[
     (
         "motion",
         "Soft motion when pages open and when focus moves.",
+    ),
+    (
+        "menu_tones",
+        "Soft, optional tones for in-game menu focus and choices. Off by default.",
     ),
     (
         "help.shortcuts",

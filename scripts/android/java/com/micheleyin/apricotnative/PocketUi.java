@@ -773,7 +773,10 @@ final class PocketUi {
                 .setNegativeButton("Cancel", null)
                 .create();
         open[0] = dialog;
-        onShow(dialog, ignored -> MenuFeel.open(page));
+        onShow(dialog, ignored -> {
+            MenuFeel.open(page);
+            MenuFeel.watch(dialog.getWindow(), page);
+        });
         dialog.show();
     }
 

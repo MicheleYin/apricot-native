@@ -13,7 +13,7 @@ Branch `feature/android-app-feature-parity` already landed banana chrome, cover 
 | Launcher UI | Java Views in `android/app/.../dev/peanuts/ui` + `dev/nxnative/android` | Java Views in `scripts/android/java/io/github/pocketnative` |
 | Design system | `PUi.java` + banana `colors.xml` / themes + Themes overlay | `PocketUi.java` + `bn_*`→`an*` attrs; Classic = Orchard Mist (`Themes` / ThemeStart) |
 | Icons | `pi_*` / `pis_*` (~94 / ~17) via `Icons` / in-game `Look` | Same counts vendored; `Icons.tile` on launcher rows |
-| Interactions | `Feel`, `Haptics`, `Motion`, `MenuFeel`, `FocusFrame`, `PadFocus` | Feel/Haptics/Motion/PadFocus/FocusFrame ported; **MenuFeel missing** |
+| Interactions | `Feel`, `Haptics`, `Motion`, `MenuFeel`, `FocusFrame`, `PadFocus` | Feel/Haptics/Motion/PadFocus/FocusFrame ported; Android MenuFeel has focus ticks and optional tones |
 | In-game menu | Android overlay: `GameMenu`, `Rail`, `BottomMenu`, `Look` | Android `PauseMenu` PocketUi sheet + Rust `menu.rs` fallback |
 | Software keyboard | Host `TextInput` dialog | `GameKeyboard` (Material) + Rust `keyboard.rs` fallback |
 | Build / import | **No Build page** — `GameSheet` → cover strip + notification | Per-game Build/Update on Manage + game page; no Build all page |
@@ -33,7 +33,7 @@ Branch `feature/android-app-feature-parity` already landed banana chrome, cover 
 | Build progress | Cover strip + pinned card + notification | **Matched path** — Build/Update stay on Home covers; no Build page |
 | GameSheet / Manage | `showGameManageSheet` | **Closer** — Base + Update setting + Play/Build/Rebuild; missing DLC/companion/import-pack rows (3DS remap) |
 | Second / bottom screen | `LauncherSecondDisplay` | **Partial** — chrome present; row explain thinner |
-| In-game quick / game menu | Rust `menu.rs` | **Partial** — Look colours; no rail/`pis_*`/MenuFeel |
+| In-game quick / game menu | Rust `menu.rs` | **Closer on Android** — PauseMenu uses `pis_*` icons and optional MenuFeel tones; Rust fallback remains text-only |
 | About / credits / cracked peanut | About section text | **Missing / thin** |
 | Keyboard | `GameKeyboard` + Rust | **Closer** — PocketUi dialog with B/Back, PadFocus, sheet spacing, banana confirmation; Rust fallback uses Orchard Mist palette |
 
@@ -57,8 +57,8 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 
 | Gap | Why it feels off | Fix |
 | --- | --- | --- |
-| In-game menu icons | Pause sheet uses `Icons.tile`; Rust overlay still text-only | Optional `pis_*` on pause rows / overlay |
-| MenuFeel missing | No focus tick / optional sine tones in-game | Port `MenuFeel` + App toggle |
+| In-game menu icons | Rust overlay still text-only | Android PauseMenu now uses `pis_*` icons; Rust fallback remains text-only |
+| MenuFeel | Android has haptics; Rust fallback has no sound | Optional focus / choice tones are now available in Android Settings › App, off by default |
 | Value-dependent settings icons | Peanuts `BY_VALUE` swaps icons with live state | Display orientation and second-screen rows now update icons live; extend the mapping to other applicable rows |
 | Game areas incomplete | No Mods/Cheats/Companion tiles | Add 3DS-appropriate areas + `pi_mods` / companion |
 | Keyboard Material | Native EditText/IME inside a dialog | PocketUi spacing, controller focus, banana confirmation, and Orchard Mist Rust fallback are in place |
@@ -73,7 +73,7 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 | --- | --- | --- |
 | Feel / Haptics / Motion | Full | Ported + App toggles |
 | FocusFrame / PadFocus | Dialogs + pages | Ported; not every surface uses tab step |
-| MenuFeel | In-game | **Missing** |
+| MenuFeel | In-game | Android focus ticks/haptics and optional tones; Rust fallback has no sound |
 | Smooth Experience | Nested App extras | **Missing** |
 | L1/R1 on game page | Area step | `PadFocus.tabStep` unused |
 | Y on game page | Play | Library Manage only |
@@ -118,8 +118,8 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 
 **In-game**
 
-- Short term: `pis_*` in Rust or Android overlay; MenuFeel.
-- Medium: optional Android `GameMenu`/`Rail` for identical interactions.
+- Android `PauseMenu` uses `pis_*` rows and MenuFeel; the Rust fallback remains text-only.
+- Optional Android `GameMenu`/`Rail` could later align the interaction structure more closely.
 
 **Keyboard**
 
@@ -188,8 +188,7 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 
 Detailed recipes: [§12](#12-feel-gaps-fix-plan-no-modcompanion).
 
-1. **In-game** `pis_*` icons + optional `MenuFeel` tones.
-2. **Library** loose dumps as Build needed covers + Manage-sheet Build.
+1. **Library** loose dumps as Build needed covers + Manage-sheet Build.
 6. Later: Import pack, Not Supported / sort, About art — not required for “feel”.
 
 ---
@@ -244,8 +243,8 @@ Icon drawables already match (`pi_*` 94 / `pis_*` 17). Remaining divergences are
 
 **Follow-ups (optional)**
 
-1. Value-dependent `pi_*` / `pis_*` on pause rows (today: section icons via `Icons.tile`).
-2. Optional menu sine tones (Peanuts `MenuFeel` sounds; still off by default).
+1. Value-dependent `pi_*` / `pis_*` on pause rows (today: icons reflect the section, not live values).
+2. Rust fallback has no menu sounds; Android optional tones are off by default.
 3. Second-screen explain while the pause sheet is focused.
 4. Dark-mode sheet already follows `PocketUi.isDark`.
 
@@ -297,7 +296,6 @@ Icon drawables already match (`pi_*` 94 / `pis_*` 17). Remaining divergences are
 
 | Order | PR | Why first |
 | --- | --- | --- |
-| 1 | MenuFeel + `pis_*` in-game | Crosses Java↔Rust; after Feel prefs are solid |
-| 2 | Loose dump covers | Touches library model + Builder entry points |
+| 1 | Loose dump covers | Touches library model + Builder entry points |
 
 **Out of scope here:** Mods/Cheats tiles, Companion area, Miis/Users, Switch-only settings, replacing the recompiler.
