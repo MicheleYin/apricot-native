@@ -15,11 +15,6 @@ public final class PadPanelTest {
     private static final int KEYCODE_BUTTON_THUMBL = 106;
     private static final int KEYCODE_BUTTON_THUMBR = 107;
 
-    /** Keep in sync with {@code GamePage.AREAS} hub order. */
-    private static final String[] AREA_IDS = {
-            "graphics", "profile-options", "controls", "saves", "files", "help", "advanced"
-    };
-
     public static void main(String[] args) {
         PadPanel.Combo both = new PadPanel.Combo(PadPanel.OPEN_BOTH);
         check(both.homeOpens(), "OPEN_BOTH opens on Home");
@@ -40,10 +35,12 @@ public final class PadPanelTest {
         check(!off.homeOpens(), "OPEN_OFF does not open on Home");
         check(off.key(PadPanel.KEY_SELECT, true, 0, 0) == PadPanel.PASS, "Select ignored when off");
 
-        check(stepArea("graphics", 1).equals("profile-options"),
+        check(GameAreas3ds.step("graphics", 1).equals("profile-options"),
                 "L1/R1 steps graphics → game options");
-        check(stepArea("advanced", 1).equals("advanced"), "step past last area stays");
-        check(stepArea("graphics", -1).equals("graphics"), "step before first area stays");
+        check(GameAreas3ds.step("advanced", 1).equals("graphics"),
+                "L1 wraps after Advanced");
+        check(GameAreas3ds.step("graphics", -1).equals("advanced"),
+                "R1 wraps before Graphics");
         check(keyName(KEYCODE_BUTTON_A).equals("A"), "capture maps BUTTON_A (96) to A");
         check(keyName(KEYCODE_BUTTON_B).equals("B"), "capture maps BUTTON_B (97) to B");
         check(moves(KEYCODE_DPAD_UP), "D-pad up (19) moves the menu");
@@ -53,22 +50,6 @@ public final class PadPanelTest {
         check(PageModels.touchControlsValue("\"auto\"").equals("auto"), "touch auto");
         check(PageModels.touchControlsValue("false").equals("false"), "touch false");
         System.out.println("PadPanelTest OK");
-    }
-
-    /** Same rule as {@code GamePage.stepArea} without linking android.jar. */
-    private static String stepArea(String current, int delta) {
-        if (current == null || delta == 0) return null;
-        int index = -1;
-        for (int i = 0; i < AREA_IDS.length; i++) {
-            if (AREA_IDS[i].equals(current)) {
-                index = i;
-                break;
-            }
-        }
-        if (index < 0) return null;
-        int next = index + delta;
-        if (next < 0 || next >= AREA_IDS.length) return AREA_IDS[index];
-        return AREA_IDS[next];
     }
 
     /** Same map as {@code ButtonMapUi.keyName}. */

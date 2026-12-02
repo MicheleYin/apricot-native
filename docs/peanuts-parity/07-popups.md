@@ -1,6 +1,6 @@
 # Popups instead of Toasts
 
-**Status:** planned  
+**Status:** implemented
 **Peanuts:** v0.1.10-1 — `Popups.java`, `PopupQueue.java`, `PopupQueueJvmTest`  
 **Wave:** 1 · **PRs:** 2
 
@@ -44,3 +44,5 @@ Stable **keys** for coalesce (e.g. `build-wait`, `library-count`).
 ## Dependencies / risks
 
 Game process prefs · Motion reduced · z-order vs PauseMenu/GameKeyboard · long URI wrap.
+
+The queue, overlay, App settings, sample, and JVM coverage are landed. Theme-picture errors now use warning pop-ups too; popup sound remains optional.

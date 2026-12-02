@@ -30,6 +30,10 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -66,8 +70,18 @@ public final class Builder extends Service {
     private static final String CHANNEL = "build";
     private static final int SHOWN = 1;
     private static final long LOG_LIMIT = 4 << 20;
+    static final String ACTION_REMOVE_WAITING =
+            "com.micheleyin.apricotnative.Builder.REMOVE_WAITING";
+    static final String EXTRA_QUEUE_KEYS = "queue_keys";
+    static final String EXTRA_QUEUE_KEY = "queue_key";
+    static final int QUEUE_REMOVED = 4;
+    static final int QUEUE_REMOVE_REJECTED = 5;
 
     private static volatile boolean busy;
+    private final Object queueLock = new Object();
+    private List<String> queueKeys = Collections.emptyList();
+    private final Set<String> removedQueueKeys = new HashSet<>();
+    private int activeQueueIndex = -1;
     private Notification.Builder shown;
     private long lastShown;
     private Writer log;
@@ -98,6 +112,10 @@ public final class Builder extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && ACTION_REMOVE_WAITING.equals(intent.getAction())) {
+            removeWaiting(intent);
+            return START_NOT_STICKY;
+        }
         BuildTrace.mark(this, "builder onStartCommand begin startId=" + startId
                 + " busy=" + busy + " intent=" + (intent == null ? "null" : "ok"));
         ArrayList<String> roms = intent == null ? null : intent.getStringArrayListExtra("roms");
@@ -148,7 +166,16 @@ public final class Builder extends Service {
         ArrayList<String> shaderDirs = intent.getStringArrayListExtra("shader_dirs");
         String buildRoot = intent.getStringExtra("build_root");
         receiver = intent.getParcelableExtra("receiver");
-        count = roms.size();
+        int queueSize = roms.size();
+        count = queueSize;
+        ArrayList<String> targetKeys = intent.getStringArrayListExtra(EXTRA_QUEUE_KEYS);
+        synchronized (queueLock) {
+            queueKeys = targetKeys != null && targetKeys.size() == queueSize
+                    ? new ArrayList<>(targetKeys)
+                    : new ArrayList<>(names);
+            removedQueueKeys.clear();
+            activeQueueIndex = -1;
+        }
         BuildTrace.mark(this, "builder work start count=" + count
                 + " games=" + gamesPath
                 + " first=" + roms.get(0)
@@ -185,13 +212,24 @@ public final class Builder extends Service {
                     done.putString("error", error.getMessage());
                     tell(GAME_DONE, done);
                 }
-                for (index = 0; tools != null && index < count; index++) {
-                    name = names.get(index);
+                for (int queueIndex = 0; tools != null && queueIndex < queueSize; queueIndex++) {
+                    boolean skip;
+                    synchronized (queueLock) {
+                        index = queueIndex;
+                        name = names.get(queueIndex);
+                        skip = removedQueueKeys.contains(queueKeys.get(queueIndex));
+                        if (!skip) activeQueueIndex = queueIndex;
+                    }
+                    if (skip) continue;
                     addonWarning = "";
-                    shown.setContentTitle("Building " + name + (count > 1 ? " (" + (index + 1) + " of " + count + ")" : ""));
+                    int position = queuePosition(queueIndex);
+                    shown.setContentTitle("Building " + name
+                            + (count > 1 ? " (" + position + " of " + count + ")" : ""));
                     note("== " + name);
-                    String shaderDir = shaderDirs == null || index >= shaderDirs.size() ? "" : shaderDirs.get(index);
-                    String error = run(Uri.parse(roms.get(index)), name, tools, keys, jobs, games, shaderDir, buildRoot);
+                    String shaderDir = shaderDirs == null || queueIndex >= shaderDirs.size()
+                            ? "" : shaderDirs.get(queueIndex);
+                    String error = run(Uri.parse(roms.get(queueIndex)), name, tools, keys, jobs,
+                            games, shaderDir, buildRoot);
                     if (error == null) {
                         built++;
                     } else {
@@ -230,6 +268,31 @@ public final class Builder extends Service {
         }).start();
         BuildTrace.mark(this, "builder onStartCommand handed off to worker");
         return START_NOT_STICKY;
+    }
+
+    private void removeWaiting(Intent intent) {
+        String key = intent.getStringExtra(EXTRA_QUEUE_KEY);
+        ResultReceiver commandReceiver = intent.getParcelableExtra("receiver");
+        boolean removed = false;
+        synchronized (queueLock) {
+            if (busy && BuildQueuePolicy.canRemove(queueKeys, key, activeQueueIndex,
+                    removedQueueKeys)
+                    && removedQueueKeys.add(key)) {
+                count = Math.max(0, count - 1);
+                removed = true;
+            }
+        }
+        if (commandReceiver != null) {
+            Bundle result = new Bundle();
+            result.putString(EXTRA_QUEUE_KEY, key);
+            commandReceiver.send(removed ? QUEUE_REMOVED : QUEUE_REMOVE_REJECTED, result);
+        }
+    }
+
+    private int queuePosition(int queueIndex) {
+        synchronized (queueLock) {
+            return BuildQueuePolicy.position(queueKeys, removedQueueKeys, queueIndex);
+        }
     }
 
     private void releaseWake() {
@@ -324,6 +387,7 @@ public final class Builder extends Service {
     private Bundle said() {
         Bundle data = new Bundle();
         data.putInt("index", index);
+        data.putInt("position", queuePosition(index));
         data.putInt("count", count);
         data.putString("name", name);
         return data;

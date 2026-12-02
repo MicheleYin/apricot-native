@@ -1,6 +1,6 @@
 # Themes
 
-**Status:** planned  
+**Status:** implemented
 **Peanuts:** v0.1.10-1 — `Themes.java`, `ThemePage.java`, `CustomTheme.java`, `Backdrop.java`, `BackgroundFlow.java`, `GameArt.java`, `peanuts_themes.xml`  
 **Wave:** 3 · **PRs:** 3 (A → B → C)
 
@@ -54,3 +54,5 @@ None hard. Soft: Motion pref, dual-screen `BackgroundFlow`, stable title ids for
 ## Risks
 
 Large `PocketUi` colour refactor · no Application class today · Game art softer without wide banners · never ship Peanuts banana as default Classic.
+
+The theme picker, Classic/alternate palettes, Custom options, shared backdrops, and Game art are implemented. Thor dual-screen continuity and custom-picture behavior still need manual QA.

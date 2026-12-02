@@ -26,6 +26,7 @@ final class BuildsPage {
         List<BuildHistory.Record> history();
         void onRetry(String gameId);
         void onOpenGame(String gameId);
+        void onRemoveWaiting(String gameId);
         void onClose();
     }
 
@@ -183,10 +184,18 @@ final class BuildsPage {
                 PocketUi.Setting row = PocketUi.setting(context, "ic_build", w.name, v -> {
                     if (host != null) host.onOpenGame(w.id);
                 }).value(BuildSteps.placeText(w.place, w.of)).chevron(context);
+                LinearLayout item = PocketUi.row(context);
+                item.setGravity(Gravity.CENTER_VERTICAL);
+                item.addView(row.view, PocketUi.weight());
+                Button remove = PocketUi.button(context, "Remove", PocketUi.Kind.QUIET, v -> {
+                    if (host != null) host.onRemoveWaiting(w.id);
+                });
+                remove.setContentDescription("Remove " + w.name + " from the build queue");
+                item.addView(remove, PocketUi.wrap());
                 if (i > 0) {
-                    card.addView(row.view, PocketUi.gapTop(context, PocketUi.SPACE_2));
+                    card.addView(item, PocketUi.gapTop(context, PocketUi.SPACE_2));
                 } else {
-                    card.addView(row.view);
+                    card.addView(item);
                 }
             }
             body.addView(card, PocketUi.gapTop(context, PocketUi.SPACE_2));
