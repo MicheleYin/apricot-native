@@ -2,7 +2,7 @@
 
 Reference: [igawa6/peanuts-native](https://github.com/igawa6/peanuts-native) @ `c10d5fea` (same tip as MicheleYin/peanuts-native). Platform differences (Switch vs 3DS) are ignored; the goal is for Pocket’s Android launcher and in-game chrome to *feel* like Peanuts: same icons, type, spacing, interactions, pages, and Back/B behaviour.
 
-Branch `feature/android-app-feature-parity` already landed banana chrome, cover grid, Manage sheet, Feel/Haptics/Motion, settings hub, Back/B reliability, and in-game Look colours. This document is the **current** gap list (verified against both trees) plus how to close it — including a Peanuts-like **build/import** simplification.
+Branch `feature/android-app-feature-parity` already landed banana chrome, cover grid, Manage sheet, Feel/Haptics/Motion, settings hub, Back/B reliability, and in-game Look colours. **Popups infra** (`PopupQueue` / `Popups` + Settings › App › Pop-ups) is landed; Toast migration is a follow-up. This document is the **current** gap list (verified against both trees) plus how to close it — including a Peanuts-like **build/import** simplification.
 
 ---
 
