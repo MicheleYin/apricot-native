@@ -179,6 +179,7 @@ public final class Launcher extends Activity {
     private final Map<String, GameSettingInfo> gameSettingsRows = new LinkedHashMap<>();
     private final Map<String, String> gameSettingsFirstRow = new LinkedHashMap<>();
     private File activeGamePageFolder;
+    private String activeGameAreaId;
     private String activeGameSettingsArea = GamePage.AREA_PROFILE_OPTIONS;
     private String gameSettingsSearchText = "";
     private boolean gameOverviewVisible;
@@ -1294,6 +1295,12 @@ public final class Launcher extends Activity {
                     "Export, import, or clear this game's save, and choose its save folder.",
                     "", "", SecondDisplayChrome.BACK_TO_GAME, dimmed);
         }
+        if (activeGameAreaId != null && activeGamePageFolder != null
+                && devicePage.getVisibility() == View.VISIBLE) {
+            return LauncherSecondDisplay.State.explain(GamePage.areaTitle(activeGameAreaId),
+                    name(activeGamePageFolder), GamePage.areaDescription(activeGameAreaId),
+                    "", "", SecondDisplayChrome.BACK_TO_GAME, dimmed);
+        }
         if (gameOverviewVisible && devicePage.getVisibility() == View.VISIBLE
                 && activeGamePageFolder != null) {
             File folder = activeGamePageFolder;
@@ -1670,6 +1677,7 @@ public final class Launcher extends Activity {
         if (folder == null) return;
         selectedGame = folder;
         activeGamePageFolder = folder;
+        activeGameAreaId = null;
         gameOverviewVisible = true;
         gameSettingsPageVisible = false;
         gameSavesPageVisible = false;
@@ -1789,6 +1797,7 @@ public final class Launcher extends Activity {
     /** Peanuts Builds page: Now / History over the library body. */
     private void showBuildsPage(String focusId) {
         buildsPageVisible = true;
+        activeGameAreaId = null;
         gameOverviewVisible = false;
         gameSettingsPageVisible = false;
         gameSavesPageVisible = false;
@@ -2027,6 +2036,7 @@ public final class Launcher extends Activity {
             }
             activeGamePageFolder = folder;
             activeGameSettingsArea = areaId;
+            activeGameAreaId = null;
             gameSettingsFocusFolder = folder;
             activeGamePageFolder = folder;
             gameOverviewVisible = false;
@@ -2177,6 +2187,7 @@ public final class Launcher extends Activity {
 
     private void showLegacyGameSettingsFallback(File folder) {
         activeGamePageFolder = folder;
+        activeGameAreaId = null;
         gameOverviewVisible = true;
         gameSettingsPageVisible = false;
         gameSavesPageVisible = false;
@@ -3289,7 +3300,7 @@ public final class Launcher extends Activity {
     private void showGameHelp(File folder) {
         LinearLayout content = PocketUi.page(this);
         content.addView(PocketUi.section(this, "Diagnostics"));
-        content.addView(PocketUi.small(this, GameHelp.area(GamePage.AREA_HELP)),
+        content.addView(PocketUi.small(this, GamePage.areaDescription(GamePage.AREA_HELP)),
                 PocketUi.gapTop(this, PocketUi.SPACE_2));
         TextView summary = text(gameDiagnosticSummary(folder),
                 (int) PocketUi.TEXT_BODY, PocketUi.textColor(this));
@@ -3302,6 +3313,35 @@ public final class Launcher extends Activity {
         content.addView(PocketUi.button(this, "Share report", PocketUi.Kind.QUIET,
                 view -> shareGameReport(folder)), PocketUi.gapTop(this, PocketUi.SPACE_1));
         showGameAreaPage(folder, GamePage.AREA_HELP, content);
+    }
+
+    private void showGameAreaPage(File folder, String areaId, View content) {
+        if (folder == null || areaId == null || content == null) return;
+        activeGamePageFolder = folder;
+        activeGameAreaId = areaId;
+        gameOverviewVisible = false;
+        gameSettingsPageVisible = false;
+        gameSavesPageVisible = false;
+        gameSettingsPage = null;
+        deviceSettingsPage = null;
+        gamesPage.setVisibility(View.GONE);
+        devicePage.setVisibility(View.VISIBLE);
+        showBackChrome(name(folder) + " · " + GamePage.areaTitle(areaId),
+                () -> showGameDetails(folder));
+        if (content.getParent() instanceof ViewGroup) {
+            ((ViewGroup) content.getParent()).removeView(content);
+        }
+        devicePage.removeAllViews();
+        devicePage.addView(content, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        PocketUi.enter(content);
+        content.post(() -> {
+            if (activeGamePageFolder == folder && areaId.equals(activeGameAreaId)) {
+                View focus = firstFocusable(content);
+                if (focus != null) focus.requestFocus();
+            }
+        });
+        updateLauncherSecondDisplay();
     }
 
     private String gameDiagnosticSummary(File folder) {
@@ -3773,6 +3813,7 @@ public final class Launcher extends Activity {
         boolean customFolder = override != null && !override.isEmpty();
 
         activeGamePageFolder = folder;
+        activeGameAreaId = null;
         gameOverviewVisible = true;
         gameSettingsPageVisible = false;
         gameSavesPageVisible = true;
@@ -5627,6 +5668,7 @@ public final class Launcher extends Activity {
     }
 
     private void showLibrary() {
+        activeGameAreaId = null;
         gameOverviewVisible = false;
         gameSettingsPageVisible = false;
         gameSavesPageVisible = false;
@@ -5725,6 +5767,7 @@ public final class Launcher extends Activity {
         }
         PagePlace keep = deviceSettingsPage != null && !deviceSettingsPage.atHub()
                 ? PagePlace.of(deviceSettingsPage.contentScroll()) : null;
+        activeGameAreaId = null;
         gameOverviewVisible = false;
         gameSettingsPageVisible = false;
         gameSavesPageVisible = false;
@@ -7259,6 +7302,8 @@ public final class Launcher extends Activity {
         // turned: the choices laid out again for the new width
         if (gameSettingsPageVisible && activeGamePageFolder != null) {
             showGameSettingsPage(activeGamePageFolder, activeGameSettingsArea);
+        } else if (activeGameAreaId != null && activeGamePageFolder != null) {
+            routeGameArea(activeGamePageFolder, activeGameAreaId);
         } else if (gameOverviewVisible) {
             renderGameOverview();
         } else if (gameSettingsDialog != null && gameSettingsDialog.isShowing()
@@ -7308,6 +7353,10 @@ public final class Launcher extends Activity {
             return true;
         }
         if (gameSettingsPageVisible && activeGamePageFolder != null) {
+            showGameDetails(activeGamePageFolder);
+            return true;
+        }
+        if (activeGameAreaId != null && activeGamePageFolder != null) {
             showGameDetails(activeGamePageFolder);
             return true;
         }
