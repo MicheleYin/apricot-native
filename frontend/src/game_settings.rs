@@ -144,7 +144,7 @@ fn row(
         "value": value.into(),
         "followsDefault": follows_default,
         "requiresRestart": requires_restart(id),
-        "help": crate::settings_help::for_id(id),
+        "help": crate::copy::for_id(id),
         "choices": choices.into_iter().map(|choice| json!({"label": choice.label, "value": choice.value})).collect::<Vec<_>>(),
     })
 }

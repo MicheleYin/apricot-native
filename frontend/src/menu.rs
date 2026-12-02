@@ -535,49 +535,55 @@ fn change(field: Field, by: isize, settings: &mut Settings, game: &mut GameSetti
 /// Help under the list. Shared settings come from `settings_help`; menu-only
 /// actions stay here.
 fn help(field: Field, profile: &Profile) -> &str {
-    use crate::settings_help as help;
+    use crate::copy as copy;
     match field {
-        Field::Layout if dual_panel() => help::get("layout.dual").unwrap(),
-        Field::Layout => help::get("layout").unwrap(),
-        Field::Aspect => help::get("aspect").unwrap(),
-        Field::Resolution => help::get("resolution").unwrap(),
-        Field::Smooth => help::get("smooth").unwrap(),
-        Field::Stretch => help::get("stretched").unwrap(),
-        Field::Interpolate => help::get("interpolate_to").unwrap(),
-        Field::MenuBottomScreen => help::get("menu_bottom_screen").unwrap(),
-        Field::ShowPerformance => help::get("show_performance").unwrap(),
-        Field::ShowBuilding => help::get("show_building").unwrap(),
-        Field::ShowSaving => help::get("show_saving").unwrap(),
-        Field::Rotation => help::get("rotation").unwrap(),
-        Field::FrameCap => help::get("frame_cap").unwrap(),
-        Field::Power => help::get("power").unwrap(),
+        Field::Layout if dual_panel() => copy::get("layout.dual").unwrap(),
+        Field::Layout => copy::get("layout").unwrap(),
+        Field::Aspect => copy::get("aspect").unwrap(),
+        Field::Resolution => copy::get("resolution").unwrap(),
+        Field::Smooth => copy::get("smooth").unwrap(),
+        Field::Stretch => copy::get("stretched").unwrap(),
+        Field::Interpolate => copy::get("interpolate_to").unwrap(),
+        Field::MenuBottomScreen => copy::get("menu_bottom_screen").unwrap(),
+        Field::ShowPerformance => copy::get("show_performance").unwrap(),
+        Field::ShowBuilding => copy::get("show_building").unwrap(),
+        Field::ShowSaving => copy::get("show_saving").unwrap(),
+        Field::Rotation => copy::get("rotation").unwrap(),
+        Field::FrameCap => copy::get("frame_cap").unwrap(),
+        Field::Power => copy::get("power").unwrap(),
         Field::Option(index) => &profile.options[index].help,
-        Field::TouchSpeed => help::get("touch_speed").unwrap(),
-        Field::Cursor => help::get("cursor").unwrap(),
-        Field::Buttons => help::get("buttons").unwrap(),
-        Field::LeftStick => help::get("left_stick").unwrap(),
-        Field::Dpad => help::get("dpad").unwrap(),
-        Field::RightStick => help::get("right_stick").unwrap(),
-        Field::ReverseTiltX => help::get("reverse_tilt_x").unwrap(),
-        Field::ReverseTiltY => help::get("reverse_tilt_y").unwrap(),
-        Field::TouchControls => help::get("touch_controls").unwrap(),
-        Field::EditControls => help::get("edit_controls").unwrap(),
-        Field::Resume => "Back to the game. B or FN does the same.",
-        Field::Advanced => "This game's switches for speed and for games that do not run right.",
-        Field::Reset => "Starts the game again from the beginning.",
-        Field::Quit => if cfg!(target_os = "android") { "Back to the game list." } else { "Back to EmulationStation." },
-        Field::Toggle(index) => help::advanced(TOGGLES[index].0),
-        Field::FrameSkip => help::get("frame_skip").unwrap(),
-        Field::Language => help::get("language").unwrap(),
-        Field::Region => help::get("region").unwrap(),
-        Field::Name => help::get("name").unwrap(),
-        Field::Restart => "Starts the game again, for the settings that require a restart.",
-        Field::Compatible => "Turns off every speed hack a game could trip over, then restart. If that helps, turn them back on one at a time.",
-        Field::Defaults => "Back to what this game starts with.",
-        Field::Back => "Back to the menu.",
-        Field::Mapping => "Which of the handheld's buttons press the 3DS's, for this game.",
-        Field::Map(_) => help::get("button").unwrap(),
-        Field::Unmap => "Every button back as the controls set them.",
+        Field::TouchSpeed => copy::get("touch_speed").unwrap(),
+        Field::Cursor => copy::get("cursor").unwrap(),
+        Field::Buttons => copy::get("buttons").unwrap(),
+        Field::LeftStick => copy::get("left_stick").unwrap(),
+        Field::Dpad => copy::get("dpad").unwrap(),
+        Field::RightStick => copy::get("right_stick").unwrap(),
+        Field::ReverseTiltX => copy::get("reverse_tilt_x").unwrap(),
+        Field::ReverseTiltY => copy::get("reverse_tilt_y").unwrap(),
+        Field::TouchControls => copy::get("touch_controls").unwrap(),
+        Field::EditControls => copy::get("edit_controls").unwrap(),
+        Field::Resume => copy::get("menu.resume").unwrap(),
+        Field::Advanced => copy::get("menu.advanced").unwrap(),
+        Field::Reset => copy::get("menu.reset").unwrap(),
+        Field::Quit => {
+            if cfg!(target_os = "android") {
+                copy::get("menu.quit.android").unwrap()
+            } else {
+                copy::get("menu.quit.linux").unwrap()
+            }
+        }
+        Field::Toggle(index) => copy::advanced(TOGGLES[index].0),
+        Field::FrameSkip => copy::get("frame_skip").unwrap(),
+        Field::Language => copy::get("language").unwrap(),
+        Field::Region => copy::get("region").unwrap(),
+        Field::Name => copy::get("name").unwrap(),
+        Field::Restart => copy::get("menu.restart").unwrap(),
+        Field::Compatible => copy::get("menu.compatible").unwrap(),
+        Field::Defaults => copy::get("menu.defaults").unwrap(),
+        Field::Back => copy::get("menu.back").unwrap(),
+        Field::Mapping => copy::get("menu.mapping").unwrap(),
+        Field::Map(_) => copy::get("button").unwrap(),
+        Field::Unmap => copy::get("menu.unmap").unwrap(),
     }
 }
 
@@ -995,9 +1001,9 @@ pub fn preparing(canvas: &mut Canvas, (width, height): (u32, u32), done: usize, 
         canvas,
         BIG,
         if loading {
-            "Loading shaders"
+            crate::copy::get("overlay.preparing.title.loading").unwrap()
         } else {
-            "Preparing shaders"
+            crate::copy::get("overlay.preparing.title.building").unwrap()
         },
         y0 + 16.0,
         TEXT,
@@ -1023,11 +1029,35 @@ pub fn preparing(canvas: &mut Canvas, (width, height): (u32, u32), done: usize, 
     };
     centred(canvas, SMALL, &count, bar_top + 16.0, QUIET);
     if loading {
-        centred(canvas, SMALL, "Saved shaders — a few seconds each start", bar_top + 36.0, QUIET);
-        centred(canvas, SMALL, "Press B to skip; the rest load as you play", bar_top + 54.0, TEXT);
+        centred(
+            canvas,
+            SMALL,
+            crate::copy::get("overlay.preparing.hint.loading").unwrap(),
+            bar_top + 36.0,
+            QUIET,
+        );
+        centred(
+            canvas,
+            SMALL,
+            crate::copy::get("overlay.preparing.skip.loading").unwrap(),
+            bar_top + 54.0,
+            TEXT,
+        );
     } else {
-        centred(canvas, SMALL, "First start, or after new shaders last time", bar_top + 36.0, QUIET);
-        centred(canvas, SMALL, "Press B to skip; the rest build as you play", bar_top + 54.0, TEXT);
+        centred(
+            canvas,
+            SMALL,
+            crate::copy::get("overlay.preparing.hint.building").unwrap(),
+            bar_top + 36.0,
+            QUIET,
+        );
+        centred(
+            canvas,
+            SMALL,
+            crate::copy::get("overlay.preparing.skip.building").unwrap(),
+            bar_top + 54.0,
+            TEXT,
+        );
     }
 }
 
@@ -1068,15 +1098,26 @@ impl Status {
         if let Some((building, (stand_ins, of))) = self.building {
             // the generic shaders a first run, or the first after an update,
             // builds for every game, which take longest: said apart
+            let building_label = crate::copy::get("overlay.building_shaders").unwrap();
             let line = if stand_ins > 0 {
-                format!("First-run graphics {}/{of}, shaders ({building})", of.saturating_sub(stand_ins))
+                format!(
+                    "First-run graphics {}/{of}, shaders ({building})",
+                    of.saturating_sub(stand_ins)
+                )
             } else {
-                format!("Building shaders ({building})")
+                format!("{building_label} ({building})")
             };
             mist_chip_label(canvas, &line, 8.0, 8.0, false, width);
         }
         if self.saving {
-            mist_chip_label(canvas, "Saving", 0.0, 8.0, true, width);
+            mist_chip_label(
+                canvas,
+                crate::copy::get("overlay.saving").unwrap(),
+                0.0,
+                8.0,
+                true,
+                width,
+            );
         }
     }
 }
@@ -1109,8 +1150,8 @@ mod tests {
     fn toggle_keys_are_in_the_shared_help_catalog() {
         for (key, ..) in TOGGLES {
             assert!(
-                crate::settings_help::get(key).is_some(),
-                "TOGGLES key {key} missing from settings_help"
+                crate::copy::get(key).is_some(),
+                "TOGGLES key {key} missing from copy catalog"
             );
         }
     }

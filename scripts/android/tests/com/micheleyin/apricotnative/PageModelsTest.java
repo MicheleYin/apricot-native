@@ -106,11 +106,20 @@ public final class PageModelsTest {
                         .description.toLowerCase().contains("zl"),
                 "Controls Right stick blurb names ZL/ZR");
         check(item(sections, "performance", "frame_cap").description
-                        .equals(SettingsHelp.get("frame_cap")),
-                "Settings frame_cap help matches shared SettingsHelp catalog");
+                        .equals(Copy.get("frame_cap")),
+                "Settings frame_cap help matches shared Copy catalog");
         check(item(sections, "controls", "right_stick").description
-                        .equals(SettingsHelp.get("right_stick")),
-                "Settings right_stick help matches shared SettingsHelp catalog");
+                        .equals(Copy.get("right_stick")),
+                "Settings right_stick help matches shared Copy catalog");
+        check(item(sections, "library", "rescan-games").description
+                        .equals(Copy.get("library.rescan")),
+                "Library rescan copy comes from the shared catalog");
+        check(item(sections, "library", "build_precache").description
+                        .equals(Copy.get("library.build_precache")),
+                "Precache shaders copy comes from the shared catalog");
+        check(item(sections, "performance", "install-gpu-driver").description
+                        .equals(Copy.get("gpu.install_driver")),
+                "GPU install-driver copy comes from the shared catalog");
         check(item(sections, "app", "check-app-update") instanceof PageModels.Action
                 && item(sections, "app", "check-app-update").description.toLowerCase()
                         .contains("github"),

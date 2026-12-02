@@ -103,8 +103,9 @@ final class PauseMenu {
         page.addView(PocketUi.small(activity, pictureHint(secondAvailable, dualActive)),
                 PocketUi.gapTop(activity, PocketUi.SPACE_2));
 
-        Runnable requestRestart = () -> confirmDanger(activity, "Restart to apply?",
-                "This setting needs a restart. Unsaved progress is lost.", "Restart",
+        Runnable requestRestart = () -> confirmDanger(activity,
+                Copy.get("pause.restart_apply.title"),
+                Copy.get("pause.restart_apply.body"), "Restart",
                 () -> finish(ACTION_RESET, action, done));
 
         if (folder != null) {
@@ -116,31 +117,31 @@ final class PauseMenu {
                 PocketUi.gapTop(activity, PocketUi.SECTION_GAP));
         LinearLayout actions = PocketUi.listCard(activity);
         actions.addView(actionRow(activity, "play", "Resume",
-                "Back to the game", view -> {
+                Copy.get("pause.resume"), view -> {
                     MenuFeel.select(view);
                     finish(ACTION_RESUME, action, done);
                 }).view);
         actions.addView(actionRow(activity, "controller", "Edit touch controls",
-                "Move and size the on-screen pad", view -> {
+                Copy.get("pause.edit_controls"), view -> {
                     MenuFeel.select(view);
                     finish(ACTION_EDIT_CONTROLS, action, done);
                 }).view);
         if (folder != null) {
             actions.addView(actionRow(activity, "settings", "Advanced…",
-                    "Speed hacks and graphics that need a restart", view -> {
+                    Copy.get("pause.advanced"), view -> {
                         MenuFeel.select(view);
                         showAdvanced(activity, folder, changed, requestRestart);
                     }).view);
         }
         actions.addView(actionRow(activity, "refresh", "Restart",
-                "Reload this game; unsaved progress is lost", view -> {
+                Copy.get("pause.restart"), view -> {
                     MenuFeel.select(view);
                     confirmDanger(activity, "Restart?",
                             "Unsaved progress is lost.", "Restart",
                             () -> finish(ACTION_RESET, action, done));
                 }).view);
         actions.addView(actionRow(activity, "close", "Quit",
-                "Leave the game; unsaved progress is lost", view -> {
+                Copy.get("pause.quit"), view -> {
                     MenuFeel.select(view);
                     confirmDanger(activity, "Quit?",
                             "Unsaved progress is lost.", "Quit",
@@ -290,9 +291,7 @@ final class PauseMenu {
             JSONArray rows = snapshot.getJSONArray("rows");
             LinearLayout page = PocketUi.page(activity);
             // Dialog title is already "Advanced".
-            page.addView(PocketUi.small(activity,
-                            "Most need a restart. Reset advanced clears this game's overrides "
-                                    + "so Settings › Advanced applies again."));
+            page.addView(PocketUi.small(activity, Copy.get("pause.advanced.intro")));
             Map<String, List<JSONObject>> grouped = new LinkedHashMap<>();
             for (int i = 0; i < rows.length(); i++) {
                 JSONObject row = rows.getJSONObject(i);
