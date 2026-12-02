@@ -64,6 +64,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -155,7 +156,7 @@ public final class Launcher extends Activity {
     private FrameLayout devicePage;
     private FrameLayout toolbarHost;
     private Button settingsButton;
-    private ImageView screensOffButton;
+    private View screensOffButton;
     private View.OnClickListener settingsAction;
     private boolean resumedBefore;
     private AlertDialog gameSettingsDialog;
@@ -253,6 +254,17 @@ public final class Launcher extends Activity {
                         updateGameList();
                     }
 
+                    @Override public void onSortChanged(String sort) {
+                        prefs().edit().putString("library_sort",
+                                LibrarySort.MODES[LibrarySort.index(sort)]).apply();
+                        updateGameList();
+                    }
+
+                    @Override public void onViewChanged(int view) {
+                        prefs().edit().putString("library_view", HomeViews.key(view)).apply();
+                        updateGameList();
+                    }
+
                     @Override public void onGameSelected(String gameId) {
                         if (isDumpId(gameId)) {
                             selectedDump = findDump(gameId);
@@ -332,13 +344,23 @@ public final class Launcher extends Activity {
                 });
         gamesPage = libraryPage.view();
         body.addView(gamesPage);
+        showLibraryChrome();
         devicePage = new FrameLayout(this);
         devicePage.setVisibility(View.GONE);
         body.addView(devicePage);
         root.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
-        screensOffButton = PocketUi.iconButton(this, "pi_screens_cover",
-                "Screens off while a build runs", PocketUi.Kind.QUIET, v -> showScreensOff());
+        LinearLayout screensOffAction = new LinearLayout(this);
+        screensOffAction.setOrientation(LinearLayout.VERTICAL);
+        screensOffAction.setGravity(Gravity.CENTER_HORIZONTAL);
+        screensOffAction.addView(PocketUi.iconButton(this, "pi_screens_cover",
+                "Screens off while a build runs", PocketUi.Kind.QUIET, v -> showScreensOff()));
+        TextView screensOffLabel = PocketUi.text(this, "Screens off", 10,
+                PocketUi.accentColor(this), 700);
+        screensOffLabel.setGravity(Gravity.CENTER);
+        screensOffLabel.setSingleLine(true);
+        screensOffAction.addView(screensOffLabel);
+        screensOffButton = screensOffAction;
         screensOffButton.setVisibility(View.GONE);
         ScreensOff.setAfterHide(() -> runOnUiThread(this::updateLauncherSecondDisplay));
 
@@ -759,45 +781,41 @@ public final class Launcher extends Activity {
         }
     }
 
-    private void styleLibraryFilter(TextView button, boolean selected) {
-        int fill = selected ? PocketUi.bananaColor() : PocketUi.tonalSurfaceColor(this);
-        button.setSelected(selected);
-        button.setTextColor(selected ? PocketUi.onBananaColor() : PocketUi.textColor(this));
-        button.setMinHeight(dp(PocketUi.CONTROL_MIN));
-        button.setPadding(dp(18), 0, dp(18), 0);
-        button.setBackground(PocketUi.ripple(this,
-                PocketUi.round(this, fill, PocketUi.RADIUS_CONTROL, 0, 0)));
-    }
-
-    private void styleLibraryFilterChips() {
-        if (!(libraryPage.view() instanceof ViewGroup)) return;
-        ViewGroup root = (ViewGroup) libraryPage.view();
-        ViewGroup filters = null;
-        for (int i = 0; i < root.getChildCount(); i++) {
-            View child = root.getChildAt(i);
-            if (child instanceof ViewGroup && "library-filters".equals(child.getTag())) {
-                filters = (ViewGroup) child;
-                break;
-            }
-        }
-        if (filters == null) return;
-        for (int i = 0; i < filters.getChildCount(); i++) {
-            View child = filters.getChildAt(i);
-            if (child instanceof TextView) {
-                Object tag = child.getTag();
-                int filterId = tag instanceof Integer ? (Integer) tag : i;
-                styleLibraryFilter((TextView) child, filterId == libraryFilter);
-            }
-        }
-    }
-
-    /** Filter by readiness and keep the library alphabetic. */
+    /** Build the Home view model from readiness, search, history, and saved sort choices. */
     private void updateGameList() {
         if (libraryPage == null) {
             return;
         }
+        File playLedgerFile = new File(getFilesDir(), "apricot-play-ledger.tsv");
+        Map<String, PlayLedger.Stats> playStats;
+        boolean historyReadable = true;
+        try {
+            playStats = PlayLedger.read(playLedgerFile);
+        } catch (IOException error) {
+            android.util.Log.w("ApricotNative", "Could not read play history", error);
+            playStats = new HashMap<>();
+            historyReadable = false;
+        }
+        boolean historyChanged = false;
+        long historyNow = System.currentTimeMillis();
         boolean showBuilding = isBuildProgressVisible();
         if (!showBuilding && libraryFilter == LibraryReadiness.FILTER_BUILDING) {
+            libraryFilter = LibraryReadiness.FILTER_ALL;
+        }
+        int readyTotal = 0;
+        int buildNeededTotal = 0;
+        for (File folder : games) {
+            if (isLibraryGameBuilding(folder.getName())) continue;
+            if (LibraryReadiness.ready(folder, codeFor(folder.getName()))) readyTotal++;
+            else buildNeededTotal++;
+        }
+        for (File rom : looseDumps) {
+            if (!isLibraryGameBuilding(dumpBuildKey(rom))) buildNeededTotal++;
+        }
+        int buildingTotal = showBuilding ? Math.max(1, buildTargetKeys.size()) : 0;
+        if ((libraryFilter == LibraryReadiness.FILTER_READY && readyTotal == 0)
+                || (libraryFilter == LibraryReadiness.FILTER_BUILD_NEEDED
+                        && buildNeededTotal == 0)) {
             libraryFilter = LibraryReadiness.FILTER_ALL;
         }
         String query = libraryQuery.trim().toLowerCase(Locale.ROOT);
@@ -830,30 +848,9 @@ public final class Launcher extends Activity {
             }
             displayedDumps.add(rom);
         }
-        Collections.sort(displayedGames, (a, b) -> {
-            boolean aBuilding = isLibraryGameBuilding(a.getName());
-            boolean bBuilding = isLibraryGameBuilding(b.getName());
-            if (aBuilding != bBuilding) {
-                return aBuilding ? -1 : 1;
-            }
-            int order = name(a).compareToIgnoreCase(name(b));
-            return order != 0 ? order : a.getName().compareToIgnoreCase(b.getName());
-        });
-        Collections.sort(displayedDumps, (a, b) -> {
-            boolean aBuilding = isLibraryGameBuilding(dumpBuildKey(a));
-            boolean bBuilding = isLibraryGameBuilding(dumpBuildKey(b));
-            if (aBuilding != bBuilding) {
-                return aBuilding ? -1 : 1;
-            }
-            return dumpTitle(a).compareToIgnoreCase(dumpTitle(b));
-        });
-        int readyCount = 0;
         List<LibraryPage.GameItem> items = new ArrayList<>();
         for (File folder : displayedGames) {
             boolean ready = LibraryReadiness.ready(folder, codeFor(folder.getName()));
-            if (ready) {
-                readyCount++;
-            }
             String built = builtWith(folder);
             boolean buildingGame = isLibraryGameBuilding(folder.getName());
             boolean queued = buildingGame && !isActiveBuildTarget(folder.getName());
@@ -886,9 +883,16 @@ public final class Launcher extends Activity {
             } else {
                 status = "Ready · update available · built with " + built;
             }
+            PlayLedger.Stats stats = playStats.get(folder.getName().toUpperCase(Locale.ROOT));
+            if (stats == null || stats.addedAt == 0) {
+                stats = PlayLedger.rememberAdded(playStats, folder.getName(),
+                        folder.lastModified(), historyNow);
+                historyChanged = true;
+            }
             items.add(new LibraryPage.GameItem(folder.getName(), name(folder), status,
                     new File(folder, "icon.png").getPath(), ready, buildingGame, queued,
-                    percent, detail, queuePlace));
+                    percent, detail, queuePlace, stats == null ? 0 : stats.lastPlayed,
+                    stats.addedAt, stats.playTime));
         }
         for (File rom : displayedDumps) {
             String key = dumpBuildKey(rom);
@@ -917,12 +921,37 @@ public final class Launcher extends Activity {
                 status = "Build needed";
                 detail = "Original dump · tap to build into packs";
             }
+            PlayLedger.Stats stats = playStats.get(key.toUpperCase(Locale.ROOT));
+            if (stats == null || stats.addedAt == 0) {
+                stats = PlayLedger.rememberAdded(playStats, key, rom.lastModified(), historyNow);
+                historyChanged = true;
+            }
             items.add(new LibraryPage.GameItem(key, dumpTitle(rom), status, null,
-                    false, buildingDump, queued, percent, detail, queuePlace));
+                    false, buildingDump, queued, percent, detail, queuePlace,
+                    stats.lastPlayed, stats.addedAt, stats.playTime));
         }
+        if (historyChanged && historyReadable) {
+            try {
+                PlayLedger.write(playLedgerFile, playStats);
+            } catch (IOException error) {
+                android.util.Log.w("ApricotNative", "Could not save library history", error);
+            }
+        }
+        java.util.Comparator<LibraryPage.GameItem> order = LibrarySort.order(
+                prefs().getString("library_sort", LibrarySort.LAST), item -> item.title,
+                item -> item.lastPlayed, item -> item.addedAt, item -> item.playTime,
+                item -> item.building, item -> item.ready);
+        Collections.sort(items, (left, right) -> {
+            if (left.building && right.building) {
+                if (left.queued != right.queued) return left.queued ? 1 : -1;
+                if (left.queued && left.queuePlace != right.queuePlace) {
+                    return Integer.compare(left.queuePlace, right.queuePlace);
+                }
+            }
+            return order.compare(left, right);
+        });
         int listed = displayedGames.size() + displayedDumps.size();
         int total = games.size() + looseDumps.size();
-        int needBuild = (games.size() - readyCount) + looseDumps.size();
         String count;
         if (filter == LibraryReadiness.FILTER_READY) {
             count = displayedGames.size() + " ready to play · " + total + " total";
@@ -932,7 +961,7 @@ public final class Launcher extends Activity {
             count = buildingCountLabel();
         } else {
             count = listed + " of " + total + " games · "
-                    + readyCount + " ready · " + needBuild + " need a build"
+                    + readyTotal + " ready · " + buildNeededTotal + " need a build"
                     + (showBuilding ? " · building" : "");
         }
         File root = configuredGameRoot();
@@ -958,9 +987,17 @@ public final class Launcher extends Activity {
         String folderAction = root == null ? "Choose packs" : "Rescan";
         LibraryPage.BuildProgress pinned = showBuilding ? pinnedBuildProgress() : null;
         boolean setupEmpty = root == null && games.isEmpty() && looseDumps.isEmpty() && !showBuilding;
+        boolean showFilterTabs = LibraryReadiness.showFilterTabs(
+                buildingTotal, readyTotal, buildNeededTotal);
         libraryPage.render(new LibraryPage.Model(libraryQuery, filter, count, emptyMessage,
-                folderAction, showBuilding, pinned, setupEmpty, items));
-        styleLibraryFilterChips();
+                folderAction, showBuilding, pinned, setupEmpty,
+                HomeViews.fromKey(prefs().getString("library_view", HomeViews.KEYS[0])),
+                prefs().getString("library_sort", LibrarySort.LAST),
+                HomeViews.dock(getResources().getConfiguration().screenWidthDp,
+                        getResources().getConfiguration().screenHeightDp,
+                        getResources().getConfiguration().smallestScreenWidthDp),
+                total, buildingTotal, readyTotal, buildNeededTotal, showFilterTabs,
+                items));
         if (selectedGame != null && !displayedGames.contains(selectedGame)) {
             selectedGame = null;
         }
@@ -4475,7 +4512,6 @@ public final class Launcher extends Activity {
             String detail = !buildProgressNote.isEmpty() ? buildProgressNote : buildCurrentStatus;
             libraryPage.updateLiveProgress(pinnedBuildProgress(), activeId, percent,
                     buildCurrentIndeterminate, statusLabel, detail, buildingCountLabel());
-            styleLibraryFilterChips();
         }
         if (gameOverviewVisible) {
             if (structureChanged) {
@@ -5490,13 +5526,25 @@ public final class Launcher extends Activity {
     /** Peanuts-style single chrome: library = app title; other screens = back + screen title. */
     private void showLibraryChrome() {
         settingsButton.setText("Settings");
+        settingsButton.setTextSize(10);
+        settingsButton.setGravity(Gravity.CENTER);
+        settingsButton.setCompoundDrawablesRelativeWithIntrinsicBounds(null,
+                PocketUi.icon(this, "pi_settings", PocketUi.textColor(this)), null, null);
+        settingsButton.setCompoundDrawablePadding(dp(2));
+        settingsButton.setPadding(dp(8), dp(2), dp(8), dp(2));
         styleSelected(settingsButton, false);
         settingsAction = v -> showDevice(true);
-        setToolbarChrome(null, "Apricot Native", version(), true);
+        setToolbarChrome(null, "Apricot Native", version(), true,
+                libraryPage == null ? null : libraryPage.headerTools());
     }
 
     private void setToolbarChrome(View leading, CharSequence title, CharSequence subtitle,
             boolean showSettings) {
+        setToolbarChrome(leading, title, subtitle, showSettings, null);
+    }
+
+    private void setToolbarChrome(View leading, CharSequence title, CharSequence subtitle,
+            boolean showSettings, View homeTools) {
         toolbarHost.removeAllViews();
         // settingsButton is reused across chrome swaps. removeAllViews() detaches the old
         // bar but leaves the button parented to the old trailing row, which crashed
@@ -5507,8 +5555,12 @@ public final class Launcher extends Activity {
         if (ViewReparent.needsDetach(screensOffButton != null && screensOffButton.getParent() != null)) {
             detachFromParent(screensOffButton);
         }
+        if (ViewReparent.needsDetach(homeTools != null && homeTools.getParent() != null)) {
+            detachFromParent(homeTools);
+        }
         LinearLayout trailing = PocketUi.row(this);
         if (showSettings) {
+            if (homeTools != null) trailing.addView(homeTools, PocketUi.wrap());
             if (screensOffButton != null) {
                 LinearLayout.LayoutParams offParams = PocketUi.wrap();
                 offParams.rightMargin = PocketUi.dp(this, PocketUi.SPACE_2);

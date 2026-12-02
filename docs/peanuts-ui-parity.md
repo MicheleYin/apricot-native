@@ -86,14 +86,14 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 
 ## 5. Library UX
 
-**Landed:** cover grid (3/4), filters, Find, banana background, setup card, Manage sheet, status dots, pinned build card, **BuildPill + animated Hammer** (queued hourglass `#n`; cover Strip removed).
+**Landed:** Grid / Row / Compact / Carousel / Covers, last-played / name / recently-added / play-time sorting, Peanuts-style text-and-underline filter tabs with counts, Find / Sort / View toolbar actions, portrait-phone bottom dock, Continue pill, banana background, setup card, Manage sheet, status dots, pinned build card, **BuildPill + animated Hammer** (queued hourglass `#n`; cover Strip removed).
 
 **Still unlike Peanuts Home:**
 
 1. No **Not Supported Yet** / hidden-games chips.
-2. No **Sort** control.
+2. No **New** cover marker or ZL/ZR letter-jump rail.
 3. Ready cover green ✓ leaf badge is weaker / absent vs Peanuts.
-4. Filter-row density (Find + chips) still a bit busier than Peanuts’ chip row.
+4. No Home-view / grouped-sort settings, pinch-to-zoom, or tablet split-pane Home.
 
 ---
 
