@@ -4,7 +4,7 @@ Reference: [igawa6/peanuts-native](https://github.com/igawa6/peanuts-native). Hi
 
 **Claimed 0.1.10 workstreams (resume here):** [`docs/peanuts-parity/`](peanuts-parity/README.md) — Themes, Home views, Builds page, BuildPill, Screens Off, key bar, Popups, Game page behaviour, second-screen explain. Note: Peanuts 0.1.10 **reintroduced a Builds page**; §8 “no Build page” below is stale relative to that release.
 
-Branch `feature/android-app-feature-parity` already landed banana chrome, cover grid, Manage sheet, Feel/Haptics/Motion, settings hub, Back/B reliability, and in-game Look colours. This document is the **older** gap list (verified against both trees at the 0.1.9 pin) plus how to close it — including a Peanuts-like **build/import** simplification.
+Branch `feature/android-app-feature-parity` already landed banana chrome, cover grid, Manage sheet, Feel/Haptics/Motion, settings hub, Back/B reliability, and in-game Look colours. **Popups infra** (`PopupQueue` / `Popups` + Settings › App › Pop-ups) is landed; Toast migration is a follow-up. This document remains the **historical** 0.1.9 gap list plus how to close it — including a Peanuts-like **build/import** simplification.
 
 ---
 

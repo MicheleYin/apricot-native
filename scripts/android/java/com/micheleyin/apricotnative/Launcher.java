@@ -5684,6 +5684,11 @@ public final class Launcher extends Activity {
         values.put("name", serializedSetting("name", "\"\""));
         values.put("haptics", Haptics.hapticsOff(this) ? "false" : "true");
         values.put("motion", Motion.motionReduced(this) ? "false" : "true");
+        values.put("popups_on", Popups.enabled(this) ? "true" : "false");
+        values.put("popups_place", PopupQueue.PLACES[Popups.placeIndex(this)]);
+        values.put("popups_time", PopupQueue.TIMES[Popups.timeIndex(this)]);
+        values.put("popups_size", PopupQueue.SIZES[Popups.sizeIndex(this)]);
+        values.put("popups_at_once", PopupQueue.AT_ONCE[Popups.atOnceIndex(this)]);
         values.put("panel_pad", String.valueOf(ControllerPrefs.panelPad(this)));
         putGlobalAdvancedSerialized(values);
         return values;
@@ -5756,9 +5761,9 @@ public final class Launcher extends Activity {
         } else if ("gpu_backend".equals(id)) {
             putSetting("gpu_backend", "\"" + value + "\"");
             if ("vulkan".equals(value)) {
-                Toast.makeText(this,
+                Popups.info(this,
                         "Vulkan is prepared in Settings; Android still presents with OpenGL ES until the Presenter path lands.",
-                        Toast.LENGTH_LONG).show();
+                        "gpu-backend-vulkan");
             }
         } else if ("gpu_driver".equals(id)) {
             GpuDriver.select(this, value);
@@ -5814,6 +5819,21 @@ public final class Launcher extends Activity {
         } else if ("motion".equals(id)) {
             Motion.setMotionReduced(this, !"true".equals(value));
             Motion.refresh(this);
+        } else if ("popups_on".equals(id)) {
+            Popups.setEnabled(this, "true".equals(value));
+            if (Popups.enabled(this)) Popups.sample(this);
+        } else if ("popups_place".equals(id)) {
+            Popups.setPlaceIndex(this, Popups.indexOf(PopupQueue.PLACES, value, 0));
+            Popups.sample(this);
+        } else if ("popups_time".equals(id)) {
+            Popups.setTimeIndex(this, Popups.indexOf(PopupQueue.TIMES, value, 1));
+            Popups.sample(this);
+        } else if ("popups_size".equals(id)) {
+            Popups.setSizeIndex(this, Popups.indexOf(PopupQueue.SIZES, value, 1));
+            Popups.sample(this);
+        } else if ("popups_at_once".equals(id)) {
+            Popups.setAtOnceIndex(this, Popups.indexOf(PopupQueue.AT_ONCE, value, 0));
+            Popups.sample(this);
         } else if (id != null && id.startsWith("advanced:")) {
             try {
                 Builder.ensureNative();
