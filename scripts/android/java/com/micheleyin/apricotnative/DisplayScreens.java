@@ -18,8 +18,11 @@ import java.util.Map;
 /**
  * Which display is which for Pocket's second screen: the launcher overview and the
  * in-game 3DS bottom panel. Presentation displays are listed first (AYN Thor Screen-2
- * often appears only there), then the plain list. Only {@link ScreenRole#DEVICE}
- * screens are used — never a TV, Miracast target, or another app's virtual display.
+ * often appears only there), then the plain list. Game content
+ * ({@link SecondScreen#show}) uses only {@link ScreenRole#DEVICE} screens.
+ * {@link #blankFor} also covers public virtual / overlay sinks so
+ * {@link SecondScreen#applySecondary} can block Android mirroring when content
+ * is not using a companion.
  */
 final class DisplayScreens {
     private static final String TAG = "PocketNative";
@@ -73,6 +76,24 @@ final class DisplayScreens {
 
     /** Device second screen for an activity, or null. */
     static Display secondFor(Activity activity) {
+        return pick(activity, false);
+    }
+
+    /**
+     * Display to cover with a black Presentation when game content is not using
+     * a companion: device Screen-2, or a public virtual / overlay sink Android
+     * would otherwise mirror the activity onto.
+     */
+    static Display blankFor(Activity activity) {
+        return pick(activity, true);
+    }
+
+    /** Whether any device-owned second display is available beside this activity. */
+    static boolean available(Activity activity) {
+        return secondFor(activity) != null;
+    }
+
+    private static Display pick(Activity activity, boolean forBlank) {
         if (activity == null) {
             return null;
         }
@@ -87,12 +108,22 @@ final class DisplayScreens {
             current = null;
         }
         int own = current == null ? Display.DEFAULT_DISPLAY : current.getDisplayId();
-        return deviceScreen(activity, manager, own);
-    }
-
-    /** Whether any device-owned second display is available beside this activity. */
-    static boolean available(Activity activity) {
-        return secondFor(activity) != null;
+        if (!forBlank) {
+            return deviceScreen(activity, manager, own);
+        }
+        for (Display display : all(manager)) {
+            int id = display.getDisplayId();
+            if (id == Display.DEFAULT_DISPLAY || id == own || !display.isValid()) {
+                continue;
+            }
+            int type = type(display);
+            boolean isPrivate = (display.getFlags() & Display.FLAG_PRIVATE) != 0;
+            int role = role(activity, display);
+            if (ScreenRole.blankToBlockMirror(role, type, isPrivate)) {
+                return display;
+            }
+        }
+        return null;
     }
 
     static int role(Context context, Display display) {

@@ -30,7 +30,7 @@ use std::time::Duration;
 use android_activity::input::{Axis, InputEvent, KeyAction, Keycode, MotionAction};
 use android_activity::{AndroidApp, InputStatus, MainEvent, PollEvent};
 use jni::objects::{JClass, JFloatArray, JObject, JString, JValue};
-use jni::sys::{jboolean, jfloat, jint, jstring, JNI_TRUE};
+use jni::sys::{jboolean, jfloat, jint, jstring, JNI_FALSE, JNI_TRUE};
 use jni::{JNIEnv, JavaVM, NativeMethod};
 
 use pocket_native::input::{self, Pad, A, B, DOWN, FN, L1, L2, L3, LEFT, R1, R2, R3, RIGHT, SELECT, START, UP, X, Y};
@@ -394,11 +394,19 @@ fn android_main(app: AndroidApp) {
     let pad = input::share();
     if stacked {
         log::info!("a {window_width}x{window_height} window, both panels stacked by GammaOS's DualStack");
-    } else if !own.join("config").join("one-screen").exists() {
-        match show_second_screen(&app) {
-            Ok(true) => log::info!("asked for the second screen"),
-            Ok(false) => log::info!("no second display, both screens on this one"),
-            Err(error) => log::warn!("could not show the second screen, {error}"),
+    } else {
+        // Same policy as PauseMenu → SecondScreen.applySecondary: content on a
+        // device companion when Secondary is on; otherwise blank any mirror sink
+        // (Thor Screen-2, virtual, overlay) so Android cannot mirror main.
+        let want_content = !own.join("config").join("one-screen").exists();
+        match apply_secondary(&app, want_content) {
+            Ok(result) => match result.as_str() {
+                "content" => log::info!("asked for the second screen"),
+                "blank" if want_content => log::info!("no device companion; blanked second display"),
+                "blank" => log::info!("blanked the second screen (Secondary Off)"),
+                _ => log::info!("no second display, both screens on this one"),
+            },
+            Err(error) => log::warn!("could not apply secondary display, {error}"),
         }
     }
     ACTIVITY.store(app.activity_as_ptr(), Ordering::Relaxed);
@@ -941,13 +949,14 @@ fn android_text_input(
     result.map_err(|error| error.to_string())
 }
 
-/// registers SecondScreen's native methods and has it show the second
-/// screen, false when there is no second display.
-fn show_second_screen(app: &AndroidApp) -> Result<bool, String> {
+/// Registers SecondScreen natives and runs {@code applySecondary}: content on a
+/// device companion when {@code want_content}, else blank any mirror sink
+/// (device / virtual / overlay). Returns {@code content}, {@code blank}, or {@code none}.
+fn apply_secondary(app: &AndroidApp, want_content: bool) -> Result<String, String> {
     // SAFETY: the activity's VM and activity, which live as long as the app
     let (vm, activity) = unsafe { (JavaVM::from_raw(app.vm_as_ptr().cast()).map_err(|e| e.to_string())?, JObject::from_raw(app.activity_as_ptr().cast())) };
     let mut env = vm.attach_current_thread_permanently().map_err(|e| e.to_string())?;
-    let found = (|| -> jni::errors::Result<bool> {
+    let result = (|| -> jni::errors::Result<String> {
         // the app's own classes come from the activity's class loader, not the
         // one a thread attached from native code has
         let loader = env.call_method(&activity, "getClassLoader", "()Ljava/lang/ClassLoader;", &[])?.l()?;
@@ -959,13 +968,20 @@ fn show_second_screen(app: &AndroidApp) -> Result<bool, String> {
             NativeMethod { name: "touched".into(), sig: "(ZFFII)V".into(), fn_ptr: touched as *mut c_void },
         ];
         env.register_native_methods(&class, &methods)?;
-        env.call_static_method(&class, "show", "(Landroid/app/Activity;)Z", &[JValue::Object(&activity)])?.z()
+        let want = if want_content { JNI_TRUE } else { JNI_FALSE };
+        let value = env.call_static_method(
+            &class,
+            "applySecondary",
+            "(Landroid/app/Activity;Z)Ljava/lang/String;",
+            &[JValue::Object(&activity), JValue::Bool(want)],
+       )?.l()?;
+        Ok(env.get_string(&JString::from(value))?.into())
     })();
     if env.exception_check().unwrap_or(false) {
         let _ = env.exception_describe();
         let _ = env.exception_clear();
     }
-    found.map_err(|e| e.to_string())
+    result.map_err(|e| e.to_string())
 }
 
 /// SecondScreen's surface, new or changed: its window goes to the renderer.
