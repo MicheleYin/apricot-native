@@ -124,12 +124,25 @@ public final class PageModelsTest {
                 && item(sections, "app", "check-app-update").description.toLowerCase()
                         .contains("github"),
                 "App settings expose Check for update from GitHub releases");
+        setting(sections, "app", "smooth_experience", "false", "true", "false");
+        check(!itemIds(sections, "app").contains("smooth_warm"),
+                "Smooth Experience parts stay hidden while the master is off");
         check(itemIds(sections, "app").contains("theme")
                         && item(sections, "app", "theme") instanceof PageModels.Action
                         && item(sections, "app", "theme").title.equals("Theme")
                         && item(sections, "app", "theme").description.toLowerCase()
                                 .contains("orchard mist"),
                 "App settings expose Theme stub with Classic Orchard Mist");
+        Map<String, String> smoothSettings = new LinkedHashMap<>(serializedSettings);
+        smoothSettings.put("smooth_experience", "true");
+        List<PageModels.Section> smoothSections = PageModels.deviceSettings(
+                new PageModels.DeviceValues("auto", "Original", "1.0", "true", "off",
+                        "main", "true", "Chosen folder", "Chosen folder discovery",
+                        "Selected game folder", true, smoothSettings));
+        check(itemIds(smoothSections, "app").containsAll(Arrays.asList(
+                        "smooth_experience", "smooth_start_log", "smooth_warm", "smooth_skip")),
+                "Smooth Experience reveals its nested notice preferences when enabled");
+        setting(smoothSections, "app", "smooth_warm", "true", "true", "false");
         check(BuildInfo.RELEASES_API.contains(BuildInfo.RELEASES_REPO)
                 && BuildInfo.RELEASES_REPO.equals("MicheleYin/apricot-native"),
                 "self-update targets MicheleYin/apricot-native releases");

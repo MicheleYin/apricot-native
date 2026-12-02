@@ -100,12 +100,12 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 | --- | --- |
 | Tablet hub / wide sidebar / phone drawer | **Same shell modes** via `SettingsShell` (600 / 196 dp) |
 | 10 sections (Library…About) | 9 3DS-mapped sections |
-| Feel + Smooth Experience under App | Haptics / Motion only |
+| Feel + Smooth Experience under App | Haptics / Motion plus the Smooth Experience master and nested notice controls; the preparing notice can be hidden |
 | About with cracked peanut art + tabs | Version / short blurb |
 | Value-dependent row icons | Display orientation and second-screen rows update; other mappings remain static |
 | Help self-test / Q&A | Help copy thinner |
 
-**Plan:** keep 3DS section set; add Smooth Experience block; thicken About; extend `BY_VALUE` icons; second-screen explain on focused rows.
+**Plan:** keep 3DS section set; thicken About; extend `BY_VALUE` icons; second-screen explain on focused rows.
 
 ---
 
@@ -188,9 +188,8 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 
 Detailed recipes: [§12](#12-feel-gaps-fix-plan-no-modcompanion).
 
-1. **Settings** Smooth Experience preferences and notice gates.
-2. **In-game** `pis_*` icons + optional `MenuFeel` tones.
-3. **Library** loose dumps as Build needed covers + Manage-sheet Build.
+1. **In-game** `pis_*` icons + optional `MenuFeel` tones.
+2. **Library** loose dumps as Build needed covers + Manage-sheet Build.
 6. Later: Import pack, Not Supported / sort, About art — not required for “feel”.
 
 ---
@@ -256,15 +255,13 @@ Icon drawables already match (`pi_*` 94 / `pis_*` 17). Remaining divergences are
 
 **Peanuts:** App › Feel (Haptics/Motion) + Extras › Smooth Experience master + nested `start_log` / `warm` / `skip`. `SettingsSections.BY_VALUE` swaps `pi_*` from value line / switch.
 
-**Pocket today:** App = Haptics + Motion only. `PageModels.valueIcon` now covers orientation, Bottom screen, Secondary display, and Paused menu screen; `SettingsPage` refreshes those row icons in place after a value change. Other rows still use their static icons. Display also has unrelated “Smooth scaling”.
+**Pocket today:** App includes Haptics, Motion, and Smooth Experience. `PageModels.valueIcon` covers orientation, Bottom screen, Secondary display, and Paused menu screen; `SettingsPage` refreshes those row icons in place after a value change. Other rows still use their static icons. Display also has unrelated “Smooth scaling”.
+
+**Landed in this stack:** The Smooth Experience master reveals nested Start screen, Preparing graphics notice, and Graphics driver notice controls. The Preparing graphics notice option hides only the shader-preparation overlay; shader work continues. Apricot Native does not currently show separate startup-log or in-game driver notices, so those saved preferences have no surface to affect yet. The master defaults Off; its parts default On.
 
 **Still open**
 
-1. **Smooth Experience** (name clearly; do not collide with smooth scaling):
-   - Prefs: `smooth_experience` (false), `smooth_start_log` / `smooth_warm` / `smooth_skip` (true when master on).
-   - `PageModels` App section: master toggle + nested rows (visible only when on), tinted block like Peanuts (`bn_tint`, indent).
-   - Wire `Smooth.hides`-equivalent at: start/log cover, “preparing” notice, driver notice — **only where Pocket already shows those notices**; if a notice doesn’t exist yet, ship the settings rows first and gate when the UI appears.
-2. Extend value-dependent icons to other applicable 3DS settings rows (no Companion rows):
+1. Extend value-dependent icons to other applicable 3DS settings rows (no Companion rows):
 
    | Row | Mapping |
    | --- | --- |
@@ -273,9 +270,7 @@ Icon drawables already match (`pi_*` 94 / `pis_*` 17). Remaining divergences are
    | Keep screen on / power-adjacent | on → `awake`, off → `sleep` (if such a row exists) |
    | Any On/Off switch in scope | on/off pair when listed |
 
-3. Refresh hub/sidebar section icons when second-display availability changes while Settings is open.
-
-**PR:** Smooth Experience preferences + nested UI + supported notice gates. Avoid naming collision with smooth scaling by using `smooth_experience`.
+2. Refresh hub/sidebar section icons when second-display availability changes while Settings is open.
 
 ---
 
@@ -302,9 +297,7 @@ Icon drawables already match (`pi_*` 94 / `pis_*` 17). Remaining divergences are
 
 | Order | PR | Why first |
 | --- | --- | --- |
-| 1 | BY_VALUE settings icons | No new prefs surface beyond live tiles |
-| 2 | Smooth Experience | Needs prefs + notice gates |
-| 3 | MenuFeel + `pis_*` in-game | Crosses Java↔Rust; do after Feel prefs are solid |
-| 4 | Loose dump covers | Touches library model + Builder entry points |
+| 1 | MenuFeel + `pis_*` in-game | Crosses Java↔Rust; after Feel prefs are solid |
+| 2 | Loose dump covers | Touches library model + Builder entry points |
 
 **Out of scope here:** Mods/Cheats tiles, Companion area, Miis/Users, Switch-only settings, replacing the recompiler.
