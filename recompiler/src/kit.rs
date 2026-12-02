@@ -399,6 +399,7 @@ fn bake_update(
     say(format!("== baking title update from {}", found.display()));
     let base = u64::from_str_radix(base_id, 16)
         .map_err(|_| format!("bad title id {base_id}"))?;
+    // Always write under work/, never onto the source (decrypt refuses that).
     let baked = kit.work.join("update.cia");
     let extension = found
         .extension()
@@ -416,7 +417,22 @@ fn bake_update(
         || encrypted(&source).unwrap_or(false)
     {
         say("== decrypting the title update".to_owned());
-        decrypt::decrypt(&source, &baked, keys)?;
+        let staging = kit.work.join("update.decrypted.cia");
+        if staging.exists() {
+            let _ = std::fs::remove_file(&staging);
+        }
+        decrypt::decrypt(&source, &staging, keys)?;
+        if baked.exists() {
+            let _ = std::fs::remove_file(&baked);
+        }
+        std::fs::rename(&staging, &baked)
+            .or_else(|_| copy(&staging, &baked).and_then(|_| {
+                let _ = std::fs::remove_file(&staging);
+                Ok(())
+            }))
+            .map_err(|e| format!("{}, {e}", baked.display()))?;
+    } else if source.canonicalize().ok() == baked.canonicalize().ok() && baked.exists() {
+        // Already the work copy (e.g. decrypted NCSD left from a prior step).
     } else {
         copy(&source, &baked)?;
     }

@@ -84,11 +84,20 @@ impl TitleUpdate {
         }
 
         let exheader = if ncch.exheader_size > 0 || has_exefs {
-            let raw = &ncch_data[NcchHeader::SIZE..NcchHeader::SIZE + ExHeader::HASHED_SIZE];
+            let end = NcchHeader::SIZE + ExHeader::HASHED_SIZE;
+            let raw = ncch_data.get(NcchHeader::SIZE..end).ok_or(FsError::CutShort {
+                have: data.len() as u64 >> 20,
+                need: (ncch_offset + end as u64).div_ceil(1 << 20),
+            })?;
             let header = ExHeader::parse(raw)?;
-            if header.program_id != 0 && header.program_id != base_program_id {
+            // ACI usually holds the base application id; some dumps repeat the
+            // update id. Accept either, never refuse a matching update.
+            if header.program_id != 0
+                && header.program_id != base_program_id
+                && !title_id::update_matches_base(header.program_id, base_program_id)
+            {
                 return Err(FsError::UpdateMismatch {
-                    update: ncch.program_id,
+                    update: header.program_id,
                     base: base_program_id,
                 });
             }
@@ -223,6 +232,19 @@ mod tests {
             Err(error) => panic!("expected UpdateMismatch, got {error:?}"),
             Ok(_) => panic!("expected UpdateMismatch"),
         }
+    }
+
+    #[test]
+    fn update_id_in_aci_still_matches_base() {
+        // Exheader ACI may carry 0004000E…; that must not look like a foreign title.
+        assert!(title_id::update_matches_base(
+            0x0004_000E_0016_4800,
+            0x0004_0000_0016_4800
+        ));
+        assert!(!title_id::update_matches_base(
+            0x0004_000E_0016_4800,
+            0x0004_0000_00AA_BBCC
+        ));
     }
 
     fn tempfile_dir() -> PathBuf {

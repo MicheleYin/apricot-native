@@ -57,9 +57,11 @@ separate: rebuild when the pack was stamped with an older Apricot Native.
 - `game.3ds` remains the base title (saves, program id, base RomFS).
 - When `update.cia` is present, Zakuro loads it as the update overlay:
   - SelfNCCH **update RomFS** comes from the update when it has one
-  - otherwise it falls back to the base RomFS
+    (missing update RomFS returns not found — not the base RomFS)
   - if the update has `.code`, that code is what was recompiled and what
     the loader maps
+  - a present but unreadable `update.cia` fails load (avoids running an
+    update-built `title.so` against base `.code`)
 - `am:app` **GetPatchTitleInfos** reports the baked update as installed.
   DLC (`0004008C`) is still out of scope.
 
