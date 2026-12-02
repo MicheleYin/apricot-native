@@ -601,14 +601,10 @@ public final class Builder extends Service {
             }
         } catch (IOException ignored) {
         }
-        if (line != null && line.contains("skipping title update")) {
+        String skipWarning = BuildAddonWarnings.fromBuildLine(line);
+        if (skipWarning != null) {
             // Kit soft-skip (encrypted update / missing keys): build continues.
-            int colon = line.indexOf(':');
-            String detail = colon >= 0 && colon + 1 < line.length()
-                    ? line.substring(colon + 1).trim()
-                    : "could not decrypt";
-            warnAddon("Game update could not be baked (" + detail
-                    + "). Built base game only.");
+            warnAddon(skipWarning);
         }
         if (line.startsWith("== ")) {
             show(line.substring(3), 0, 0);
@@ -627,7 +623,7 @@ public final class Builder extends Service {
         if (dlc.size() > 1) {
             names = dlc.size() + " DLC dumps";
         }
-        warnAddon("DLC " + names + " was found but is not applied yet.");
+        warnAddon(BuildAddonWarnings.dlcNotBaked(names));
     }
 
     private synchronized void warnAddon(String message) {

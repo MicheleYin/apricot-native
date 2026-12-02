@@ -33,14 +33,8 @@ public final class SecondScreen implements SurfaceHolder.Callback, View.OnTouchL
     /** kept so that it is not collected while it shows. */
     private static Presentation shown;
 
-    /**
-     * Secondary display should own Screen-2 for this run (set by {@link #show},
-     * cleared by {@link #hide} for Secondary → Off). Survives {@link #away}.
-     */
-    private static boolean desired;
-
-    /** Game activity is stopped (Home / other app); Presentation is off Screen-2. */
-    private static boolean away;
+    /** Desire / away flags; JDK-tested via {@link CompanionScreenState}. */
+    private static final CompanionScreenState state = new CompanionScreenState();
 
     /** Whether the in-game second-display Presentation is currently up. */
     public static boolean isShowing() {
@@ -53,8 +47,7 @@ public final class SecondScreen implements SurfaceHolder.Callback, View.OnTouchL
      * showing; surfaceDestroyed clears the native second window.
      */
     public static void hide() {
-        desired = false;
-        away = false;
+        state.hide();
         dismissShown();
     }
 
@@ -64,12 +57,10 @@ public final class SecondScreen implements SurfaceHolder.Callback, View.OnTouchL
      * a Presentation is not closed by its activity stopping.
      */
     public static void away() {
-        away = true;
-        if (shown == null) {
-            return;
+        if (state.goAway()) {
+            Log.i("PocketNative", "game left the foreground: second screen off until back");
+            dismissShown();
         }
-        Log.i("PocketNative", "game left the foreground: second screen off until back");
-        dismissShown();
     }
 
     /**
@@ -77,11 +68,8 @@ public final class SecondScreen implements SurfaceHolder.Callback, View.OnTouchL
      * this run still wants Secondary on. Peanuts {@code Companion.back}.
      */
     public static void back(Activity activity) {
-        if (!away) {
-            return;
-        }
-        away = false;
-        if (!desired || activity == null || activity.isFinishing() || activity.isDestroyed()) {
+        boolean usable = activity != null && !activity.isFinishing() && !activity.isDestroyed();
+        if (!state.comeBack(usable)) {
             return;
         }
         Log.i("PocketNative", "game back in front: restoring second screen");
@@ -97,13 +85,12 @@ public final class SecondScreen implements SurfaceHolder.Callback, View.OnTouchL
         if (target == null) {
             return false;
         }
-        desired = true;
-        away = false;
+        state.markDesired();
         Log.i("PocketNative", "second screen on " + DisplayScreens.describe(activity, target));
         activity.runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                if (away || !desired) {
+                if (state.away() || !state.desired()) {
                     return;
                 }
                 dismissShown();
@@ -127,8 +114,10 @@ public final class SecondScreen implements SurfaceHolder.Callback, View.OnTouchL
                 try {
                     presentation.show();
                     shown = presentation;
+                    state.markPresented(true);
                 } catch (WindowManager.InvalidDisplayException error) {
                     Log.w("PocketNative", "could not show the second screen", error);
+                    state.markPresented(false);
                 }
             }
         });
@@ -138,6 +127,7 @@ public final class SecondScreen implements SurfaceHolder.Callback, View.OnTouchL
     private static void dismissShown() {
         Presentation previous = shown;
         shown = null;
+        state.markDismissed();
         if (previous == null) {
             return;
         }

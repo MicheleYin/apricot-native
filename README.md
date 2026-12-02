@@ -375,6 +375,13 @@ cargo build --release -p pocket-native
 cargo test --workspace --features zakuro-gpu/gles
 ```
 
+Android launcher unit tests (JDK-only, no emulator) live under
+`scripts/android/tests/` and run in CI via:
+
+```bash
+bash scripts/android/run_jdk_tests.sh
+```
+
 GitHub Actions builds an Android test APK on pushes and pull requests. Open
 the **Build Android test APK** run and download its `apricot-native-test-apk`
 artifact; you can also trigger the
