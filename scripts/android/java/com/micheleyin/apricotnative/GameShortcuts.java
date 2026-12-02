@@ -11,7 +11,6 @@ import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.Icon;
-import android.widget.Toast;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -34,18 +33,18 @@ final class GameShortcuts {
     static void pin(Context context, File folder, String name) {
         ShortcutManager manager = context.getSystemService(ShortcutManager.class);
         if (manager == null || !manager.isRequestPinShortcutSupported()) {
-            Toast.makeText(context, "This home screen does not take shortcuts", Toast.LENGTH_LONG).show();
+            Popups.info(context, "This home screen does not take shortcuts", null);
             return;
         }
         ShortcutInfo info = build(context, folder, name, cover(folder));
         try {
             if (!manager.requestPinShortcut(info, null)) {
-                Toast.makeText(context, "The home screen did not accept the shortcut", Toast.LENGTH_LONG).show();
+                Popups.info(context, "The home screen did not accept the shortcut", null);
             } else {
                 manager.updateShortcuts(java.util.Collections.singletonList(info));
             }
         } catch (RuntimeException error) {
-            Toast.makeText(context, "Could not add the shortcut: " + error.getMessage(), Toast.LENGTH_LONG).show();
+            Popups.warning(context, "Could not add the shortcut: " + error.getMessage(), null);
         }
     }
 

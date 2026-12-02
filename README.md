@@ -79,7 +79,7 @@ GPU options, save interop, and docs:
 | GPU backends | Android GLES host path | Global and **per-game** **GPU backend** (Auto / GLES / Vulkan) plus **custom Turnip/Mesa driver zips**; Android still presents via GLES today — see [docs/gpu-backends.md](docs/gpu-backends.md) |
 | Advanced defaults | Per-game / profile only | **Global Advanced defaults** that each game inherits until overridden |
 | Zakuro GPU sources | Single Android-oriented GPU crate | **`zakuro-gpu-standard`** vendors fearkov/zakuro **v0.2.33** Vulkan / OpenGL / JIT beside Android `zakuro-gpu` + GLES |
-| Build UX | Upstream builder | Live cover progress (no flash), keep screen on while building, FGS/build crash hardening |
+| Build UX | Upstream builder | Live cover progress (no flash), Building-only pin, **Builds** Now/History page, keep screen on while building, FGS opens Builds |
 | Second display | Upstream companion | Launcher companion card (cover, Play/Details), paused menu on bottom screen, and handoff so the game can own both panels (Thor-oriented) |
 | Storage / folders | Upstream paths | **Choose folders** for packs root, optional save and build/shader roots; per-game folder overrides; **Move game** copies a pack elsewhere |
 | Docs / About | Pocket Native README | Fork notice, **AOT** wording, credits for Pocket Native + Peanuts + Zakuro versions (no upstream Ko-fi links) |
@@ -220,13 +220,17 @@ you quit.
 
 The library discovers **packs** (settled title folders with `game.3ds`) and
 **originals** (loose dumps) automatically. Tap a ready tile to play; a dump
-cover opens Manage → **Build**. After a dump builds, **Settings › Library ›
-Free up space** can delete the original to reclaim storage. Hold a tile or
-press **Y** for options, including **Pin shortcut**. **Settings > Library**
-has **Rescan game packs**. **Settings > Storage › Choose folders** sets the
-scanned packs root plus optional save and build/shader roots (title-ID
-subfolders); per-game overrides win. **Move game** in Details copies a whole
-pack to another folder and points the library at the new copy.
+cover opens Manage → **Build**. While a title compiles, progress stays on the
+cover and under the **Building** filter; **Open Builds** (cover, pin, Manage,
+game page, or the build notification) opens **Builds** with a Now tab (stages
++ Up next) and a History tab (Retry on failures). After a dump builds,
+**Settings › Library › Free up space** can delete the original to reclaim
+storage. Hold a tile or press **Y** for options, including **Pin shortcut**.
+**Settings > Library** has **Rescan game packs**. **Settings > Storage ›
+Choose folders** sets the scanned packs root plus optional save and
+build/shader roots (title-ID subfolders); per-game overrides win. **Move
+game** in Details copies a whole pack to another folder and points the
+library at the new copy.
 
 **Saves** on a title export or restore a ZIP (with an in-app safety backup),
 clear savedata, or pick a custom save folder. Export can write an **Apricot
