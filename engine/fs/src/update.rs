@@ -257,10 +257,36 @@ mod tests {
         ));
     }
 
+    #[test]
+    fn load_beside_pack_missing_is_none() {
+        let dir = tempfile_dir();
+        let game = dir.join("game.3ds");
+        std::fs::write(&game, b"rom").unwrap();
+        assert!(TitleUpdate::load_beside_pack(&game, 0x0004_0000_0016_4800)
+            .unwrap()
+            .is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn load_beside_pack_rejects_unreadable_update() {
+        // Play must fail closed when update.cia is present but not a real update
+        // (avoids mapping base .code under an update-built title.so).
+        let dir = tempfile_dir();
+        let game = dir.join("game.3ds");
+        std::fs::write(&game, b"rom").unwrap();
+        std::fs::write(dir.join("update.cia"), b"not-a-cia").unwrap();
+        assert!(TitleUpdate::load_beside_pack(&game, 0x0004_0000_0016_4800).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     fn tempfile_dir() -> PathBuf {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(0);
         let dir = std::env::temp_dir().join(format!(
-            "zakuro-update-test-{}",
-            std::process::id()
+            "zakuro-update-test-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
         ));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
