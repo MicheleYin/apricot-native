@@ -1420,19 +1420,27 @@ public final class Launcher extends Activity {
                 : (buildingGame ? "Building… progress is on the cover." : "Build needed");
         box.addView(PocketUi.small(this, status),
                 PocketUi.gapBottom(this, PocketUi.SPACE_2));
+        PackContentStatus.Summary content = PackContentStatus.forPack(folder, dumpSourceFor(folder));
         box.addView(PocketUi.setting(this, "cartridge", "Base", null)
-                .value(gameFile.isFile() ? gameFile.getPath() : folder.getPath()).view,
+                .value(content.base + " · " + (gameFile.isFile() ? gameFile.getName() : folder.getName()))
+                .view,
                 PocketUi.gapBottom(this, PocketUi.SPACE_2));
-        PocketUi.Setting update = PocketUi.setting(this, "download", "Update", v -> {
+        box.addView(PocketUi.setting(this, "download", "Game update", null)
+                .value(content.gameUpdate).view,
+                PocketUi.gapBottom(this, PocketUi.SPACE_2));
+        box.addView(PocketUi.setting(this, "package", "DLC", null)
+                .value(content.dlc).view,
+                PocketUi.gapBottom(this, PocketUi.SPACE_2));
+        PocketUi.Setting appVersion = PocketUi.setting(this, "update", "App version", v -> {
             if (buildingGame || !updateAvailable) return;
             runAfterManageSheet(() -> rebuildGame(folder));
         }).value(gameUpdateStatus(folder));
         if (updateAvailable && !buildingGame) {
-            update.chevron(this);
+            appVersion.chevron(this);
         }
-        update.view.setEnabled(updateAvailable && !buildingGame);
-        update.view.setAlpha(updateAvailable && !buildingGame ? 1f : 0.7f);
-        box.addView(update.view, PocketUi.gapBottom(this, PocketUi.SPACE_2));
+        appVersion.view.setEnabled(updateAvailable && !buildingGame);
+        appVersion.view.setAlpha(updateAvailable && !buildingGame ? 1f : 0.7f);
+        box.addView(appVersion.view, PocketUi.gapBottom(this, PocketUi.SPACE_2));
         if (!buildingGame && ready) {
             box.addView(PocketUi.action(this, "ic_play", "Play", PocketUi.Kind.PRIMARY, v -> {
                 runAfterManageSheet(() -> play(folder));
@@ -1546,8 +1554,11 @@ public final class Launcher extends Activity {
         if (!isCanonicalLocation(folder)) {
             location += " (older copy; its remembered folder is unavailable)";
         }
+        PackContentStatus.Summary content = PackContentStatus.forPack(folder, dumpSourceFor(folder));
         GamePage.Model model = new GamePage.Model(folder.getName(), name(folder), size,
-                launchStatus, location, buildStatus, gameUpdateStatus(folder), ready, buildingGame,
+                launchStatus, location, buildStatus, gameUpdateStatus(folder),
+                content.base, content.gameUpdate, content.dlc,
+                ready, buildingGame,
                 updateAvailable, livePercent, buildingGame && buildCurrentIndeterminate,
                 buildingGame ? (!buildProgressNote.isEmpty() ? buildProgressNote : buildCurrentStatus)
                         : "",
@@ -3197,8 +3208,15 @@ public final class Launcher extends Activity {
         String status = buildingDump ? "Building… progress is on the cover." : "Build needed";
         box.addView(PocketUi.small(this, status),
                 PocketUi.gapBottom(this, PocketUi.SPACE_2));
-        box.addView(PocketUi.setting(this, "cartridge", "Original dump", null)
-                .value(rom.getPath()).view,
+        PackContentStatus.Summary content = PackContentStatus.forDump(rom);
+        box.addView(PocketUi.setting(this, "cartridge", "Base", null)
+                .value(content.base + " · " + rom.getName()).view,
+                PocketUi.gapBottom(this, PocketUi.SPACE_2));
+        box.addView(PocketUi.setting(this, "download", "Game update", null)
+                .value(content.gameUpdate).view,
+                PocketUi.gapBottom(this, PocketUi.SPACE_2));
+        box.addView(PocketUi.setting(this, "package", "DLC", null)
+                .value(content.dlc).view,
                 PocketUi.gapBottom(this, PocketUi.SPACE_2));
         if (!buildingDump) {
             box.addView(PocketUi.body(this,
@@ -4014,7 +4032,7 @@ public final class Launcher extends Activity {
         return !built.isEmpty() && !version().equals(built);
     }
 
-    /** Value line for the per-game Update setting (Manage sheet + game page). */
+    /** Value line for the per-game App version setting (Manage sheet + game page). */
     private String gameUpdateStatus(File folder) {
         String built = builtWith(folder);
         if (built.isEmpty()) {
@@ -4025,7 +4043,7 @@ public final class Launcher extends Activity {
         if (version().equals(built)) {
             return "Up to date · Apricot Native " + built;
         }
-        return "Update available · built with Apricot Native " + built
+        return "Rebuild available · built with Apricot Native " + built
                 + ". Tap to rebuild with " + version() + ".";
     }
 

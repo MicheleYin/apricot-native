@@ -27,6 +27,8 @@ public final class GameLibraryScanTest {
             write(new File(incomplete, "readme.txt"), "no rom");
             write(new File(dumps, "Mario.3ds"), "dump-rom");
             write(new File(dumps, "Zelda.cia"), "cia-rom");
+            write(new File(dumps, "update.cia"), "update-rom");
+            write(new File(dumps, "Mario.update.cia"), "named-update");
             write(new File(deep, "game.3ds"), "deep-rom");
 
             List<File> found = GameLibraryScan.findGameFolders(work);
@@ -56,7 +58,13 @@ public final class GameLibraryScanTest {
             for (File rom : loose) {
                 check(!"game.3ds".equalsIgnoreCase(rom.getName()),
                         "settled game.3ds is not a loose dump");
+                check(!TitleUpdateDump.isAddonContent(rom),
+                        "title updates are not listed as loose dumps");
             }
+            check(TitleUpdateDump.isSiblingName("update.cia")
+                    && TitleUpdateDump.isSiblingName("Mario.update.cia")
+                    && !TitleUpdateDump.isSiblingName("Zelda.cia"),
+                    "sibling update names are recognized");
         } finally {
             remove(work);
         }

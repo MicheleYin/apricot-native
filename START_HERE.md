@@ -37,6 +37,9 @@ Before you start, check [which games work](docs/compatibility.md),
 - **Your own games**, dumped from your own console: a `.3ds`/`.cci` or
   a `.cia`, also compressed as `.zcci`/`.zcia`. An encrypted one, and any
   `.cia`, needs your console's `aes_keys.txt` too. Any region works.
+  Optional **title updates** (`.cia` with title id `0004000E…`) bake into
+  the pack at build time — put `update.cia` or `Game.update.cia` beside
+  the base dump. See [`docs/title-updates.md`](docs/title-updates.md).
 
 ## 1. Get the kit (PC)
 
