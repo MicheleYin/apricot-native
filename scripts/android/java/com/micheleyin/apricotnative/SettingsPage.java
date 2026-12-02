@@ -355,6 +355,10 @@ final class SettingsPage {
         return "";
     }
 
+    String defaultLabel(PageModels.Item item) {
+        return SettingsDefaults.forItem(item);
+    }
+
     /**
      * Updates one setting row in place (no page rebuild). Used after the host
      * persists a new value so scroll position and focus stay put.

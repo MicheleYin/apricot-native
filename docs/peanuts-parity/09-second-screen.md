@@ -14,24 +14,24 @@ Bottom companion explains **what has focus on the top screen** with Peanuts-like
 | Surface | Today | Gap |
 |---------|--------|-----|
 | Home | LOGO / CARD | No EXPLAIN for filter/setup; thin card fields |
-| Settings | EXPLAIN via focus | Section rosters and known app defaults now included; verify remaining default labels |
-| Game page | EXPLAIN on focused tile/Play; area/setting explanations | Manual focus/precedence QA remains |
+| Settings | EXPLAIN via focus | Device and per-game rows share displayed-value/default labels; section rosters included |
+| Game page | EXPLAIN on focused tile/Play/action; area/setting explanations | Manual focus/precedence QA remains |
 | Play | releaseForGame before start | No launch “Starting…” panel (product call; likely out) |
 | Build | BUILD mode | Mostly OK |
 
 ## New / touch
 
-**New:** `GameHelp.java`; `SettingsHelp.java` now supplies default labels and section rosters.
+**New:** `GameHelp.java`, `SettingsDefaults.java`; `SettingsHelp.java` supplies shared section-roster formatting and legacy fallbacks.
 **Core:** `Launcher.secondDisplayState`, `LauncherSecondDisplay` (State / bindExplain).  
 **Wiring:** `SettingsPage` live refresh + section explain; `GamePage` + Launcher focus (`onAreaFocused`, `onPlayFocused`, …).  
 **Docs/tests:** JVM help maps; precedence test; `peanuts-ui-parity.md`.
 
 ## Steps
 
-- [x] Add 3DS `GameHelp` copy and `SettingsHelp` default/roster helpers.
+- [x] Add 3DS `GameHelp` copy, app defaults, and shared roster helpers.
 - [x] Explain focused game tiles and Play/Build, plus the active game area.
 - [x] Explain focused Build, Files, Saves, and Help actions without a misleading Now value.
-- [x] Add section rosters and app defaults, including device-tier and Advanced defaults; keep live value refresh.
+- [x] Use the same `SettingsPage.valueLabel/defaultLabel` path for device and game rows; keep live value refresh.
 - [x] Preserve dialog → game area/settings → Home card precedence and the game handoff.
 - [ ] Add a precedence test and run manual AYN Thor dual-screen focus/refresh QA.
 
