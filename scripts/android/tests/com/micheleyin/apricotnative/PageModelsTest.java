@@ -179,6 +179,11 @@ public final class PageModelsTest {
 
         setting(sections, "display", "orientation", "portrait",
                 "auto", "landscape", "portrait");
+        check("screen-rotate".equals(PageModels.valueIcon("display", "orientation", "auto"))
+                && "screen-landscape".equals(
+                        PageModels.valueIcon("display", "orientation", "landscape"))
+                && PageModels.valueIcon("display", "orientation", "portrait") == null,
+                "orientation uses value-specific icons where matching assets exist");
         setting(sections, "display", "aspect", "SixteenNine",
                 "Original", "Integer", "FourThree", "SixteenTen", "SixteenNine", "Stretch");
         setting(sections, "display", "resolution", "2.5",
@@ -186,9 +191,21 @@ public final class PageModelsTest {
                 "2.75", "3.0", "3.25", "3.5");
         setting(sections, "display", "smooth", "false", "true", "false");
         setting(sections, "display", "bottom-screen", "true", "true", "false");
+        check("companion".equals(PageModels.valueIcon("display", "bottom-screen", "true"))
+                && "screens-android".equals(
+                        PageModels.valueIcon("display", "bottom-screen", "false")),
+                "bottom screen icon reflects whether the companion is active");
         setting(sections, "display", "screens", "bottom",
                 "off", "bottom", "top");
+        check("screens-android".equals(PageModels.valueIcon("display", "screens", "off"))
+                && "companion".equals(PageModels.valueIcon("display", "screens", "top")),
+                "secondary display icon reflects the selected screen");
         setting(sections, "display", "paused-menu-screen", "bottom", "main", "bottom");
+        check("screens-android".equals(
+                        PageModels.valueIcon("display", "paused-menu-screen", "main"))
+                && "companion".equals(
+                        PageModels.valueIcon("display", "paused-menu-screen", "bottom")),
+                "paused menu icon reflects the selected display");
         setting(sections, "controls", "touch-controls", "false", "auto", "true", "false");
         setting(sections, "controls", "panel-pad", "0", "0", "1", "2", "3");
         check(item(sections, "controls", "quick-menu-button") instanceof PageModels.Action,

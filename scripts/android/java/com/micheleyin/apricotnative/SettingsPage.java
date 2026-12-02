@@ -370,6 +370,7 @@ final class SettingsPage {
         if (row != null) {
             String label = currentChoice(setting);
             row.value(label);
+            Icons.tile(row.tile, rowIcon(sectionId, settingId, setting.value));
             row.view.setContentDescription(setting.title + ": " + label);
         }
         return true;
@@ -742,7 +743,10 @@ final class SettingsPage {
                     out.addView(card, PocketUi.gapTop(context, PocketUi.SPACE_2));
                 }
                 String where = section.title;
-                PocketUi.Setting row = PocketUi.setting(context, emojiFor(section.id, item.id),
+                String rowIcon = item instanceof PageModels.Setting
+                        ? rowIcon(section.id, item.id, ((PageModels.Setting) item).value)
+                        : emojiFor(section.id, item.id);
+                PocketUi.Setting row = PocketUi.setting(context, rowIcon,
                         item.title, view -> {
                             dialog.dismiss();
                             jumpTo(section.id, item.id);
@@ -778,11 +782,13 @@ final class SettingsPage {
     }
 
     private View createItem(PageModels.Section section, PageModels.Item item) {
-        String emoji = emojiFor(section.id, item.id);
+        String icon = rowIcon(section.id, item.id,
+                item instanceof PageModels.Setting
+                        ? ((PageModels.Setting) item).value : null);
         View rowView;
         if (item instanceof PageModels.Setting) {
             PageModels.Setting setting = (PageModels.Setting) item;
-            PocketUi.Setting row = PocketUi.setting(context, emoji, setting.title, view ->
+            PocketUi.Setting row = PocketUi.setting(context, icon, setting.title, view ->
                     choose(section, setting)).chevron(context)
                     .value(currentChoice(setting));
             row.view.setContentDescription(setting.title + ": " + currentChoice(setting));
@@ -792,7 +798,7 @@ final class SettingsPage {
             rowView = row.view;
         } else if (item instanceof PageModels.Action) {
             PageModels.Action action = (PageModels.Action) item;
-            PocketUi.Setting row = PocketUi.setting(context, emoji, action.title, view ->
+            PocketUi.Setting row = PocketUi.setting(context, icon, action.title, view ->
                     callbacks.onAction(action.id)).chevron(context);
             if (!action.description.isEmpty()) row.value(action.description);
             row.view.setEnabled(action.enabled);
@@ -804,7 +810,7 @@ final class SettingsPage {
             // Read-only, but focusable: Help / About (and other Info rows) must
             // take D-pad / keyboard focus inside the list card. Disabling focus
             // left the section with nothing to land on after the hub or sidebar.
-            PocketUi.Setting row = PocketUi.setting(context, emoji, info.title, view -> { });
+            PocketUi.Setting row = PocketUi.setting(context, icon, info.title, view -> { });
             if (!info.description.isEmpty()) row.value(info.description);
             row.view.setClickable(false);
             row.view.setFocusable(true);
@@ -1011,6 +1017,11 @@ final class SettingsPage {
     }
 
     /** Peanuts {@code pi_*} name for a settings row; emoji only as last-resort fallback. */
+    private static String rowIcon(String sectionId, String itemId, String value) {
+        String byValue = PageModels.valueIcon(sectionId, itemId, value);
+        return byValue == null ? emojiFor(sectionId, itemId) : byValue;
+    }
+
     private static String emojiFor(String sectionId, String itemId) {
         String key = (sectionId + "/" + itemId).toLowerCase(Locale.ROOT);
         if (key.contains("haptic")) return "controller";
