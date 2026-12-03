@@ -273,6 +273,12 @@ final class SettingsPage {
 
         scroll = new ScrollView(context);
         scroll.setFillViewport(true);
+        if (model.inlineSections
+                && config.screenWidthDp >= SettingsShell.WIDE_DP) {
+            scroll.setClipToPadding(false);
+            scroll.setPadding(scroll.getPaddingLeft(), scroll.getPaddingTop(),
+                    scroll.getPaddingRight(), PocketUi.dp(context, PocketUi.SPACE_6));
+        }
         scroll.addView(content);
         LinearLayout detail = new LinearLayout(context);
         detail.setOrientation(LinearLayout.VERTICAL);
@@ -951,7 +957,10 @@ final class SettingsPage {
             PageModels.Action action = (PageModels.Action) item;
             PocketUi.Setting row = PocketUi.setting(context, icon, action.title, view ->
                     callbacks.onAction(action.id)).chevron(context);
-            if (!action.description.isEmpty()) row.value(action.description);
+            if (!action.description.isEmpty()) {
+                row.value(action.description);
+                indentSubmenuDescription(row);
+            }
             row.view.setEnabled(action.enabled);
             row.view.setAlpha(action.enabled ? 1f : 0.55f);
             settingRows.put(key(section.id, item.id), row);
@@ -962,7 +971,10 @@ final class SettingsPage {
             // take D-pad / keyboard focus inside the list card. Disabling focus
             // left the section with nothing to land on after the hub or sidebar.
             PocketUi.Setting row = PocketUi.setting(context, icon, info.title, view -> { });
-            if (!info.description.isEmpty()) row.value(info.description);
+            if (!info.description.isEmpty()) {
+                row.value(info.description);
+                indentSubmenuDescription(row);
+            }
             row.view.setClickable(false);
             row.view.setFocusable(true);
             row.view.setFocusableInTouchMode(false);
@@ -973,6 +985,11 @@ final class SettingsPage {
         }
         watchExplain(section.id, item.id, rowView);
         return rowView;
+    }
+
+    private void indentSubmenuDescription(PocketUi.Setting row) {
+        if (!model.inlineSections) return;
+        row.value.setPadding(PocketUi.dp(context, PocketUi.SPACE_2), 0, 0, 0);
     }
 
     /**

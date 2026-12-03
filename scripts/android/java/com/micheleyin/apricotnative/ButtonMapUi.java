@@ -24,9 +24,13 @@ final class ButtonMapUi {
             Runnable done) {
         LinearLayout box = new LinearLayout(a);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.addView(PocketUi.small(a,
+        TextView description = PocketUi.small(a,
                 "For " + gameName + ". Tap a 3DS button, then press the controller button for it. "
-                        + "Applies from the next start."));
+                        + "Applies from the next start.");
+        int descriptionInset = PocketUi.dp(a, PocketUi.SPACE_3);
+        description.setPadding(descriptionInset, PocketUi.dp(a, PocketUi.SPACE_2),
+                descriptionInset, PocketUi.dp(a, PocketUi.SPACE_2));
+        box.addView(description);
         PocketUi.Setting[] rows = new PocketUi.Setting[TARGETS.length];
         String[] assigned = new String[TARGETS.length];
         for (int i = 0; i < TARGETS.length; i++) {
