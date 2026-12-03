@@ -2266,6 +2266,7 @@ public final class Launcher extends Activity {
                     false, true, true, gameSettingsResetCategoryLabel(areaId),
                     !GamePage.AREA_GRAPHICS.equals(areaId)
                             && !GamePage.AREA_PROFILE_OPTIONS.equals(areaId)
+                            && !GamePage.AREA_CONTROLS.equals(areaId)
                             && !GamePage.AREA_ADVANCED.equals(areaId));
             gameSettingsPage = SettingsPage.bind(this, model, new SettingsPage.Callbacks() {
                 @Override public void onAction(String actionId) {}
