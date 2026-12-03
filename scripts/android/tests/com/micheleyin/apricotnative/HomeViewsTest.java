@@ -29,6 +29,10 @@ public final class HomeViewsTest {
                 "upright row cover size");
         check(HomeViews.bigCover(HomeViews.CAROUSEL, 804, 390, false, 88) == 154,
                 "landscape carousel fits the available height");
+        check(HomeViews.fitShelfCover(220, 260) == 204,
+                "shelf cover leaves room for its title and status");
+        check(HomeViews.fitShelfCover(220, 0) == 220,
+                "shelf cover keeps its width-based size before layout");
         check(HomeViews.smallCover(HomeViews.CAROUSEL, 200) == 138,
                 "carousel neighbor size");
         check(HomeViews.size(0, 200, 138) == 200
@@ -45,6 +49,8 @@ public final class HomeViewsTest {
         check(HomeViews.columns(HomeViews.GRID, 700) == 4, "grid columns");
         check(HomeViews.columns(HomeViews.COVERS, 700) == 6, "covers columns");
         check(HomeViews.columns(HomeViews.COMPACT, 390) == 1, "compact phone column");
+        check(HomeViews.columns(HomeViews.COMPACT, 540) == 2,
+                "compact uses two columns on wider screens");
         check(HomeViews.columns(HomeViews.GRID, 700, 1) == 5,
                 "grid zoom adds a column");
         check(HomeViews.columns(HomeViews.COVERS, 700, -1) == 5,

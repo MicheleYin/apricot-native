@@ -14,8 +14,6 @@ final class GameSavesCatalog {
     static final String RESTORE_SAFETY = "Restore last safety backup";
     static final String CLEAR_SAVE = "Clear save";
     static final String SAVE_FOLDER = "Save folder";
-    static final String SECTION_ACTIONS = "Save data";
-    static final String SECTION_FOLDER = "Save folder";
 
     /** Export format picker labels (order shown to the player). */
     static final String EXPORT_APRICOT = "Apricot Native ZIP";

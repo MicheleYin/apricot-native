@@ -34,6 +34,8 @@ final class GamePage {
     static final String AREA_HELP = GameAreas3ds.HELP;
     static final String AREA_ADVANCED = GameAreas3ds.ADVANCED;
 
+    enum FolderTarget { GAME, SAVE, BUILD }
+
     interface Callbacks {
         void onPrimaryAction(String gameId);
         void onAreaSelected(String gameId, String areaId);
@@ -46,9 +48,11 @@ final class GamePage {
         /** Hide from the library, optionally deleting the pack folder. */
         void onRemoveFromLibrary(String gameId);
         void onGameSettings(String gameId);
-        void onGameFolders(String gameId);
+        void onSelectFolder(String gameId, FolderTarget target);
+        void onResetFolders(String gameId);
         void onManageSave(String gameId);
         void onMoveGame(String gameId);
+        void onDeleteOriginalDump(String gameId);
         void onHelpAndReport(String gameId);
         void onPinShortcut(String gameId);
         void onClose();
@@ -84,6 +88,7 @@ final class GamePage {
         final boolean foldersEnabled;
         final boolean moveEnabled;
         final Map<String, String> areaSummaries;
+        final boolean originalDumpAvailable;
 
         Model(String id, String title, String fileSize, String launchStatus, String location,
                 String buildStatus, boolean ready, boolean settingsEnabled, boolean foldersEnabled,
@@ -133,6 +138,20 @@ final class GamePage {
                 boolean updateAvailable, int buildPercent, boolean buildIndeterminate,
                 String buildDetail, boolean settingsEnabled, boolean foldersEnabled,
                 boolean moveEnabled, String iconPath, Map<String, String> areaSummaries) {
+            this(id, title, fileSize, launchStatus, location, buildStatus, updateStatus,
+                    contentBase, contentGameUpdate, contentDlc, ready, building,
+                    updateAvailable, buildPercent, buildIndeterminate, buildDetail,
+                    settingsEnabled, foldersEnabled, moveEnabled, iconPath, areaSummaries,
+                    false);
+        }
+
+        Model(String id, String title, String fileSize, String launchStatus, String location,
+                String buildStatus, String updateStatus, String contentBase,
+                String contentGameUpdate, String contentDlc, boolean ready, boolean building,
+                boolean updateAvailable, int buildPercent, boolean buildIndeterminate,
+                String buildDetail, boolean settingsEnabled, boolean foldersEnabled,
+                boolean moveEnabled, String iconPath, Map<String, String> areaSummaries,
+                boolean originalDumpAvailable) {
             this.id = required(id);
             this.title = required(title);
             this.fileSize = or(fileSize, "Unknown");
@@ -155,6 +174,7 @@ final class GamePage {
             this.iconPath = iconPath;
             this.areaSummaries = Collections.unmodifiableMap(new HashMap<>(
                     areaSummaries == null ? Collections.emptyMap() : areaSummaries));
+            this.originalDumpAvailable = originalDumpAvailable;
         }
     }
 
@@ -322,7 +342,6 @@ final class GamePage {
 
     static View buildArea(Context context, Model model, Callbacks callbacks) {
         LinearLayout page = PocketUi.page(context);
-        page.addView(PocketUi.section(context, "Build"));
         if (model.building) {
             TextView status = PocketUi.status(context, model.launchStatus,
                     PocketUi.accentColor(context));
@@ -352,14 +371,33 @@ final class GamePage {
         return page;
     }
 
-    static View filesArea(Context context, Model model, Callbacks callbacks) {
+    static View filesArea(Context context, Model model, Callbacks callbacks,
+            String gameFolderLocation, String saveFolderLocation,
+            String buildFolderLocation) {
         LinearLayout page = PocketUi.page(context);
-        page.addView(PocketUi.section(context, "Folders"));
-        PocketUi.Setting folders = PocketUi.setting(context, "storage", "Game folders",
-                view -> callbacks.onGameFolders(model.id))
-                .chevron(context).value(model.location);
-        watchAction(folders.view, model.id, "folders", callbacks);
-        page.addView(folders.view, PocketUi.gapTop(context, PocketUi.SPACE_2));
+        LinearLayout locations = PocketUi.listCard(context);
+        PocketUi.Setting gameFolder = PocketUi.setting(context, "game",
+                "Game and pack folder",
+                view -> callbacks.onSelectFolder(model.id, FolderTarget.GAME))
+                .chevron(context).value(gameFolderLocation);
+        watchAction(gameFolder.view, model.id, "folders", callbacks);
+        locations.addView(gameFolder.view);
+        PocketUi.Setting saveFolder = PocketUi.setting(context, "saves", "Save folder",
+                view -> callbacks.onSelectFolder(model.id, FolderTarget.SAVE))
+                .chevron(context).value(saveFolderLocation);
+        watchAction(saveFolder.view, model.id, "folders", callbacks);
+        locations.addView(saveFolder.view, PocketUi.gapTop(context, PocketUi.SPACE_1));
+        PocketUi.Setting buildFolder = PocketUi.setting(context, "build",
+                "Build and shader data",
+                view -> callbacks.onSelectFolder(model.id, FolderTarget.BUILD))
+                .chevron(context).value(buildFolderLocation);
+        watchAction(buildFolder.view, model.id, "folders", callbacks);
+        locations.addView(buildFolder.view, PocketUi.gapTop(context, PocketUi.SPACE_1));
+        page.addView(locations, PocketUi.gapTop(context, PocketUi.SPACE_2));
+        Button resetFolders = PocketUi.button(context, "Use default save/build folders",
+                PocketUi.Kind.QUIET, view -> callbacks.onResetFolders(model.id));
+        watchAction(resetFolders, model.id, "reset-folders", callbacks);
+        page.addView(resetFolders, PocketUi.gapTop(context, PocketUi.SPACE_2));
         LinearLayout pack = PocketUi.listCard(context);
         PocketUi.Setting move = PocketUi.setting(context, "move", "Move game to another volume",
                 view -> callbacks.onMoveGame(model.id)).chevron(context)
@@ -372,12 +410,21 @@ final class GamePage {
                 .value("Add this game to the home screen");
         watchAction(pin.view, model.id, "pin", callbacks);
         pack.addView(pin.view, PocketUi.gapTop(context, PocketUi.SPACE_1));
+        if (model.originalDumpAvailable) {
+        }
         Button remove = PocketUi.button(context, "Remove from list", PocketUi.Kind.DANGER,
                 view -> callbacks.onRemoveFromLibrary(model.id));
         watchAction(remove, model.id, "remove", callbacks);
         remove.setEnabled(!model.building && model.settingsEnabled);
         pack.addView(remove, PocketUi.gapTop(context, PocketUi.SPACE_2));
         page.addView(pack, PocketUi.gapTop(context, PocketUi.SPACE_2));
+        if (model.originalDumpAvailable) {
+            Button deleteDump = PocketUi.button(context, "Delete original dump",
+                    PocketUi.Kind.DANGER, view -> callbacks.onDeleteOriginalDump(model.id));
+            watchAction(deleteDump, model.id, "delete-original-dump", callbacks);
+            deleteDump.setEnabled(!model.building && model.settingsEnabled);
+            page.addView(deleteDump, PocketUi.gapTop(context, PocketUi.SPACE_2));
+        }
         return page;
     }
 
@@ -393,7 +440,7 @@ final class GamePage {
         root.addView(shell, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         if (wide) {
-            shell.addView(overviewPanel(context, model, callbacks, onBack),
+            shell.addView(overviewPanel(context, model, callbacks, null),
                     new LinearLayout.LayoutParams(PocketUi.dp(context, 210),
                             ViewGroup.LayoutParams.MATCH_PARENT));
         }
@@ -401,16 +448,23 @@ final class GamePage {
         pane.setOrientation(LinearLayout.VERTICAL);
         LinearLayout header = PocketUi.row(context);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        if (!wide) {
-            header.addView(PocketUi.back(context, view -> onBack.run()),
-                    new LinearLayout.LayoutParams(PocketUi.dp(context, 44),
-                            PocketUi.dp(context, 44)));
-        }
+        LinearLayout titles = new LinearLayout(context);
+        titles.setOrientation(LinearLayout.VERTICAL);
         TextView title = PocketUi.heading(context, areaTitle(areaId));
         if (wide) title.setTextSize(20);
-        header.addView(title, PocketUi.weight());
+        titles.addView(title);
+        GameAreas3ds.Area area = GameAreas3ds.area(areaId);
+        if (area != null && !area.line.isEmpty()) {
+            TextView subtitle = PocketUi.small(context, area.line);
+            int verticalSpace = wide ? PocketUi.SPACE_1 : PocketUi.SPACE_2;
+            subtitle.setPadding(0, PocketUi.dp(context, verticalSpace), 0,
+                    PocketUi.dp(context, verticalSpace));
+            titles.addView(subtitle);
+        }
+        header.addView(titles, PocketUi.weight());
+        header.setMinimumHeight(PocketUi.dp(context, wide ? 48 : 56));
         pane.addView(header, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, PocketUi.dp(context, wide ? 48 : 56)));
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         content.setTag(AREA_CONTENT_TAG);
         if (content.getParent() instanceof ViewGroup) {
             ((ViewGroup) content.getParent()).removeView(content);
@@ -649,32 +703,28 @@ final class GamePage {
         page.setOrientation(LinearLayout.VERTICAL);
 
         String buildLabel = model.building ? "Building…"
-                : model.ready ? "Rebuild" : "Build";
+                : model.updateAvailable ? "Update and rebuild"
+                        : model.ready ? "Rebuild" : "Build";
         PocketUi.Action build = PocketUi.action(context, "ic_build", buildLabel,
-                model.ready ? PocketUi.Kind.TONAL : PocketUi.Kind.PRIMARY,
+                model.ready && !model.updateAvailable
+                        ? PocketUi.Kind.TONAL : PocketUi.Kind.PRIMARY,
                 view -> {
-                    if (canAct && callbacks != null) callbacks.onRebuild(model.id);
+                    if (canAct && callbacks != null) {
+                        if (model.updateAvailable) callbacks.onUpdate(model.id);
+                        else callbacks.onRebuild(model.id);
+                    }
                 });
         build.setEnabled(canAct);
-        watchAction(build, model.id, model.ready ? "rebuild" : "build", callbacks);
+        watchAction(build, model.id, model.updateAvailable ? "update"
+                : model.ready ? "rebuild" : "build", callbacks);
         page.addView(build, PocketUi.fill());
 
-        PocketUi.Setting appVersion = PocketUi.setting(context, "update", "App version", view -> {
-            if (canAct && model.updateAvailable && callbacks != null) {
-                callbacks.onUpdate(model.id);
-            }
-        }).value(model.updateStatus);
-        watchAction(appVersion.view, model.id, "update", callbacks);
-        if (model.updateAvailable && canAct) appVersion.chevron(context);
-        appVersion.view.setEnabled(canAct && model.updateAvailable);
-        appVersion.view.setAlpha(canAct && model.updateAvailable ? 1f : 0.7f);
-        appVersion.view.setContentDescription(model.updateAvailable
-                ? "App version. " + model.updateStatus + ". Rebuild with this Apricot Native."
-                : "App version. " + model.updateStatus);
+        PocketUi.Setting appVersion = PocketUi.setting(context, "update", "App version", null)
+                .value(model.updateStatus);
+        appVersion.view.setClickable(false);
+        appVersion.view.setFocusable(false);
         page.addView(appVersion.view, PocketUi.gapTop(context, PocketUi.SPACE_2));
 
-        page.addView(PocketUi.section(context, "Built content"),
-                PocketUi.gapTop(context, PocketUi.SECTION_GAP));
         LinearLayout content = PocketUi.listCard(context);
         content.addView(PocketUi.setting(context, "cartridge", "Base", null)
                 .value(model.contentBase).view);
@@ -685,9 +735,7 @@ final class GamePage {
                 .value(model.contentDlc).view,
                 PocketUi.gapTop(context, PocketUi.SPACE_2));
         page.addView(content, PocketUi.gapTop(context, PocketUi.SPACE_2));
-        page.addView(PocketUi.section(context, "Maintenance"),
-                PocketUi.gapTop(context, PocketUi.SECTION_GAP));
-        Button clear = PocketUi.button(context, "Clear build", PocketUi.Kind.QUIET,
+        Button clear = PocketUi.button(context, "Clear build", PocketUi.Kind.DANGER,
                 view -> {
             if (callbacks != null) callbacks.onClearBuild(model.id);
         });
@@ -696,7 +744,7 @@ final class GamePage {
         page.addView(clear, PocketUi.gapTop(context, PocketUi.SPACE_2));
         if (!model.building) {
             page.addView(PocketUi.small(context, model.ready
-                    ? "Game update and DLC show what this pack baked or found. App version rebuilds the pack with the current Apricot Native. Clear build drops the compiled code; saves stay."
+                    ? "Game update and DLC show what this pack baked or found. Clear build drops the compiled code; saves stay."
                     : "Build compiles this title on the device. Progress stays on the cover and in the notification."),
                     PocketUi.gapTop(context, PocketUi.SPACE_2));
         }
@@ -767,7 +815,8 @@ final class GamePage {
         LinearLayout words = new LinearLayout(context);
         words.setOrientation(LinearLayout.VERTICAL);
         if (wide) words.setPadding(PocketUi.dp(context, PocketUi.SPACE_2), 0, 0, 0);
-        else words.setPadding(0, PocketUi.dp(context, PocketUi.SPACE_2), 0, 0);
+        else words.setPadding(PocketUi.dp(context, PocketUi.SPACE_1),
+                PocketUi.dp(context, PocketUi.SPACE_2), 0, 0);
         TextView title = PocketUi.text(context, area.title, PocketUi.TEXT_BODY,
                 PocketUi.textColor(context), 700);
         title.setSingleLine(true);
@@ -810,7 +859,7 @@ final class GamePage {
         }
         if (AREA_FILES.equals(area.id)) return model.location;
         if (AREA_SAVES.equals(area.id)) return model.settingsEnabled
-                ? "Savedata and per-game save folder" : "Unavailable while the game is running";
+                ? "Back up, restore, or clear" : "Unavailable while the game is running";
         return area.line;
     }
 

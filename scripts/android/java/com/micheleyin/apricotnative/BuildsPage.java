@@ -61,6 +61,7 @@ final class BuildsPage {
         scroll.setFocusable(false);
         body = new LinearLayout(context);
         body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(0, PocketUi.dp(context, PocketUi.SPACE_2), 0, 0);
         scroll.addView(body);
         root.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
