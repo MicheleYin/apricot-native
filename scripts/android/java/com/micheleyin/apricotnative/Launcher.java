@@ -6006,9 +6006,11 @@ public final class Launcher extends Activity {
         activeGamePageFolder = null;
         devicePage.setVisibility(View.VISIBLE);
         gamesPage.setVisibility(View.GONE);
-        if (SettingsShell.mode(true,
+        SettingsShell.Mode settingsMode = SettingsShell.mode(true,
                 getResources().getConfiguration().smallestScreenWidthDp,
-                getResources().getConfiguration().screenWidthDp) == SettingsShell.Mode.PAGE) {
+                getResources().getConfiguration().screenWidthDp);
+        if (settingsMode == SettingsShell.Mode.PAGE
+                || settingsMode == SettingsShell.Mode.SIDEBAR) {
             hideToolbarChrome();
         } else {
             showBackChrome("Settings", () -> {
@@ -6160,6 +6162,15 @@ public final class Launcher extends Activity {
                 deviceFocusItemId = "";
                 deviceSettingFocusLabel = "";
                 updateLauncherSecondDisplay();
+            }
+
+            @Override public void onBack() {
+                if (deviceSettingsPage != null && deviceSettingsPage.consumeBack()) {
+                    deviceAtHub = true;
+                    updateLauncherSecondDisplay();
+                    return;
+                }
+                showDevice(false);
             }
 
             @Override public void onItemFocused(String sectionId, String itemId) {
