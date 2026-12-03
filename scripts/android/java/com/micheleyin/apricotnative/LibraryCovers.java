@@ -27,9 +27,13 @@ final class LibraryCovers {
      * Cell width in dp for a page with Banana gutters and gaps between cells.
      */
     static int cellDp(int widthDp, int columns) {
+        return cellDp(widthDp, columns, GAP_DP);
+    }
+
+    static int cellDp(int widthDp, int columns, int gapDp) {
         int cols = Math.max(1, columns);
         int side = widthDp < 360 ? SIDE_NARROW_DP : SIDE_DP;
-        int gaps = GAP_DP * (cols - 1);
+        int gaps = Math.max(0, gapDp) * (cols - 1);
         return Math.max(72, (Math.min(widthDp, 900) - side * 2 - gaps) / cols);
     }
 

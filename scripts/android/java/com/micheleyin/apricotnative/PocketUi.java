@@ -791,15 +791,19 @@ final class PocketUi {
 
     static AlertDialog choose(Activity activity, CharSequence title, String[] labels, int selected,
             ChoicePick pick) {
+        return choose(activity, title, null, labels, selected, pick);
+    }
+
+    static AlertDialog choose(Activity activity, CharSequence title, CharSequence message,
+            String[] labels, int selected, ChoicePick pick) {
         DialogBuilder builder = dialog(activity);
         builder.setTitle(title);
-        AlertDialog[] choiceDialogRef = new AlertDialog[1];
+        if (message != null && message.length() > 0) builder.setMessage(message);
         AlertDialog dialog = builder
                 .setSingleChoiceItems(labels, selected, (choiceDialog, which) -> {
                     if (which >= 0 && which < labels.length && pick != null) {
-                        AlertDialog activeDialog = choiceDialogRef[0];
-                        if (activeDialog != null && activeDialog.getWindow() != null) {
-                            MenuFeel.select(activeDialog.getWindow().getDecorView());
+                        if (choiceDialog.getWindow() != null) {
+                            MenuFeel.select(choiceDialog.getWindow().getDecorView());
                         }
                         pick.onChosen(which);
                     }
@@ -807,7 +811,6 @@ final class PocketUi {
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
-        choiceDialogRef[0] = dialog;
         MenuFeel.open(dialog.getWindow() == null ? null : dialog.getWindow().getDecorView());
         if (dialog.getWindow() != null) {
             MenuFeel.watch(dialog.getWindow(), dialog.getWindow().getDecorView());

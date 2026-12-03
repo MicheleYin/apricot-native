@@ -158,6 +158,9 @@ public final class Launcher extends Activity {
     private int libraryFilter;
     private String libraryQuery = "";
     private LibraryPage libraryPage;
+    private int libraryLayoutWidthDp = -1;
+    private int libraryLayoutHeightDp = -1;
+    private int libraryLayoutSmallestWidthDp = -1;
     /** the game list, and Settings in its place while that destination is open. */
     private View gamesPage;
     private FrameLayout devicePage;
@@ -1048,8 +1051,9 @@ public final class Launcher extends Activity {
         int view = HomeViews.fromKey(prefs().getString("library_view", HomeViews.KEYS[0]));
         int widthDp = getResources().getConfiguration().screenWidthDp;
         int heightDp = getResources().getConfiguration().screenHeightDp;
+        int smallestWidthDp = getResources().getConfiguration().smallestScreenWidthDp;
         boolean dock = HomeViews.dock(widthDp, heightDp,
-                getResources().getConfiguration().smallestScreenWidthDp);
+                smallestWidthDp);
         boolean split = HomeViews.split(view, DisplayScreens.available(this), dock,
                 widthDp, heightDp) && filter != LibraryReadiness.FILTER_BUILDING;
         int zoom = prefs().getInt("library_zoom_" + HomeViews.key(view), 0);
@@ -1060,6 +1064,9 @@ public final class Launcher extends Activity {
                 dock, total, buildingTotal, readyTotal, buildNeededTotal, showFilterTabs,
                 buildAllTotal > 0, split, zoom,
                 items));
+        libraryLayoutWidthDp = widthDp;
+        libraryLayoutHeightDp = heightDp;
+        libraryLayoutSmallestWidthDp = smallestWidthDp;
         if (selectedGame != null && !displayedGames.contains(selectedGame)) {
             selectedGame = null;
         }
@@ -5897,7 +5904,15 @@ public final class Launcher extends Activity {
         devicePage.setVisibility(View.GONE);
         gamesPage.setVisibility(View.VISIBLE);
         showLibraryChrome();
+        if (libraryLayoutChanged()) updateGameList();
         updateLauncherSecondDisplay();
+    }
+
+    private boolean libraryLayoutChanged() {
+        Configuration configuration = getResources().getConfiguration();
+        return configuration.screenWidthDp != libraryLayoutWidthDp
+                || configuration.screenHeightDp != libraryLayoutHeightDp
+                || configuration.smallestScreenWidthDp != libraryLayoutSmallestWidthDp;
     }
 
     /** Peanuts-style single chrome: library = app title; other screens = back + screen title. */
