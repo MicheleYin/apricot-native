@@ -1505,10 +1505,10 @@ public final class Launcher extends Activity {
                     ? null : deviceSettingsPage.section(deviceSectionId());
             File root = configuredGameRoot();
             String body;
+            String roster = "";
             if (modelSection != null && !modelSection.summary.isEmpty()) {
                 body = modelSection.summary;
-                String roster = SettingsHelp.sectionRoster(modelSection);
-                if (!roster.isEmpty()) body += "\nOptions: " + roster;
+                roster = SettingsHelp.sectionRoster(modelSection);
             } else if ("Library".equals(DEVICE_SECTIONS[section])) {
                 body = games.size() + (games.size() == 1 ? " game discovered. " : " games discovered. ")
                         + (root == null ? "Choose a packs folder to scan."
@@ -1517,6 +1517,10 @@ public final class Launcher extends Activity {
                 body = "Settings for this device.";
             }
             String title = modelSection != null ? modelSection.title : DEVICE_SECTIONS[section];
+            if (!roster.isEmpty()) {
+                return LauncherSecondDisplay.State.section(title, "Settings", body, roster,
+                        dimmed);
+            }
             return LauncherSecondDisplay.State.explain(title,
                     "Settings", body, "", "",
                     null, dimmed);

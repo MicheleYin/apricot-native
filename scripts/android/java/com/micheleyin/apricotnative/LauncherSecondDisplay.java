@@ -122,6 +122,12 @@ final class LauncherSecondDisplay {
                     -1, false, primaryLabel, "ic_back", null, null, false, dimmed, gameControls);
         }
 
+        static State section(String title, String place, String summary, String options,
+                boolean dimmed) {
+            return new State(Mode.EXPLAIN, title, place, "", options, summary, "", "", null,
+                    false, -1, false, null, null, null, null, false, dimmed, false);
+        }
+
         static State build(String title, String status, String body, Bitmap icon, int progress,
                 boolean indeterminate, String primaryLabel, String primaryIcon,
                 String secondaryLabel, boolean dimmed) {
@@ -410,6 +416,8 @@ final class LauncherSecondDisplay {
         private TextView exTitle;
         private TextView exPlace;
         private TextView exText;
+        private LinearLayout exSectionOptionsBox;
+        private TextView exSectionOptions;
         private LinearLayout exNowBox;
         private TextView exNow;
         private TextView exDefault;
@@ -705,6 +713,17 @@ final class LauncherSecondDisplay {
             LinearLayout.LayoutParams textParams = PocketUi.fill();
             textParams.topMargin = PocketUi.dp(context, 12);
             card.addView(exText, textParams);
+            exSectionOptionsBox = PocketUi.inner(context);
+            exSectionOptionsBox.addView(PocketUi.section(context, "In this section"));
+            exSectionOptions = PocketUi.text(context, "", wide ? 15 : 14,
+                    PocketUi.textColor(context), 600);
+            exSectionOptions.setLineSpacing(0, 1.25f);
+            LinearLayout.LayoutParams optionsTextParams = PocketUi.fill();
+            optionsTextParams.topMargin = PocketUi.dp(context, 6);
+            exSectionOptionsBox.addView(exSectionOptions, optionsTextParams);
+            LinearLayout.LayoutParams optionsBoxParams = PocketUi.fill();
+            optionsBoxParams.topMargin = PocketUi.dp(context, 12);
+            card.addView(exSectionOptionsBox, optionsBoxParams);
             exNowBox = PocketUi.inner(context);
             int innerPad = PocketUi.dp(context, 12);
             exNowBox.setPadding(innerPad, PocketUi.dp(context, 10), innerPad,
@@ -838,6 +857,9 @@ final class LauncherSecondDisplay {
             exPlace.setVisibility(state.subtitle.isEmpty() ? View.GONE : View.VISIBLE);
             exText.setText(state.body);
             exText.setVisibility(state.body.isEmpty() ? View.GONE : View.VISIBLE);
+            exSectionOptionsBox.setVisibility(
+                    state.detail.isEmpty() ? View.GONE : View.VISIBLE);
+            exSectionOptions.setText(state.detail);
             boolean hasValue = !state.value.isEmpty();
             exNowBox.setVisibility(hasValue ? View.VISIBLE : View.GONE);
             if (hasValue) {
