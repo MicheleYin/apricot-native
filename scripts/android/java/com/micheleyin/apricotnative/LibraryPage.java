@@ -1003,12 +1003,11 @@ final class LibraryPage {
         int selected = selectedIndex(next.games);
         boolean upright = heightDp > widthDp;
         int contentDp = Math.max(0, Math.min(widthDp, 900) - 40);
-        int desiredLargeDp = Math.max(80, Math.min(220,
-                HomeViews.bigCover(next.view, contentDp, heightDp, upright,
-                        next.view == HomeViews.CAROUSEL ? 88 : 54)));
+        int belowDp = next.view == HomeViews.CAROUSEL ? 88 : 54;
         float density = context.getResources().getDisplayMetrics().density;
         int viewportDp = Math.round(scroll.getHeight() / density);
-        int largeDp = HomeViews.fitShelfCover(desiredLargeDp, viewportDp);
+        int largeDp = HomeViews.shelfCoverSize(next.view, contentDp, heightDp, upright,
+                belowDp, viewportDp);
         int smallDp = HomeViews.smallCover(next.view, largeDp);
         List<View> tiles = new ArrayList<>();
         List<String> ids = new ArrayList<>();
@@ -1055,7 +1054,8 @@ final class LibraryPage {
                 }
                 if (model != next || shelf != renderedShelf || !renderedShelf.isAttachedToWindow()) return;
                 int measuredViewportDp = Math.round(scroll.getHeight() / density);
-                if (HomeViews.fitShelfCover(desiredLargeDp, measuredViewportDp) < renderedLargeDp - 2) {
+                if (HomeViews.shelfCoverSize(next.view, contentDp, heightDp, upright,
+                        belowDp, measuredViewportDp) < renderedLargeDp - 2) {
                     render(next);
                 }
             }
