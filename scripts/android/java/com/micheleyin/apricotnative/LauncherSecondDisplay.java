@@ -689,15 +689,18 @@ final class LauncherSecondDisplay {
             LinearLayout card = PocketUi.card(context);
             int pad = PocketUi.dp(context, 16);
             card.setPadding(pad, pad, pad, pad);
-            exTitle = PocketUi.text(context, "", 18, PocketUi.textColor(context), 700);
+            exTitle = PocketUi.text(context, "", wide ? 22 : 20,
+                    PocketUi.textColor(context), 800);
             exTitle.setMaxLines(2);
             exTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
             card.addView(exTitle);
-            exPlace = PocketUi.small(context, "");
+            exPlace = PocketUi.text(context, "", wide ? 14 : 13,
+                    PocketUi.accentColor(context), 600);
             LinearLayout.LayoutParams placeParams = PocketUi.fill();
-            placeParams.topMargin = PocketUi.dp(context, 2);
+            placeParams.topMargin = PocketUi.dp(context, 4);
             card.addView(exPlace, placeParams);
-            exText = PocketUi.body(context, "");
+            exText = PocketUi.text(context, "", wide ? 16 : 15,
+                    PocketUi.textColor(context), 400);
             exText.setLineSpacing(0, 1.3f);
             LinearLayout.LayoutParams textParams = PocketUi.fill();
             textParams.topMargin = PocketUi.dp(context, 12);
@@ -708,7 +711,8 @@ final class LauncherSecondDisplay {
                     PocketUi.dp(context, 10));
             TextView nowLabel = PocketUi.text(context, "Now", 12, PocketUi.mutedColor(context), 700);
             exNowBox.addView(nowLabel);
-            exNow = PocketUi.text(context, "", 15, PocketUi.textColor(context), 600);
+            exNow = PocketUi.text(context, "", wide ? 17 : 16,
+                    PocketUi.textColor(context), 700);
             exNow.setMaxLines(4);
             exNow.setEllipsize(android.text.TextUtils.TruncateAt.END);
             LinearLayout.LayoutParams nowParams = PocketUi.fill();
