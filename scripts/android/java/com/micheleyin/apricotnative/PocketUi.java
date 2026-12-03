@@ -1067,7 +1067,7 @@ final class PocketUi {
         return view;
     }
 
-    private static LinearLayout column(Context context) {
+    static LinearLayout column(Context context) {
         LinearLayout view = new LinearLayout(context);
         view.setOrientation(LinearLayout.VERTICAL);
         return view;

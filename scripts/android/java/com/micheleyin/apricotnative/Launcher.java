@@ -2977,18 +2977,6 @@ public final class Launcher extends Activity {
                 sections.get(sectionNames.get(i)).setVisibility(
                         i == gameSettingsSection ? View.VISIBLE : View.GONE);
             }
-            Button resetCategory = PocketUi.button(this,
-                    gameSettingsResetCategoryLabel(areaId), PocketUi.Kind.DANGER,
-                    v -> confirmResetCategory(folder, areaId));
-            resetCategory.setEnabled(gameSettingsCategoryHasOverrides(snapshot, areaId));
-            resetCategory.setOnFocusChangeListener((view, focused) -> {
-                if (focused) {
-                    gameSettingsFocusId = "reset-category";
-                    updateLauncherSecondDisplay();
-                }
-            });
-            content.addView(resetCategory, settingsButtonParams());
-
             TextView note = text("Changes apply to this game only. Launcher settings stay global.",
                     (int) PocketUi.TEXT_SMALL, PocketUi.mutedColor(this));
             note.setPadding(0, 0, 0, dp(PocketUi.SPACE_3));
@@ -3087,8 +3075,7 @@ public final class Launcher extends Activity {
                     gameSettingsDialog.getWindow().getDecorView().post(navFocus::requestFocus);
                 }
             } else if (gameSettingsFocusId.startsWith("reset-")) {
-                View resetFocus = gameSettingsFocusId.equals("reset-category")
-                        && resetCategory.isEnabled() ? resetCategory : firstFocusable(content);
+                View resetFocus = firstFocusable(content);
                 if (resetFocus != null) {
                     gameSettingsDialog.getWindow().getDecorView().post(resetFocus::requestFocus);
                 }
