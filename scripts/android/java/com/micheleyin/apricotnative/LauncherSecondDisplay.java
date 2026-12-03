@@ -99,9 +99,16 @@ final class LauncherSecondDisplay {
         static State card(String title, String status, String detail, String body, Bitmap icon,
                 boolean ready, String primaryLabel, String primaryIcon, String secondaryLabel,
                 String secondaryIcon, boolean settingsHint, boolean dimmed) {
+            return card(title, status, detail, body, icon, ready, primaryLabel, primaryIcon,
+                    secondaryLabel, secondaryIcon, settingsHint, dimmed, false);
+        }
+
+        static State card(String title, String status, String detail, String body, Bitmap icon,
+                boolean ready, String primaryLabel, String primaryIcon, String secondaryLabel,
+                String secondaryIcon, boolean settingsHint, boolean dimmed, boolean gameControls) {
             return new State(Mode.CARD, title, "", status, detail, body, "", "", icon, ready,
                     -1, false, primaryLabel, primaryIcon, secondaryLabel, secondaryIcon,
-                    settingsHint, dimmed, false);
+                    settingsHint, dimmed, gameControls);
         }
 
         static State explain(String title, String place, String text, String value, String deflt,
@@ -899,8 +906,10 @@ final class LauncherSecondDisplay {
             boolean pad = Pads.connected(getContext());
             setSettingsGlyph(pad);
             if (currentState.mode == Mode.CARD) {
-                setActionGlyph(cardPrimary, pad ? "A" : null, currentState.primaryIcon);
-                setActionGlyph(cardSecond, pad ? "Y" : null, currentState.secondaryIcon);
+                setActionGlyph(cardPrimary, pad
+                        ? currentState.gameControls ? "Y" : "A" : null, currentState.primaryIcon);
+                setActionGlyph(cardSecond, pad
+                        ? currentState.gameControls ? "B" : "Y" : null, currentState.secondaryIcon);
             } else if (currentState.mode == Mode.BUILD) {
                 setActionGlyph(buildPrimary, pad ? "A" : null, currentState.primaryIcon);
                 setActionGlyph(buildSecond, pad ? "Y" : null, currentState.secondaryIcon);

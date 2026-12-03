@@ -50,6 +50,10 @@ final class HomeViews {
         return clamp(view) == ROW || clamp(view) == CAROUSEL;
     }
 
+    static boolean controllerKeyBar(int view) {
+        return shelf(view);
+    }
+
     static boolean dock(int widthDp, int heightDp, int smallestWidthDp) {
         return smallestWidthDp < 600 && heightDp > widthDp;
     }
