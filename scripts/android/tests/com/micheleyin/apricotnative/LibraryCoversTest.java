@@ -11,8 +11,12 @@ public final class LibraryCoversTest {
 
         int phoneCell = LibraryCovers.cellDp(411, 2);
         int tabletCell = LibraryCovers.cellDp(800, 4);
+        int narrowGridCell = LibraryCovers.cellDp(411, 4, 12);
+        int narrowCoversCell = LibraryCovers.cellDp(411, 4, 10);
         check(phoneCell >= 72, "phone cell is at least 72 dp");
         check(tabletCell >= 72, "tablet cell is at least 72 dp");
+        check(narrowCoversCell > narrowGridCell,
+                "Covers uses Peanuts' tighter 10 dp gaps to size narrow icons");
         check(LibraryCovers.artDp(phoneCell) == phoneCell - 8,
                 "art is square cell minus 4 dp ring each side");
         check(LibraryCovers.artDp(tabletCell) == tabletCell - 8,

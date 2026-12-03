@@ -529,6 +529,8 @@ final class SettingsPage {
         header.addView(titles, PocketUi.weight());
         header.addView(searchButton, settingsIconParams());
         pane.addView(header);
+        scroll.setClipToPadding(false);
+        scroll.setPadding(0, PocketUi.dp(context, 14), 0, 0);
         pane.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         body.addView(pane, new LinearLayout.LayoutParams(
@@ -709,9 +711,7 @@ final class SettingsPage {
                         ? "Settings" : section.summary;
                 sectionSubView.setText(line);
             } else if (shell == SettingsShell.Mode.PAGE) {
-                String line = section == null || section.summary.isEmpty()
-                        ? "Settings" : section.summary;
-                sectionSubView.setText(line);
+                sectionSubView.setText("Settings");
             }
         }
         for (View entry : sidebarEntries) {
