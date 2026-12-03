@@ -34,6 +34,12 @@ public final class HomeViewsTest {
                 "carousel has its own view icon");
         check(HomeViews.bigCover(HomeViews.ROW, 350, 844, true, 54) == 270,
                 "upright row cover size");
+        check(HomeViews.shelfCoverSize(HomeViews.ROW, 350, 844, true, 54, 600) == 270,
+                "portrait row keeps its width-based cover size");
+        check(HomeViews.shelfCoverSize(HomeViews.CAROUSEL, 350, 844, true, 88, 600) == 280,
+                "portrait carousel keeps its width-based cover size");
+        check(HomeViews.shelfCoverSize(HomeViews.CAROUSEL, 350, 844, true, 88, 260) == 204,
+                "short viewport still fits the carousel cover");
         check(HomeViews.bigCover(HomeViews.CAROUSEL, 804, 390, false, 88) == 154,
                 "landscape carousel fits the available height");
         check(HomeViews.fitShelfCover(220, 260) == 204,

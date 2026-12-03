@@ -90,6 +90,13 @@ final class HomeViews {
         return viewportDp <= 0 ? desiredDp : Math.max(80, Math.min(desiredDp, viewportDp - 56));
     }
 
+    static int shelfCoverSize(int view, int contentDp, int screenHeightDp, boolean upright,
+            int belowDp, int viewportDp) {
+        int desiredDp = Math.max(80,
+                bigCover(view, contentDp, screenHeightDp, upright, belowDp));
+        return fitShelfCover(desiredDp, viewportDp);
+    }
+
     static float size(float distance, float big, float small) {
         float fraction = Math.min(1f, Math.abs(distance));
         return big + (small - big) * fraction;
