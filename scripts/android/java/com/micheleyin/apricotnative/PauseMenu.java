@@ -417,7 +417,7 @@ final class PauseMenu {
         hold[0] = PocketUi.setting(activity, icon, label, view -> {
             MenuFeel.select(view);
             AlertDialog parent = openDialog;
-            AlertDialog picker = PocketUi.choose(activity, label, help.isEmpty() ? null : help,
+            AlertDialog picker = PocketUi.choose(activity, label,
                     choiceLabels.toArray(new String[0]), selected[0],
                     which -> {
                         boolean ok = GameSettingsBridge.set(

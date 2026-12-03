@@ -791,14 +791,8 @@ final class PocketUi {
 
     static AlertDialog choose(Activity activity, CharSequence title, String[] labels, int selected,
             ChoicePick pick) {
-        return choose(activity, title, null, labels, selected, pick);
-    }
-
-    static AlertDialog choose(Activity activity, CharSequence title, CharSequence message,
-            String[] labels, int selected, ChoicePick pick) {
         DialogBuilder builder = dialog(activity);
         builder.setTitle(title);
-        if (message != null && message.length() > 0) builder.setMessage(message);
         AlertDialog[] choiceDialogRef = new AlertDialog[1];
         AlertDialog dialog = builder
                 .setSingleChoiceItems(labels, selected, (choiceDialog, which) -> {
