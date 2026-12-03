@@ -252,6 +252,7 @@ final class LibraryPage {
     private TextView pinnedPercent;
     private ProgressBar pinnedBar;
     private TextView selectedTitleView;
+    private TextView selectedShelfStatusView;
     private TextView splitStatus;
     private Button splitPrimary;
     private boolean dockAway;
@@ -794,6 +795,7 @@ final class LibraryPage {
         pinnedPercent = null;
         pinnedBar = null;
         selectedTitleView = null;
+        selectedShelfStatusView = null;
         list.removeAllViews();
         // Peanuts: pinned build card only on the Building filter (not All).
         if (LibraryReadiness.showPinnedBuildCard(next.filter, next.pinnedProgress != null)) {
@@ -922,28 +924,72 @@ final class LibraryPage {
         int selected = selectedIndex(next.games);
         boolean upright = heightDp > widthDp;
         int contentDp = Math.max(0, Math.min(widthDp, 900) - 40);
-        int largeDp = Math.max(96, Math.min(256,
+        int desiredLargeDp = Math.max(80, Math.min(220,
                 HomeViews.bigCover(next.view, contentDp, heightDp, upright,
                         next.view == HomeViews.CAROUSEL ? 88 : 54)));
+        float density = context.getResources().getDisplayMetrics().density;
+        int viewportDp = Math.round(scroll.getHeight() / density);
+        int largeDp = HomeViews.fitShelfCover(desiredLargeDp, viewportDp);
         int smallDp = HomeViews.smallCover(next.view, largeDp);
         List<View> tiles = new ArrayList<>();
         List<String> ids = new ArrayList<>();
         for (int i = 0; i < next.games.size(); i++) {
             GameItem game = next.games.get(i);
-            tiles.add(coverTile(game, largeDp, i == selected, true));
+            tiles.add(coverTile(game, largeDp, i == selected, false));
             ids.add(game.id);
         }
+        LinearLayout shelfDetails = PocketUi.row(context);
+        shelfDetails.setGravity(Gravity.CENTER_VERTICAL);
+        selectedTitleView = PocketUi.label(context, "");
+        selectedTitleView.setSingleLine(true);
+        selectedTitleView.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        shelfDetails.addView(selectedTitleView, PocketUi.weight());
+        selectedShelfStatusView = PocketUi.caption(context, "");
+        selectedShelfStatusView.setSingleLine(true);
+        shelfDetails.addView(selectedShelfStatusView, PocketUi.wrap());
+        updateShelfDetails(next.games.get(selected));
+        list.addView(shelfDetails, PocketUi.gapBottom(context, PocketUi.SPACE_2));
+
         boolean carousel = next.view == HomeViews.CAROUSEL;
         shelf = new HomeShelf(context, carousel, index -> {
             if (index < 0 || index >= next.games.size()) return;
             GameItem game = next.games.get(index);
             selectedId = game.id;
+            updateShelfDetails(game);
             refreshKeyBar();
             if (callbacks != null) callbacks.onGameSelected(game.id);
         });
         shelf.setItems(tiles, ids, selected, PocketUi.dp(context, largeDp),
                 PocketUi.dp(context, smallDp), PocketUi.dp(context, carousel ? 16 : 14));
         list.addView(shelf, PocketUi.fill());
+        HomeShelf renderedShelf = shelf;
+        int renderedLargeDp = largeDp;
+        list.getViewTreeObserver().addOnGlobalLayoutListener(
+                new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
+            @Override
+            public void onGlobalLayout() {
+                if (list.getViewTreeObserver().isAlive()) {
+                    list.getViewTreeObserver().removeOnGlobalLayoutListener(this);
+                }
+                if (model != next || shelf != renderedShelf || !renderedShelf.isAttachedToWindow()) return;
+                int measuredViewportDp = Math.round(scroll.getHeight() / density);
+                if (HomeViews.fitShelfCover(desiredLargeDp, measuredViewportDp) < renderedLargeDp - 2) {
+                    render(next);
+                }
+            }
+        });
+    }
+
+    private void updateShelfDetails(GameItem game) {
+        if (selectedTitleView != null) selectedTitleView.setText(game.title);
+        if (selectedShelfStatusView == null) return;
+        String status = game.building
+                ? (game.queued ? (game.status.isEmpty() ? "Queued" : game.status)
+                        : game.buildPercent >= 0 ? "Building " + game.buildPercent + " %" : "Building")
+                : game.ready ? "Ready" : "Build needed";
+        selectedShelfStatusView.setText(status);
+        selectedShelfStatusView.setTextColor(game.building ? PocketUi.accentColor(context)
+                : game.ready ? PocketUi.leafColor(context) : PocketUi.accentColor(context));
     }
 
     private boolean moveShelfFocus(GameItem game, int direction) {
@@ -953,6 +999,7 @@ final class LibraryPage {
     private void selectGame(GameItem game) {
         selectedId = game.id;
         if (selectedTitleView != null) selectedTitleView.setText(game.title);
+        updateShelfDetails(game);
         if (shelf != null) shelf.selectById(game.id, true);
         renderSplitPane(model);
         refreshKeyBar();

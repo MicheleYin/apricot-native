@@ -82,6 +82,10 @@ final class HomeViews {
         return Math.round(big * (clamp(view) == CAROUSEL ? 0.69f : 0.67f));
     }
 
+    static int fitShelfCover(int desiredDp, int viewportDp) {
+        return viewportDp <= 0 ? desiredDp : Math.max(80, Math.min(desiredDp, viewportDp - 56));
+    }
+
     static float size(float distance, float big, float small) {
         float fraction = Math.min(1f, Math.abs(distance));
         return big + (small - big) * fraction;

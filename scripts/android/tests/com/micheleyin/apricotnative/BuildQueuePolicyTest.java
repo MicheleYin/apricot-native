@@ -20,6 +20,10 @@ public final class BuildQueuePolicyTest {
                 "position excludes removed queue entries");
         check(BuildQueuePolicy.remaining(keys, removed) == 3,
                 "remaining count excludes removed queue entries");
+        check(BuildQueuePolicy.remainingFrom(keys, removed, 2) == 2,
+                "remaining count excludes completed and removed queue entries");
+        check(BuildQueuePolicy.remainingFrom(keys, removed, keys.size()) == 0,
+                "remaining count is zero after the final target");
         check(BuildQueuePolicy.next(keys, removed, 1) == 2,
                 "next index skips removed entries");
         System.out.println("BuildQueuePolicyTest passed");
