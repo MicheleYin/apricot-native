@@ -3514,7 +3514,7 @@ public final class Launcher extends Activity {
         focusedGameAreaId = "";
         focusedGameActionId = "";
         gamePlayFocused = false;
-        showBackChrome(name(folder), () -> showGameDetails(folder));
+        hideToolbarChrome();
         View page = GamePage.areaPage(this, activeGamePageModel, activeGamePageCallbacks,
                 areaId, content, gameSettingsPage != null,
                 () -> showGameDetails(folder));
@@ -6002,14 +6002,20 @@ public final class Launcher extends Activity {
         activeGamePageFolder = null;
         devicePage.setVisibility(View.VISIBLE);
         gamesPage.setVisibility(View.GONE);
-        showBackChrome("Settings", () -> {
-            if (deviceSettingsPage != null && deviceSettingsPage.consumeBack()) {
-                deviceAtHub = true;
-                updateLauncherSecondDisplay();
-                return;
-            }
-            showDevice(false);
-        });
+        if (SettingsShell.mode(true,
+                getResources().getConfiguration().smallestScreenWidthDp,
+                getResources().getConfiguration().screenWidthDp) == SettingsShell.Mode.PAGE) {
+            hideToolbarChrome();
+        } else {
+            showBackChrome("Settings", () -> {
+                if (deviceSettingsPage != null && deviceSettingsPage.consumeBack()) {
+                    deviceAtHub = true;
+                    updateLauncherSecondDisplay();
+                    return;
+                }
+                showDevice(false);
+            });
+        }
 
         boolean secondDisplay = DisplayScreens.available(this);
         File gameRoot = configuredGameRoot();
