@@ -43,9 +43,10 @@ public final class Game extends NativeActivity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         // which game this process plays, for the launcher to bring it back
         // rather than start another over it
-        try (FileOutputStream out = new FileOutputStream(new File(getFilesDir(), "playing"))) {
+        try (FileOutputStream out = new FileOutputStream(GameRunMarker.file(getFilesDir()))) {
             out.write(String.valueOf(getIntent().getStringExtra("game")).getBytes(StandardCharsets.UTF_8));
-        } catch (IOException ignored) {
+        } catch (IOException error) {
+            Log.w("ApricotNative", "Could not record the active game", error);
         }
         super.onCreate(state);
         hideBars();
@@ -132,6 +133,7 @@ public final class Game extends NativeActivity {
         InGameStats.gone(this);
         PauseMenu.gone(this);
         SecondScreen.hide();
+        if (isFinishing()) clearPlayingMarker();
         super.onDestroy();
     }
 
@@ -202,6 +204,7 @@ public final class Game extends NativeActivity {
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
+                clearPlayingMarker();
                 // Reset: the launcher starts the game again once this
                 // process has ended
                 if (code == 3) {
@@ -215,6 +218,14 @@ public final class Game extends NativeActivity {
         try {
             done.await(1, TimeUnit.SECONDS);
         } catch (InterruptedException ignored) {
+        }
+    }
+
+    private void clearPlayingMarker() {
+        try {
+            GameRunMarker.clear(getFilesDir());
+        } catch (IOException error) {
+            Log.w("ApricotNative", "Could not clear the active-game marker", error);
         }
     }
 }

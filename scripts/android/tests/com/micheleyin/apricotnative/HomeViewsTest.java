@@ -29,6 +29,10 @@ public final class HomeViewsTest {
                 "upright row cover size");
         check(HomeViews.bigCover(HomeViews.CAROUSEL, 804, 390, false, 88) == 154,
                 "landscape carousel fits the available height");
+        check(HomeViews.fitShelfCover(220, 260) == 204,
+                "shelf cover leaves room for its title and status");
+        check(HomeViews.fitShelfCover(220, 0) == 220,
+                "shelf cover keeps its width-based size before layout");
         check(HomeViews.smallCover(HomeViews.CAROUSEL, 200) == 138,
                 "carousel neighbor size");
         check(HomeViews.size(0, 200, 138) == 200

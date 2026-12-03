@@ -162,7 +162,7 @@ public final class Launcher extends Activity {
     private View gamesPage;
     private FrameLayout devicePage;
     private FrameLayout toolbarHost;
-    private Button settingsButton;
+    private LinearLayout settingsButton;
     private View screensOffButton;
     private View.OnClickListener settingsAction;
     private boolean resumedBefore;
@@ -200,6 +200,7 @@ public final class Launcher extends Activity {
     private boolean gameSettingsPageVisible;
     /** Builds page (Now / History) covering the library body. */
     private boolean buildsPageVisible;
+    private final LibraryYPress libraryYPress = new LibraryYPress();
     private BuildsPage buildsPage;
     /** Game page › Saves: export / import / clear / per-game save folder. */
     private boolean gameSavesPageVisible;
@@ -230,7 +231,19 @@ public final class Launcher extends Activity {
         root.setBackgroundColor(PocketUi.background(this));
         root.setFitsSystemWindows(true);
 
-        settingsButton = PocketUi.button(this, "Settings", PocketUi.Kind.TONAL, v -> showDevice(true));
+        settingsButton = new LinearLayout(this);
+        settingsButton.setOrientation(LinearLayout.VERTICAL);
+        settingsButton.setGravity(Gravity.CENTER_HORIZONTAL);
+        ImageView settingsIcon = PocketUi.iconButton(this, "pi_settings", "Settings (X)",
+                PocketUi.Kind.QUIET, view -> {
+                    if (settingsAction != null) settingsAction.onClick(view);
+                });
+        settingsButton.addView(settingsIcon);
+        TextView settingsLabel = PocketUi.text(this, "Settings · X", 10,
+                PocketUi.accentColor(this), 700);
+        settingsLabel.setGravity(Gravity.CENTER);
+        settingsLabel.setSingleLine(true);
+        settingsButton.addView(settingsLabel);
         settingsAction = v -> showDevice(true);
         settingsButton.setOnClickListener(v -> {
             if (settingsAction != null) settingsAction.onClick(v);
@@ -850,7 +863,10 @@ public final class Launcher extends Activity {
                 if (GameLibraryScan.isSupportedRom(rom)) buildAllTotal++;
             }
         }
-        int buildingTotal = showBuilding ? Math.max(1, buildTargetKeys.size()) : 0;
+        int buildingTotal = showBuilding
+                ? Math.max(1, BuildQueuePolicy.remainingFrom(
+                        buildTargetKeys, removedBuildTargetKeys, buildActiveIndex))
+                : 0;
         if ((libraryFilter == LibraryReadiness.FILTER_READY && readyTotal == 0)
                 || (libraryFilter == LibraryReadiness.FILTER_BUILD_NEEDED
                         && buildNeededTotal == 0)) {
@@ -2604,7 +2620,7 @@ public final class Launcher extends Activity {
     }
 
     private boolean folderChangesAllowed() {
-        if (gameProcess() != 0 || storageMoveActive || saveFlowActive || building || busyBuilding()) {
+        if (gameIsRunning() || storageMoveActive || saveFlowActive || building || busyBuilding()) {
             Popups.warning(this, "Close the running game and finish other storage work before changing folders.", null);
             return false;
         }
@@ -3359,15 +3375,7 @@ public final class Launcher extends Activity {
     }
 
     private boolean titleIsRunning(File folder) {
-        if (gameProcess() == 0) {
-            return false;
-        }
-        try {
-            String running = new String(readAll(new File(getFilesDir(), "playing")), StandardCharsets.UTF_8).trim();
-            return folder.getCanonicalPath().equals(new File(running).getCanonicalPath());
-        } catch (IOException ignored) {
-            return true;
-        }
+        return GameRunMarker.matches(getFilesDir(), folder, gameProcess() != 0);
     }
 
     private boolean handleSettingsControllerKey(AlertDialog dialog, int keyCode, KeyEvent event) {
@@ -3420,7 +3428,7 @@ public final class Launcher extends Activity {
             Popups.warning(this, "This is an older copy. Make its remembered folder available before moving it.", null);
             return;
         }
-        if (storageMoveActive || saveFlowActive || building || busyBuilding() || gameProcess() != 0) {
+        if (storageMoveActive || saveFlowActive || building || busyBuilding() || gameIsRunning()) {
             Popups.warning(this, "Close the running game and finish other storage work first", null);
             return;
         }
@@ -4081,7 +4089,7 @@ public final class Launcher extends Activity {
             Popups.warning(this, "Finish the current save operation first", null);
             return false;
         }
-        if (gameProcess() != 0) {
+        if (gameIsRunning()) {
             Popups.warning(this, "Close the running game before managing its save", "close-game-save");
             return false;
         }
@@ -4165,7 +4173,7 @@ public final class Launcher extends Activity {
         // Identify without cancelSaveFlow: the spool must survive until confirm/restore.
         inBackground("Reading save", progress -> {
             try {
-                if (gameProcess() != 0) {
+                if (gameIsRunning()) {
                     throw new IOException("close the running game before restoring its save");
                 }
                 checkedSaveDirectory(folder);
@@ -4227,7 +4235,7 @@ public final class Launcher extends Activity {
                         + folder.getName() + " with this backup? The current save is backed up inside "
                         + "Apricot Native first." + checkpointNote)
                 .setPositiveButton("Back up and restore", (dialog, which) -> runSaveWork("Restoring save", progress -> {
-                    if (gameProcess() != 0) {
+                    if (gameIsRunning()) {
                         throw new IOException("close the running game before restoring its save");
                     }
                     checkedSaveDirectory(folder);
@@ -4263,7 +4271,7 @@ public final class Launcher extends Activity {
                 .setMessage("Replace this game's current savedata with the last safety backup? "
                         + "The current save will first be backed up too.")
                 .setPositiveButton("Back up and restore", (dialog, which) -> runSaveWork("Restoring save", progress -> {
-                    if (gameProcess() != 0) {
+                    if (gameIsRunning()) {
                         throw new IOException("close the running game before restoring its save");
                     }
                     checkedSaveDirectory(folder);
@@ -4293,7 +4301,7 @@ public final class Launcher extends Activity {
                             + "A safety backup is made first and can be restored from Saves. "
                             + "Logs and other data are not changed.")
                     .setPositiveButton("Back up and delete", (dialog, which) -> runSaveWork("Deleting save", progress -> {
-                        if (gameProcess() != 0) {
+                        if (gameIsRunning()) {
                             throw new IOException("close the running game before deleting its save");
                         }
                         checkedSaveDirectory(folder);
@@ -4309,7 +4317,7 @@ public final class Launcher extends Activity {
     }
 
     private void runSaveWork(String title, Work work) {
-        if (gameProcess() != 0) {
+        if (gameIsRunning()) {
             cancelSaveFlow();
             Popups.warning(this, "Close the running game before managing its save", "close-game-save");
             return;
@@ -4317,7 +4325,7 @@ public final class Launcher extends Activity {
         final File refreshFolder = saveFlowGame;
         inBackground(title, progress -> {
             try {
-                if (gameProcess() != 0) {
+                if (gameIsRunning()) {
                     throw new IOException("close the running game before managing its save");
                 }
                 return work.run(progress);
@@ -4377,6 +4385,9 @@ public final class Launcher extends Activity {
             start(folder, true);
         } else if (folder.getAbsolutePath().equals(running)) {
             start(folder, false);
+        } else if (running == null && !GameRunMarker.isActive(getFilesDir())) {
+            android.os.Process.killProcess(pid);
+            playAgain(folder);
         } else {
             String other = running == null ? "Another game" : name(new File(running));
             PocketUi.dialog(this)
@@ -4399,6 +4410,10 @@ public final class Launcher extends Activity {
             }
         }
         return 0;
+    }
+
+    private boolean gameIsRunning() {
+        return gameProcess() != 0 && GameRunMarker.isActive(getFilesDir());
     }
 
     /**
@@ -5492,7 +5507,7 @@ public final class Launcher extends Activity {
                 cancelSaveFlow();
                 return;
             }
-            if (gameProcess() != 0 || saveFlowGame == null) {
+            if (gameIsRunning() || saveFlowGame == null) {
                 cancelSaveFlow();
                 Popups.warning(this, "Close the running game before managing its save", "close-game-save");
                 return;
@@ -5893,16 +5908,6 @@ public final class Launcher extends Activity {
 
     /** Peanuts-style single chrome: library = app title; other screens = back + screen title. */
     private void showLibraryChrome() {
-        settingsButton.setText("Settings");
-        settingsButton.setTextSize(10);
-        settingsButton.setGravity(Gravity.CENTER);
-        settingsButton.setCompoundDrawablesRelativeWithIntrinsicBounds(null,
-                PocketUi.icon(this, "pi_settings", PocketUi.textColor(this)),
-                PocketUi.keyGlyph(this, "X", 14), null);
-        settingsButton.setContentDescription("Settings (X)");
-        settingsButton.setCompoundDrawablePadding(dp(4));
-        settingsButton.setPadding(dp(8), dp(2), dp(8), dp(2));
-        styleSelected(settingsButton, false);
         settingsAction = v -> showDevice(true);
         setToolbarChrome(null, "Apricot Native", version(), true,
                 libraryPage == null ? null : libraryPage.headerTools());
@@ -7613,6 +7618,17 @@ public final class Launcher extends Activity {
         boolean pageOverlay = LauncherNav.hasOverlay(gameSettingsPageVisible, gameOverviewVisible,
                 devicePage.getVisibility() == View.VISIBLE)
                 || (dumpBuildSheetDialog != null && dumpBuildSheetDialog.isShowing());
+        if (keyCode == KeyEvent.KEYCODE_BUTTON_Y) {
+            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0
+                    && !pageOverlay && gamesPage.getVisibility() == View.VISIBLE) {
+                libraryYPress.startedInLibrary(event.getDownTime());
+                return false;
+            }
+            if (event.getAction() == KeyEvent.ACTION_UP
+                    && libraryYPress.consumeRelease(event.getDownTime())) {
+                return true;
+            }
+        }
         if (keyCode == KeyEvent.KEYCODE_BUTTON_X && !pageOverlay
                 && gamesPage.getVisibility() == View.VISIBLE) {
             if (event.getAction() == KeyEvent.ACTION_UP && event.getRepeatCount() == 0) {
