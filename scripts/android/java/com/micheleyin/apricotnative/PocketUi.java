@@ -802,8 +802,9 @@ final class PocketUi {
         AlertDialog dialog = builder
                 .setSingleChoiceItems(labels, selected, (choiceDialog, which) -> {
                     if (which >= 0 && which < labels.length && pick != null) {
-                        if (choiceDialog.getWindow() != null) {
-                            MenuFeel.select(choiceDialog.getWindow().getDecorView());
+                        if (choiceDialog instanceof AlertDialog) {
+                            Window window = ((AlertDialog) choiceDialog).getWindow();
+                            if (window != null) MenuFeel.select(window.getDecorView());
                         }
                         pick.onChosen(which);
                     }
