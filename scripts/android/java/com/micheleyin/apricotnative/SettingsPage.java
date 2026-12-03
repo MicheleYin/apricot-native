@@ -65,6 +65,7 @@ final class SettingsPage {
         final boolean startAtHub;
         /** Render all sections into one list card without section navigation. */
         final boolean inlineSections;
+        final boolean showInlineHeader;
 
         Model(String title, String subtitle, String note, String searchQuery,
                 String selectedSectionId, List<PageModels.Section> sections,
@@ -96,6 +97,16 @@ final class SettingsPage {
                 boolean showResetCategory, boolean resetCategoryEnabled,
                 boolean hubNavigation, boolean startAtHub, boolean inlineSections,
                 String resetCategoryLabel) {
+            this(title, subtitle, note, searchQuery, selectedSectionId, sections,
+                    showResetCategory, resetCategoryEnabled, hubNavigation, startAtHub,
+                    inlineSections, resetCategoryLabel, true);
+        }
+
+        Model(String title, String subtitle, String note, String searchQuery,
+                String selectedSectionId, List<PageModels.Section> sections,
+                boolean showResetCategory, boolean resetCategoryEnabled,
+                boolean hubNavigation, boolean startAtHub, boolean inlineSections,
+                String resetCategoryLabel, boolean showInlineHeader) {
             this.title = title == null ? "Settings" : title;
             this.subtitle = subtitle == null ? "" : subtitle;
             this.note = note == null ? "" : note;
@@ -109,6 +120,7 @@ final class SettingsPage {
             this.hubNavigation = hubNavigation;
             this.startAtHub = startAtHub;
             this.inlineSections = inlineSections;
+            this.showInlineHeader = showInlineHeader;
         }
 
         static Model device(PageModels.DeviceValues values, String selectedSectionId,
@@ -168,33 +180,35 @@ final class SettingsPage {
         stage = new android.widget.FrameLayout(context);
         searchButton = PocketUi.iconButton(context, "ic_search", "Search settings",
                 PocketUi.Kind.TONAL, view -> openSearch());
-        boolean searchInSectionHeader = !model.inlineSections
-                && (shell == SettingsShell.Mode.PAGE || shell == SettingsShell.Mode.SIDEBAR);
-        if (searchInSectionHeader) {
-            if (!model.subtitle.isEmpty()) {
-                TextView subtitle = PocketUi.small(context, model.subtitle);
-                subtitle.setPadding(0, PocketUi.dp(context, PocketUi.SPACE_1), 0,
-                        PocketUi.dp(context, PocketUi.SPACE_2));
-                page.addView(subtitle);
+        if (model.showInlineHeader) {
+            boolean searchInSectionHeader = !model.inlineSections
+                    && (shell == SettingsShell.Mode.PAGE || shell == SettingsShell.Mode.SIDEBAR);
+            if (searchInSectionHeader) {
+                if (!model.subtitle.isEmpty()) {
+                    TextView subtitle = PocketUi.small(context, model.subtitle);
+                    subtitle.setPadding(0, PocketUi.dp(context, PocketUi.SPACE_1), 0,
+                            PocketUi.dp(context, PocketUi.SPACE_2));
+                    page.addView(subtitle);
+                }
+            } else {
+                LinearLayout tools = PocketUi.row(context);
+                tools.setGravity(Gravity.CENTER_VERTICAL);
+                LinearLayout titles = new LinearLayout(context);
+                titles.setOrientation(LinearLayout.VERTICAL);
+                TextView title = PocketUi.heading(context,
+                        model.inlineSections ? "Settings" : model.title);
+                title.setAccessibilityHeading(true);
+                titles.addView(title);
+                if (!model.subtitle.isEmpty()) {
+                    TextView subtitle = PocketUi.small(context, model.subtitle);
+                    subtitle.setPadding(0, PocketUi.dp(context, PocketUi.SPACE_1), 0,
+                            PocketUi.dp(context, PocketUi.SPACE_2));
+                    titles.addView(subtitle);
+                }
+                tools.addView(titles, PocketUi.weight());
+                tools.addView(searchButton, settingsIconParams());
+                page.addView(tools);
             }
-        } else {
-            LinearLayout tools = PocketUi.row(context);
-            tools.setGravity(Gravity.CENTER_VERTICAL);
-            LinearLayout titles = new LinearLayout(context);
-            titles.setOrientation(LinearLayout.VERTICAL);
-            TextView title = PocketUi.heading(context,
-                    model.inlineSections ? "Settings" : model.title);
-            title.setAccessibilityHeading(true);
-            titles.addView(title);
-            if (!model.subtitle.isEmpty()) {
-                TextView subtitle = PocketUi.small(context, model.subtitle);
-                subtitle.setPadding(0, PocketUi.dp(context, PocketUi.SPACE_1), 0,
-                        PocketUi.dp(context, PocketUi.SPACE_2));
-                titles.addView(subtitle);
-            }
-            tools.addView(titles, PocketUi.weight());
-            tools.addView(searchButton, settingsIconParams());
-            page.addView(tools);
         }
         if (!model.hubNavigation && !model.inlineSections) {
             TextView prompt = PocketUi.small(context, promptFor(shell));
@@ -242,7 +256,10 @@ final class SettingsPage {
             resetCategoryButton = PocketUi.button(context, model.resetCategoryLabel,
                     PocketUi.Kind.DANGER, view -> callbacks.onResetCategory());
             resetCategoryButton.setEnabled(model.resetCategoryEnabled);
-            content.addView(resetCategoryButton, PocketUi.gapBottom(context, PocketUi.SPACE_2));
+            LinearLayout.LayoutParams resetParams =
+                    PocketUi.gapBottom(context, PocketUi.SPACE_2);
+            resetParams.topMargin = PocketUi.dp(context, PocketUi.SPACE_2);
+            content.addView(resetCategoryButton, resetParams);
         }
         if (!model.note.isEmpty()) {
             TextView note = PocketUi.small(context, model.note);
@@ -369,6 +386,10 @@ final class SettingsPage {
     /** Detail-pane ScrollView rebuilt with the page; used to keep scroll after a setting change. */
     ScrollView contentScroll() {
         return scroll;
+    }
+
+    void addScrollableContent(View view, LinearLayout.LayoutParams params) {
+        content.addView(view, 0, params);
     }
 
     boolean atHub() {

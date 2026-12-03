@@ -2263,7 +2263,10 @@ public final class Launcher extends Activity {
             SettingsPage.Model model = new SettingsPage.Model(title, subtitle, "",
                     gameSettingsSearchText, selectedSectionId, sections, true,
                     gameSettingsCategoryHasOverrides(snapshot, areaId),
-                    false, true, true, gameSettingsResetCategoryLabel(areaId));
+                    false, true, true, gameSettingsResetCategoryLabel(areaId),
+                    !GamePage.AREA_GRAPHICS.equals(areaId)
+                            && !GamePage.AREA_PROFILE_OPTIONS.equals(areaId)
+                            && !GamePage.AREA_ADVANCED.equals(areaId));
             gameSettingsPage = SettingsPage.bind(this, model, new SettingsPage.Callbacks() {
                 @Override public void onAction(String actionId) {}
 
@@ -2331,8 +2334,7 @@ public final class Launcher extends Activity {
                     });
                 }
             }
-            if (GamePage.AREA_CONTROLS.equals(areaId) && settings instanceof ViewGroup) {
-                ViewGroup host = (ViewGroup) settings;
+            if (GamePage.AREA_CONTROLS.equals(areaId)) {
                 View map = PocketUi.action(this, "controller", "Button mapping",
                         PocketUi.Kind.TONAL, v -> ButtonMapUi.forGame(Launcher.this,
                                 folder.getAbsolutePath(), getFilesDir().getAbsolutePath(),
@@ -2343,13 +2345,7 @@ public final class Launcher extends Activity {
                         PocketUi.dp(this, PocketUi.SPACE_2),
                         PocketUi.dp(this, PocketUi.SPACE_5),
                         PocketUi.dp(this, PocketUi.SPACE_2));
-                // Prefer inserting under the scroll content when present.
-                View content = host.getChildCount() > 0 ? host.getChildAt(0) : host;
-                if (content instanceof ViewGroup) {
-                    ((ViewGroup) content).addView(map, 0, mapParams);
-                } else {
-                    host.addView(map, mapParams);
-                }
+                gameSettingsPage.addScrollableContent(map, mapParams);
             }
             showGameAreaPage(folder, areaId, settings);
             if (keep != null) {
@@ -3476,9 +3472,6 @@ public final class Launcher extends Activity {
         gameSettingsPage = null;
         gameSettingsRows.clear();
         LinearLayout content = PocketUi.page(this);
-        content.addView(PocketUi.section(this, "Diagnostics"));
-        content.addView(PocketUi.small(this, GameHelp.area(GamePage.AREA_HELP)),
-                PocketUi.gapTop(this, PocketUi.SPACE_2));
         TextView summary = text(gameDiagnosticSummary(folder),
                 (int) PocketUi.TEXT_BODY, PocketUi.textColor(this));
         summary.setTextIsSelectable(true);
