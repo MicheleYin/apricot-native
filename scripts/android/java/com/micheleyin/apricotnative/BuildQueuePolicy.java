@@ -44,4 +44,13 @@ final class BuildQueuePolicy {
         }
         return keys.size();
     }
+
+    static boolean pageTargetChanged(boolean structureChanged, String pageGameId,
+            List<String> changedKeys) {
+        if (!structureChanged || pageGameId == null || changedKeys == null) return false;
+        for (String key : changedKeys) {
+            if (key != null && pageGameId.equalsIgnoreCase(key)) return true;
+        }
+        return false;
+    }
 }
