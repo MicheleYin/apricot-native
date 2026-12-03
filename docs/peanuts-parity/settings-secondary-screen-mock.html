@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Settings secondary-screen mock</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ground: #e9efeb;
+      --panel: #f7f9f8;
+      --card: #fff;
+      --line: #d7e0da;
+      --ink: #17231d;
+      --muted: #65756b;
+      --orange: #e8663c;
+      --green: #2f7450;
+      --green-soft: #eaf1ec;
+      --shadow: 0 18px 48px #27392e20;
+      font: 15px/1.45 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #dce5df; color: var(--ink); }
+    button { font: inherit; color: inherit; cursor: pointer; }
+    .page { max-width: 1240px; margin: auto; padding: 28px clamp(16px, 4vw, 48px) 56px; }
+    .eyebrow { color: var(--green); font-size: 12px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+    h1 { margin: 7px 0 6px; font-size: clamp(24px, 4vw, 36px); letter-spacing: -.04em; }
+    .intro { max-width: 760px; margin: 0; color: #53645a; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; margin: 22px 0 12px; }
+    .switch {
+      padding: 8px 14px; border: 1px solid #c9d5cd; border-radius: 999px;
+      background: var(--panel); font-size: 13px; font-weight: 700;
+    }
+    .switch.active { border-color: var(--green); background: var(--green); color: #fff; }
+    .stage { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(330px, .8fr); gap: 18px; align-items: stretch; padding: 12px 0 24px; }
+    .screen {
+      overflow: hidden; min-height: 490px; border: 1px solid #cad7cf;
+      border-radius: 22px; background: var(--ground); box-shadow: var(--shadow);
+    }
+    .screen-head {
+      display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 0 20px;
+      border-bottom: 1px solid var(--line); background: var(--panel);
+    }
+    .back { color: var(--muted); font-size: 13px; font-weight: 700; }
+    .screen-title { font-weight: 800; }
+    .primary-body { display: grid; grid-template-columns: 196px minmax(0, 1fr); min-height: 433px; }
+    .sidebar { padding: 18px 12px; border-right: 1px solid var(--line); background: #f0f4f1; }
+    .side-label { margin: 0 0 10px 8px; color: var(--muted); font-size: 10px; font-weight: 850; letter-spacing: .12em; }
+    .nav-item {
+      display: flex; align-items: center; gap: 10px; width: 100%; margin: 3px 0;
+      padding: 10px 11px; border: 0; border-radius: 12px; background: transparent;
+      color: #65756b; text-align: left; font-size: 13px; font-weight: 650;
+    }
+    .nav-item.active { background: #f1c96a; color: #33280c; font-weight: 750; }
+    .nav-icon { display: grid; width: 24px; height: 24px; place-items: center; border-radius: 8px; background: #e3ebe5; color: var(--green); font-size: 12px; font-weight: 850; }
+    .nav-item.active .nav-icon { background: #ffdf91; color: #5b4309; }
+    .content { min-width: 0; padding: 22px clamp(16px, 3vw, 28px); }
+    .content-title { margin: 0; font-size: 23px; font-weight: 800; letter-spacing: -.03em; }
+    .content-summary { margin: 4px 0 18px; color: var(--muted); font-size: 13px; }
+    .rows-label { margin: 0 0 7px 4px; color: #53645a; font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+    .rows { overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+    .setting-row { display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 9px 12px; border-bottom: 1px solid #edf1ee; }
+    .setting-row:last-child { border-bottom: 0; }
+    .row-icon { display: grid; flex: 0 0 32px; width: 32px; height: 32px; place-items: center; border-radius: 10px; background: var(--green-soft); color: var(--green); font-size: 12px; font-weight: 850; }
+    .row-copy { flex: 1; min-width: 0; }
+    .row-title { font-size: 13px; font-weight: 750; }
+    .row-value { margin-top: 2px; color: var(--muted); font-size: 11px; }
+    .chevron { color: #8a9a8f; font-size: 18px; }
+    .companion {
+      display: flex; flex-direction: column; min-height: 490px;
+      border: 1px solid #cad7cf; border-radius: 22px; background: var(--ground); box-shadow: var(--shadow);
+    }
+    .companion-head {
+      display: flex; justify-content: space-between; align-items: center; min-height: 56px; padding: 0 18px;
+      border-bottom: 1px solid var(--line); border-radius: 22px 22px 0 0; background: var(--panel);
+    }
+    .display-label { color: var(--green); font-size: 10px; font-weight: 850; letter-spacing: .12em; }
+    .display-kind { color: var(--muted); font-size: 11px; }
+    .companion-stage { display: grid; flex: 1; place-items: center; padding: 22px 18px 12px; }
+    .explain {
+      width: 100%; max-width: 520px; padding: 18px;
+      border: 1px solid var(--line); border-radius: 17px; background: var(--card);
+      box-shadow: 0 7px 20px #27392e0d;
+    }
+    .ex-title { margin: 0; font-size: 22px; line-height: 1.15; font-weight: 850; letter-spacing: -.025em; }
+    .ex-place { margin: 5px 0 0; color: var(--orange); font-size: 14px; font-weight: 700; }
+    .ex-summary { margin: 14px 0 0; color: #35463b; font-size: 16px; line-height: 1.4; }
+    .options {
+      margin-top: 14px; padding: 12px; border: 1px solid #e1e9e3; border-radius: 13px;
+      background: var(--green-soft);
+    }
+    .options-label { margin: 0; color: var(--muted); font-size: 10px; font-weight: 850; letter-spacing: .1em; text-transform: uppercase; }
+    .options-list { margin: 6px 0 0; color: #24352a; font-size: 15px; line-height: 1.4; font-weight: 650; }
+    .detail-values { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    .options[hidden], .detail-values[hidden] { display: none; }
+    .value-chip { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font-size: 12px; }
+    .value-chip b { display: block; margin-bottom: 2px; color: #74847a; font-size: 9px; letter-spacing: .08em; }
+    .action { margin-top: 14px; padding: 10px 14px; border: 0; border-radius: 12px; background: var(--orange); color: #fff; font-size: 13px; font-weight: 800; }
+    .footer { padding: 12px 18px; border-top: 1px solid var(--line); color: var(--muted); text-align: center; font-size: 11px; }
+    .key { display: inline-block; margin: 0 3px; padding: 2px 6px; border: 1px solid #cbd6ce; border-radius: 6px; background: #fff; color: var(--ink); font-size: 10px; font-weight: 800; }
+    .phone .stage { grid-template-columns: 1fr; max-width: 460px; margin: auto; }
+    .phone .primary-body { grid-template-columns: 1fr; }
+    .phone .sidebar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 5px; padding: 10px; border-right: 0; border-bottom: 1px solid var(--line); }
+    .phone .side-label { grid-column: 1 / -1; margin: 0 4px 4px; }
+    .phone .nav-item { margin: 0; padding: 7px; font-size: 11px; }
+    .phone .nav-icon { width: 21px; height: 21px; }
+    .phone .content { padding: 14px; }
+    .phone .content-title { font-size: 20px; }
+    .phone .setting-row { min-height: 52px; }
+    .phone .companion { min-height: 420px; }
+    .phone .companion-stage { padding: 16px 14px 10px; }
+    .phone .explain { padding: 16px; }
+    .phone .ex-title { font-size: 20px; }
+    .phone .ex-place { font-size: 13px; }
+    .phone .ex-summary { font-size: 15px; }
+    .phone .options-list { font-size: 14px; }
+    .phone .action { display: none; }
+    @media (max-width: 760px) {
+      .stage { grid-template-columns: 1fr; }
+      .screen, .companion { min-height: 0; }
+      .primary-body { grid-template-columns: 170px minmax(0, 1fr); min-height: 390px; }
+      .companion { min-height: 430px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page" id="preview">
+    <div class="eyebrow">Apricot Native · Settings companion preview</div>
+    <h1>Settings sidebar focus, lifted</h1>
+    <p class="intro">Preview the focused sidebar section on the secondary display. The summary and option roster have distinct hierarchy; choose a different section, switch to a focused setting, or preview narrow-display sizing.</p>
+
+    <div class="controls" role="group" aria-label="Mock controls">
+      <button class="switch active" id="wide-button" type="button">Wide display</button>
+      <button class="switch" id="phone-button" type="button">Narrow display</button>
+      <button class="switch active" id="section-button" type="button">Sidebar section</button>
+      <button class="switch" id="setting-button" type="button">Focused setting</button>
+    </div>
+
+    <div class="stage">
+      <section class="screen" aria-label="Primary Settings screen">
+        <header class="screen-head">
+          <span class="back">‹ Back</span>
+          <span class="screen-title">Settings</span>
+        </header>
+        <div class="primary-body">
+          <nav class="sidebar" aria-label="Settings sections">
+            <p class="side-label">SETTINGS SECTIONS</p>
+            <button class="nav-item" data-section="Library"><span class="nav-icon">L</span>Library</button>
+            <button class="nav-item active" data-section="Screen &amp; display"><span class="nav-icon">S</span>Screen &amp; display</button>
+            <button class="nav-item" data-section="Controls"><span class="nav-icon">C</span>Controls</button>
+            <button class="nav-item" data-section="Performance"><span class="nav-icon">P</span>Performance</button>
+            <button class="nav-item" data-section="App"><span class="nav-icon">A</span>App</button>
+          </nav>
+          <div class="content">
+            <h2 class="content-title" id="content-title">Screen &amp; display</h2>
+            <p class="content-summary" id="content-summary">Screen layout, orientation, and the companion display.</p>
+            <p class="rows-label">SECTION SETTINGS</p>
+            <div class="rows" id="setting-rows">
+              <div class="setting-row" tabindex="0" data-setting="Screen layout"><span class="row-icon">▣</span><span class="row-copy"><span class="row-title">Screen layout</span><span class="row-value">Original</span></span><span class="chevron">›</span></div>
+              <div class="setting-row" tabindex="0" data-setting="Screen orientation"><span class="row-icon">↻</span><span class="row-copy"><span class="row-title">Screen orientation</span><span class="row-value">Auto</span></span><span class="chevron">›</span></div>
+              <div class="setting-row" tabindex="0" data-setting="Secondary display"><span class="row-icon">▤</span><span class="row-copy"><span class="row-title">Secondary display</span><span class="row-value">Bottom</span></span><span class="chevron">›</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="companion" aria-label="Secondary display preview">
+        <header class="companion-head">
+          <span class="display-label">SECONDARY DISPLAY</span>
+          <span class="display-kind" id="display-kind">Wide · sidebar focus</span>
+        </header>
+        <div class="companion-stage">
+          <article class="explain">
+            <h2 class="ex-title" id="ex-title">Screen &amp; display</h2>
+            <p class="ex-place" id="ex-place">Settings</p>
+            <p class="ex-summary" id="ex-summary">Screen layout, orientation, and the companion display.</p>
+            <div class="options" id="options-box">
+              <p class="options-label">In this section</p>
+              <p class="options-list" id="options-list">Screen layout · Screen orientation · Secondary display</p>
+            </div>
+            <div class="detail-values" id="detail-values" hidden>
+              <div class="value-chip"><b>NOW</b><span id="current-value">Bottom</span></div>
+              <div class="value-chip"><b>APP DEFAULT</b><span id="default-value">Bottom</span></div>
+            </div>
+            <button class="action" id="action-button" type="button">‹ Back to library</button>
+          </article>
+        </div>
+        <footer class="footer"><span class="key">A</span> Choose <span class="key">B</span> Back</footer>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const sectionData = {
+      "Library": {
+        summary: "Manage game discovery, pack folders, and library organization.",
+        options: ["Packs folder", "Originals folder", "Rescan games", "Hidden games", "Library view"]
+      },
+      "Screen & display": {
+        summary: "Screen layout, orientation, and the companion display.",
+        options: ["Screen layout", "Screen orientation", "Secondary display", "Pause screen", "Touchscreen"]
+      },
+      "Controls": {
+        summary: "Configure controller input and touch controls.",
+        options: ["Touch controls", "Touch cursor speed", "Button mapping"]
+      },
+      "Performance": {
+        summary: "Choose performance behavior and graphics options.",
+        options: ["Resolution", "Frame limit", "Shader cache", "Performance HUD"]
+      },
+      "App": {
+        summary: "Configure application behavior and appearance.",
+        options: ["Theme", "Quick menu button", "App updates", "About"]
+      }
+    };
+
+    const settingData = {
+      "Screen layout": {
+        summary: "Choose how the two Nintendo 3DS screens are arranged on the main display.",
+        current: "Original",
+        defaultValue: "Original"
+      },
+      "Screen orientation": {
+        summary: "Set the display orientation used while playing.",
+        current: "Auto",
+        defaultValue: "Auto"
+      },
+      "Secondary display": {
+        summary: "Choose which 3DS screen appears on the companion display.",
+        current: "Bottom",
+        defaultValue: "Bottom"
+      }
+    };
+
+    let selectedSection = "Screen & display";
+    let focusedSetting = null;
+    let narrow = false;
+
+    function render() {
+      const section = sectionData[selectedSection];
+      document.getElementById("content-title").textContent = selectedSection;
+      document.getElementById("content-summary").textContent = section.summary;
+      document.querySelectorAll(".nav-item").forEach(button => {
+        button.classList.toggle("active", button.dataset.section === selectedSection);
+      });
+      document.getElementById("display-kind").textContent =
+        `${narrow ? "Narrow" : "Wide"} · ${focusedSetting ? "setting focus" : "sidebar focus"}`;
+      if (focusedSetting) {
+        const setting = settingData[focusedSetting];
+        document.getElementById("ex-title").textContent = focusedSetting;
+        document.getElementById("ex-place").textContent = selectedSection;
+        document.getElementById("ex-summary").textContent = setting.summary;
+        document.getElementById("options-box").hidden = true;
+        document.getElementById("detail-values").hidden = false;
+        document.getElementById("current-value").textContent = setting.current;
+        document.getElementById("default-value").textContent = setting.defaultValue;
+        document.getElementById("action-button").hidden = false;
+      } else {
+        document.getElementById("ex-title").textContent = selectedSection;
+        document.getElementById("ex-place").textContent = "Settings";
+        document.getElementById("ex-summary").textContent = section.summary;
+        document.getElementById("options-box").hidden = false;
+        document.getElementById("options-list").textContent = section.options.join(" · ");
+        document.getElementById("detail-values").hidden = true;
+        document.getElementById("action-button").hidden = true;
+      }
+    }
+
+    document.getElementById("wide-button").addEventListener("click", () => {
+      narrow = false;
+      document.getElementById("preview").classList.remove("phone");
+      document.getElementById("wide-button").classList.add("active");
+      document.getElementById("phone-button").classList.remove("active");
+      render();
+    });
+    document.getElementById("phone-button").addEventListener("click", () => {
+      narrow = true;
+      document.getElementById("preview").classList.add("phone");
+      document.getElementById("phone-button").classList.add("active");
+      document.getElementById("wide-button").classList.remove("active");
+      render();
+    });
+    document.getElementById("section-button").addEventListener("click", () => {
+      focusedSetting = null;
+      document.getElementById("section-button").classList.add("active");
+      document.getElementById("setting-button").classList.remove("active");
+      render();
+    });
+    document.getElementById("setting-button").addEventListener("click", () => {
+      focusedSetting = "Secondary display";
+      document.getElementById("setting-button").classList.add("active");
+      document.getElementById("section-button").classList.remove("active");
+      render();
+    });
+    document.querySelectorAll(".nav-item").forEach(button => {
+      button.addEventListener("click", () => {
+        selectedSection = button.dataset.section;
+        focusedSetting = null;
+        document.getElementById("section-button").classList.add("active");
+        document.getElementById("setting-button").classList.remove("active");
+        render();
+      });
+    });
+    document.querySelectorAll(".setting-row").forEach(row => {
+      row.addEventListener("focus", () => {
+        const name = row.dataset.setting;
+        if (settingData[name]) {
+          focusedSetting = name;
+          document.getElementById("section-button").classList.remove("active");
+          document.getElementById("setting-button").classList.add("active");
+          render();
+        }
+      });
+      row.addEventListener("click", () => row.focus());
+    });
+    render();
+  </script>
+</body>
+</html>
