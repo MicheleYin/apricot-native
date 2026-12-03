@@ -28,6 +28,15 @@ final class BuildQueuePolicy {
         return Math.max(0, keys.size() - (removed == null ? 0 : removed.size()));
     }
 
+    static int remainingFrom(List<String> keys, Set<String> removed, int start) {
+        if (keys == null) return 0;
+        int remaining = 0;
+        for (int i = Math.max(0, start); i < keys.size(); i++) {
+            if (removed == null || !removed.contains(keys.get(i))) remaining++;
+        }
+        return remaining;
+    }
+
     static int next(List<String> keys, Set<String> removed, int start) {
         if (keys == null) return 0;
         for (int i = Math.max(0, start); i < keys.size(); i++) {

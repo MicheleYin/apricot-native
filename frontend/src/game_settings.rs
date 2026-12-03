@@ -1191,6 +1191,34 @@ pub fn reset(folder: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Clears only the per-game overrides belonging to one settings area.
+pub fn reset_category(folder: &Path, category: &str) -> Result<(), String> {
+    let path = game_settings_path(folder);
+    let mut game: GameSettings = settings::load(&path);
+    match category {
+        "graphics" => {
+            game.layout = None;
+            game.swapped = None;
+            game.frame_cap = None;
+            game.gpu_backend = None;
+            game.gpu_driver = None;
+        }
+        "options" => {
+            game.language = None;
+            game.region = None;
+            game.options.clear();
+        }
+        "controls" => game.buttons.clear(),
+        "advanced" => game.advanced = None,
+        _ => return Err(format!("unknown game settings category: {category}")),
+    }
+    let encoded = toml::to_string(&game).map_err(|error| error.to_string())?;
+    path.parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .map_err(|error| error.to_string())?;
+    settings::write_safely(&path, encoded.as_bytes()).map_err(|error| error.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1637,6 +1665,57 @@ mod tests {
             .unwrap();
         assert_eq!(cap["value"], "60");
         assert_eq!(cap["followsDefault"], true);
+        fixture.drop_fixture();
+    }
+
+    #[test]
+    fn category_reset_clears_only_the_requested_game_overrides() {
+        let fixture = Fixture::new();
+        let folder = fixture.folder();
+        let game_settings = game_settings_path(&folder);
+        let mut game = GameSettings::default();
+        game.layout = Some(Layout::BigTop);
+        game.swapped = Some(true);
+        game.frame_cap = Some(30);
+        game.gpu_backend = Some(GpuBackend::Vulkan);
+        game.gpu_driver = Some("custom".into());
+        game.language = Some(1);
+        game.region = Some(2);
+        game.options.insert("example".into(), true);
+        game.buttons.insert("A".into(), Key::B);
+        game.advanced = Some(Advanced::default());
+        std::fs::write(&game_settings, toml::to_string(&game).unwrap()).unwrap();
+
+        reset_category(&folder, "graphics").unwrap();
+        let game: GameSettings = settings::load(&game_settings);
+        assert!(game.layout.is_none());
+        assert!(game.swapped.is_none());
+        assert!(game.frame_cap.is_none());
+        assert!(game.gpu_backend.is_none());
+        assert!(game.gpu_driver.is_none());
+        assert_eq!(game.language, Some(1));
+        assert_eq!(game.region, Some(2));
+        assert_eq!(game.options.get("example"), Some(&true));
+        assert_eq!(game.buttons.get("A"), Some(&Key::B));
+        assert!(game.advanced.is_some());
+
+        reset_category(&folder, "options").unwrap();
+        let game: GameSettings = settings::load(&game_settings);
+        assert!(game.language.is_none());
+        assert!(game.region.is_none());
+        assert!(game.options.is_empty());
+        assert_eq!(game.buttons.get("A"), Some(&Key::B));
+        assert!(game.advanced.is_some());
+
+        reset_category(&folder, "controls").unwrap();
+        let game: GameSettings = settings::load(&game_settings);
+        assert!(game.buttons.is_empty());
+        assert!(game.advanced.is_some());
+
+        reset_category(&folder, "advanced").unwrap();
+        let game: GameSettings = settings::load(&game_settings);
+        assert!(game.advanced.is_none());
+        assert!(reset_category(&folder, "unknown").is_err());
         fixture.drop_fixture();
     }
 }

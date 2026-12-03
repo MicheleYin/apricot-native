@@ -15,7 +15,7 @@ Bottom companion explains **what has focus on the top screen** with Peanuts-like
 |---------|--------|-----|
 | Home | LOGO / CARD | No EXPLAIN for filter/setup; thin card fields |
 | Settings | EXPLAIN via focus | Device and per-game rows share displayed-value/default labels; section rosters included |
-| Game page | EXPLAIN on focused tile/Play/action; area/setting explanations | Manual focus/precedence QA remains |
+| Game page | EXPLAIN on focused tile/Play/action; area/setting explanations and A/Y/B/L/R hints | Manual focus/precedence QA remains |
 | Play | releaseForGame before start | No launch “Starting…” panel (product call; likely out) |
 | Build | BUILD mode | Mostly OK |
 

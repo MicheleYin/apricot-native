@@ -170,7 +170,7 @@ final class HomeShelf extends ViewGroup {
                 cover.setTranslationX(HomeViews.carouselX(distance, big, small, gap));
             } else {
                 cover.setPivotX(0);
-                cover.setPivotY(0);
+                cover.setPivotY(big);
                 cover.setTranslationX(HomeViews.rowX(distance, big, small, gap));
                 cover.setAlpha(distance < 0 ? Math.max(0f, 1f + distance) : 1f);
             }

@@ -31,6 +31,7 @@ final class PauseMenu {
     private static Game screen;
     private static final AtomicBoolean OPEN = new AtomicBoolean(false);
     private static AlertDialog openDialog;
+    private static AlertDialog rootDialog;
 
     private PauseMenu() {}
 
@@ -51,7 +52,7 @@ final class PauseMenu {
 
     /** Cancel the pause sheet (Back / B). True when it was open. */
     static boolean cancelOpen() {
-        AlertDialog dialog = openDialog;
+        AlertDialog dialog = openDialog != null ? openDialog : rootDialog;
         if (dialog == null || !OPEN.get()) return false;
         dialog.dismiss();
         return true;
@@ -75,6 +76,7 @@ final class PauseMenu {
             } catch (RuntimeException error) {
                 OPEN.set(false);
                 openDialog = null;
+                rootDialog = null;
                 action.set(ACTION_RESUME);
                 done.countDown();
             }
@@ -85,6 +87,7 @@ final class PauseMenu {
             Thread.currentThread().interrupt();
             OPEN.set(false);
             openDialog = null;
+            rootDialog = null;
         }
         String result = action.get();
         if (changed.get() && ACTION_RESUME.equals(result)) {
@@ -102,40 +105,16 @@ final class PauseMenu {
         LinearLayout page = PocketUi.page(activity);
         // Dialog title is already "Settings"; keep only the paused subtitle here.
         page.addView(PocketUi.small(activity, PocketUi.joined("Paused", title)));
-        page.addView(PocketUi.small(activity, pictureHint(secondAvailable, dualActive)),
-                PocketUi.gapTop(activity, PocketUi.SPACE_2));
 
         Runnable requestRestart = () -> confirmDanger(activity,
                 Copy.get("pause.restart_apply.title"),
                 Copy.get("pause.restart_apply.body"), "Restart",
                 () -> finish(ACTION_RESET, action, done));
 
-        if (folder != null) {
-            addSettingSections(activity, page, folder, changed, requestRestart, action, done,
-                    secondAvailable, dualActive);
-        }
-
         page.addView(PocketUi.section(activity, "Game"),
                 PocketUi.gapTop(activity, PocketUi.SECTION_GAP));
         LinearLayout actions = PocketUi.listCard(activity);
-        actions.addView(actionRow(activity, "play", "Resume",
-                Copy.get("pause.resume"), view -> {
-                    MenuFeel.select(view);
-                    finish(ACTION_RESUME, action, done);
-                }).view);
-        actions.addView(actionRow(activity, "controller", "Edit touch controls",
-                Copy.get("pause.edit_controls"), view -> {
-                    MenuFeel.select(view);
-                    finish(ACTION_EDIT_CONTROLS, action, done);
-                }).view);
-        if (folder != null) {
-            actions.addView(actionRow(activity, "settings", "Advanced…",
-                    Copy.get("pause.advanced"), view -> {
-                        MenuFeel.select(view);
-                        showAdvanced(activity, folder, changed, requestRestart);
-                    }).view);
-        }
-        actions.addView(actionRow(activity, "refresh", "Restart",
+        actions.addView(actionRow(activity, "update", "Restart",
                 Copy.get("pause.restart"), view -> {
                     MenuFeel.select(view);
                     confirmDanger(activity, "Restart?",
@@ -149,7 +128,17 @@ final class PauseMenu {
                             "Unsaved progress is lost.", "Quit",
                             () -> finish(ACTION_QUIT, action, done));
                 }).view);
+        actions.addView(actionRow(activity, "controller", "Edit touch controls",
+                Copy.get("pause.edit_controls"), view -> {
+                    MenuFeel.select(view);
+                    finish(ACTION_EDIT_CONTROLS, action, done);
+                }).view);
         page.addView(actions, PocketUi.gapTop(activity, PocketUi.SPACE_2));
+
+        if (folder != null) {
+            addSettingSections(activity, page, folder, changed, requestRestart, action, done,
+                    secondAvailable, dualActive);
+        }
 
         AlertDialog dialog = PocketUi.sheet(activity, "Settings", page)
                 .setPositiveButton("Resume", (ignored, which) -> {
@@ -157,12 +146,14 @@ final class PauseMenu {
                 })
                 .setOnDismissListener(ignored -> {
                     openDialog = null;
+                    rootDialog = null;
                     OPEN.set(false);
                     MenuFeel.back(page);
                     done.countDown();
                 })
                 .create();
         openDialog = dialog;
+        rootDialog = dialog;
         PocketUi.onShow(dialog, ignored -> {
             MenuFeel.open(page);
             MenuFeel.watch(dialog.getWindow(), page);
@@ -170,21 +161,6 @@ final class PauseMenu {
             if (positive != null) positive.requestFocus();
         });
         dialog.show();
-    }
-
-    private static String pictureHint(boolean secondAvailable, boolean dualActive) {
-        if (dualActive) {
-            return "Secondary on: Stretch panels letterboxes or fills each display. "
-                    + "Aspect Stretch to fill also fills both. Screen layout applies after "
-                    + "Secondary → Off (docked / both on main).";
-        }
-        if (secondAvailable) {
-            return "Secondary Off: Screen layout and Aspect ratio shape this panel. "
-                    + "Stretch panels is ready for when you enable the companion. "
-                    + "Render resolution needs a restart.";
-        }
-        return "Aspect and Screen layout shape the picture; Stretch to fill fills the panel. "
-                + "Smooth filtering softens scaled pixels; Render resolution needs a restart.";
     }
 
     private static void addSettingSections(Game activity, LinearLayout page, File folder,
@@ -217,20 +193,81 @@ final class PauseMenu {
                 if (id.startsWith("button:")) continue;
                 grouped.computeIfAbsent(section, key -> new ArrayList<>()).add(row);
             }
+            page.addView(PocketUi.section(activity, "Settings"),
+                    PocketUi.gapTop(activity, PocketUi.SECTION_GAP));
+            LinearLayout categories = PocketUi.listCard(activity);
             for (Map.Entry<String, List<JSONObject>> entry : grouped.entrySet()) {
-                page.addView(PocketUi.section(activity, entry.getKey()),
-                        PocketUi.gapTop(activity, PocketUi.SECTION_GAP));
-                LinearLayout card = PocketUi.listCard(activity);
-                for (JSONObject row : entry.getValue()) {
-                    card.addView(settingRow(activity, folder, row, changed, requestRestart,
-                            action, done).view);
-                }
-                page.addView(card, PocketUi.gapTop(activity, PocketUi.SPACE_2));
+                String section = entry.getKey();
+                String title = categoryTitle(section);
+                categories.addView(actionRow(activity, categoryIcon(section), title,
+                        categorySummary(section), view -> {
+                            MenuFeel.select(view);
+                            showSettingsCategory(activity, folder, title, entry.getValue(),
+                                    changed, requestRestart, action, done);
+                        }).view);
             }
+            categories.addView(actionRow(activity, "settings", "Advanced…",
+                    Copy.get("pause.advanced"), view -> {
+                        MenuFeel.select(view);
+                        showAdvanced(activity, folder, changed, requestRestart);
+                    }).view);
+            page.addView(categories, PocketUi.gapTop(activity, PocketUi.SPACE_2));
         } catch (Exception error) {
             page.addView(PocketUi.small(activity, "Could not build the settings list."),
                     PocketUi.gapTop(activity, PocketUi.SPACE_2));
         }
+    }
+
+    private static String categoryTitle(String section) {
+        if ("Picture".equals(section)) return "Graphics";
+        if ("Profile options".equals(section)) return "Game options";
+        return section;
+    }
+
+    private static String categoryIcon(String section) {
+        if ("Picture".equals(section)) return "display";
+        if ("Speed".equals(section)) return "gauge";
+        if ("Controls".equals(section)) return "controller";
+        return "game";
+    }
+
+    private static String categorySummary(String section) {
+        if ("Picture".equals(section)) return "Display and rendering";
+        if ("Speed".equals(section)) return "Performance settings";
+        if ("Profile options".equals(section)) return "Per-game options";
+        if ("Controls".equals(section)) return "Controller and touch";
+        return "";
+    }
+
+    private static void showSettingsCategory(Game activity, File folder, String title,
+            List<JSONObject> rows, AtomicBoolean changed, Runnable requestRestart,
+            AtomicReference<String> action, CountDownLatch done) {
+        AlertDialog parent = openDialog;
+        LinearLayout page = PocketUi.page(activity);
+        LinearLayout card = PocketUi.listCard(activity);
+        try {
+            for (JSONObject row : rows) {
+                card.addView(settingRow(activity, folder, row, changed, requestRestart,
+                        action, done).view);
+            }
+        } catch (Exception error) {
+            Popups.warning(activity, "Could not build " + title + " settings", "open-game-settings");
+            return;
+        }
+        page.addView(card);
+        AlertDialog sheet = PocketUi.sheet(activity, title, page)
+                .setPositiveButton("Done", null)
+                .create();
+        sheet.setOnDismissListener(ignored -> {
+            if (openDialog == sheet) openDialog = parent;
+            MenuFeel.back(page);
+        });
+        openDialog = sheet;
+        PocketUi.onShow(sheet, ignored -> {
+            MenuFeel.open(page);
+            MenuFeel.watch(sheet.getWindow(), page);
+        });
+        sheet.show();
     }
 
     /**
@@ -332,9 +369,15 @@ final class PauseMenu {
                             Popups.warning(activity, "Could not reset advanced settings", "reset-advanced-fail");
                         }
                     }), PocketUi.gapTop(activity, PocketUi.SPACE_4));
+            AlertDialog parent = openDialog;
             AlertDialog sheet = PocketUi.sheet(activity, "Advanced", page)
                     .setPositiveButton("Done", null)
                     .create();
+            sheet.setOnDismissListener(ignored -> {
+                if (openDialog == sheet) openDialog = parent;
+                MenuFeel.back(page);
+            });
+            openDialog = sheet;
             PocketUi.onShow(sheet, ignored -> {
                 MenuFeel.open(page);
                 MenuFeel.watch(sheet.getWindow(), page);
@@ -373,7 +416,8 @@ final class PauseMenu {
         PocketUi.Setting[] hold = new PocketUi.Setting[1];
         hold[0] = PocketUi.setting(activity, icon, label, view -> {
             MenuFeel.select(view);
-            PocketUi.choose(activity, label, help.isEmpty() ? null : help,
+            AlertDialog parent = openDialog;
+            AlertDialog picker = PocketUi.choose(activity, label,
                     choiceLabels.toArray(new String[0]), selected[0],
                     which -> {
                         boolean ok = GameSettingsBridge.set(
@@ -407,8 +451,9 @@ final class PauseMenu {
                             Popups.warning(activity, "Could not save setting", "save-setting");
                         }
                     });
+            trackChildDialog(picker, parent);
         }).chevron(activity).value(shown);
-        Icons.inGameTile(hold[0].tile, icon);
+        neutralizeIcon(activity, hold[0]);
         if (!help.isEmpty()) {
             hold[0].view.setContentDescription(label + ". " + help + " Current: " + shown);
         }
@@ -443,9 +488,24 @@ final class PauseMenu {
             String description, View.OnClickListener listener) {
         PocketUi.Setting row = PocketUi.setting(activity, icon, title, listener)
                 .chevron(activity);
-        Icons.inGameTile(row.tile, icon);
+        neutralizeIcon(activity, row);
         row.view.setContentDescription(title + ". " + description);
         return row;
+    }
+
+    private static void neutralizeIcon(Game activity, PocketUi.Setting row) {
+        android.graphics.drawable.Drawable foreground = row.tile.getForeground();
+        if (foreground == null) return;
+        foreground = foreground.mutate();
+        foreground.setTint(PocketUi.textColor(activity));
+        row.tile.setForeground(foreground);
+    }
+
+    private static void trackChildDialog(AlertDialog dialog, AlertDialog parent) {
+        dialog.setOnDismissListener(ignored -> {
+            if (openDialog == dialog) openDialog = parent;
+        });
+        openDialog = dialog;
     }
 
     private static String iconFor(String id, String section) {
@@ -468,17 +528,24 @@ final class PauseMenu {
 
     private static void confirmDanger(Game activity, String title, String message, String yes,
             Runnable action) {
-        PocketUi.confirmDanger(activity, title, message, yes, () -> {
+        AlertDialog parent = openDialog;
+        AlertDialog dialog = PocketUi.confirmDanger(activity, title, message, yes, () -> {
             MenuFeel.select(activity.getWindow().getDecorView());
             action.run();
         });
+        trackChildDialog(dialog, parent);
     }
 
     private static void finish(String result, AtomicReference<String> action, CountDownLatch done) {
         action.set(result);
-        AlertDialog dialog = openDialog;
-        if (dialog != null) dialog.dismiss();
-        else {
+        while (openDialog != null && openDialog != rootDialog) {
+            AlertDialog child = openDialog;
+            child.dismiss();
+            if (openDialog == child) openDialog = rootDialog;
+        }
+        if (rootDialog != null) {
+            rootDialog.dismiss();
+        } else {
             OPEN.set(false);
             done.countDown();
         }
