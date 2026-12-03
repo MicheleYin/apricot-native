@@ -1206,9 +1206,7 @@ public final class Launcher extends Activity {
                         showGameDetails(activeGamePageFolder);
                     } else if (gameOverviewVisible && devicePage.getVisibility() == View.VISIBLE
                             && activeGamePageFolder != null) {
-                        // "Settings"
-                        showGameSettingsPage(activeGamePageFolder,
-                                GamePage.AREA_PROFILE_OPTIONS);
+                        returnToGameLibrary();
                     } else if (isBuildProgressVisible()) {
                         // "Back to library" — all games, not game details
                         libraryFilter = LibraryReadiness.FILTER_ALL;
@@ -1450,7 +1448,7 @@ public final class Launcher extends Activity {
                     secondDisplayIcon(folder), ready,
                     SecondDisplayChrome.gamePrimaryLabel(ready),
                     ready ? "ic_play" : "ic_build",
-                    SecondDisplayChrome.gameSecondaryLabel(), "ic_settings", true, dimmed);
+                    SecondDisplayChrome.gamePageSecondaryLabel(), "ic_back", true, dimmed, true);
         }
         if (isBuildProgressVisible()) {
             String status = buildCurrentStatus.isEmpty() ? "Building…" : buildCurrentStatus;
@@ -1729,7 +1727,7 @@ public final class Launcher extends Activity {
         gameSettingsPage = null;
         gamesPage.setVisibility(View.GONE);
         devicePage.setVisibility(View.VISIBLE);
-        showBackChrome(name(folder), this::returnToGameLibrary);
+        hideToolbarChrome();
         renderGameOverview();
         updateLauncherSecondDisplay();
     }
@@ -5929,6 +5927,7 @@ public final class Launcher extends Activity {
 
     private void setToolbarChrome(View leading, CharSequence title, CharSequence subtitle,
             boolean showSettings, View homeTools) {
+        toolbarHost.setVisibility(View.VISIBLE);
         toolbarHost.removeAllViews();
         // settingsButton is reused across chrome swaps. removeAllViews() detaches the old
         // bar but leaves the button parented to the old trailing row, which crashed
@@ -5958,6 +5957,11 @@ public final class Launcher extends Activity {
         toolbarHost.addView(bar, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         syncScreensOffUi();
+    }
+
+    private void hideToolbarChrome() {
+        toolbarHost.removeAllViews();
+        toolbarHost.setVisibility(View.GONE);
     }
 
     private static void detachFromParent(View child) {

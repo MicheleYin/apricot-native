@@ -12,6 +12,7 @@ final class SecondDisplayChrome {
     static final String PLAY = "Play";
     static final String BUILD = "Build";
     static final String SETTINGS = "Settings";
+    static final String CLOSE = "Close";
     static final String DETAILS = "Details";
     static final String DONE = "Done";
 
@@ -62,6 +63,14 @@ final class SecondDisplayChrome {
 
     static Action gameSecondaryAction() {
         return Action.OPEN_GAME_SETTINGS;
+    }
+
+    static String gamePageSecondaryLabel() {
+        return CLOSE;
+    }
+
+    static Action gamePageSecondaryAction() {
+        return Action.BACK_TO_LIBRARY;
     }
 
     /**

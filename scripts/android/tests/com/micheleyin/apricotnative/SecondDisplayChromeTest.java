@@ -23,6 +23,11 @@ public final class SecondDisplayChromeTest {
         check(SecondDisplayChrome.gameSecondaryAction()
                         == SecondDisplayChrome.Action.OPEN_GAME_SETTINGS,
                 "game secondary opens settings");
+        check(SecondDisplayChrome.gamePageSecondaryLabel().equals("Close"),
+                "game page secondary label");
+        check(SecondDisplayChrome.gamePageSecondaryAction()
+                        == SecondDisplayChrome.Action.BACK_TO_LIBRARY,
+                "game page secondary closes to library");
 
         check(SecondDisplayChrome.settingsPrimaryLabel(true).equals("Back to library"),
                 "hub/focused → Back to library");

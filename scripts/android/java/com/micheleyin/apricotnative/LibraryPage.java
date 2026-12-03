@@ -755,17 +755,12 @@ final class LibraryPage {
     /** Rebuild the pad key bar after hotplug or selection changes. */
     void refreshKeyBar() {
         boolean wide = context.getResources().getConfiguration().screenWidthDp >= 600;
-        boolean show = Pads.connected(context) && wide && model != null;
+        boolean show = Pads.connected(context) && wide && model != null
+                && HomeViews.controllerKeyBar(model.view) && !model.games.isEmpty();
         keyBar.setVisibility(show ? View.VISIBLE : View.GONE);
         if (!show) return;
         keyBar.setBackground(PocketUi.keyBarLine(context));
         keyBar.removeAllViews();
-        if (model.games.isEmpty()) {
-            keyBar.addView(PocketUi.keyHint(context, "X", "Settings", () -> {
-                if (callbacks != null) callbacks.onSettingsShortcut();
-            }, false), PocketUi.wrap());
-            return;
-        }
         GameItem game = findSelected();
         if (game == null) game = model.games.get(0);
         final GameItem g = game;
@@ -777,15 +772,13 @@ final class LibraryPage {
             else if (g.ready) callbacks.onPlay(g.id);
             else callbacks.onBuild(g.id);
         }, g.ready && !g.building), PocketUi.wrap());
-        keyBar.addView(PocketUi.keyHint(context, "X", "Settings", () -> {
-            if (callbacks != null) callbacks.onSettingsShortcut();
-        }, false), PocketUi.wrap());
-        keyBar.addView(PocketUi.keyHint(context, "Y",
-                g.id.startsWith("dump:") ? "Build" : "Details", () -> {
+        if (!g.id.startsWith("dump:")) {
+            keyBar.addView(PocketUi.keyHint(context, "Y", "Game page", () -> {
             if (callbacks == null) return;
             callbacks.onGameSelected(g.id);
             callbacks.onOpenDetails(g.id);
-        }, false), PocketUi.wrap());
+            }, false), PocketUi.wrap());
+        }
     }
 
     private GameItem findSelected() {

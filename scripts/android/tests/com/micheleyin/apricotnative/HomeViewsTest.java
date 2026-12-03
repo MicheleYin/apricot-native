@@ -8,6 +8,13 @@ public final class HomeViewsTest {
         check(HomeViews.shelf(HomeViews.ROW) && HomeViews.shelf(HomeViews.CAROUSEL),
                 "row and carousel use the cover shelf");
         check(!HomeViews.shelf(HomeViews.GRID), "grid does not use the cover shelf");
+        check(HomeViews.controllerKeyBar(HomeViews.ROW)
+                        && HomeViews.controllerKeyBar(HomeViews.CAROUSEL),
+                "controller hints show in row and carousel");
+        check(!HomeViews.controllerKeyBar(HomeViews.GRID)
+                        && !HomeViews.controllerKeyBar(HomeViews.COMPACT)
+                        && !HomeViews.controllerKeyBar(HomeViews.COVERS),
+                "controller hints are hidden in other views");
         check(HomeViews.dock(390, 844, 390), "portrait phone uses dock");
         check(!HomeViews.dock(844, 390, 390), "landscape phone does not use dock");
         check(!HomeViews.dock(800, 1200, 800), "tablet does not use dock");
