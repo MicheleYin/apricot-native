@@ -286,12 +286,13 @@ final class GamePage {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         boolean wide = context.getResources().getConfiguration().screenWidthDp >= 600;
+        Runnable onClose = callbacks == null ? null : callbacks::onClose;
         if (wide) {
             LinearLayout contentRow = new LinearLayout(context);
             contentRow.setOrientation(LinearLayout.HORIZONTAL);
             shell.addView(contentRow, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-            contentRow.addView(overviewPanel(context, model, callbacks, null),
+            contentRow.addView(overviewPanel(context, model, callbacks, onClose),
                     new LinearLayout.LayoutParams(PocketUi.dp(context, 210),
                             ViewGroup.LayoutParams.MATCH_PARENT));
             ScrollView scroll = new ScrollView(context);
@@ -309,6 +310,14 @@ final class GamePage {
             LinearLayout page = PocketUi.page(context);
             page.setLayoutParams(new ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            LinearLayout backRow = PocketUi.row(context);
+            backRow.setMinimumHeight(PocketUi.dp(context, 48));
+            if (onClose != null) {
+                backRow.addView(PocketUi.back(context, view -> onClose.run()),
+                        new LinearLayout.LayoutParams(PocketUi.dp(context, 44),
+                                PocketUi.dp(context, 44)));
+            }
+            page.addView(backRow);
             page.addView(overview(context, model, callbacks, false));
             page.addView(PocketUi.section(context, "Game areas"),
                     PocketUi.gapTop(context, PocketUi.SECTION_GAP));
@@ -319,24 +328,6 @@ final class GamePage {
                     ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         }
 
-        if (Pads.connected(context)) {
-            LinearLayout keyBar = new LinearLayout(context);
-            keyBar.setOrientation(LinearLayout.HORIZONTAL);
-            keyBar.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
-            keyBar.setMinimumHeight(PocketUi.dp(context, 40));
-            keyBar.setBackground(PocketUi.keyBarLine(context));
-            String primaryLabel = model.building ? "Building…"
-                    : model.ready ? "Play" : "Build";
-            keyBar.addView(PocketUi.keyHint(context, "Y", primaryLabel, () -> {
-                if (callbacks != null && !model.building) callbacks.onPrimaryAction(model.id);
-            }, model.ready && !model.building), PocketUi.wrap());
-            keyBar.addView(PocketUi.keyHint(context, "B", "Close", () -> {
-                if (callbacks != null) callbacks.onClose();
-            }, false), PocketUi.wrap());
-            LinearLayout.LayoutParams keyParams = PocketUi.fill();
-            keyParams.topMargin = PocketUi.dp(context, PocketUi.SPACE_2);
-            shell.addView(keyBar, keyParams);
-        }
         return shell;
     }
 
@@ -624,7 +615,13 @@ final class GamePage {
 
         LinearLayout details = new LinearLayout(context);
         details.setOrientation(LinearLayout.VERTICAL);
-        // Game title is the Launcher bar heading; overview shows id + status only.
+        if (!wide) {
+            TextView title = PocketUi.heading(context, model.title);
+            title.setMaxLines(2);
+            title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            title.setAccessibilityHeading(true);
+            details.addView(title);
+        }
         details.addView(PocketUi.small(context, "Title ID  ·  " + model.id));
         int readinessColor = model.building
                 ? PocketUi.accentColor(context)
