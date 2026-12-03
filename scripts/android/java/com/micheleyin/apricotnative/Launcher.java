@@ -4800,7 +4800,7 @@ public final class Launcher extends Activity {
                 buildCurrentStagePercent = -1;
                 buildStartedAtMs = System.currentTimeMillis();
                 takeBuiltQuietly(dumpSource);
-                publishLiveBuildProgress(true);
+                publishLiveBuildProgress(true, Collections.singletonList(doneId));
             } else if (code == FINISHED) {
                 BuildTrace.mark(Launcher.this, "progress FINISHED built=" + data.getInt("built")
                         + " of " + count);
@@ -4826,6 +4826,7 @@ public final class Launcher extends Activity {
                 }
                 List<File> offerDumps = new ArrayList<>(dumpsBuiltThisRun);
                 dumpsBuiltThisRun.clear();
+                List<String> finishedBuildKeys = new ArrayList<>(buildTargetKeys);
                 buildTargetKeys.clear();
                 removedBuildTargetKeys.clear();
                 pendingBuildQueueRemovals.clear();
@@ -4833,7 +4834,7 @@ public final class Launcher extends Activity {
                 buildCurrentStage = -1;
                 buildCurrentStagePercent = -1;
                 buildStartedAtMs = 0;
-                publishLiveBuildProgress(true);
+                publishLiveBuildProgress(true, finishedBuildKeys);
                 if (built > 0 && !offerDumps.isEmpty()) {
                     scheduleFreeUpOffer(offerDumps);
                 }
@@ -4870,6 +4871,11 @@ public final class Launcher extends Activity {
      * otherwise covers flash as {@link PocketUi#enter} re-runs on every percent tick.
      */
     private void publishLiveBuildProgress(boolean structureChanged) {
+        publishLiveBuildProgress(structureChanged, Collections.emptyList());
+    }
+
+    private void publishLiveBuildProgress(boolean structureChanged,
+            List<String> changedBuildKeys) {
         if (libraryPage == null || structureChanged || !isBuildProgressVisible()) {
             updateGameList();
         } else {
@@ -4885,9 +4891,15 @@ public final class Launcher extends Activity {
         boolean onBuildArea = gameSettingsPageVisible && activeGamePageFolder != null
                 && GamePage.AREA_BUILD.equals(activeGameSettingsArea);
         if (gameOverviewVisible || onBuildArea) {
-            if (structureChanged) {
-                if (gameOverviewVisible) renderGameOverview();
-                else showGameBuildPage(activeGamePageFolder);
+            String pageGameId = activeGamePageFolder == null
+                    ? null : activeGamePageFolder.getName();
+            if (BuildQueuePolicy.pageTargetChanged(
+                    structureChanged, pageGameId, changedBuildKeys)) {
+                if (gameOverviewVisible) {
+                    renderGameOverview();
+                } else {
+                    showGameBuildPage(activeGamePageFolder);
+                }
             } else {
                 updateGameOverviewBuildProgress();
             }
@@ -4907,7 +4919,6 @@ public final class Launcher extends Activity {
         if (folder == null || devicePage == null) return;
         boolean buildingGame = isLibraryGameBuilding(folder.getName());
         if (!buildingGame) {
-            renderGameOverview();
             return;
         }
         int livePercent = isActiveBuildTarget(folder.getName()) ? liveBuildPercent() : -1;

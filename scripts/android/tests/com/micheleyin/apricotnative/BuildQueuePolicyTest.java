@@ -26,6 +26,15 @@ public final class BuildQueuePolicyTest {
                 "remaining count is zero after the final target");
         check(BuildQueuePolicy.next(keys, removed, 1) == 2,
                 "next index skips removed entries");
+        check(BuildQueuePolicy.pageTargetChanged(true, "TWO",
+                        Arrays.asList("one", "two")),
+                "rebuild a page when its game completed");
+        check(!BuildQueuePolicy.pageTargetChanged(true, "other",
+                        Arrays.asList("one", "two")),
+                "do not rebuild an unrelated game page");
+        check(!BuildQueuePolicy.pageTargetChanged(false, "two",
+                        Arrays.asList("two")),
+                "live ticks update the page in place rather than rebuilding it");
         System.out.println("BuildQueuePolicyTest passed");
     }
 
