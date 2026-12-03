@@ -1550,9 +1550,13 @@ final class LibraryPage {
 
         int artDp = LibraryCovers.artDp(cellDp);
         TextView art = PocketUi.tile(context, game.title, artDp);
+        boolean hasIcon = false;
         if (game.iconPath != null) {
             android.graphics.Bitmap bitmap = BitmapFactory.decodeFile(game.iconPath);
-            if (bitmap != null) PocketUi.tileIcon(art, bitmap);
+            if (bitmap != null) {
+                PocketUi.tileIcon(art, bitmap);
+                hasIcon = true;
+            }
         }
         art.setLayoutParams(new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, PocketUi.dp(context, artDp)));
