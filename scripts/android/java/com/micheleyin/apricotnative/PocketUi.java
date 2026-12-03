@@ -789,41 +789,33 @@ final class PocketUi {
         void onChosen(int index);
     }
 
-    static void choose(Activity activity, CharSequence title, String[] labels, int selected,
+    static AlertDialog choose(Activity activity, CharSequence title, String[] labels, int selected,
             ChoicePick pick) {
-        choose(activity, title, null, labels, selected, pick);
+        return choose(activity, title, null, labels, selected, pick);
     }
 
-    static void choose(Activity activity, CharSequence title, CharSequence message,
+    static AlertDialog choose(Activity activity, CharSequence title, CharSequence message,
             String[] labels, int selected, ChoicePick pick) {
-        LinearLayout page = page(activity);
-        // sheet() already sets the dialog title; skip a matching in-page heading.
-        if (message != null && message.length() > 0) {
-            page.addView(small(activity, message));
-        }
-        LinearLayout card = listCard(activity);
-        final AlertDialog[] open = {null};
-        for (int i = 0; i < labels.length; i++) {
-            final int index = i;
-            boolean on = index == selected;
-            Setting row = setting(activity, on ? "check" : "settings", labels[i], view -> {
-                MenuFeel.select(view);
-                if (open[0] != null) open[0].dismiss();
-                if (pick != null) pick.onChosen(index);
-            }).chevron(activity);
-            if (on) row.value("Selected");
-            card.addView(row.view);
-        }
-        page.addView(card, gapTop(activity, SPACE_2));
-        AlertDialog dialog = sheet(activity, title, page)
+        DialogBuilder builder = dialog(activity);
+        builder.setTitle(title);
+        if (message != null && message.length() > 0) builder.setMessage(message);
+        AlertDialog dialog = builder
+                .setSingleChoiceItems(labels, selected, (choiceDialog, which) -> {
+                    if (which >= 0 && which < labels.length && pick != null) {
+                        if (choiceDialog.getWindow() != null) {
+                            MenuFeel.select(choiceDialog.getWindow().getDecorView());
+                        }
+                        pick.onChosen(which);
+                    }
+                    choiceDialog.dismiss();
+                })
                 .setNegativeButton("Cancel", null)
-                .create();
-        open[0] = dialog;
-        onShow(dialog, ignored -> {
-            MenuFeel.open(page);
-            MenuFeel.watch(dialog.getWindow(), page);
-        });
-        dialog.show();
+                .show();
+        MenuFeel.open(dialog.getWindow() == null ? null : dialog.getWindow().getDecorView());
+        if (dialog.getWindow() != null) {
+            MenuFeel.watch(dialog.getWindow(), dialog.getWindow().getDecorView());
+        }
+        return dialog;
     }
 
     /** Label with a middle-dot separator, matching peanuts {@code PUi.joined}. */
@@ -891,7 +883,7 @@ final class PocketUi {
         throw new IllegalArgumentException("expected Activity context");
     }
 
-    static void confirmDanger(Activity activity, String title, CharSequence message,
+    static AlertDialog confirmDanger(Activity activity, String title, CharSequence message,
             String yes, Runnable action) {
         AlertDialog dialog = dialog(activity)
                 .setTitle(title)
@@ -906,6 +898,7 @@ final class PocketUi {
             if (negative != null) negative.requestFocus();
         });
         dialog.show();
+        return dialog;
     }
 
     static Drawable icon(Context context, String drawableName, int color) {

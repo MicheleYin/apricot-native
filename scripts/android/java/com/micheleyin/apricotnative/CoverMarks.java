@@ -16,9 +16,8 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
- * Cover state marks for Home (Peanuts {@code CoverMarks}, scoped): queued hourglass
- * and the yellow {@link BuildPill} with animated {@link Hammer}. Ready check /
- * Tape / New pills stay for the Home stream.
+ * Cover state marks for Home: ready/build-needed checks, queued hourglass, and
+ * the yellow {@link BuildPill} with animated {@link Hammer}.
  */
 final class CoverMarks {
     private CoverMarks() {}
@@ -44,6 +43,28 @@ final class CoverMarks {
         d = d.mutate();
         d.setTint(color);
         return d;
+    }
+
+    static ImageView round(Context context, int markDp, int fill, int stroke,
+            String iconName, int iconColor) {
+        android.graphics.drawable.GradientDrawable background =
+                new android.graphics.drawable.GradientDrawable();
+        background.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        background.setColor(fill);
+        if (stroke != 0) {
+            background.setStroke(Math.max(1, PocketUi.dp(context, 1)), stroke);
+        }
+        ImageView mark = new ImageView(context);
+        mark.setBackground(background);
+        mark.setImageDrawable(icon(context, iconName, iconColor));
+        mark.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        int inset = Math.round(PocketUi.dp(context, markDp) * 0.2f);
+        mark.setPadding(inset, inset, inset, inset);
+        mark.setElevation(PocketUi.dp(context, 1.5f));
+        mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        mark.setLayoutParams(new FrameLayout.LayoutParams(
+                PocketUi.dp(context, markDp), PocketUi.dp(context, markDp)));
+        return mark;
     }
 
     /**
