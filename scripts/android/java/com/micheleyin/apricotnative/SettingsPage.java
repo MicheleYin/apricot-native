@@ -503,16 +503,16 @@ final class SettingsPage {
         LinearLayout body = PocketUi.row(context);
         LinearLayout sideCol = new LinearLayout(context);
         sideCol.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout header = PocketUi.row(context);
-        header.setMinimumHeight(PocketUi.dp(context, 48));
-        header.addView(PocketUi.back(context, view -> {
+        LinearLayout sidebarHeader = PocketUi.row(context);
+        sidebarHeader.setMinimumHeight(PocketUi.dp(context, 48));
+        sidebarHeader.addView(PocketUi.back(context, view -> {
             if (callbacks != null) callbacks.onBack();
         }), settingsIconParams());
         TextView title = PocketUi.heading(context, "Settings");
         title.setAccessibilityHeading(true);
         title.setPadding(PocketUi.dp(context, 12), 0, 0, 0);
-        header.addView(title, PocketUi.weight());
-        sideCol.addView(header);
+        sidebarHeader.addView(title, PocketUi.weight());
+        sideCol.addView(sidebarHeader);
         LinearLayout card = PocketUi.listCard(context);
         int pad = PocketUi.dp(context, 5);
         card.setPadding(pad, pad, pad, pad);
