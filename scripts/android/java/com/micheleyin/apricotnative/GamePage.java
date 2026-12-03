@@ -342,7 +342,6 @@ final class GamePage {
 
     static View buildArea(Context context, Model model, Callbacks callbacks) {
         LinearLayout page = PocketUi.page(context);
-        page.addView(PocketUi.section(context, "Build"));
         if (model.building) {
             TextView status = PocketUi.status(context, model.launchStatus,
                     PocketUi.accentColor(context));
@@ -376,10 +375,6 @@ final class GamePage {
             String gameFolderLocation, String saveFolderLocation,
             String buildFolderLocation) {
         LinearLayout page = PocketUi.page(context);
-        page.addView(PocketUi.section(context, "Folders"));
-        page.addView(PocketUi.small(context,
-                "Choose which existing folders this game uses; files are not moved."),
-                PocketUi.gapTop(context, PocketUi.SPACE_2));
         LinearLayout locations = PocketUi.listCard(context);
         PocketUi.Setting gameFolder = PocketUi.setting(context, "game",
                 "Game and pack folder",
@@ -403,8 +398,6 @@ final class GamePage {
                 PocketUi.Kind.QUIET, view -> callbacks.onResetFolders(model.id));
         watchAction(resetFolders, model.id, "reset-folders", callbacks);
         page.addView(resetFolders, PocketUi.gapTop(context, PocketUi.SPACE_2));
-        page.addView(PocketUi.section(context, "Game actions"),
-                PocketUi.gapTop(context, PocketUi.SECTION_GAP));
         LinearLayout pack = PocketUi.listCard(context);
         PocketUi.Setting move = PocketUi.setting(context, "move", "Move game to another volume",
                 view -> callbacks.onMoveGame(model.id)).chevron(context)
@@ -732,8 +725,6 @@ final class GamePage {
         appVersion.view.setFocusable(false);
         page.addView(appVersion.view, PocketUi.gapTop(context, PocketUi.SPACE_2));
 
-        page.addView(PocketUi.section(context, "Built content"),
-                PocketUi.gapTop(context, PocketUi.SECTION_GAP));
         LinearLayout content = PocketUi.listCard(context);
         content.addView(PocketUi.setting(context, "cartridge", "Base", null)
                 .value(model.contentBase).view);
@@ -744,8 +735,6 @@ final class GamePage {
                 .value(model.contentDlc).view,
                 PocketUi.gapTop(context, PocketUi.SPACE_2));
         page.addView(content, PocketUi.gapTop(context, PocketUi.SPACE_2));
-        page.addView(PocketUi.section(context, "Maintenance"),
-                PocketUi.gapTop(context, PocketUi.SECTION_GAP));
         Button clear = PocketUi.button(context, "Clear build", PocketUi.Kind.DANGER,
                 view -> {
             if (callbacks != null) callbacks.onClearBuild(model.id);
@@ -826,7 +815,8 @@ final class GamePage {
         LinearLayout words = new LinearLayout(context);
         words.setOrientation(LinearLayout.VERTICAL);
         if (wide) words.setPadding(PocketUi.dp(context, PocketUi.SPACE_2), 0, 0, 0);
-        else words.setPadding(0, PocketUi.dp(context, PocketUi.SPACE_2), 0, 0);
+        else words.setPadding(PocketUi.dp(context, PocketUi.SPACE_1),
+                PocketUi.dp(context, PocketUi.SPACE_2), 0, 0);
         TextView title = PocketUi.text(context, area.title, PocketUi.TEXT_BODY,
                 PocketUi.textColor(context), 700);
         title.setSingleLine(true);
