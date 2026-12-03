@@ -431,7 +431,7 @@ final class GamePage {
         root.addView(shell, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         if (wide) {
-            shell.addView(overviewPanel(context, model, callbacks, null),
+            shell.addView(overviewPanel(context, model, callbacks, onBack),
                     new LinearLayout.LayoutParams(PocketUi.dp(context, 210),
                             ViewGroup.LayoutParams.MATCH_PARENT));
         }
@@ -439,17 +439,24 @@ final class GamePage {
         pane.setOrientation(LinearLayout.VERTICAL);
         LinearLayout header = PocketUi.row(context);
         header.setGravity(Gravity.CENTER_VERTICAL);
+        if (!wide && onBack != null) {
+            header.addView(PocketUi.back(context, view -> onBack.run()),
+                    new LinearLayout.LayoutParams(PocketUi.dp(context, 44),
+                            PocketUi.dp(context, 44)));
+        }
         LinearLayout titles = new LinearLayout(context);
         titles.setOrientation(LinearLayout.VERTICAL);
+        if (!wide) titles.setPadding(PocketUi.dp(context, 14), 0,
+                PocketUi.dp(context, 8), 0);
         TextView title = PocketUi.heading(context, areaTitle(areaId));
         if (wide) title.setTextSize(20);
+        title.setAccessibilityHeading(true);
         titles.addView(title);
-        GameAreas3ds.Area area = GameAreas3ds.area(areaId);
-        if (area != null && !area.line.isEmpty()) {
-            TextView subtitle = PocketUi.small(context, area.line);
-            int verticalSpace = wide ? PocketUi.SPACE_1 : PocketUi.SPACE_2;
-            subtitle.setPadding(0, PocketUi.dp(context, verticalSpace), 0,
-                    PocketUi.dp(context, verticalSpace));
+        if (!wide) {
+            TextView subtitle = PocketUi.small(context, model.title);
+            subtitle.setSingleLine(true);
+            subtitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            subtitle.setPadding(PocketUi.dp(context, PocketUi.SPACE_2), 0, 0, 0);
             titles.addView(subtitle);
         }
         header.addView(titles, PocketUi.weight());
@@ -478,21 +485,6 @@ final class GamePage {
         shell.addView(pane, wide
                 ? new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1)
                 : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-        if (Pads.connected(context)) {
-            LinearLayout keyBar = new LinearLayout(context);
-            keyBar.setOrientation(LinearLayout.HORIZONTAL);
-            keyBar.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
-            keyBar.setMinimumHeight(PocketUi.dp(context, 40));
-            keyBar.setBackground(PocketUi.keyBarLine(context));
-            String primaryLabel = model.building ? "Building…"
-                    : model.ready ? "Play" : "Build";
-            keyBar.addView(PocketUi.keyHint(context, "Y", primaryLabel, () -> {
-                if (!model.building && callbacks != null) callbacks.onPrimaryAction(model.id);
-            }, model.ready && !model.building), PocketUi.wrap());
-            keyBar.addView(PocketUi.keyHint(context, "B", "Back", onBack, false),
-                    PocketUi.wrap());
-            root.addView(keyBar, PocketUi.fill());
-        }
         return root;
     }
 
