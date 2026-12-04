@@ -26,9 +26,13 @@ sed -e "s|@PACKAGE@|$package|" -e "s|@VERSION_CODE@|$code|" -e "s|@VERSION@|$ver
     "$here/AndroidManifest.xml" > "$work/AndroidManifest.xml"
 
 "$BUILD_TOOLS_BIN/aapt2" compile --dir "$here/res" -o "$work/res.zip"
-"$BUILD_TOOLS_BIN/aapt2" link -o "$work/unaligned.apk" --manifest "$work/AndroidManifest.xml" -I "$ANDROID_JAR" -A "$assets" "$work/res.zip"
+mkdir -p "$work/r"
+"$BUILD_TOOLS_BIN/aapt2" link -o "$work/unaligned.apk" --manifest "$work/AndroidManifest.xml" \
+    -I "$ANDROID_JAR" -A "$assets" --java "$work/r" \
+    --custom-package com.micheleyin.apricotnative "$work/res.zip"
 mkdir -p "$work/classes" "$work/dex"
-mapfile -t sources < <(find "$here/java" -name '*.java')
+# Keep generated R in the Java namespace for both release and test application IDs.
+mapfile -t sources < <(find "$here/java" "$work/r" -name '*.java')
 javac -nowarn -encoding UTF-8 --release 11 -classpath "$ANDROID_JAR" -d "$work/classes" "${sources[@]}"
 mapfile -t classes < <(find "$work/classes" -name '*.class')
 "$BUILD_TOOLS_BIN/d8" --min-api 30 --lib "$ANDROID_JAR" --output "$work/dex" "${classes[@]}"

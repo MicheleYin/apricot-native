@@ -50,6 +50,10 @@ final class HomeViews {
         return clamp(view) == ROW || clamp(view) == CAROUSEL;
     }
 
+    static boolean locksShelfScroll(int view, boolean docked) {
+        return shelf(view) && !docked;
+    }
+
     static boolean controllerKeyBar(int view) {
         return shelf(view);
     }
@@ -78,12 +82,35 @@ final class HomeViews {
         if (upright) {
             return Math.round(contentDp * (clamp(view) == CAROUSEL ? 0.80f : 0.77f));
         }
-        int byWidth = Math.round(contentDp * (clamp(view) == CAROUSEL ? 0.34f : 0.31f));
+        int byWidth = Math.round(contentDp * (clamp(view) == CAROUSEL ? 0.30f : 0.31f));
         return Math.max(96, Math.min(byWidth, screenHeightDp - 148 - belowDp));
     }
 
     static int smallCover(int view, int big) {
         return Math.round(big * (clamp(view) == CAROUSEL ? 0.69f : 0.67f));
+    }
+
+    static String played(long at, long now) {
+        if (at <= 0) return "Not played";
+        java.util.Calendar then = java.util.Calendar.getInstance();
+        java.util.Calendar today = java.util.Calendar.getInstance();
+        then.setTimeInMillis(at);
+        today.setTimeInMillis(now);
+        java.util.Calendar first = (java.util.Calendar) then.clone();
+        java.util.Calendar second = (java.util.Calendar) today.clone();
+        for (java.util.Calendar day : new java.util.Calendar[] {first, second}) {
+            day.set(java.util.Calendar.HOUR_OF_DAY, 12);
+            day.set(java.util.Calendar.MINUTE, 0);
+            day.set(java.util.Calendar.SECOND, 0);
+            day.set(java.util.Calendar.MILLISECOND, 0);
+        }
+        int days = (int) Math.round((second.getTimeInMillis() - first.getTimeInMillis())
+                / 86_400_000d);
+        if (days <= 0) return "Played today";
+        if (days == 1) return "Played yesterday";
+        if (days < 7) return "Played " + days + " days ago";
+        return "Played on " + java.text.DateFormat.getDateInstance(
+                java.text.DateFormat.MEDIUM).format(new java.util.Date(at));
     }
 
     static int fitShelfCover(int desiredDp, int viewportDp) {
