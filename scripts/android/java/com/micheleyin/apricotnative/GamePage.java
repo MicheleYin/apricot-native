@@ -573,9 +573,13 @@ final class GamePage {
         panel.setCover(cover);
         TextView title = PocketUi.heading(context, model.title);
         title.setMaxLines(2);
-        panel.addView(title, PocketUi.gapTop(context, PocketUi.SPACE_2));
-        panel.addView(PocketUi.small(context, "Title ID · " + model.id),
-                PocketUi.gapTop(context, PocketUi.SPACE_1));
+        LinearLayout.LayoutParams titleParams = PocketUi.gapTop(context, PocketUi.SPACE_2);
+        titleParams.leftMargin = PocketUi.dp(context, PocketUi.SPACE_1);
+        panel.addView(title, titleParams);
+        LinearLayout.LayoutParams subtitleParams =
+                PocketUi.gapTop(context, PocketUi.SPACE_1);
+        subtitleParams.leftMargin = PocketUi.dp(context, PocketUi.SPACE_1);
+        panel.addView(PocketUi.small(context, "Title ID · " + model.id), subtitleParams);
         TextView readiness = PocketUi.status(context, model.launchStatus,
                 model.ready ? PocketUi.leafColor(context) : PocketUi.accentColor(context));
         if (!model.ready || model.building) {
@@ -601,9 +605,6 @@ final class GamePage {
             percent.setVisibility(model.buildPercent >= 0 ? View.VISIBLE : View.GONE);
             panel.addView(percent, PocketUi.gapTop(context, PocketUi.SPACE_1));
         }
-        addMetadataChip(panel, context, "Build · " + model.buildStatus, PocketUi.SPACE_2);
-        addMetadataChip(panel, context, "Storage · " + model.location, PocketUi.SPACE_1);
-        addMetadataChip(panel, context, "Game file · " + model.fileSize, PocketUi.SPACE_1);
         addPlayedLine(panel, context, model);
         panel.addView(new View(context), new LinearLayout.LayoutParams(1, 0, 1));
         if (callbacks != null) {
@@ -651,9 +652,13 @@ final class GamePage {
             title.setMaxLines(2);
             title.setEllipsize(android.text.TextUtils.TruncateAt.END);
             title.setAccessibilityHeading(true);
-            details.addView(title);
+            LinearLayout.LayoutParams titleParams = PocketUi.wrap();
+            titleParams.leftMargin = PocketUi.dp(context, PocketUi.SPACE_1);
+            details.addView(title, titleParams);
         }
-        details.addView(PocketUi.small(context, "Title ID  ·  " + model.id));
+        LinearLayout.LayoutParams subtitleParams = PocketUi.wrap();
+        subtitleParams.leftMargin = PocketUi.dp(context, PocketUi.SPACE_1);
+        details.addView(PocketUi.small(context, "Title ID  ·  " + model.id), subtitleParams);
         int readinessColor = model.building
                 ? PocketUi.accentColor(context)
                 : (model.ready ? PocketUi.leafColor(context) : PocketUi.accentColor(context));
@@ -694,12 +699,6 @@ final class GamePage {
                     });
             details.addView(openBuilds, PocketUi.gapTop(context, PocketUi.SPACE_2));
         }
-        details.addView(PocketUi.chip(context, "Build · " + model.buildStatus),
-                PocketUi.gapTop(context, PocketUi.SPACE_2));
-        details.addView(PocketUi.chip(context, "Storage · " + model.location),
-                PocketUi.gapTop(context, PocketUi.SPACE_1));
-        details.addView(PocketUi.chip(context, "Game file · " + model.fileSize),
-                PocketUi.gapTop(context, PocketUi.SPACE_1));
         addPlayedLine(details, context, model);
         LinearLayout.LayoutParams detailsParams = wide
                 ? new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1)
@@ -766,14 +765,6 @@ final class GamePage {
         }
     }
 
-    private static void addMetadataChip(LinearLayout parent, Context context, String text,
-            int gap) {
-        TextView chip = PocketUi.chip(context, text);
-        chip.setMaxLines(2);
-        chip.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        parent.addView(chip, PocketUi.gapTop(context, gap));
-    }
-
     private static void addPlayedLine(LinearLayout parent, Context context, Model model) {
         if (model.playTime <= 0) return;
         String played = PlayLedger.text(model.playTime);
@@ -785,7 +776,9 @@ final class GamePage {
         TextView line = PocketUi.small(context, played);
         line.setMaxLines(2);
         line.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        parent.addView(line, PocketUi.gapTop(context, PocketUi.SPACE_1));
+        LinearLayout.LayoutParams params = PocketUi.gapTop(context, PocketUi.SPACE_1);
+        params.leftMargin = PocketUi.dp(context, PocketUi.SPACE_1);
+        parent.addView(line, params);
     }
 
     /**
