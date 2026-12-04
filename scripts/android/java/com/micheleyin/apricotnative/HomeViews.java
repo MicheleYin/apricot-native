@@ -86,6 +86,29 @@ final class HomeViews {
         return Math.round(big * (clamp(view) == CAROUSEL ? 0.69f : 0.67f));
     }
 
+    static String played(long at, long now) {
+        if (at <= 0) return "Not played";
+        java.util.Calendar then = java.util.Calendar.getInstance();
+        java.util.Calendar today = java.util.Calendar.getInstance();
+        then.setTimeInMillis(at);
+        today.setTimeInMillis(now);
+        java.util.Calendar first = (java.util.Calendar) then.clone();
+        java.util.Calendar second = (java.util.Calendar) today.clone();
+        for (java.util.Calendar day : new java.util.Calendar[] {first, second}) {
+            day.set(java.util.Calendar.HOUR_OF_DAY, 12);
+            day.set(java.util.Calendar.MINUTE, 0);
+            day.set(java.util.Calendar.SECOND, 0);
+            day.set(java.util.Calendar.MILLISECOND, 0);
+        }
+        int days = (int) Math.round((second.getTimeInMillis() - first.getTimeInMillis())
+                / 86_400_000d);
+        if (days <= 0) return "Played today";
+        if (days == 1) return "Played yesterday";
+        if (days < 7) return "Played " + days + " days ago";
+        return "Played on " + java.text.DateFormat.getDateInstance(
+                java.text.DateFormat.MEDIUM).format(new java.util.Date(at));
+    }
+
     static int fitShelfCover(int desiredDp, int viewportDp) {
         return viewportDp <= 0 ? desiredDp : Math.max(80, Math.min(desiredDp, viewportDp - 56));
     }

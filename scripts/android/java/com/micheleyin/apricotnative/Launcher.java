@@ -6044,7 +6044,12 @@ public final class Launcher extends Activity {
     /** Peanuts-style single chrome: library = app title; other screens = back + screen title. */
     private void showLibraryChrome() {
         settingsAction = v -> showDevice(true);
-        setToolbarChrome(null, "Apricot Native", version(), true,
+        ImageView brand = new ImageView(this);
+        brand.setImageResource(R.mipmap.ic_launcher);
+        brand.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        brand.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        brand.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(44)));
+        setToolbarChrome(brand, "Apricot Native", version(), true,
                 libraryPage == null ? null : libraryPage.headerTools());
         if (libraryPage != null) libraryPage.setScrollingHeader(toolbarHost);
     }
