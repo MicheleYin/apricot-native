@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.res.Resources;
 import android.graphics.Canvas;
+import android.graphics.Insets;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
@@ -13,6 +14,7 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.widget.FrameLayout;
 import android.widget.GridLayout;
 import android.widget.LinearLayout;
@@ -40,6 +42,7 @@ public final class ThemePage extends Activity {
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        getWindow().setDecorFitsSystemWindows(false);
         Themes.apply(this);
         changedTheme = saved == null
                 ? getIntent().getBooleanExtra(CHANGED, false)
@@ -55,11 +58,37 @@ public final class ThemePage extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
+        scroll.setClipToPadding(false);
         LinearLayout page = PocketUi.page(this);
+        page.setPadding(0, 0, 0, 0);
         scroll.addView(page);
         frame.addView(scroll, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        View statusScrim = new View(this);
+        statusScrim.setBackgroundColor((PocketUi.background(this) & 0x00FFFFFF)
+                | 0xEE000000);
+        frame.addView(statusScrim,
+                new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0));
+        scroll.setOnApplyWindowInsetsListener((view, insets) -> {
+            Insets safe = insets.getInsets(
+                    WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            int width = getResources().getDisplayMetrics().widthPixels;
+            int gutter = PocketUi.dp(this,
+                    getResources().getConfiguration().screenWidthDp < 360
+                            ? PocketUi.SPACE_4 : PocketUi.SPACE_5);
+            int side = Math.max(gutter,
+                    (width - safe.left - safe.right - PocketUi.dp(this, 900)) / 2);
+            view.setPadding(side + safe.left, safe.top + PocketUi.dp(this, PocketUi.SPACE_2),
+                    side + safe.right, safe.bottom + PocketUi.dp(this, PocketUi.SPACE_6));
+            ViewGroup.LayoutParams scrimParams = statusScrim.getLayoutParams();
+            if (scrimParams.height != safe.top) {
+                scrimParams.height = safe.top;
+                statusScrim.requestLayout();
+            }
+            return insets;
+        });
         setContentView(frame);
+        frame.requestApplyInsets();
         if (Build.VERSION.SDK_INT >= 33) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                     OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::finish);

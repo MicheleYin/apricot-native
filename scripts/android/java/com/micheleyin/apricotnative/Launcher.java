@@ -2052,7 +2052,7 @@ public final class Launcher extends Activity {
         gamesPage.setVisibility(View.GONE);
         devicePage.setVisibility(View.VISIBLE);
         devicePage.requestApplyInsets();
-        showBackChrome("Builds", this::closeBuildsPage);
+        hideToolbarChrome();
         buildsPage = new BuildsPage(this, new BuildsPage.Host() {
             @Override public BuildSteps.Now now() {
                 return buildsNowSnapshot();
@@ -6210,22 +6210,7 @@ public final class Launcher extends Activity {
         devicePage.setVisibility(View.VISIBLE);
         devicePage.requestApplyInsets();
         gamesPage.setVisibility(View.GONE);
-        SettingsShell.Mode settingsMode = SettingsShell.mode(true,
-                getResources().getConfiguration().smallestScreenWidthDp,
-                getResources().getConfiguration().screenWidthDp);
-        if (settingsMode == SettingsShell.Mode.PAGE
-                || settingsMode == SettingsShell.Mode.SIDEBAR) {
-            hideToolbarChrome();
-        } else {
-            showBackChrome("Settings", () -> {
-                if (deviceSettingsPage != null && deviceSettingsPage.consumeBack()) {
-                    deviceAtHub = true;
-                    updateLauncherSecondDisplay();
-                    return;
-                }
-                showDevice(false);
-            });
-        }
+        hideToolbarChrome();
 
         boolean secondDisplay = DisplayScreens.available(this);
         File gameRoot = configuredGameRoot();
