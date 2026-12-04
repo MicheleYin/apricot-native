@@ -20,7 +20,7 @@ On Android with Vulkan selected, the Vulkan PICA renderer is enabled when the ad
 
 ## Android surface lifecycle
 
-The Android host registers the primary `ANativeWindow` and the optional companion-display window, forwards size changes, and unregisters each surface before releasing its native-window reference. Zakuro owns the Vulkan swapchains and presents the CPU-produced screen buffers using Apricot's existing screen layout and overlays. The Android package extracts its native libraries so libadrenotools can locate the hook libraries in the app's native-library directory.
+The Android host registers the primary `ANativeWindow` and the optional companion-display window, forwards size changes, and unregisters each surface before releasing its native-window reference. Zakuro owns the Vulkan swapchains and presents the CPU-produced screen buffers using Apricot's existing screen layout and overlays. The presenter prefers an identity surface transform when supported to avoid rotating the rendered layout; it logs when the surface only supports a non-identity transform. The Android package extracts its native libraries so libadrenotools can locate the hook libraries in the app's native-library directory.
 
 ## Remaining Vulkan work
 

@@ -4235,10 +4235,11 @@ impl Hardware {
 
     /// runs what the batch recorded and writes everything it drew back to guest memory
     pub(crate) fn flush<M: GpuMemory>(&mut self, memory: &mut M) -> Result<(), String> {
-        let dirty = (0..self.surfaces.len()).filter(|&i| self.surfaces[i].dirty.is_some()).collect();
-        self.write_back(memory, dirty)?;
-        self.submit()?;
-        self.wait()
+        let dirty: Vec<usize> = (0..self.surfaces.len()).filter(|&i| self.surfaces[i].dirty.is_some()).collect();
+        if dirty.is_empty() {
+            return Ok(());
+        }
+        self.write_back(memory, dirty)
     }
 
     /// drops what the GPU drew that guest memory lacks, memory having been put back like a save state had it,
