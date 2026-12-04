@@ -37,6 +37,7 @@ final class LibraryPage {
         void onSearchChanged(String query);
         void onFilterChanged(int filter);
         void onSortChanged(String sort);
+        default void onGroupSortChanged(boolean grouped) {}
         void onViewChanged(int view);
         void onZoomChanged(int view, int zoom);
         void onBuildAll();
@@ -156,6 +157,7 @@ final class LibraryPage {
         final boolean dock;
         final boolean split;
         final int zoom;
+        final boolean groupSort;
         final List<GameItem> games;
 
         Model(String query, int filter, String count, String emptyMessage, List<GameItem> games) {
@@ -188,6 +190,18 @@ final class LibraryPage {
                 boolean dock, int allCount, int buildingCount, int readyCount,
                 int buildNeededCount, boolean showFilterTabs, boolean showBuildAll,
                 boolean split, int zoom, List<GameItem> games) {
+            this(query, filter, count, emptyMessage, folderActionLabel, showBuildingFilter,
+                    pinnedProgress, setupEmpty, view, sort, dock, allCount, buildingCount,
+                    readyCount, buildNeededCount, showFilterTabs, showBuildAll, split, zoom,
+                    true, games);
+        }
+
+        Model(String query, int filter, String count, String emptyMessage,
+                String folderActionLabel, boolean showBuildingFilter,
+                BuildProgress pinnedProgress, boolean setupEmpty, int view, String sort,
+                boolean dock, int allCount, int buildingCount, int readyCount,
+                int buildNeededCount, boolean showFilterTabs, boolean showBuildAll,
+                boolean split, int zoom, boolean groupSort, List<GameItem> games) {
             this.query = query == null ? "" : query;
             this.filter = filter < LibraryReadiness.FILTER_ALL
                     || filter > LibraryReadiness.FILTER_BUILDING
@@ -210,6 +224,7 @@ final class LibraryPage {
             this.dock = dock;
             this.split = split;
             this.zoom = zoom;
+            this.groupSort = groupSort;
             this.games = Collections.unmodifiableList(new ArrayList<>(games == null
                     ? Collections.emptyList() : games));
         }
@@ -223,6 +238,7 @@ final class LibraryPage {
     private final ScrollView detailsScroll;
     private final LinearLayout detailsPane;
     private final Button folderButton;
+    private final LinearLayout tools;
     private final LinearLayout continuePill;
     private final TextView continuePillIcon;
     private final TextView continuePillTitle;
@@ -235,7 +251,12 @@ final class LibraryPage {
     private final HomeAction dockSortAction;
     private final HomeAction dockViewAction;
     private final HomeAction dockBuildAction;
+    private final HorizontalScrollView tabsScroll;
     private final LinearLayout filters;
+    private final FrameLayout pinnedFilterBar;
+    private final HorizontalScrollView pinnedTabsScroll;
+    private final LinearLayout pinnedFilters;
+    private final LibraryLetterRail letterRail;
     private final LinearLayout list;
     private final TextView count;
     private final LinearLayout keyBar;
@@ -249,6 +270,8 @@ final class LibraryPage {
     private HomeShelf shelf;
     private GameItem continueItem;
     private final Map<String, View> gameCards = new HashMap<>();
+    private final Map<String, View> gameFocusTargets = new HashMap<>();
+    private LazyLibraryGrid lazyGrid;
     private TextView pinnedStatus;
     private TextView pinnedBody;
     private TextView pinnedPercent;
@@ -294,9 +317,9 @@ final class LibraryPage {
                 PocketUi.icon(context, "pi_folder", PocketUi.textColor(context)), null, null, null);
         folderButton.setCompoundDrawablePadding(PocketUi.dp(context, 6));
 
-        LinearLayout tools = PocketUi.row(context);
+        tools = PocketUi.row(context);
         tools.setGravity(Gravity.CENTER_VERTICAL);
-        HorizontalScrollView tabsScroll = new HorizontalScrollView(context);
+        tabsScroll = new HorizontalScrollView(context);
         tabsScroll.setHorizontalScrollBarEnabled(false);
         tabsScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         tabsScroll.setClipToPadding(false);
@@ -342,8 +365,6 @@ final class LibraryPage {
         LinearLayout.LayoutParams folderParams = PocketUi.wrap();
         folderParams.leftMargin = PocketUi.dp(context, PocketUi.SPACE_2);
         tools.addView(folderButton, folderParams);
-        page.addView(tools);
-
         headerTools = PocketUi.row(context);
         findAction = homeAction("Find", "ic_search", view -> findDialog());
         sortAction = homeAction("Sort", "ic_sort", view -> chooseSort());
@@ -367,8 +388,6 @@ final class LibraryPage {
         count.setPadding(0, PocketUi.dp(context, PocketUi.SPACE_2), 0,
                 PocketUi.dp(context, PocketUi.SPACE_2));
         count.setVisibility(View.GONE);
-        page.addView(count);
-
         scroll = new ScrollView(context);
         scroll.setFillViewport(true);
         // ScrollView is focusable by default and steals D-pad from the covers.
@@ -462,6 +481,29 @@ final class LibraryPage {
         searchParams.leftMargin = searchParams.rightMargin = PocketUi.dp(context, 16);
         searchParams.bottomMargin = PocketUi.dp(context, 14);
         root.addView(dockSearchBar, searchParams);
+        pinnedFilterBar = new FrameLayout(context);
+        pinnedFilterBar.setBackgroundColor(PocketUi.surfaceColor(context));
+        pinnedFilterBar.setElevation(PocketUi.dp(context, 4));
+        pinnedFilterBar.setVisibility(View.GONE);
+        pinnedFilterBar.setContentDescription("Pinned library filters");
+        pinnedTabsScroll = new HorizontalScrollView(context);
+        pinnedTabsScroll.setHorizontalScrollBarEnabled(false);
+        pinnedTabsScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        pinnedTabsScroll.setClipToPadding(false);
+        pinnedFilters = PocketUi.row(context);
+        pinnedFilters.setGravity(Gravity.CENTER_VERTICAL);
+        pinnedFilters.setPadding(PocketUi.dp(context, 18), 0,
+                PocketUi.dp(context, 18), 0);
+        pinnedTabsScroll.addView(pinnedFilters, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        pinnedFilterBar.addView(pinnedTabsScroll, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        root.addView(pinnedFilterBar, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP));
+        letterRail = new LibraryLetterRail(context, this::jumpToLetter);
+        letterRail.setVisibility(View.GONE);
+        root.addView(letterRail);
         dockSearchField.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
@@ -508,6 +550,8 @@ final class LibraryPage {
         page.addView(keyBar, keyParams);
 
         scroll.setOnScrollChangeListener((View view, int x, int y, int oldX, int oldY) -> {
+            updatePinnedFilterVisibility();
+            positionLetterRail();
             if (model == null || !model.dock || model.allCount == 0 || dockFinding) return;
             boolean nextAway = dockAway;
             if (y <= 0 || y < oldY - PocketUi.dp(context, 2)) nextAway = false;
@@ -584,6 +628,14 @@ final class LibraryPage {
         updateDockVisibility(true);
     }
 
+    private float dockExitTranslation() {
+        int bottomMargin = 0;
+        if (dockBar.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+            bottomMargin = ((FrameLayout.LayoutParams) dockBar.getLayoutParams()).bottomMargin;
+        }
+        return dockBar.getHeight() + bottomMargin + PocketUi.dp(context, 8);
+    }
+
     private void updateDockVisibility(boolean animate) {
         boolean available = model != null && model.dock && model.allCount > 0;
         if (!available) {
@@ -614,10 +666,13 @@ final class LibraryPage {
         if (show) {
             dockBar.setVisibility(View.VISIBLE);
             if (animate && Motion.on()) {
-                dockBar.setAlpha(0f);
-                dockBar.setTranslationY(PocketUi.dp(context, 16));
-                dockBar.animate().alpha(1f).translationY(0)
-                        .setDuration(180).start();
+                dockBar.setAlpha(1f);
+                dockBar.animate().translationY(0)
+                        .setDuration(240).setInterpolator(Motion.OUT).start();
+            } else if (animate) {
+                dockBar.setTranslationY(0);
+                dockBar.animate().alpha(1f)
+                        .setDuration(Motion.ENTER).setInterpolator(Motion.OUT).start();
             } else {
                 dockBar.setAlpha(1f);
                 dockBar.setTranslationY(0);
@@ -625,12 +680,18 @@ final class LibraryPage {
         } else if (animate && dockBar.getVisibility() == View.VISIBLE) {
             android.view.ViewPropertyAnimator animation = dockBar.animate().alpha(0f);
             if (Motion.on()) {
-                animation.translationY(dockBar.getHeight() + PocketUi.dp(context, 24));
+                animation.translationY(dockExitTranslation())
+                        .setDuration(200).setInterpolator(Motion.IN);
+            } else {
+                dockBar.setTranslationY(0);
+                animation.setDuration(160).setInterpolator(Motion.OUT);
             }
-            animation.setDuration(160).withEndAction(() -> {
+            animation.withEndAction(() -> {
                 if (dockAway && !dockFinding) dockBar.setVisibility(View.INVISIBLE);
             }).start();
         } else {
+            dockBar.setAlpha(0f);
+            dockBar.setTranslationY(Motion.on() ? dockExitTranslation() : 0);
             dockBar.setVisibility(View.INVISIBLE);
         }
     }
@@ -713,7 +774,7 @@ final class LibraryPage {
                 view -> continueGame());
         play.setContentDescription("Play " + game.title);
         play.setCompoundDrawablesRelativeWithIntrinsicBounds(
-                PocketUi.icon(context, "ic_play", PocketUi.onBananaColor()), null, null, null);
+                PocketUi.icon(context, "ic_play", PocketUi.onBananaColor(context)), null, null, null);
         play.setCompoundDrawablePadding(PocketUi.dp(context, 6));
         card.addView(play, PocketUi.wrap());
         return card;
@@ -739,6 +800,11 @@ final class LibraryPage {
         }
         buttons[selected].setChecked(true);
         options.addView(group, PocketUi.fill());
+        android.widget.CheckBox groupByState = new android.widget.CheckBox(activity);
+        groupByState.setText("Group by state");
+        groupByState.setMinHeight(PocketUi.dp(activity, 48));
+        groupByState.setChecked(model != null && model.groupSort);
+        options.addView(groupByState, PocketUi.fill());
         AlertDialog dialog = PocketUi.sheet(activity, "Sort games", options)
                 .setNegativeButton("Cancel", null).create();
         group.setOnCheckedChangeListener((view, id) -> {
@@ -748,6 +814,11 @@ final class LibraryPage {
             if (choice == selected) return;
             if (callbacks != null) callbacks.onSortChanged(LibrarySort.MODES[choice]);
             dialog.dismiss();
+        });
+        groupByState.setOnCheckedChangeListener((button, checked) -> {
+            if (model != null && model.groupSort != checked && callbacks != null) {
+                callbacks.onGroupSortChanged(checked);
+            }
         });
         dialog.show();
     }
@@ -854,29 +925,26 @@ final class LibraryPage {
         }
         count.setText(next.count);
         folderButton.setText(next.folderActionLabel);
-        filters.removeAllViews();
         filters.setVisibility(next.showFilterTabs ? View.VISIBLE : View.GONE);
-        if (next.showFilterTabs) {
-            addFilter("All " + next.allCount, LibraryReadiness.FILTER_ALL);
-            if (next.showBuildingFilter) {
-                addFilter("Building " + next.buildingCount, LibraryReadiness.FILTER_BUILDING);
-            }
-            if (next.readyCount > 0) {
-                addFilter("Ready " + next.readyCount, LibraryReadiness.FILTER_READY);
-            }
-            if (next.buildNeededCount > 0) {
-                addFilter("Build needed " + next.buildNeededCount,
-                        LibraryReadiness.FILTER_BUILD_NEEDED);
-            }
-        }
+        populateFilterTabs(filters);
+        populateFilterTabs(pinnedFilters);
+        pinnedTabsScroll.scrollTo(tabsScroll.getScrollX(), 0);
+        pinnedFilterBar.setVisibility(View.GONE);
 
+        if (lazyGrid != null) {
+            lazyGrid.stop();
+            lazyGrid = null;
+        }
         gameCards.clear();
+        gameFocusTargets.clear();
         pinnedStatus = null;
         pinnedBody = null;
         pinnedPercent = null;
         pinnedBar = null;
         selectedTitleView = null;
         list.removeAllViews();
+        list.addView(tools);
+        list.addView(count);
         // Peanuts: pinned build card only on the Building filter (not All).
         if (LibraryReadiness.showPinnedBuildCard(next.filter, next.pinnedProgress != null)) {
             list.addView(pinnedBuildCard(next.pinnedProgress),
@@ -886,17 +954,23 @@ final class LibraryPage {
             list.addView(next.setupEmpty ? setupCard() : plainEmpty(next.emptyMessage),
                     PocketUi.fill());
             refreshKeyBar();
+            updateLetterRail();
+            schedulePinnedFilterUpdate();
             return;
         }
         if (next.games.isEmpty() && next.filter == LibraryReadiness.FILTER_BUILDING
                 && next.pinnedProgress != null) {
             // Progress card alone is enough while a loose dump builds.
             refreshKeyBar();
+            updateLetterRail();
+            schedulePinnedFilterUpdate();
             return;
         }
         if (next.games.isEmpty()) {
             list.addView(plainEmpty(next.emptyMessage), PocketUi.fill());
             refreshKeyBar();
+            updateLetterRail();
+            schedulePinnedFilterUpdate();
             return;
         }
         if (next.dock && continueItem != null && !HomeViews.shelf(next.view)
@@ -914,6 +988,8 @@ final class LibraryPage {
             renderGrid(next, next.split ? HomeViews.splitGridWidth(widthDp) : widthDp);
         }
         refreshKeyBar();
+        updateLetterRail();
+        schedulePinnedFilterUpdate();
     }
 
     private void renderGrid(Model next, int widthDp) {
@@ -924,36 +1000,17 @@ final class LibraryPage {
         LinearLayout grid = new LinearLayout(context);
         grid.setOrientation(LinearLayout.VERTICAL);
         grid.setFocusable(false);
-        LinearLayout row = null;
         int selected = selectedIndex(next.games);
-        for (int index = 0; index < next.games.size(); index++) {
-            if (index % columns == 0) {
-                row = new LinearLayout(context);
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                row.setGravity(Gravity.TOP);
-                row.setFocusable(false);
-                grid.addView(row, PocketUi.gapBottom(context, PocketUi.GAP));
-            }
-            View tile = coverTile(next.games.get(index), cellDp, index == selected, showMeta);
-            LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            if (index % columns < columns - 1) {
-                cell.rightMargin = PocketUi.dp(context, cellGap);
-            }
-            row.addView(tile, cell);
-            PocketUi.enter(tile, index * 24L);
-        }
-        int trailing = next.games.size() % columns;
-        if (trailing != 0 && row != null) {
-            for (int i = trailing; i < columns; i++) {
-                View spacer = new View(context);
-                spacer.setFocusable(false);
-                LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(
-                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                if (i < columns - 1) cell.rightMargin = PocketUi.dp(context, PocketUi.GAP);
-                row.addView(spacer, cell);
-            }
-        }
+        int artDp = LibraryCovers.artDp(cellDp);
+        int estimatedHeight = PocketUi.dp(context, artDp + 44 + (showMeta ? 48 : 0));
+        lazyGrid = new LazyLibraryGrid(context, scroll, grid, next.games.size(), columns,
+                PocketUi.dp(context, cellGap), PocketUi.dp(context, PocketUi.GAP),
+                estimatedHeight, selected, index -> {
+                    View tile = coverTile(next.games.get(index), cellDp,
+                            index == selected, showMeta);
+                    PocketUi.enter(tile, (index % columns) * 18L);
+                    return tile;
+                });
         list.addView(grid, PocketUi.fill());
     }
 
@@ -965,37 +1022,14 @@ final class LibraryPage {
         LinearLayout grid = new LinearLayout(context);
         grid.setOrientation(LinearLayout.VERTICAL);
         grid.setFocusable(false);
-        LinearLayout row = null;
-        for (int i = 0; i < next.games.size(); i++) {
-            if (i % columns == 0) {
-                row = new LinearLayout(context);
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                row.setGravity(Gravity.TOP);
-                row.setFocusable(false);
-                grid.addView(row, PocketUi.gapBottom(context, 10));
-            }
-            View tile = compactTile(next.games.get(i), i == selected, next.dock);
-            LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            if (i % columns < columns - 1) {
-                cell.rightMargin = PocketUi.dp(context, PocketUi.GAP);
-            }
-            row.addView(tile, cell);
-            PocketUi.enter(tile, i * 18L);
-        }
-        int trailing = next.games.size() % columns;
-        if (trailing != 0 && row != null) {
-            for (int i = trailing; i < columns; i++) {
-                View spacer = new View(context);
-                spacer.setFocusable(false);
-                LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(
-                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                if (i < columns - 1) {
-                    cell.rightMargin = PocketUi.dp(context, PocketUi.GAP);
-                }
-                row.addView(spacer, cell);
-            }
-        }
+        int estimatedHeight = PocketUi.dp(context, (next.dock ? 70 : 64) + 18);
+        lazyGrid = new LazyLibraryGrid(context, scroll, grid, next.games.size(), columns,
+                PocketUi.dp(context, PocketUi.GAP), PocketUi.dp(context, 10),
+                estimatedHeight, selected, index -> {
+                    View tile = compactTile(next.games.get(index), index == selected, next.dock);
+                    PocketUi.enter(tile, (index % columns) * 18L);
+                    return tile;
+                });
         list.addView(grid, PocketUi.fill());
     }
 
@@ -1073,6 +1107,84 @@ final class LibraryPage {
         renderSplitPane(model);
         refreshKeyBar();
         if (callbacks != null) callbacks.onGameSelected(game.id);
+    }
+
+    private List<String> letterTitles() {
+        List<String> titles = new ArrayList<>();
+        if (model != null) {
+            for (GameItem game : model.games) titles.add(game.title);
+        }
+        return titles;
+    }
+
+    private boolean canShowLetterRail() {
+        if (model == null || !model.query.isEmpty() || HomeViews.shelf(model.view)
+                || !LibrarySort.AZ.equals(model.sort)
+                || model.filter == LibraryReadiness.FILTER_BUILDING
+                || (model.filter == LibraryReadiness.FILTER_ALL && model.groupSort)) {
+            return false;
+        }
+        return HomeLibraryPolicy.firstIndexes(letterTitles()).size() >= 3;
+    }
+
+    private void updateLetterRail() {
+        if (!canShowLetterRail()) {
+            letterRail.setVisibility(View.GONE);
+            return;
+        }
+        letterRail.setLetters(new ArrayList<>(
+                HomeLibraryPolicy.firstIndexes(letterTitles()).keySet()));
+        letterRail.setVisibility(View.VISIBLE);
+        positionLetterRail();
+        root.post(this::positionLetterRail);
+    }
+
+    private void positionLetterRail() {
+        if (letterRail.getVisibility() != View.VISIBLE || scroll.getHeight() == 0) return;
+        int[] scrollLocation = new int[2];
+        int[] rootLocation = new int[2];
+        scroll.getLocationOnScreen(scrollLocation);
+        root.getLocationOnScreen(rootLocation);
+        int width = PocketUi.dp(context, 26);
+        int topInset = PocketUi.dp(context, 16);
+        int bottomInsetDp = model != null && model.dock
+                ? PocketUi.dp(context, 108) + bottomInset : PocketUi.dp(context, 12);
+        int available = scroll.getHeight() - topInset - bottomInsetDp;
+        if (available <= 0) {
+            letterRail.setVisibility(View.GONE);
+            return;
+        }
+        int letterCount = HomeLibraryPolicy.firstIndexes(letterTitles()).size();
+        int desired = PocketUi.dp(context, Math.max(72, letterCount * 18));
+        int height = Math.min(available, desired);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(width, height,
+                Gravity.TOP | Gravity.START);
+        params.leftMargin = scrollLocation[0] - rootLocation[0] + scroll.getWidth() - width;
+        params.topMargin = scrollLocation[1] - rootLocation[1] + topInset
+                + (available - height) / 2;
+        letterRail.setLayoutParams(params);
+    }
+
+    private void jumpToLetter(String letter) {
+        Map<String, Integer> indexes = HomeLibraryPolicy.firstIndexes(letterTitles());
+        Integer index = indexes.get(letter);
+        if (index != null) jumpToIndex(index);
+    }
+
+    private void jumpToIndex(int index) {
+        if (model == null || index < 0 || index >= model.games.size()) return;
+        GameItem game = model.games.get(index);
+        selectGame(game);
+        if (lazyGrid != null) lazyGrid.showCell(index);
+        View target = gameFocusTargets.get(game.id);
+        if (target == null) return;
+        target.post(() -> {
+            if (target.getParent() == null) return;
+            Rect bounds = new Rect();
+            scroll.offsetDescendantRectToMyCoords(target, bounds);
+            scroll.smoothScrollTo(0, bounds.top);
+            target.requestFocus();
+        });
     }
 
     private void updateSplitLayout(Model next) {
@@ -1219,6 +1331,7 @@ final class LibraryPage {
         artFrame.addView(art, new FrameLayout.LayoutParams(
                 PocketUi.dp(context, artDp), PocketUi.dp(context, artDp)));
         addCoverStateMark(artFrame, game, artDp, !hasIcon);
+        addCoverNewMark(artFrame, game, artDp);
         row.addView(artFrame);
         LinearLayout info = new LinearLayout(context);
         info.setOrientation(LinearLayout.VERTICAL);
@@ -1248,6 +1361,7 @@ final class LibraryPage {
             row.addView(time, PocketUi.wrap());
         }
         gameCards.put(game.id, row);
+        gameFocusTargets.put(game.id, row);
         wireGameActions(row, art, title, game, first);
         return row;
     }
@@ -1424,7 +1538,24 @@ final class LibraryPage {
         return card;
     }
 
-    private void addFilter(String label, int filter) {
+    private void populateFilterTabs(LinearLayout target) {
+        target.removeAllViews();
+        if (model == null || !model.showFilterTabs) return;
+        addFilter(target, "All " + model.allCount, LibraryReadiness.FILTER_ALL);
+        if (model.showBuildingFilter) {
+            addFilter(target, "Building " + model.buildingCount,
+                    LibraryReadiness.FILTER_BUILDING);
+        }
+        if (model.readyCount > 0) {
+            addFilter(target, "Ready " + model.readyCount, LibraryReadiness.FILTER_READY);
+        }
+        if (model.buildNeededCount > 0) {
+            addFilter(target, "Build needed " + model.buildNeededCount,
+                    LibraryReadiness.FILTER_BUILD_NEEDED);
+        }
+    }
+
+    private void addFilter(LinearLayout target, String label, int filter) {
         boolean selected = model != null && model.filter == filter;
         LinearLayout tab = new LinearLayout(context);
         tab.setOrientation(LinearLayout.VERTICAL);
@@ -1464,8 +1595,45 @@ final class LibraryPage {
             return true;
         });
         LinearLayout.LayoutParams params = PocketUi.wrap();
-        if (filters.getChildCount() > 0) params.leftMargin = PocketUi.dp(context, 14);
-        filters.addView(tab, params);
+        if (target.getChildCount() > 0) params.leftMargin = PocketUi.dp(context, 14);
+        target.addView(tab, params);
+    }
+
+    private void schedulePinnedFilterUpdate() {
+        root.post(this::updatePinnedFilterVisibility);
+    }
+
+    private void updatePinnedFilterVisibility() {
+        positionPinnedFilterBar();
+        boolean show = model != null && model.showFilterTabs
+                && filters.getChildCount() > 0 && filters.getHeight() > 0;
+        if (show) {
+            int[] filterLocation = new int[2];
+            int[] scrollLocation = new int[2];
+            filters.getLocationOnScreen(filterLocation);
+            scroll.getLocationOnScreen(scrollLocation);
+            show = filterLocation[1] < scrollLocation[1] + scroll.getPaddingTop()
+                    + PocketUi.dp(context, 2);
+        }
+        pinnedFilterBar.setVisibility(show ? View.VISIBLE : View.GONE);
+    }
+
+    private void positionPinnedFilterBar() {
+        if (scroll.getHeight() == 0) return;
+        int[] scrollLocation = new int[2];
+        int[] rootLocation = new int[2];
+        scroll.getLocationOnScreen(scrollLocation);
+        root.getLocationOnScreen(rootLocation);
+        FrameLayout.LayoutParams params =
+                (FrameLayout.LayoutParams) pinnedFilterBar.getLayoutParams();
+        int left = scrollLocation[0] - rootLocation[0];
+        int top = scrollLocation[1] - rootLocation[1];
+        if (params.width == scroll.getWidth() && params.leftMargin == left
+                && params.topMargin == top) return;
+        params.width = scroll.getWidth();
+        params.leftMargin = left;
+        params.topMargin = top;
+        pinnedFilterBar.setLayoutParams(params);
     }
 
     private View pinnedBuildCard(BuildProgress progress) {
@@ -1532,7 +1700,6 @@ final class LibraryPage {
         LinearLayout cell = new LinearLayout(context);
         cell.setOrientation(LinearLayout.VERTICAL);
         cell.setFocusable(false);
-        gameCards.put(game.id, cell);
 
         FrameLayout cover = new FrameLayout(context);
         int ring = PocketUi.dp(context, 4);
@@ -1557,7 +1724,10 @@ final class LibraryPage {
                 ViewGroup.LayoutParams.MATCH_PARENT, PocketUi.dp(context, artDp)));
         cover.addView(art);
         addCoverStateMark(cover, game, artDp, !hasIcon);
+        addCoverNewMark(cover, game, artDp);
         cell.addView(cover, PocketUi.fill());
+        gameCards.put(game.id, cell);
+        gameFocusTargets.put(game.id, cover);
 
         TextView title = null;
         if (showMeta) {
@@ -1614,15 +1784,21 @@ final class LibraryPage {
             mark = CoverMarks.round(context, markDp, PocketUi.leafColor(context), 0,
                     "check", android.graphics.Color.WHITE);
         } else {
-            mark = CoverMarks.round(context, markDp, PocketUi.bananaColor(),
-                    letterTile ? PocketUi.onBananaColor() : 0,
-                    "build", PocketUi.onBananaColor());
+            mark = CoverMarks.round(context, markDp, PocketUi.bananaColor(context),
+                    letterTile ? PocketUi.onBananaColor(context) : 0,
+                    "build", PocketUi.onBananaColor(context));
         }
         FrameLayout.LayoutParams markParams = CoverMarks.place(context, markDp);
         if (mark instanceof ImageView) {
             markParams.width = PocketUi.dp(context, markDp);
         }
         cover.addView(mark, markParams);
+    }
+
+    private void addCoverNewMark(FrameLayout cover, GameItem game, int artDp) {
+        if (game.building || !HomeLibraryPolicy.isNew(game.addedAt, game.lastPlayed,
+                System.currentTimeMillis())) return;
+        cover.addView(CoverMarks.newPill(context, artDp));
     }
 
     private void wireGameActions(View target, View art, TextView title, GameItem game,
@@ -1639,7 +1815,8 @@ final class LibraryPage {
         if (first) target.setFocusedByDefault(true);
         target.setOnFocusChangeListener((view, focused) -> {
             if (title != null) {
-                title.setTextColor(focused ? PocketUi.bananaColor() : PocketUi.textColor(context));
+                title.setTextColor(focused ? PocketUi.bananaColor(context)
+                        : PocketUi.textColor(context));
             }
             if (model == null || !HomeViews.shelf(model.view)) {
                 Motion.focus(art, focused, false);
@@ -1656,6 +1833,23 @@ final class LibraryPage {
                 if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
                     moveShelfFocus(game,
                             keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1);
+                }
+                return true;
+            }
+            if (canShowLetterRail()
+                    && (keyCode == KeyEvent.KEYCODE_BUTTON_L2
+                    || keyCode == KeyEvent.KEYCODE_BUTTON_R2)) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                    int current = -1;
+                    for (int i = 0; i < model.games.size(); i++) {
+                        if (game.id.equals(model.games.get(i).id)) {
+                            current = i;
+                            break;
+                        }
+                    }
+                    int next = HomeLibraryPolicy.jump(letterTitles(), current,
+                            keyCode == KeyEvent.KEYCODE_BUTTON_R2 ? 1 : -1);
+                    if (next >= 0) jumpToIndex(next);
                 }
                 return true;
             }

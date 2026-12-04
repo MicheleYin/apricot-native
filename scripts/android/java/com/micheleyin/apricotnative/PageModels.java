@@ -157,6 +157,7 @@ final class PageModels {
         final Map<String, String> serializedSettings;
         /** System + installed custom Vulkan drivers (Turnip/Mesa zips). */
         final List<Choice> gpuDriverChoices;
+        final String homeView;
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
                 String screens, String pausedMenuScreen, String touchControls,
@@ -237,6 +238,20 @@ final class PageModels {
                 String originalsSummary, boolean secondDisplayAvailable, boolean bottomScreen,
                 boolean buildPrecache, String consoleKeysStatus, String hiddenGamesSummary,
                 Map<String, String> serializedSettings, List<Choice> gpuDriverChoices) {
+            this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen,
+                    touchControls, storageSummary, storageUsageSummary, gameRootSummary,
+                    originalsSummary, secondDisplayAvailable, bottomScreen, buildPrecache,
+                    consoleKeysStatus, hiddenGamesSummary, serializedSettings, gpuDriverChoices,
+                    HomeViews.KEYS[HomeViews.GRID]);
+        }
+
+        DeviceValues(String orientation, String aspect, String resolution, String smooth,
+                String screens, String pausedMenuScreen, String touchControls,
+                String storageSummary, String storageUsageSummary, String gameRootSummary,
+                String originalsSummary, boolean secondDisplayAvailable, boolean bottomScreen,
+                boolean buildPrecache, String consoleKeysStatus, String hiddenGamesSummary,
+                Map<String, String> serializedSettings, List<Choice> gpuDriverChoices,
+                String homeView) {
             this.orientation = or(orientation, "auto");
             this.aspect = or(aspect, "Original");
             this.resolution = or(resolution, "1.0");
@@ -264,6 +279,7 @@ final class PageModels {
                             "System (the phone's own driver)", "system"))
                     : gpuDriverChoices;
             this.gpuDriverChoices = Collections.unmodifiableList(new ArrayList<>(drivers));
+            this.homeView = HomeViews.key(HomeViews.fromKey(homeView));
         }
 
         String settingValue(String serializedKey) {
@@ -504,6 +520,14 @@ final class PageModels {
         app.add(new Action("theme", "Theme",
                 ThemeIds.name(themeKey) + " · " + Copy.get("app.theme"),
                 "theme look classic orchard mist wallpaper contrast", true));
+        List<Choice> homeViews = new ArrayList<>();
+        for (int i = 0; i < HomeViews.COUNT; i++) {
+            homeViews.add(new Choice(HomeViews.label(i), HomeViews.key(i)));
+        }
+        app.add(setting("library_view", "Home view",
+                "Choose how games are arranged in the library.",
+                values.homeView, homeViews, "home view library layout grid row carousel cover",
+                true));
         app.add(shared("haptics", "Haptics", hapticsOn ? "true" : "false",
                 choices("On", "true", "Off", "false"),
                 "haptics vibrate feel touch feedback", true));

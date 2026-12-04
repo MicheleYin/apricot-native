@@ -36,13 +36,21 @@ public final class LibrarySortTest {
         check(items.get(1) == alpha && items.get(2) == gamma, "added within readiness groups");
         items.sort(order(LibrarySort.TIME));
         check(items.get(1) == alpha && items.get(2) == gamma, "play time within readiness groups");
+        items.sort(order(LibrarySort.LAST, false));
+        check(items.get(0) == gamma && items.get(1) == beta && items.get(3) == building,
+                "disabling state grouping sorts every game by the selected order");
         check(LibrarySort.index("not-a-mode") == 0, "unknown sort defaults to last played");
         System.out.println("LibrarySortTest OK");
     }
 
     private static java.util.Comparator<Item> order(String mode) {
+        return order(mode, true);
+    }
+
+    private static java.util.Comparator<Item> order(String mode, boolean grouped) {
         return LibrarySort.order(mode, item -> item.name, item -> item.last,
-                item -> item.added, item -> item.time, item -> item.building, item -> item.ready);
+                item -> item.added, item -> item.time, item -> item.building, item -> item.ready,
+                grouped);
     }
 
     private static void check(boolean value, String message) {

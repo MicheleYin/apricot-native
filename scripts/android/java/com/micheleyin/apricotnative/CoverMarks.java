@@ -45,6 +45,25 @@ final class CoverMarks {
         return d;
     }
 
+    static TextView newPill(Context c, int coverDp) {
+        TextView pill = PocketUi.text(c, "NEW", Math.min(10, Math.max(8, coverDp * 0.38f)),
+                PocketUi.onBananaColor(c), 800);
+        pill.setIncludeFontPadding(false);
+        int horizontal = PocketUi.dp(c, 7);
+        int vertical = PocketUi.dp(c, 3);
+        pill.setPadding(horizontal, vertical, horizontal, vertical);
+        pill.setBackground(PocketUi.round(c, PocketUi.bananaColor(c), 10, 0, 0));
+        pill.setElevation(PocketUi.dp(c, 1.5f));
+        pill.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.START);
+        int margin = PocketUi.dp(c, 7);
+        params.setMargins(margin, margin, margin, margin);
+        pill.setLayoutParams(params);
+        return pill;
+    }
+
     static ImageView round(Context context, int markDp, int fill, int stroke,
             String iconName, int iconColor) {
         android.graphics.drawable.GradientDrawable background =
@@ -76,18 +95,20 @@ final class CoverMarks {
         v.setOrientation(LinearLayout.HORIZONTAL);
         v.setGravity(Gravity.CENTER_VERTICAL);
         int h = PocketUi.dp(c, markDp);
-        int pale = BuildPill.blend(PocketUi.bananaColor(), 0xFFFFFFFF, 0.7f);
-        v.setBackground(PocketUi.round(c, pale, markDp / 2f, PocketUi.bananaDeepColor(), 1));
+        int pale = BuildPill.blend(PocketUi.bananaColor(c), 0xFFFFFFFF, 0.7f);
+        v.setBackground(PocketUi.round(c, pale, markDp / 2f,
+                PocketUi.bananaDeepColor(c), 1));
         v.setPadding(Math.round(h * 0.22f), 0, Math.round(h * (place > 0 ? 0.34f : 0.22f)), 0);
         v.setMinimumWidth(h);
         v.setElevation(PocketUi.dp(c, 1.5f));
         v.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         ImageView glass = new ImageView(c);
-        glass.setImageDrawable(icon(c, "hourglass", PocketUi.onBananaColor()));
+        glass.setImageDrawable(icon(c, "hourglass", PocketUi.onBananaColor(c)));
         int g = Math.round(h * 0.62f);
         v.addView(glass, new LinearLayout.LayoutParams(g, g));
         if (place > 0) {
-            TextView t = PocketUi.text(c, "#" + place, markDp * 0.5f, PocketUi.onBananaColor(), 800);
+            TextView t = PocketUi.text(c, "#" + place, markDp * 0.5f,
+                    PocketUi.onBananaColor(c), 800);
             t.setIncludeFontPadding(false);
             LinearLayout.LayoutParams lp = PocketUi.wrap();
             lp.leftMargin = Math.round(h * 0.08f);
@@ -125,10 +146,10 @@ final class CoverMarks {
         BuildPill(Context c, int markDp, int percent, boolean edged) {
             super(c);
             h = PocketUi.dp(c, markDp);
-            banana = PocketUi.bananaColor();
-            deep = PocketUi.bananaDeepColor();
+            banana = PocketUi.bananaColor(context);
+            deep = PocketUi.bananaDeepColor(context);
             leaf = PocketUi.leafColor(c);
-            onBanana = PocketUi.onBananaColor();
+            onBanana = PocketUi.onBananaColor(context);
             edge = edged ? onBanana : 0;
             stroke.setStyle(Paint.Style.STROKE);
             stroke.setStrokeWidth(Math.max(1, PocketUi.dp(c, 1.5f)));

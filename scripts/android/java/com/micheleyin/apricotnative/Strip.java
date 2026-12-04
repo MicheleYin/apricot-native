@@ -34,7 +34,7 @@ final class Strip {
         ProgressBar bar = new ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal);
         bar.setIndeterminate(indeterminate);
         GradientDrawable fill = (GradientDrawable) PocketUi.round(context,
-                PocketUi.bananaDeepColor(), 3, 0, 0);
+                PocketUi.bananaDeepColor(context), 3, 0, 0);
         LayerDrawable layers = new LayerDrawable(new Drawable[] {
                 PocketUi.round(context, trackColor, 3, 0, 0),
                 new ClipDrawable(fill, Gravity.START, ClipDrawable.HORIZONTAL)
@@ -42,7 +42,7 @@ final class Strip {
         layers.setId(0, android.R.id.background);
         layers.setId(1, android.R.id.progress);
         bar.setProgressDrawable(layers);
-        bar.setIndeterminateDrawable(new Sweep(trackColor, PocketUi.bananaDeepColor(),
+        bar.setIndeterminateDrawable(new Sweep(trackColor, PocketUi.bananaDeepColor(context),
                 PocketUi.dp(context, 6)));
         bar.setMinHeight(PocketUi.dp(context, 6));
         bar.setMaxHeight(PocketUi.dp(context, 6));

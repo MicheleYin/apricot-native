@@ -153,6 +153,19 @@ public final class PageModelsTest {
                         && item(sections, "app", "theme").description.toLowerCase()
                                 .contains("orchard mist"),
                 "App settings expose Theme stub with Classic Orchard Mist");
+        PageModels.Setting homeView = (PageModels.Setting) item(sections, "app", "library_view");
+        check("grid".equals(homeView.value) && homeView.choices.size() == HomeViews.COUNT,
+                "App settings expose the saved home view and all supported layouts");
+        PageModels.DeviceValues selectedHomeView = new PageModels.DeviceValues(
+                "auto", "Original", "1.0", "true", "off", "main", "true",
+                "Chosen folder", "Chosen folder discovery", "Selected game folder", "",
+                true, true, true, "No console keys", "No hidden games", serializedSettings,
+                null, HomeViews.key(HomeViews.COUNT - 1));
+        List<PageModels.Section> selectedHomeSections =
+                PageModels.deviceSettings(selectedHomeView);
+        check(((PageModels.Setting) item(selectedHomeSections, "app", "library_view")).value
+                        .equals(HomeViews.key(HomeViews.COUNT - 1)),
+                "home view preference is restored in App settings");
         Map<String, String> smoothSettings = new LinkedHashMap<>(serializedSettings);
         smoothSettings.put("smooth_experience", "true");
         List<PageModels.Section> smoothSections = PageModels.deviceSettings(
