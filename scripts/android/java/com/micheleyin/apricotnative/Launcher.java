@@ -87,6 +87,7 @@ import org.json.JSONObject;
  * Recompiled code goes in code/ in the app's own storage.
  */
 public final class Launcher extends Activity {
+    private static final String GAME_SETTINGS_TRACE_TAG = "ApricotGameSettings";
     private static final int PICK_KEYS = 4;
     private static final int SAVE_EXPORT = 5;
     private static final int SAVE_IMPORT = 6;
@@ -2183,6 +2184,12 @@ public final class Launcher extends Activity {
         boolean samePage = gameSettingsPageVisible && gameSettingsFocusFolder != null
                 && gameSettingsFocusFolder.equals(folder)
                 && areaId.equals(activeGameSettingsArea);
+        android.util.Log.i(GAME_SETTINGS_TRACE_TAG, "settings request"
+                + " area=" + areaId
+                + " game=" + folder.getName()
+                + " samePage=" + samePage
+                + " visible=" + gameSettingsPageVisible,
+                new Throwable("settings page request call site"));
         PagePlace keep = samePage && gameSettingsPage != null
                 ? PagePlace.of(gameSettingsPage.contentScroll()) : null;
         if (!samePage) {
@@ -3515,6 +3522,20 @@ public final class Launcher extends Activity {
 
     private void showGameAreaPage(File folder, String areaId, View content) {
         if (folder == null || areaId == null || content == null) return;
+        if (gameSettingsPage != null || GamePage.AREA_GRAPHICS.equals(areaId)
+                || GamePage.AREA_PROFILE_OPTIONS.equals(areaId)
+                || GamePage.AREA_CONTROLS.equals(areaId)
+                || GamePage.AREA_ADVANCED.equals(areaId)) {
+            android.util.Log.i(GAME_SETTINGS_TRACE_TAG, "page rebuild"
+                    + " area=" + areaId
+                    + " game=" + folder.getName()
+                    + " currentArea=" + activeGameSettingsArea
+                    + " visible=" + gameSettingsPageVisible
+                    + " previousPage=" + Integer.toHexString(System.identityHashCode(
+                            devicePage.getChildCount() == 0 ? null : devicePage.getChildAt(0)))
+                    + " newContent=" + Integer.toHexString(System.identityHashCode(content)),
+                    new Throwable("game settings page rebuild call site"));
+        }
         if (activeGamePageModel == null || !folder.getName().equals(activeGamePageModel.id)) {
             activeGamePageFolder = folder;
             activeGamePageModel = gamePageModel(folder);
@@ -5069,6 +5090,12 @@ public final class Launcher extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (gameSettingsPageVisible) {
+            android.util.Log.i(GAME_SETTINGS_TRACE_TAG, "activity onResume"
+                    + " area=" + activeGameSettingsArea
+                    + " game=" + (activeGamePageFolder == null
+                            ? "null" : activeGamePageFolder.getName()));
+        }
         launcherResumed = true;
         // a builder that died never said it finished
         if (building && !busyBuilding()) {
@@ -5098,6 +5125,12 @@ public final class Launcher extends Activity {
 
     @Override
     protected void onPause() {
+        if (gameSettingsPageVisible) {
+            android.util.Log.i(GAME_SETTINGS_TRACE_TAG, "activity onPause"
+                    + " area=" + activeGameSettingsArea
+                    + " game=" + (activeGamePageFolder == null
+                            ? "null" : activeGamePageFolder.getName()));
+        }
         launcherResumed = false;
         if (bananaBackground != null) bananaBackground.setRunning(false);
         if (launcherSecondDisplay != null) {
@@ -7624,7 +7657,15 @@ public final class Launcher extends Activity {
     @Override
     public void onConfigurationChanged(Configuration changed) {
         super.onConfigurationChanged(changed);
+        String previousConfiguration = gamePageConfigurationLabel(lastGamePageConfiguration);
         boolean gamePageLayoutChanged = gamePageLayoutChanged(changed);
+        if (gameSettingsPageVisible) {
+            android.util.Log.i(GAME_SETTINGS_TRACE_TAG, "configuration changed"
+                    + " previous=" + previousConfiguration
+                    + " current=" + gamePageConfigurationLabel(changed)
+                    + " layoutChanged=" + gamePageLayoutChanged
+                    + " area=" + activeGameSettingsArea);
+        }
         if (gameSettingsPageVisible && activeGamePageFolder != null) {
             if (gamePageLayoutChanged) {
                 routeGameArea(activeGamePageFolder, activeGameSettingsArea);
@@ -7655,6 +7696,15 @@ public final class Launcher extends Activity {
                 || previous.screenHeightDp != changed.screenHeightDp
                 || previous.smallestScreenWidthDp != changed.smallestScreenWidthDp
                 || previous.screenLayout != changed.screenLayout;
+    }
+
+    private static String gamePageConfigurationLabel(Configuration configuration) {
+        if (configuration == null) return "unknown";
+        return "orientation=" + configuration.orientation
+                + ",widthDp=" + configuration.screenWidthDp
+                + ",heightDp=" + configuration.screenHeightDp
+                + ",smallestWidthDp=" + configuration.smallestScreenWidthDp
+                + ",screenLayout=" + configuration.screenLayout;
     }
 
     /**
