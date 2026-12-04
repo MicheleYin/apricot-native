@@ -146,10 +146,10 @@ final class CoverMarks {
         BuildPill(Context c, int markDp, int percent, boolean edged) {
             super(c);
             h = PocketUi.dp(c, markDp);
-            banana = PocketUi.bananaColor(context);
-            deep = PocketUi.bananaDeepColor(context);
+            banana = PocketUi.bananaColor(c);
+            deep = PocketUi.bananaDeepColor(c);
             leaf = PocketUi.leafColor(c);
-            onBanana = PocketUi.onBananaColor(context);
+            onBanana = PocketUi.onBananaColor(c);
             edge = edged ? onBanana : 0;
             stroke.setStyle(Paint.Style.STROKE);
             stroke.setStrokeWidth(Math.max(1, PocketUi.dp(c, 1.5f)));
