@@ -51,6 +51,8 @@ final class BuildsPage {
         this.context = context;
         this.host = host;
         root = PocketUi.page(context);
+        root.setPadding(root.getPaddingLeft(), root.getPaddingTop(),
+                root.getPaddingRight(), 0);
         root.setLayoutParams(new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         tabs = PocketUi.row(context);
@@ -58,6 +60,7 @@ final class BuildsPage {
         scroll = new ScrollView(context);
         scroll.setFillViewport(true);
         scroll.setFocusable(false);
+        PocketUi.padBottomForSystemBars(scroll, PocketUi.SPACE_6);
         body = new LinearLayout(context);
         body.setOrientation(LinearLayout.VERTICAL);
         body.addView(PocketUi.header(context,
@@ -66,6 +69,7 @@ final class BuildsPage {
                 }), "Builds", null));
         LinearLayout.LayoutParams tabsParams = PocketUi.wrap();
         tabsParams.topMargin = PocketUi.dp(context, PocketUi.SPACE_2);
+        tabsParams.bottomMargin = PocketUi.dp(context, 14);
         body.addView(tabs, tabsParams);
         scroll.addView(body);
         root.addView(scroll, new LinearLayout.LayoutParams(

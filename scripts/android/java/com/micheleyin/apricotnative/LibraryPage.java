@@ -406,6 +406,7 @@ final class LibraryPage {
         count.setVisibility(View.GONE);
         scroll = new ScrollView(context);
         scroll.setFillViewport(true);
+        scroll.setClipToPadding(false);
         // ScrollView is focusable by default and steals D-pad from the covers.
         scroll.setFocusable(false);
         scroll.setFocusableInTouchMode(false);
@@ -776,8 +777,9 @@ final class LibraryPage {
         boolean dockShown = model != null && model.dock && model.allCount > 0;
         list.setPadding(list.getPaddingLeft(), list.getPaddingTop(), list.getPaddingRight(),
                 dockShown ? PocketUi.dp(context, 96) + bottomInset : 0);
-        page.setPadding(page.getPaddingLeft(), page.getPaddingTop(), page.getPaddingRight(),
-                pageBottomPadding + (dockShown ? 0 : bottomInset));
+        scroll.setPadding(scroll.getPaddingLeft(), scroll.getPaddingTop(),
+                scroll.getPaddingRight(), pageBottomPadding + (dockShown ? 0 : bottomInset));
+        page.setPadding(page.getPaddingLeft(), page.getPaddingTop(), page.getPaddingRight(), 0);
     }
 
     private void cycleView() {
