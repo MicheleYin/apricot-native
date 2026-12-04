@@ -5,7 +5,7 @@
 **Apricot Native** (`com.micheleyin.apricotnative`) is a **fork of
 [Pocket Native](https://github.com/whovian64/pocket-native)** by whovian64.
 **Version line:** Apricot **0.8.5** (this repo’s `Cargo.toml`); based on
-Pocket Native **0.6.5** (`BuildInfo.POCKET_NATIVE_BASE`). It **AOT-recompiles**
+Pocket Native **0.6.6** (`BuildInfo.POCKET_NATIVE_BASE`). It **AOT-recompiles**
 **Nintendo 3DS** games (ahead-of-time via 3dsrecomp) to native ARM64 for
 Android and Linux handhelds — not classic JIT/interpreter emulation while
 playing. Dual-screen devices such as the AYN Thor and Anbernic RG DS are in

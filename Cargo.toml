@@ -16,7 +16,7 @@ members = [
 ]
 
 [workspace.package]
-# Apricot Native fork line (distinct from upstream Pocket Native 0.6.5).
+# Apricot Native fork line (distinct from upstream Pocket Native).
 version = "0.8.5"
 edition = "2021"
 rust-version = "1.95"
