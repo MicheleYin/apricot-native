@@ -693,16 +693,18 @@ final class PocketUi {
 
     /**
      * Theme for dialogs even when the host activity is not {@code Theme.Pocket}
-     * (NativeActivity {@code Game} uses fullscreen system chrome). Ensures
-     * Orchard Mist {@code Theme.Pocket.Dialog} wraps the sheet, not the old
-     * Material/system alert look around PocketUi cards.
+     * (NativeActivity {@code Game} uses fullscreen system chrome). Apply the
+     * active launcher palette after the dialog base theme so native controls
+     * such as choice indicators use the selected theme too.
      */
     static Context dialogContext(Context context) {
         if (context == null) return null;
         int theme = context.getResources().getIdentifier(
                 "Theme.Pocket", "style", context.getPackageName());
         if (theme == 0) return context;
-        return new ContextThemeWrapper(context, theme);
+        ContextThemeWrapper themed = new ContextThemeWrapper(context, theme);
+        Themes.apply(themed);
+        return themed;
     }
 
     /**
