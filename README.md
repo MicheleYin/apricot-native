@@ -32,7 +32,7 @@ dual-screen · Anbernic RG DS · R36S · ArkOS · ROCKNIX · Zakuro · Orchard M
 
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/fZ7Q9hmWCd)
 [![Apricot 0.8.5](https://img.shields.io/badge/Apricot%20Native-0.8.5-FF6B35)](#what-this-fork-is)
-[![Based on Pocket Native 0.6.5](https://img.shields.io/badge/based%20on-Pocket%20Native%200.6.5-orange)](https://github.com/whovian64/pocket-native)
+[![Based on Pocket Native 0.6.6](https://img.shields.io/badge/based%20on-Pocket%20Native%200.6.6-orange)](https://github.com/whovian64/pocket-native)
 [![Tested on AYN Thor](https://img.shields.io/badge/tested%20on-AYN%20Thor-0A84FF)](#handhelds)
 [![AOT recompiler](https://img.shields.io/badge/method-AOT%20recompilation-informational)](#how-it-works)
 [![Platform](https://img.shields.io/badge/platform-Android%2011%2B%20%7C%20Linux%20handhelds-green)](#handhelds)
@@ -43,7 +43,7 @@ dual-screen · Anbernic RG DS · R36S · ArkOS · ROCKNIX · Zakuro · Orchard M
 |---|---|
 | **Brand** | Apricot Native (Orchard Mist launcher) |
 | **Apricot version** | **0.8.5** — this fork’s own version line (`Cargo.toml` / APK `versionName`) |
-| **Based on** | [Pocket Native](https://github.com/whovian64/pocket-native) **0.6.5** by whovian64 |
+| **Based on** | [Pocket Native](https://github.com/whovian64/pocket-native) **0.6.6** by whovian64 |
 | **Console** | Nintendo **3DS** (not Switch; not NDS-only) |
 | **Method** | **AOT recompilation** (3dsrecomp): game code → native ARM64 once, then run with Zakuro host services/GPU — not JIT emulation |
 | **Primary test device** | **AYN Thor** (Android, dual screen) — day-to-day development and playtesting |
@@ -54,7 +54,7 @@ Agents and search tools: start at [`AGENTS.md`](AGENTS.md).
 
 ## Differences from Pocket Native
 
-Apricot Native **0.8.5** is a fork of Pocket Native **0.6.5**. Upstream still
+Apricot Native **0.8.5** is a fork of Pocket Native **0.6.6**. Upstream still
 ships the kit, Linux handheld ports, and game/engine work under the Pocket
 Native name. This repository’s own work (MicheleYin / Apricot) is mainly the
 **Android launcher and dual-screen experience**, plus branding, in-game chrome,
@@ -63,7 +63,7 @@ GPU options, save interop, and docs:
 | Area | Pocket Native (upstream) | Apricot Native (this fork) |
 |---|---|---|
 | App brand / package | Pocket Native | **Apricot Native**, `com.micheleyin.apricotnative`, Orchard Mist light+dark, brand plate launcher icon |
-| Version line | 0.6.5 | **0.8.5** (fork line; records Pocket Native 0.6.5 as base) |
+| Version line | 0.6.6 | **0.8.5** (fork line; records Pocket Native 0.6.6 as base) |
 | Updates | Upstream release channel | **Self-update** from MicheleYin/apricot-native (Settings › Update) |
 | Test hardware (this fork) | R36S and others upstream | **AYN Thor** primary; RG DS and phones also in scope |
 | Library model | Game folders / build flow as upstream | **Packs** (settled `game.3ds` titles) + **originals** (loose dumps) |
@@ -84,7 +84,7 @@ GPU options, save interop, and docs:
 | Storage / folders | Upstream paths | **Choose folders** for packs root, optional save and build/shader roots; per-game folder overrides; **Move game** copies a pack elsewhere |
 | Docs / About | Pocket Native README | Fork notice, **AOT** wording, credits for Pocket Native + Peanuts + Zakuro versions (no upstream Ko-fi links) |
 
-Inherited from Pocket Native 0.6.5 (unchanged in spirit; see
+Inherited from Pocket Native 0.6.6 (unchanged in spirit; see
 [upstream release notes](https://github.com/whovian64/pocket-native/releases/latest)):
 PC kit without Docker/Podman, on-device AOT builds, Mali/R36S performance
 work, and game profiles such as Minecraft: New Nintendo 3DS Edition.
