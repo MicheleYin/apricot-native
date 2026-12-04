@@ -295,6 +295,11 @@ public final class Launcher extends Activity {
                         updateGameList();
                     }
 
+                    @Override public void onGroupSortChanged(boolean grouped) {
+                        prefs().edit().putBoolean("library_sort_grouped", grouped).apply();
+                        updateGameList();
+                    }
+
                     @Override public void onViewChanged(int view) {
                         prefs().edit().putString("library_view", HomeViews.key(view)).apply();
                         updateGameList();
@@ -553,11 +558,11 @@ public final class Launcher extends Activity {
     private StateListDrawable highlight(int normal) {
         StateListDrawable states = new StateListDrawable();
         states.addState(new int[] {android.R.attr.state_pressed},
-                new ColorDrawable(PocketUi.bananaDeepColor()));
+                new ColorDrawable(PocketUi.bananaDeepColor(this)));
         states.addState(new int[] {android.R.attr.state_focused},
-                new ColorDrawable(PocketUi.bananaColor()));
+                new ColorDrawable(PocketUi.bananaColor(this)));
         states.addState(new int[] {android.R.attr.state_selected},
-                new ColorDrawable(PocketUi.bananaColor()));
+                new ColorDrawable(PocketUi.bananaColor(this)));
         states.addState(new int[] {}, new ColorDrawable(normal));
         return states;
     }
@@ -589,16 +594,17 @@ public final class Launcher extends Activity {
 
     private void styleSelected(Button button, boolean selected) {
         button.setSelected(selected);
-        int fill = selected ? PocketUi.bananaColor() : PocketUi.tonalSurfaceColor(this);
+        int fill = selected ? PocketUi.bananaColor(this) : PocketUi.tonalSurfaceColor(this);
         StateListDrawable states = new StateListDrawable();
         states.addState(new int[] {android.R.attr.state_focused},
                 PocketUi.round(this, fill, PocketUi.RADIUS_CONTROL, PocketUi.focusColor(this), 2));
         states.addState(new int[] {android.R.attr.state_selected},
-                PocketUi.round(this, PocketUi.bananaColor(), PocketUi.RADIUS_CONTROL, 0, 0));
+                PocketUi.round(this, PocketUi.bananaColor(this),
+                        PocketUi.RADIUS_CONTROL, 0, 0));
         states.addState(new int[] {},
                 PocketUi.round(this, fill, PocketUi.RADIUS_CONTROL, 0, 0));
         button.setBackground(PocketUi.ripple(this, states));
-        button.setTextColor(selected ? PocketUi.onBananaColor() : PocketUi.textColor(this));
+        button.setTextColor(selected ? PocketUi.onBananaColor(this) : PocketUi.textColor(this));
     }
 
     private Spinner spinner(String[] options) {
@@ -1001,12 +1007,13 @@ public final class Launcher extends Activity {
                 android.util.Log.w("ApricotNative", "Could not save library history", error);
             }
         }
+        boolean groupLibrarySort = prefs().getBoolean("library_sort_grouped", true);
         java.util.Comparator<LibraryPage.GameItem> order = LibrarySort.order(
                 prefs().getString("library_sort", LibrarySort.LAST), item -> item.title,
                 item -> item.lastPlayed, item -> item.addedAt, item -> item.playTime,
-                item -> item.building, item -> item.ready);
+                item -> item.building, item -> item.ready, groupLibrarySort);
         Collections.sort(items, (left, right) -> {
-            if (left.building && right.building) {
+            if (groupLibrarySort && left.building && right.building) {
                 if (left.queued != right.queued) return left.queued ? 1 : -1;
                 if (left.queued && left.queuePlace != right.queuePlace) {
                     return Integer.compare(left.queuePlace, right.queuePlace);
@@ -1068,6 +1075,7 @@ public final class Launcher extends Activity {
                 prefs().getString("library_sort", LibrarySort.LAST),
                 dock, total, buildingTotal, readyTotal, buildNeededTotal, showFilterTabs,
                 buildAllTotal > 0, split, zoom,
+                groupLibrarySort,
                 items));
         libraryLayoutWidthDp = widthDp;
         libraryLayoutHeightDp = heightDp;
@@ -1648,11 +1656,12 @@ public final class Launcher extends Activity {
                 String gameName = name(folder);
                 TextView letter = new TextView(Launcher.this);
                 letter.setText(gameName.isEmpty() ? "?" : gameName.substring(0, 1).toUpperCase(Locale.ROOT));
-                letter.setTextColor(PocketUi.onBananaColor());
+                letter.setTextColor(PocketUi.onBananaColor(Launcher.this));
                 letter.setTextSize(TypedValue.COMPLEX_UNIT_SP, 36);
                 letter.setTypeface(PocketUi.face(800));
                 letter.setGravity(Gravity.CENTER);
-                letter.setBackground(PocketUi.round(Launcher.this, PocketUi.bananaColor(),
+                letter.setBackground(PocketUi.round(Launcher.this,
+                        PocketUi.bananaColor(Launcher.this),
                         PocketUi.RADIUS_TILE, 0, 0));
                 cover.addView(letter, new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -6070,7 +6079,8 @@ public final class Launcher extends Activity {
                         : "Not added — needed for .cia files and encrypted games. Tap to add aes_keys.txt.",
                 LibraryExclusionIds.summary(hiddenCount),
                 serializedSettings,
-                GpuDriver.choices(this));
+                GpuDriver.choices(this),
+                prefs().getString("library_view", HomeViews.KEYS[0]));
         SettingsPage.Model model = SettingsPage.Model.device(values,
                 deviceSectionId(), deviceSearchText, version(), deviceAtHub);
         SettingsPage.Callbacks callbacks = new SettingsPage.Callbacks() {
@@ -6478,7 +6488,11 @@ public final class Launcher extends Activity {
     }
 
     private void applyDeviceSetting(String id, String value) {
-        if ("orientation".equals(id)) {
+        if ("library_view".equals(id)) {
+            prefs().edit().putString("library_view",
+                    HomeViews.key(HomeViews.fromKey(value))).apply();
+            updateGameList();
+        } else if ("orientation".equals(id)) {
             prefs().edit().putString("orientation", value).apply();
         } else if ("build_precache".equals(id)) {
             prefs().edit().putBoolean("build_precache", "true".equals(value)).apply();

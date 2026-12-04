@@ -72,9 +72,6 @@ final class PocketUi {
     static final int RADIUS_TILE = 16;
 
     // Classic Orchard Mist fallbacks (theme attrs via Themes.colour / col).
-    private static final int BANANA = ThemeIds.classic(ThemeIds.Role.BANANA, false);
-    private static final int BANANA_DEEP = ThemeIds.classic(ThemeIds.Role.BANANA_DEEP, false);
-    private static final int ON_BANANA = ThemeIds.classic(ThemeIds.Role.ON_BANANA, false);
 
     private PocketUi() {
     }
@@ -330,10 +327,11 @@ final class PocketUi {
         String letter = trimmed.isEmpty() ? "?"
                 : trimmed.substring(0, trimmed.offsetByCodePoints(0, 1)).toUpperCase(
                         java.util.Locale.ROOT);
-        TextView view = text(context, letter, sizeDp * 0.4f, ON_BANANA, 800);
+        TextView view = text(context, letter, sizeDp * 0.4f,
+                col(context, ThemeIds.Role.ON_BANANA), 800);
         view.setGravity(Gravity.CENTER);
         view.setIncludeFontPadding(false);
-        view.setBackground(round(context, BANANA, RADIUS_TILE, 0, 0));
+        view.setBackground(round(context, col(context, ThemeIds.Role.BANANA), RADIUS_TILE, 0, 0));
         view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         view.setLayoutParams(new LinearLayout.LayoutParams(dp(context, sizeDp), dp(context, sizeDp)));
         return view;
@@ -342,8 +340,9 @@ final class PocketUi {
     static void tileIcon(TextView tile, Bitmap bitmap) {
         Context context = tile.getContext();
         if (bitmap == null) {
-            tile.setTextColor(ON_BANANA);
-            tile.setBackground(round(context, BANANA, RADIUS_TILE, 0, 0));
+            tile.setTextColor(col(context, ThemeIds.Role.ON_BANANA));
+            tile.setBackground(round(context, col(context, ThemeIds.Role.BANANA),
+                    RADIUS_TILE, 0, 0));
             return;
         }
         tile.setBackground(new BitmapDrawable(context.getResources(), bitmap));
@@ -521,7 +520,8 @@ final class PocketUi {
 
     static ProgressBar progress(Context context) {
         ProgressBar bar = new ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal);
-        bar.setProgressTintList(ColorStateList.valueOf(BANANA_DEEP));
+        bar.setProgressTintList(ColorStateList.valueOf(
+                col(context, ThemeIds.Role.BANANA_DEEP)));
         bar.setProgressBackgroundTintList(ColorStateList.valueOf(outline(context)));
         bar.setScaleY(1.6f);
         return bar;
@@ -642,9 +642,10 @@ final class PocketUi {
             for (int i = 0; i < items.length; i++) {
                 boolean on = i == index;
                 items[i].setBackground(on
-                        ? round(context, BANANA, 11, 0, 0)
+                        ? round(context, col(context, ThemeIds.Role.BANANA), 11, 0, 0)
                         : ripple(context, round(context, Color.TRANSPARENT, 11, 0, 0)));
-                items[i].setTextColor(on ? ON_BANANA : mutedColor(context));
+                items[i].setTextColor(on ? col(context, ThemeIds.Role.ON_BANANA)
+                        : mutedColor(context));
                 items[i].setSelected(on);
             }
         }
@@ -943,16 +944,16 @@ final class PocketUi {
         return col(context, ThemeIds.Role.ACCENT);
     }
 
-    static int bananaColor() {
-        return BANANA;
+    static int bananaColor(Context context) {
+        return col(context, ThemeIds.Role.BANANA);
     }
 
-    static int bananaDeepColor() {
-        return BANANA_DEEP;
+    static int bananaDeepColor(Context context) {
+        return col(context, ThemeIds.Role.BANANA_DEEP);
     }
 
-    static int onBananaColor() {
-        return ON_BANANA;
+    static int onBananaColor(Context context) {
+        return col(context, ThemeIds.Role.ON_BANANA);
     }
 
     static int leafColor(Context context) {
@@ -1073,7 +1074,7 @@ final class PocketUi {
         float strokeDp = 0f;
         switch (kind) {
             case PRIMARY:
-                fill = BANANA;
+                fill = col(context, ThemeIds.Role.BANANA);
                 break;
             case TONAL:
                 fill = tonalSurface(context);
@@ -1097,7 +1098,7 @@ final class PocketUi {
     private static int buttonText(Context context, Kind kind) {
         switch (kind) {
             case PRIMARY:
-                return ON_BANANA;
+                return col(context, ThemeIds.Role.ON_BANANA);
             case DANGER:
                 return dangerColor(context);
             case QUIET:

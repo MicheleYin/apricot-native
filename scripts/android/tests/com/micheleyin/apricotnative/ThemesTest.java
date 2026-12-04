@@ -26,6 +26,13 @@ public final class ThemesTest {
                 "aurora palette");
         check(ThemeIds.colour(ThemeIds.Role.ACCENT, ThemeIds.IRIDESCENT, false) == 0xFF8FE3E0,
                 "iridescent has a distinct focus accent");
+        check(ThemeIds.colour(ThemeIds.Role.BANANA, ThemeIds.PAPER, false) == 0xFF2D5BA8
+                        && ThemeIds.colour(ThemeIds.Role.ON_BANANA, ThemeIds.PAPER, false)
+                                == 0xFFFFFFFF,
+                "primary controls use each theme's primary fill and contrast color");
+        check(ThemeIds.colour(ThemeIds.Role.BANANA, ThemeIds.IRIDESCENT, false)
+                        != ThemeIds.colour(ThemeIds.Role.ACCENT, ThemeIds.IRIDESCENT, false),
+                "primary and accent roles remain distinct when a theme defines both");
         System.out.println("ThemesTest passed");
     }
 

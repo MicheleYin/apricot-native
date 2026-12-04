@@ -620,7 +620,7 @@ final class SettingsPage {
         LinearLayout row = (LinearLayout) entry;
         float radius = PocketUi.dp(context, big ? 14 : 11);
         row.setBackground(on
-                ? PocketUi.round(context, PocketUi.bananaColor(), radius, 0, 0)
+                ? PocketUi.round(context, PocketUi.bananaColor(context), radius, 0, 0)
                 : PocketUi.ripple(context,
                         PocketUi.round(context, android.graphics.Color.TRANSPARENT, radius, 0, 0)));
         row.setSelected(on);
@@ -634,7 +634,7 @@ final class SettingsPage {
         }
         if (row.getChildAt(1) instanceof TextView) {
             TextView label = (TextView) row.getChildAt(1);
-            label.setTextColor(on ? PocketUi.onBananaColor()
+            label.setTextColor(on ? PocketUi.onBananaColor(context)
                     : (big ? PocketUi.textColor(context) : PocketUi.mutedColor(context)));
             label.setTypeface(PocketUi.face(on ? 700 : 600));
         }
@@ -1107,10 +1107,11 @@ final class SettingsPage {
             button.setSelected(selected);
             button.setBackground(PocketUi.ripple(context,
                     PocketUi.round(context,
-                            selected ? PocketUi.bananaColor() : PocketUi.tonalSurfaceColor(context),
+                            selected ? PocketUi.bananaColor(context)
+                                    : PocketUi.tonalSurfaceColor(context),
                             PocketUi.RADIUS_CONTROL, 0, 0)));
             button.setTextColor(selected
-                    ? PocketUi.onBananaColor() : PocketUi.textColor(context));
+                    ? PocketUi.onBananaColor(context) : PocketUi.textColor(context));
         }
         int selectedIndex = visibleSectionIds.indexOf(sectionId);
         if (selector != null && selectedIndex >= 0) {

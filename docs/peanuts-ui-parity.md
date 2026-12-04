@@ -26,7 +26,7 @@ Branch `feature/android-app-feature-parity` already landed banana chrome, cover 
 
 | Peanuts screen | Pocket equivalent | Status |
 | --- | --- | --- |
-| Home / library grid (`Library.java`) | `LibraryPage` + `Launcher` | **Closer** — cover grid, banana bg, Y/long-press Manage, empty setup; missing Not Supported / hidden filters, sort |
+| Home / library grid (`Library.java`) | `LibraryPage` + `Launcher` | **Closer** — cover grid, banana bg, Y/long-press Manage, empty setup, New marker, A–Z navigation, sticky filter tabs, optional state grouping, and lazy grid rows; Not Supported / hidden-game filter chips remain intentionally omitted |
 | Settings shell (hub / sidebar / drawer) | `SettingsPage` + `SettingsShell` | **Matched modes** — tablet hub tiles, wide sidebar+detail, phone page+drawer (same thresholds as Peanuts); Pocket maps 3DS sections |
 | Theme picker (Settings › App › Theme) | `ThemePage` + `Themes` | **Closer** — 11 responsive preview cards and expanded palettes; custom picture/colour controls; dual-screen continuity still needs manual Thor QA |
 | Settings search sheet | `SettingsPage.openSearch` | **Close** |
@@ -86,14 +86,12 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 
 ## 5. Library UX
 
-**Landed:** Grid / Row / Compact / Carousel / Covers, last-played / name / recently-added / play-time sorting, Peanuts-style text-and-underline filter tabs with counts, Find / Sort / View toolbar actions, portrait-phone bottom dock, Continue pill, banana background, setup card, Manage sheet, status dots, pinned build card, **BuildPill + animated Hammer** (queued hourglass `#n`; cover Strip removed).
+**Landed:** Grid / Row / Compact / Carousel / Covers, last-played / name / recently-added / play-time sorting, Peanuts-style text-and-underline filter tabs with counts that scroll with the game covers and a pinned copy when the original tabs scroll away, Find / Sort / View toolbar actions, portrait-phone bottom dock that slides away on downward scroll and returns on upward scroll, Continue pill, banana background, setup card, Manage sheet, Ready/build status marks, pinned build card, **BuildPill + animated Hammer** (queued hourglass `#n`; cover Strip removed). Unplayed games added within 14 days get a New badge. Name-sorted non-shelf views expose an alphabet rail and ZL/ZR letter jumps when state grouping does not split the order. The Sort sheet can toggle state grouping; Settings › App includes Home view. Grid and compact rows materialize near the viewport.
 
 **Still unlike Peanuts Home:**
 
-1. No **Not Supported Yet** / hidden-games chips.
-2. No **New** cover marker or ZL/ZR letter-jump rail.
-3. Ready cover green ✓ leaf badge is weaker / absent vs Peanuts.
-4. No Home-view / grouped-sort settings, pinch-to-zoom, or tablet split-pane Home.
+1. **Not Supported Yet** / hidden-game filter chips remain omitted; no unsupported-game classification has been added.
+2. The alphabet rail is available only in name-sorted non-shelf views, and is hidden when grouped state sections would make letter order discontinuous.
 
 ---
 
@@ -104,6 +102,7 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 | Tablet hub / wide sidebar / phone drawer | **Same shell modes** via `SettingsShell` (600 / 196 dp) |
 | 10 sections (Library…About) | 9 3DS-mapped sections |
 | Feel + Smooth Experience under App | Haptics / Motion plus the Smooth Experience master and nested notice controls; the preparing notice can be hidden |
+| Home view under App; optional grouping in Sort | Home view is saved in App settings; the Sort sheet toggles build-state grouping (on by default) |
 | About with cracked peanut art + tabs | Version / short blurb |
 | Value-dependent row icons | Display orientation and second-screen rows update; other mappings remain static |
 | Help self-test / Q&A | Help copy thinner |

@@ -9,6 +9,7 @@ final class SettingsDefaults {
         if (id.startsWith("advanced:")) return advanced(id.substring("advanced:".length()));
         switch (id) {
             case "theme": return "Classic";
+            case "library_view": return "Grid";
             case "edit-console-name": return "Player";
             case "quick-menu-button": return "Not set";
             case "build_precache": return "On";

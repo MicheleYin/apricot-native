@@ -5,7 +5,7 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.ToLongFunction;
 
-/** Sort modes for Home; build jobs stay ahead of the selected order. */
+/** Sort modes for Home, optionally grouped by build state. */
 final class LibrarySort {
     static final String LAST = "last";
     static final String AZ = "az";
@@ -32,6 +32,13 @@ final class LibrarySort {
     static <T> Comparator<T> order(String mode, Function<T, String> name,
             ToLongFunction<T> lastPlayed, ToLongFunction<T> added,
             ToLongFunction<T> playTime, Predicate<T> building, Predicate<T> ready) {
+        return order(mode, name, lastPlayed, added, playTime, building, ready, true);
+    }
+
+    static <T> Comparator<T> order(String mode, Function<T, String> name,
+            ToLongFunction<T> lastPlayed, ToLongFunction<T> added,
+            ToLongFunction<T> playTime, Predicate<T> building, Predicate<T> ready,
+            boolean groupByState) {
         Comparator<T> az = Comparator.comparing(name,
                 Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
         Comparator<T> selected;
@@ -53,6 +60,6 @@ final class LibrarySort {
             if (building.test(item)) return 0;
             return ready.test(item) ? 1 : 2;
         });
-        return stateOrder.thenComparing(selected);
+        return groupByState ? stateOrder.thenComparing(selected) : selected;
     }
 }
