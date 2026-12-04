@@ -234,6 +234,7 @@ final class LibraryPage {
     private final Callbacks callbacks;
     private final HomeFrame root;
     private final LinearLayout page;
+    private View scrollingHeader;
     private final LinearLayout contentArea;
     private final ScrollView detailsScroll;
     private final LinearLayout detailsPane;
@@ -305,10 +306,8 @@ final class LibraryPage {
         root.setClipToPadding(false);
         page = PocketUi.page(context);
         page.setOrientation(LinearLayout.VERTICAL);
-        root.addView(page, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        // App title lives in the Launcher bar (peanuts Home: brand only, no "Library" page header).
+        // The Launcher supplies its app header as the first row of this scrollable page.
         folderButton = PocketUi.button(context, model.folderActionLabel, PocketUi.Kind.QUIET,
                 view -> {
                     if (callbacks != null) callbacks.onLibraryFolderAction();
@@ -394,16 +393,19 @@ final class LibraryPage {
         scroll.setFocusable(false);
         scroll.setFocusableInTouchMode(false);
         scroll.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+        scroll.addView(page, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        root.addView(scroll, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         list = new LinearLayout(context);
         list.setOrientation(LinearLayout.VERTICAL);
         list.setFocusable(false);
         list.setClipToPadding(false);
-        scroll.addView(list);
         contentArea = new LinearLayout(context);
         contentArea.setOrientation(LinearLayout.HORIZONTAL);
         contentArea.setClipChildren(false);
-        contentArea.addView(scroll, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+        contentArea.addView(list, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         detailsScroll = new ScrollView(context);
         detailsScroll.setFillViewport(true);
         detailsScroll.setClipToPadding(false);
@@ -413,10 +415,10 @@ final class LibraryPage {
         detailsScroll.addView(detailsPane, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         contentArea.addView(detailsScroll, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.MATCH_PARENT, 0));
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 0));
         detailsScroll.setVisibility(View.GONE);
         page.addView(contentArea, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         dockBar = PocketUi.row(context);
         dockBar.setGravity(Gravity.CENTER);
@@ -567,6 +569,22 @@ final class LibraryPage {
 
     View view() {
         return root;
+    }
+
+    void setScrollingHeader(View header) {
+        if (scrollingHeader == header
+                && (header == null || header.getParent() == page)) return;
+        if (scrollingHeader != null && scrollingHeader.getParent() == page) {
+            page.removeView(scrollingHeader);
+        }
+        scrollingHeader = header;
+        if (header != null) {
+            if (header.getParent() instanceof ViewGroup) {
+                ((ViewGroup) header.getParent()).removeView(header);
+            }
+            page.addView(header, 0, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
     }
 
     View headerTools() {
@@ -930,7 +948,6 @@ final class LibraryPage {
         populateFilterTabs(pinnedFilters);
         pinnedTabsScroll.scrollTo(tabsScroll.getScrollX(), 0);
         pinnedFilterBar.setVisibility(View.GONE);
-
         if (lazyGrid != null) {
             lazyGrid.stop();
             lazyGrid = null;
@@ -1191,20 +1208,20 @@ final class LibraryPage {
         boolean show = next.split && next.filter != LibraryReadiness.FILTER_BUILDING
                 && !next.games.isEmpty();
         LinearLayout.LayoutParams scrollParams =
-                (LinearLayout.LayoutParams) scroll.getLayoutParams();
-        scrollParams.width = 0;
-        scrollParams.height = ViewGroup.LayoutParams.MATCH_PARENT;
-        scrollParams.weight = 1f;
-        scroll.setLayoutParams(scrollParams);
+                (LinearLayout.LayoutParams) list.getLayoutParams();
+        scrollParams.width = show ? 0 : ViewGroup.LayoutParams.MATCH_PARENT;
+        scrollParams.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+        scrollParams.weight = show ? 1f : 0f;
+        list.setLayoutParams(scrollParams);
         LinearLayout.LayoutParams detailParams =
                 (LinearLayout.LayoutParams) detailsScroll.getLayoutParams();
         detailParams.width = show ? PocketUi.dp(context, 300) : 0;
-        detailParams.height = ViewGroup.LayoutParams.MATCH_PARENT;
+        detailParams.height = ViewGroup.LayoutParams.WRAP_CONTENT;
         detailParams.weight = 0f;
         detailParams.leftMargin = show ? PocketUi.dp(context, 16) : 0;
         detailsScroll.setLayoutParams(detailParams);
         detailsScroll.setVisibility(show ? View.VISIBLE : View.GONE);
-        scroll.setVerticalScrollBarEnabled(!show);
+        scroll.setVerticalScrollBarEnabled(true);
     }
 
     private void renderSplitPane(Model source) {

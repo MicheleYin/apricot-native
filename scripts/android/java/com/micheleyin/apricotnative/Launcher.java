@@ -168,6 +168,7 @@ public final class Launcher extends Activity {
     /** the game list, and Settings in its place while that destination is open. */
     private View gamesPage;
     private FrameLayout devicePage;
+    private LinearLayout launcherRoot;
     private FrameLayout toolbarHost;
     private LinearLayout settingsButton;
     private View screensOffButton;
@@ -187,6 +188,8 @@ public final class Launcher extends Activity {
     /** SettingsPage row currently explained on the second display ({@code itemId}). */
     private String deviceFocusItemId = "";
     private String deviceSearchText = "";
+    private static final String STATE_DEVICE_SETTINGS_VISIBLE = "device_settings_visible";
+    private static final String STATE_DEVICE_SETTINGS_SCROLL_Y = "device_settings_scroll_y";
     private String gameSettingsFocusId = "";
     private String gameSettingsSectionName = "";
     private File gameSettingsFocusFolder;
@@ -228,6 +231,19 @@ public final class Launcher extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        boolean restoreDeviceSettings = state != null
+                && state.getBoolean(STATE_DEVICE_SETTINGS_VISIBLE, false);
+        int restoredDeviceSettingsScrollY = 0;
+        if (restoreDeviceSettings) {
+            deviceAtHub = state.getBoolean("device_at_hub", true);
+            deviceSection = state.getInt("device_section", 0);
+            deviceSearchText = state.getString("device_search_text", "");
+            deviceNavFocused = state.getBoolean("device_nav_focused", false);
+            deviceFocusSectionId = state.getString("device_focus_section_id", "");
+            deviceFocusItemId = state.getString("device_focus_item_id", "");
+            deviceSettingFocusLabel = state.getString("device_focus_label", "");
+            restoredDeviceSettingsScrollY = state.getInt(STATE_DEVICE_SETTINGS_SCROLL_Y, 0);
+        }
         BuildTrace.installCrashHook(this);
         BuildTrace.mark(this, "launcher onCreate sdk=" + Build.VERSION.SDK_INT
                 + " app=" + version());
@@ -235,6 +251,7 @@ public final class Launcher extends Activity {
         Haptics.refresh(this);
         Motion.refresh(this);
         LinearLayout root = new LinearLayout(this);
+        launcherRoot = root;
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(PocketUi.background(this));
         root.setFitsSystemWindows(true);
@@ -427,6 +444,15 @@ public final class Launcher extends Activity {
         // activity. Register so Settings / game details pop to the library.
         registerLauncherBackCallback();
         refresh();
+        if (restoreDeviceSettings) {
+            showDevice(true);
+            SettingsPage restoredPage = deviceSettingsPage;
+            int scrollY = restoredDeviceSettingsScrollY;
+            if (restoredPage != null && scrollY > 0) {
+                restoredPage.contentScroll().post(
+                        () -> restoredPage.contentScroll().scrollTo(0, scrollY));
+            }
+        }
         playShortcut(getIntent());
         openBuildsFromIntent(getIntent());
     }
@@ -3560,7 +3586,8 @@ public final class Launcher extends Activity {
         gamePlayFocused = false;
         hideToolbarChrome();
         View page = GamePage.areaPage(this, activeGamePageModel, activeGamePageCallbacks,
-                areaId, content, gameSettingsPage != null,
+                areaId, content, gameSettingsPage != null && content == gameSettingsPage.view()
+                        ? gameSettingsPage.scrollContent() : null,
                 () -> {
                     android.util.Log.i(GAME_SETTINGS_TRACE_TAG, "touch back"
                             + " area=" + areaId
@@ -5559,6 +5586,25 @@ public final class Launcher extends Activity {
     }
 
     @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        boolean settingsVisible = devicePage != null
+                && devicePage.getVisibility() == View.VISIBLE && deviceSettingsPage != null;
+        outState.putBoolean(STATE_DEVICE_SETTINGS_VISIBLE, settingsVisible);
+        if (settingsVisible) {
+            outState.putBoolean("device_at_hub", deviceAtHub);
+            outState.putInt("device_section", deviceSection);
+            outState.putString("device_search_text", deviceSearchText);
+            outState.putBoolean("device_nav_focused", deviceNavFocused);
+            outState.putString("device_focus_section_id", deviceFocusSectionId);
+            outState.putString("device_focus_item_id", deviceFocusItemId);
+            outState.putString("device_focus_label", deviceSettingFocusLabel);
+            outState.putInt(STATE_DEVICE_SETTINGS_SCROLL_Y,
+                    deviceSettingsPage.contentScroll().getScrollY());
+        }
+        super.onSaveInstanceState(outState);
+    }
+
+    @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (request == ThemePage.REQUEST) {
@@ -6000,6 +6046,7 @@ public final class Launcher extends Activity {
         settingsAction = v -> showDevice(true);
         setToolbarChrome(null, "Apricot Native", version(), true,
                 libraryPage == null ? null : libraryPage.headerTools());
+        if (libraryPage != null) libraryPage.setScrollingHeader(toolbarHost);
     }
 
     private void setToolbarChrome(View leading, CharSequence title, CharSequence subtitle,
@@ -6042,8 +6089,18 @@ public final class Launcher extends Activity {
     }
 
     private void hideToolbarChrome() {
+        if (libraryPage != null) libraryPage.setScrollingHeader(null);
+        attachToolbarHostToRoot();
         toolbarHost.removeAllViews();
         toolbarHost.setVisibility(View.GONE);
+    }
+
+    private void attachToolbarHostToRoot() {
+        if (toolbarHost.getParent() instanceof ViewGroup) {
+            ((ViewGroup) toolbarHost.getParent()).removeView(toolbarHost);
+        }
+        launcherRoot.addView(toolbarHost, 0, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     }
 
     private static void detachFromParent(View child) {
@@ -6057,6 +6114,8 @@ public final class Launcher extends Activity {
     }
 
     private void showBackChrome(CharSequence title, Runnable onBack) {
+        if (libraryPage != null) libraryPage.setScrollingHeader(null);
+        attachToolbarHostToRoot();
         settingsAction = null;
         setToolbarChrome(PocketUi.back(this, v -> onBack.run()), title, null, false);
     }

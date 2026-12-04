@@ -182,6 +182,7 @@ final class SettingsPage {
         stage = new android.widget.FrameLayout(context);
         searchButton = PocketUi.iconButton(context, "ic_search", "Search settings",
                 PocketUi.Kind.TONAL, view -> openSearch());
+        View scrollingHeader = null;
         if (model.showInlineHeader) {
             boolean searchInSectionHeader = !model.inlineSections
                     && (shell == SettingsShell.Mode.PAGE || shell == SettingsShell.Mode.SIDEBAR);
@@ -209,7 +210,8 @@ final class SettingsPage {
                 }
                 tools.addView(titles, PocketUi.weight());
                 tools.addView(searchButton, settingsIconParams());
-                page.addView(tools);
+                if (model.inlineSections) scrollingHeader = tools;
+                else page.addView(tools);
             }
         }
         if (!model.hubNavigation && !model.inlineSections) {
@@ -269,6 +271,12 @@ final class SettingsPage {
                     0, PocketUi.dp(context, PocketUi.SPACE_2));
             content.addView(note);
         }
+        if (scrollingHeader != null) {
+            LinearLayout.LayoutParams headerParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            headerParams.bottomMargin = PocketUi.dp(context, PocketUi.GAP);
+            content.addView(scrollingHeader, 0, headerParams);
+        }
         noResults = PocketUi.body(context, "No matching settings.");
         noResults.setVisibility(View.GONE);
         content.addView(noResults);
@@ -293,7 +301,9 @@ final class SettingsPage {
             detail.addView(buildSidebarBody(), new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         } else if (shell == SettingsShell.Mode.PAGE) {
-            detail.addView(buildPhoneSectionHeader());
+            content.addView(buildPhoneSectionHeader(), 0,
+                    new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT));
             detail.addView(scroll, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         } else if (shell == SettingsShell.Mode.HUB) {
@@ -394,6 +404,11 @@ final class SettingsPage {
     /** Detail-pane ScrollView rebuilt with the page; used to keep scroll after a setting change. */
     ScrollView contentScroll() {
         return scroll;
+    }
+
+    /** Scrollable rows; used by game-area pages to place their heading in the same canvas. */
+    LinearLayout scrollContent() {
+        return content;
     }
 
     void addScrollableContent(View view, LinearLayout.LayoutParams params) {
@@ -546,9 +561,12 @@ final class SettingsPage {
         titles.addView(sectionSubView);
         header.addView(titles, PocketUi.weight());
         header.addView(searchButton, settingsIconParams());
-        pane.addView(header);
+        LinearLayout.LayoutParams headerParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        headerParams.bottomMargin = PocketUi.dp(context, 14);
+        content.addView(header, 0, headerParams);
         scroll.setClipToPadding(false);
-        scroll.setPadding(0, PocketUi.dp(context, 14), 0, 0);
+        scroll.setPadding(0, 0, 0, 0);
         pane.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         body.addView(pane, new LinearLayout.LayoutParams(
@@ -1124,7 +1142,12 @@ final class SettingsPage {
         }
         scroll.post(() -> {
             LinearLayout group = sectionViews.get(sectionId);
-            if (group != null) scroll.smoothScrollTo(0, Math.max(0, group.getTop()));
+            if (group != null) {
+                int top = shell == SettingsShell.Mode.SIDEBAR
+                        || shell == SettingsShell.Mode.PAGE || model.inlineSections
+                        ? 0 : Math.max(0, group.getTop());
+                scroll.smoothScrollTo(0, top);
+            }
             if (requestFocus && group != null) {
                 int cardIndex = group.getChildCount() > 1 ? 1 : 0;
                 View target = group.getChildCount() > cardIndex
