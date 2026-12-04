@@ -89,6 +89,8 @@ final class GamePage {
         final boolean moveEnabled;
         final Map<String, String> areaSummaries;
         final boolean originalDumpAvailable;
+        final long lastPlayed;
+        final long playTime;
 
         Model(String id, String title, String fileSize, String launchStatus, String location,
                 String buildStatus, boolean ready, boolean settingsEnabled, boolean foldersEnabled,
@@ -152,6 +154,20 @@ final class GamePage {
                 String buildDetail, boolean settingsEnabled, boolean foldersEnabled,
                 boolean moveEnabled, String iconPath, Map<String, String> areaSummaries,
                 boolean originalDumpAvailable) {
+            this(id, title, fileSize, launchStatus, location, buildStatus, updateStatus,
+                    contentBase, contentGameUpdate, contentDlc, ready, building,
+                    updateAvailable, buildPercent, buildIndeterminate, buildDetail,
+                    settingsEnabled, foldersEnabled, moveEnabled, iconPath, areaSummaries,
+                    originalDumpAvailable, 0, 0);
+        }
+
+        Model(String id, String title, String fileSize, String launchStatus, String location,
+                String buildStatus, String updateStatus, String contentBase,
+                String contentGameUpdate, String contentDlc, boolean ready, boolean building,
+                boolean updateAvailable, int buildPercent, boolean buildIndeterminate,
+                String buildDetail, boolean settingsEnabled, boolean foldersEnabled,
+                boolean moveEnabled, String iconPath, Map<String, String> areaSummaries,
+                boolean originalDumpAvailable, long lastPlayed, long playTime) {
             this.id = required(id);
             this.title = required(title);
             this.fileSize = or(fileSize, "Unknown");
@@ -175,6 +191,8 @@ final class GamePage {
             this.areaSummaries = Collections.unmodifiableMap(new HashMap<>(
                     areaSummaries == null ? Collections.emptyMap() : areaSummaries));
             this.originalDumpAvailable = originalDumpAvailable;
+            this.lastPlayed = Math.max(0, lastPlayed);
+            this.playTime = Math.max(0, playTime);
         }
     }
 
@@ -533,11 +551,9 @@ final class GamePage {
 
     private static View overviewPanel(Context context, Model model, Callbacks callbacks,
             Runnable onBack) {
-        LinearLayout panel = new LinearLayout(context);
+        OverviewPanel panel = new OverviewPanel(context);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(PocketUi.dp(context, PocketUi.SPACE_3),
-                PocketUi.dp(context, PocketUi.SPACE_3),
-                PocketUi.dp(context, PocketUi.SPACE_3),
+        panel.setPadding(0, PocketUi.dp(context, PocketUi.SPACE_3), 0,
                 PocketUi.dp(context, PocketUi.SPACE_3));
         if (onBack != null) {
             LinearLayout.LayoutParams backParams = new LinearLayout.LayoutParams(
@@ -549,8 +565,12 @@ final class GamePage {
         TextView cover = PocketUi.tile(context, model.title, 132);
         Bitmap bitmap = model.iconPath == null ? null : BitmapFactory.decodeFile(model.iconPath);
         if (bitmap != null) PocketUi.tileIcon(cover, bitmap);
-        panel.addView(cover, new LinearLayout.LayoutParams(
-                PocketUi.dp(context, 132), PocketUi.dp(context, 132)));
+        LinearLayout.LayoutParams coverParams = new LinearLayout.LayoutParams(
+                PocketUi.dp(context, 132), PocketUi.dp(context, 132));
+        coverParams.topMargin = PocketUi.dp(context, 10);
+        coverParams.gravity = Gravity.CENTER_HORIZONTAL;
+        panel.addView(cover, coverParams);
+        panel.setCover(cover);
         TextView title = PocketUi.heading(context, model.title);
         title.setMaxLines(2);
         panel.addView(title, PocketUi.gapTop(context, PocketUi.SPACE_2));
@@ -558,8 +578,10 @@ final class GamePage {
                 PocketUi.gapTop(context, PocketUi.SPACE_1));
         TextView readiness = PocketUi.status(context, model.launchStatus,
                 model.ready ? PocketUi.leafColor(context) : PocketUi.accentColor(context));
-        readiness.setTag(BUILD_STATUS_TAG);
-        panel.addView(readiness, PocketUi.gapTop(context, PocketUi.SPACE_2));
+        if (!model.ready || model.building) {
+            readiness.setTag(BUILD_STATUS_TAG);
+            panel.addView(readiness, PocketUi.gapTop(context, PocketUi.SPACE_2));
+        }
         if (model.building) {
             ProgressBar strip = Strip.card(context);
             strip.setTag(BUILD_STRIP_TAG);
@@ -579,6 +601,10 @@ final class GamePage {
             percent.setVisibility(model.buildPercent >= 0 ? View.VISIBLE : View.GONE);
             panel.addView(percent, PocketUi.gapTop(context, PocketUi.SPACE_1));
         }
+        addMetadataChip(panel, context, "Build · " + model.buildStatus, PocketUi.SPACE_2);
+        addMetadataChip(panel, context, "Storage · " + model.location, PocketUi.SPACE_1);
+        addMetadataChip(panel, context, "Game file · " + model.fileSize, PocketUi.SPACE_1);
+        addPlayedLine(panel, context, model);
         panel.addView(new View(context), new LinearLayout.LayoutParams(1, 0, 1));
         if (callbacks != null) {
             String label = model.building ? "Building…" : model.ready ? "Play" : "Build";
@@ -631,9 +657,11 @@ final class GamePage {
         int readinessColor = model.building
                 ? PocketUi.accentColor(context)
                 : (model.ready ? PocketUi.leafColor(context) : PocketUi.accentColor(context));
-        TextView readiness = PocketUi.status(context, model.launchStatus, readinessColor);
-        readiness.setTag(BUILD_STATUS_TAG);
-        details.addView(readiness, PocketUi.gapTop(context, PocketUi.SPACE_2));
+        if (!model.ready || model.building) {
+            TextView readiness = PocketUi.status(context, model.launchStatus, readinessColor);
+            readiness.setTag(BUILD_STATUS_TAG);
+            details.addView(readiness, PocketUi.gapTop(context, PocketUi.SPACE_2));
+        }
         if (model.building) {
             ProgressBar strip = Strip.card(context);
             strip.setTag(BUILD_STRIP_TAG);
@@ -672,6 +700,7 @@ final class GamePage {
                 PocketUi.gapTop(context, PocketUi.SPACE_1));
         details.addView(PocketUi.chip(context, "Game file · " + model.fileSize),
                 PocketUi.gapTop(context, PocketUi.SPACE_1));
+        addPlayedLine(details, context, model);
         LinearLayout.LayoutParams detailsParams = wide
                 ? new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1)
                 : PocketUi.fill();
@@ -692,6 +721,71 @@ final class GamePage {
         });
         details.addView(primary, PocketUi.gapTop(context, PocketUi.GAP));
         return overview;
+    }
+
+    private static final class OverviewPanel extends LinearLayout {
+        private View cover;
+
+        OverviewPanel(Context context) {
+            super(context);
+        }
+
+        void setCover(View cover) {
+            this.cover = cover;
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+            if (cover == null || MeasureSpec.getMode(heightMeasureSpec)
+                    == MeasureSpec.UNSPECIFIED) return;
+
+            int others = getPaddingTop() + getPaddingBottom();
+            for (int i = 0; i < getChildCount(); i++) {
+                View child = getChildAt(i);
+                if (child == cover || child.getVisibility() == GONE) continue;
+                LinearLayout.LayoutParams params =
+                        (LinearLayout.LayoutParams) child.getLayoutParams();
+                if (params.weight == 0) {
+                    others += child.getMeasuredHeight() + params.topMargin
+                            + params.bottomMargin;
+                }
+            }
+            LinearLayout.LayoutParams coverParams =
+                    (LinearLayout.LayoutParams) cover.getLayoutParams();
+            others += coverParams.topMargin + coverParams.bottomMargin;
+            int width = MeasureSpec.getSize(widthMeasureSpec)
+                    - getPaddingLeft() - getPaddingRight();
+            int height = MeasureSpec.getSize(heightMeasureSpec) - others;
+            int side = Math.max(PocketUi.dp(getContext(), 56), Math.min(width, height));
+            if (coverParams.width != side || coverParams.height != side) {
+                coverParams.width = side;
+                coverParams.height = side;
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+            }
+        }
+    }
+
+    private static void addMetadataChip(LinearLayout parent, Context context, String text,
+            int gap) {
+        TextView chip = PocketUi.chip(context, text);
+        chip.setMaxLines(2);
+        chip.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        parent.addView(chip, PocketUi.gapTop(context, gap));
+    }
+
+    private static void addPlayedLine(LinearLayout parent, Context context, Model model) {
+        if (model.playTime <= 0) return;
+        String played = PlayLedger.text(model.playTime);
+        if (model.lastPlayed > 0) {
+            String date = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM)
+                    .format(new java.util.Date(model.lastPlayed));
+            played += " · last " + date;
+        }
+        TextView line = PocketUi.small(context, played);
+        line.setMaxLines(2);
+        line.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        parent.addView(line, PocketUi.gapTop(context, PocketUi.SPACE_1));
     }
 
     /**

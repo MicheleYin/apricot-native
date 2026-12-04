@@ -1799,6 +1799,13 @@ public final class Launcher extends Activity {
     private GamePage.Model gamePageModel(File folder) {
         String built = builtWith(folder);
         String current = version();
+        PlayLedger.Stats playStats = null;
+        try {
+            playStats = PlayLedger.read(new File(getFilesDir(), "apricot-play-ledger.tsv"))
+                    .get(folder.getName().toUpperCase(Locale.ROOT));
+        } catch (IOException error) {
+            android.util.Log.w("ApricotNative", "Could not read game play history", error);
+        }
         String buildStatus = built.isEmpty() ? "Build version not recorded"
                 : current.equals(built) ? "Up to date (Apricot Native " + built + ")"
                 : "Update available (built with Apricot Native " + built + ")";
@@ -1829,7 +1836,9 @@ public final class Launcher extends Activity {
                 !titleIsRunning(folder) && !buildingGame,
                 !titleIsRunning(folder) && !buildingGame, !buildingGame,
                 new File(folder, "icon.png").getPath(), gameAreaSummaries(folder),
-                ready && !buildingGame && originalDump != null && originalDump.isFile());
+                ready && !buildingGame && originalDump != null && originalDump.isFile(),
+                playStats == null ? 0 : playStats.lastPlayed,
+                playStats == null ? 0 : playStats.playTime);
         return model;
     }
 
