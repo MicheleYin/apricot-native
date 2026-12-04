@@ -12,6 +12,7 @@ import android.content.res.Configuration;
 import android.content.pm.PackageInstaller;
 import android.content.pm.ShortcutInfo;
 import android.content.pm.ShortcutManager;
+import android.graphics.Insets;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
@@ -36,6 +37,7 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.widget.ArrayAdapter;
@@ -231,6 +233,7 @@ public final class Launcher extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        getWindow().setDecorFitsSystemWindows(false);
         boolean restoreDeviceSettings = state != null
                 && state.getBoolean(STATE_DEVICE_SETTINGS_VISIBLE, false);
         int restoredDeviceSettingsScrollY = 0;
@@ -254,7 +257,16 @@ public final class Launcher extends Activity {
         launcherRoot = root;
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(PocketUi.background(this));
-        root.setFitsSystemWindows(true);
+        int rootPaddingLeft = root.getPaddingLeft();
+        int rootPaddingTop = root.getPaddingTop();
+        int rootPaddingRight = root.getPaddingRight();
+        root.setOnApplyWindowInsetsListener((view, insets) -> {
+            Insets safe = insets.getInsets(
+                    WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            view.setPadding(rootPaddingLeft + safe.left, rootPaddingTop + safe.top,
+                    rootPaddingRight + safe.right, view.getPaddingBottom());
+            return insets;
+        });
 
         settingsButton = new LinearLayout(this);
         settingsButton.setOrientation(LinearLayout.VERTICAL);
@@ -418,6 +430,16 @@ public final class Launcher extends Activity {
         showLibraryChrome();
         devicePage = new FrameLayout(this);
         devicePage.setVisibility(View.GONE);
+        int devicePagePaddingBottom = devicePage.getPaddingBottom();
+        devicePage.setOnApplyWindowInsetsListener((view, insets) -> {
+            Insets bars = insets.getInsets(
+                    WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            Insets ime = insets.getInsets(WindowInsets.Type.ime());
+            view.setPadding(view.getPaddingLeft(), view.getPaddingTop(),
+                    view.getPaddingRight(),
+                    devicePagePaddingBottom + Math.max(bars.bottom, ime.bottom));
+            return insets;
+        });
         body.addView(devicePage);
         root.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
@@ -436,6 +458,7 @@ public final class Launcher extends Activity {
         ScreensOff.setAfterHide(() -> runOnUiThread(this::updateLauncherSecondDisplay));
 
         setContentView(root);
+        root.requestApplyInsets();
         lastGamePageConfiguration = new Configuration(getResources().getConfiguration());
         if (getWindow() != null) PadFocus.watch(getWindow());
         Pads.watch(getApplicationContext(), this::refreshPadChrome);
@@ -1170,6 +1193,7 @@ public final class Launcher extends Activity {
                 + state.status + "\n" + state.detail + "\n" + state.body + "\n" + state.value
                 + "\n" + state.deflt + "\n" + state.progress + "\n" + state.indeterminate
                 + "\n" + state.primaryLabel + "\n" + state.secondaryLabel + "\n" + state.dimmed
+                + "\n" + state.totalPlayTime + "\n" + state.lastRun + "\n" + state.lastPlayed
                 + "\n" + (selectedGame == null ? "" : selectedGame.getAbsolutePath())
                 + "\n" + (state.icon == null ? "" : Integer.toHexString(state.icon.hashCode()));
         if (!signature.equals(launcherSecondDisplaySignature)) {
@@ -1483,12 +1507,14 @@ public final class Launcher extends Activity {
             File gameFile = new File(folder, "game.3ds");
             String body = String.format(Locale.ROOT, "%.1f MB · %s",
                     gameFile.length() / (1024.0 * 1024.0), folder.getName());
+            PlayLedger.Stats stats = playStats(folder);
             return LauncherSecondDisplay.State.card(name(folder),
                     ready ? "Ready to play" : "Build needed", detail, body,
                     secondDisplayIcon(folder), ready,
-                    SecondDisplayChrome.gamePrimaryLabel(ready),
-                    ready ? "ic_play" : "ic_build",
-                    SecondDisplayChrome.gamePageSecondaryLabel(), "ic_back", true, dimmed, true);
+                    SecondDisplayChrome.gamePrimaryLabel(ready), ready ? "ic_play" : "ic_build",
+                    SecondDisplayChrome.gamePageSecondaryLabel(), "ic_back", true, dimmed, true,
+                    stats == null ? 0 : stats.playTime, stats == null ? 0 : stats.lastRun,
+                    stats == null ? 0 : stats.lastPlayed);
         }
         if (isBuildProgressVisible()) {
             String status = buildCurrentStatus.isEmpty() ? "Building…" : buildCurrentStatus;
@@ -1588,11 +1614,24 @@ public final class Launcher extends Activity {
         File gameFile = new File(selectedGame, "game.3ds");
         String body = String.format(Locale.ROOT, "%.1f MB · %s",
                 gameFile.length() / (1024.0 * 1024.0), selectedGame.getName());
+        PlayLedger.Stats stats = playStats(selectedGame);
         return LauncherSecondDisplay.State.card(name(selectedGame),
                 ready ? "Ready to play" : "Build needed", detail, body,
                 secondDisplayIcon(selectedGame), ready,
                 ready ? "Play" : "Build", ready ? "ic_play" : "ic_build",
-                "Details", null, true, dimmed);
+                "Details", null, true, dimmed, false,
+                stats == null ? 0 : stats.playTime, stats == null ? 0 : stats.lastRun,
+                stats == null ? 0 : stats.lastPlayed);
+    }
+
+    private PlayLedger.Stats playStats(File folder) {
+        try {
+            return PlayLedger.read(new File(getFilesDir(), "apricot-play-ledger.tsv"))
+                    .get(folder.getName().toUpperCase(Locale.ROOT));
+        } catch (IOException error) {
+            android.util.Log.w("ApricotNative", "Could not read game play history", error);
+            return null;
+        }
     }
 
     /** the game's name: its profile's, or the one its banner gives. */
@@ -1772,6 +1811,7 @@ public final class Launcher extends Activity {
         gameSettingsPage = null;
         gamesPage.setVisibility(View.GONE);
         devicePage.setVisibility(View.VISIBLE);
+        devicePage.requestApplyInsets();
         hideToolbarChrome();
         renderGameOverview();
         updateLauncherSecondDisplay();
@@ -2011,6 +2051,7 @@ public final class Launcher extends Activity {
         activeGamePageFolder = null;
         gamesPage.setVisibility(View.GONE);
         devicePage.setVisibility(View.VISIBLE);
+        devicePage.requestApplyInsets();
         showBackChrome("Builds", this::closeBuildsPage);
         buildsPage = new BuildsPage(this, new BuildsPage.Host() {
             @Override public BuildSteps.Now now() {
@@ -2321,6 +2362,7 @@ public final class Launcher extends Activity {
             gameSettingsPageVisible = true;
             gameSavesPageVisible = false;
             devicePage.setVisibility(View.VISIBLE);
+            devicePage.requestApplyInsets();
             gamesPage.setVisibility(View.GONE);
 
             String title = name(folder);
@@ -2755,6 +2797,7 @@ public final class Launcher extends Activity {
                     .remove("build_folder")
                     .apply();
             refresh();
+            refreshDeviceSettingsIfVisible();
             if (hasLegacyGames()) {
                 offerLegacyMigration(selected);
             } else {
@@ -2765,6 +2808,8 @@ public final class Launcher extends Activity {
         }
         if ("originals_root".equals(kind)) {
             prefs().edit().putString(preference, selected.getPath()).apply();
+            refresh();
+            refreshDeviceSettingsIfVisible();
             Popups.info(this, "Originals folder " + selected.getPath(), "folder-picked");
             return;
         }
@@ -2819,6 +2864,12 @@ public final class Launcher extends Activity {
                 Popups.success(this, "Default folder selected. Original files were kept.", null);
             });
         }, "pn-folder-migrate").start();
+    }
+
+    private void refreshDeviceSettingsIfVisible() {
+        if (deviceSettingsPage != null && devicePage.getVisibility() == View.VISIBLE) {
+            showDevice(true);
+        }
     }
 
     private void applyGameFolder(String kind, File game, File selected) {
@@ -3590,6 +3641,7 @@ public final class Launcher extends Activity {
         deviceSettingsPage = null;
         gamesPage.setVisibility(View.GONE);
         devicePage.setVisibility(View.VISIBLE);
+        devicePage.requestApplyInsets();
         focusedGameAreaId = "";
         focusedGameActionId = "";
         gamePlayFocused = false;
@@ -6156,6 +6208,7 @@ public final class Launcher extends Activity {
         gameSettingsPage = null;
         activeGamePageFolder = null;
         devicePage.setVisibility(View.VISIBLE);
+        devicePage.requestApplyInsets();
         gamesPage.setVisibility(View.GONE);
         SettingsShell.Mode settingsMode = SettingsShell.mode(true,
                 getResources().getConfiguration().smallestScreenWidthDp,
@@ -6759,6 +6812,7 @@ public final class Launcher extends Activity {
             return;
         }
         devicePage.setVisibility(View.VISIBLE);
+        devicePage.requestApplyInsets();
         gamesPage.setVisibility(View.GONE);
         showBackChrome("Settings", this::showLibrary);
         LinearLayout page = settingsColumn();

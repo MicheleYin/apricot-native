@@ -64,12 +64,26 @@ final class LauncherSecondDisplay {
         final boolean settingsHint;
         final boolean dimmed;
         final boolean gameControls;
+        final long totalPlayTime;
+        final long lastRun;
+        final long lastPlayed;
 
         State(Mode mode, String title, String subtitle, String status, String detail,
                 String body, String value, String deflt, Bitmap icon, boolean ready,
                 int progress, boolean indeterminate, String primaryLabel, String primaryIcon,
                 String secondaryLabel, String secondaryIcon, boolean settingsHint,
                 boolean dimmed, boolean gameControls) {
+            this(mode, title, subtitle, status, detail, body, value, deflt, icon, ready,
+                    progress, indeterminate, primaryLabel, primaryIcon, secondaryLabel,
+                    secondaryIcon, settingsHint, dimmed, gameControls, 0, 0, 0);
+        }
+
+        State(Mode mode, String title, String subtitle, String status, String detail,
+                String body, String value, String deflt, Bitmap icon, boolean ready,
+                int progress, boolean indeterminate, String primaryLabel, String primaryIcon,
+                String secondaryLabel, String secondaryIcon, boolean settingsHint,
+                boolean dimmed, boolean gameControls, long totalPlayTime, long lastRun,
+                long lastPlayed) {
             this.mode = mode == null ? Mode.LOGO : mode;
             this.title = textOrEmpty(title);
             this.subtitle = textOrEmpty(subtitle);
@@ -89,6 +103,9 @@ final class LauncherSecondDisplay {
             this.settingsHint = settingsHint;
             this.dimmed = dimmed;
             this.gameControls = gameControls;
+            this.totalPlayTime = Math.max(0, totalPlayTime);
+            this.lastRun = Math.max(0, lastRun);
+            this.lastPlayed = Math.max(0, lastPlayed);
         }
 
         static State logo(String version, boolean settingsHint, boolean dimmed) {
@@ -106,9 +123,17 @@ final class LauncherSecondDisplay {
         static State card(String title, String status, String detail, String body, Bitmap icon,
                 boolean ready, String primaryLabel, String primaryIcon, String secondaryLabel,
                 String secondaryIcon, boolean settingsHint, boolean dimmed, boolean gameControls) {
+            return card(title, status, detail, body, icon, ready, primaryLabel, primaryIcon,
+                    secondaryLabel, secondaryIcon, settingsHint, dimmed, gameControls, 0, 0, 0);
+        }
+
+        static State card(String title, String status, String detail, String body, Bitmap icon,
+                boolean ready, String primaryLabel, String primaryIcon, String secondaryLabel,
+                String secondaryIcon, boolean settingsHint, boolean dimmed, boolean gameControls,
+                long totalPlayTime, long lastRun, long lastPlayed) {
             return new State(Mode.CARD, title, "", status, detail, body, "", "", icon, ready,
                     -1, false, primaryLabel, primaryIcon, secondaryLabel, secondaryIcon,
-                    settingsHint, dimmed, gameControls);
+                    settingsHint, dimmed, gameControls, totalPlayTime, lastRun, lastPlayed);
         }
 
         static State explain(String title, String place, String text, String value, String deflt,
@@ -410,6 +435,8 @@ final class LauncherSecondDisplay {
         private TextView cardStatus;
         private TextView cardDetail;
         private TextView cardBody;
+        private LinearLayout cardStats;
+        private final TextView[] cardStatValues = new TextView[3];
         private PocketUi.Action cardPrimary;
         private PocketUi.Action cardSecond;
 
@@ -643,6 +670,66 @@ final class LauncherSecondDisplay {
             return column;
         }
 
+        private LinearLayout stats(Context context) {
+            LinearLayout row = new LinearLayout(context);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            String[] labels = {"TOTAL", "LAST RUN", "LAST PLAYED"};
+            for (int i = 0; i < labels.length; i++) {
+                LinearLayout tile = new LinearLayout(context);
+                tile.setOrientation(LinearLayout.VERTICAL);
+                tile.setGravity(Gravity.CENTER);
+                int horizontal = PocketUi.dp(context, 5);
+                tile.setPadding(horizontal, PocketUi.dp(context, 8), horizontal,
+                        PocketUi.dp(context, 7));
+                tile.setBackground(PocketUi.round(context, PocketUi.background(context),
+                        PocketUi.dp(context, 10), 0, 0));
+                TextView value = PocketUi.text(context, "", 16,
+                        i == 0 ? PocketUi.accentColor(context) : PocketUi.textColor(context),
+                        700);
+                value.setTypeface(android.graphics.Typeface.create(
+                        android.graphics.Typeface.MONOSPACE,
+                        android.graphics.Typeface.BOLD));
+                value.setSingleLine(true);
+                value.setGravity(Gravity.CENTER);
+                cardStatValues[i] = value;
+                tile.addView(value);
+                TextView label = PocketUi.text(context, labels[i], 9,
+                        PocketUi.mutedColor(context), 600);
+                label.setLetterSpacing(0.06f);
+                label.setSingleLine(true);
+                label.setGravity(Gravity.CENTER);
+                LinearLayout.LayoutParams labelParams = PocketUi.wrap();
+                labelParams.topMargin = PocketUi.dp(context, 2);
+                tile.addView(label, labelParams);
+                LinearLayout.LayoutParams tileParams = new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+                if (i > 0) tileParams.leftMargin = PocketUi.dp(context, 6);
+                row.addView(tile, tileParams);
+            }
+            return row;
+        }
+
+        private static String playedShort(long at) {
+            java.util.Calendar now = java.util.Calendar.getInstance();
+            java.util.Calendar then = java.util.Calendar.getInstance();
+            then.setTimeInMillis(at);
+            now.set(java.util.Calendar.HOUR_OF_DAY, 12);
+            now.set(java.util.Calendar.MINUTE, 0);
+            now.set(java.util.Calendar.SECOND, 0);
+            now.set(java.util.Calendar.MILLISECOND, 0);
+            then.set(java.util.Calendar.HOUR_OF_DAY, 12);
+            then.set(java.util.Calendar.MINUTE, 0);
+            then.set(java.util.Calendar.SECOND, 0);
+            then.set(java.util.Calendar.MILLISECOND, 0);
+            int days = (int) Math.round((now.getTimeInMillis() - then.getTimeInMillis())
+                    / 86_400_000d);
+            if (days <= 0) return "TODAY";
+            if (days == 1) return "YESTERDAY";
+            if (days < 7) return days + "D AGO";
+            return new java.text.SimpleDateFormat("MMM d", java.util.Locale.US)
+                    .format(new java.util.Date(at)).toUpperCase(java.util.Locale.US);
+        }
+
         private View cardPage() {
             Context context = getContext();
             LinearLayout column = column(context);
@@ -669,6 +756,10 @@ final class LauncherSecondDisplay {
             LinearLayout.LayoutParams bodyParams = PocketUi.fill();
             bodyParams.topMargin = PocketUi.dp(context, 4);
             info.addView(cardBody, bodyParams);
+            cardStats = stats(context);
+            LinearLayout.LayoutParams statsParams = PocketUi.fill();
+            statsParams.topMargin = PocketUi.dp(context, 12);
+            info.addView(cardStats, statsParams);
             top.addView(info, PocketUi.weight());
             cardBox.addView(top);
             cardPrimary = PocketUi.action(context, "ic_play", "Play", PocketUi.Kind.PRIMARY,
@@ -838,6 +929,14 @@ final class LauncherSecondDisplay {
             }
             setLine(cardDetail, state.detail);
             setLine(cardBody, state.body);
+            boolean showStats = state.ready && state.lastPlayed > 0;
+            cardStats.setVisibility(showStats ? View.VISIBLE : View.GONE);
+            if (showStats) {
+                cardStatValues[0].setText(PlayLedger.compact(state.totalPlayTime));
+                cardStatValues[1].setText(state.lastRun > 0
+                        ? PlayLedger.compact(state.lastRun) : "—");
+                cardStatValues[2].setText(playedShort(state.lastPlayed));
+            }
             boolean hasPrimary = state.primaryLabel != null;
             boolean hasSecond = state.secondaryLabel != null;
             cardPrimary.setVisibility(hasPrimary ? View.VISIBLE : View.GONE);

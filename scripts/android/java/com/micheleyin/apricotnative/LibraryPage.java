@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.BitmapFactory;
+import android.graphics.Insets;
 import android.graphics.Rect;
 import android.text.Editable;
 import android.text.TextWatcher;
@@ -14,6 +15,7 @@ import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
@@ -235,6 +237,7 @@ final class LibraryPage {
     private final HomeFrame root;
     private final FrameLayout pageContainer;
     private final LinearLayout page;
+    private final int pageBottomPadding;
     private View scrollingHeader;
     private final LinearLayout contentArea;
     private final ScrollView detailsScroll;
@@ -316,6 +319,7 @@ final class LibraryPage {
         root.setClipToPadding(false);
         page = PocketUi.page(context);
         page.setOrientation(LinearLayout.VERTICAL);
+        pageBottomPadding = page.getPaddingBottom();
         pageContainer = new FrameLayout(context);
         pageContainer.setClipChildren(false);
         pageContainer.setClipToPadding(false);
@@ -550,8 +554,12 @@ final class LibraryPage {
             return false;
         });
         root.setOnApplyWindowInsetsListener((view, insets) -> {
-            bottomInset = insets.getSystemWindowInsetBottom();
+            Insets bars = insets.getInsets(
+                    WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            Insets ime = insets.getInsets(WindowInsets.Type.ime());
+            bottomInset = Math.max(bars.bottom, ime.bottom);
             updateDockInsets();
+            updateBottomSpace();
             return insets;
         });
         root.requestApplyInsets();
@@ -764,6 +772,14 @@ final class LibraryPage {
         }
     }
 
+    private void updateBottomSpace() {
+        boolean dockShown = model != null && model.dock && model.allCount > 0;
+        list.setPadding(list.getPaddingLeft(), list.getPaddingTop(), list.getPaddingRight(),
+                dockShown ? PocketUi.dp(context, 96) + bottomInset : 0);
+        page.setPadding(page.getPaddingLeft(), page.getPaddingTop(), page.getPaddingRight(),
+                pageBottomPadding + (dockShown ? 0 : bottomInset));
+    }
+
     private void cycleView() {
         if (callbacks != null && model != null) {
             callbacks.onViewChanged(HomeViews.next(model.view));
@@ -957,8 +973,7 @@ final class LibraryPage {
         dockBuildAction.view.setVisibility(next.showBuildAll ? View.VISIBLE : View.GONE);
         headerTools.setVisibility(next.dock || (!hasGames && !next.showBuildAll)
                 ? View.GONE : View.VISIBLE);
-        list.setPadding(list.getPaddingLeft(), list.getPaddingTop(), list.getPaddingRight(),
-                next.dock && hasGames ? PocketUi.dp(context, 96) + bottomInset : 0);
+        updateBottomSpace();
         if ((!next.dock || next.allCount == 0) && dockFinding) closeDockFind();
         updateDockVisibility(false);
         continueItem = null;

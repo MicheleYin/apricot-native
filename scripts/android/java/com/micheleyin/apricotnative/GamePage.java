@@ -553,7 +553,9 @@ final class GamePage {
             Runnable onBack) {
         OverviewPanel panel = new OverviewPanel(context);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(0, PocketUi.dp(context, PocketUi.SPACE_3), 0,
+        panel.setPadding(PocketUi.dp(context, PocketUi.SPACE_3),
+                PocketUi.dp(context, PocketUi.SPACE_3),
+                PocketUi.dp(context, PocketUi.SPACE_3),
                 PocketUi.dp(context, PocketUi.SPACE_3));
         if (onBack != null) {
             LinearLayout.LayoutParams backParams = new LinearLayout.LayoutParams(
@@ -573,13 +575,9 @@ final class GamePage {
         panel.setCover(cover);
         TextView title = PocketUi.heading(context, model.title);
         title.setMaxLines(2);
-        LinearLayout.LayoutParams titleParams = PocketUi.gapTop(context, PocketUi.SPACE_2);
-        titleParams.leftMargin = PocketUi.dp(context, PocketUi.SPACE_1);
-        panel.addView(title, titleParams);
-        LinearLayout.LayoutParams subtitleParams =
-                PocketUi.gapTop(context, PocketUi.SPACE_1);
-        subtitleParams.leftMargin = PocketUi.dp(context, PocketUi.SPACE_1);
-        panel.addView(PocketUi.small(context, "Title ID · " + model.id), subtitleParams);
+        panel.addView(title, PocketUi.gapTop(context, PocketUi.SPACE_2));
+        panel.addView(PocketUi.small(context, "Title ID · " + model.id),
+                PocketUi.gapTop(context, PocketUi.SPACE_1));
         TextView readiness = PocketUi.status(context, model.launchStatus,
                 model.ready ? PocketUi.leafColor(context) : PocketUi.accentColor(context));
         if (!model.ready || model.building) {
@@ -652,13 +650,9 @@ final class GamePage {
             title.setMaxLines(2);
             title.setEllipsize(android.text.TextUtils.TruncateAt.END);
             title.setAccessibilityHeading(true);
-            LinearLayout.LayoutParams titleParams = PocketUi.wrap();
-            titleParams.leftMargin = PocketUi.dp(context, PocketUi.SPACE_1);
-            details.addView(title, titleParams);
+            details.addView(title);
         }
-        LinearLayout.LayoutParams subtitleParams = PocketUi.wrap();
-        subtitleParams.leftMargin = PocketUi.dp(context, PocketUi.SPACE_1);
-        details.addView(PocketUi.small(context, "Title ID  ·  " + model.id), subtitleParams);
+        details.addView(PocketUi.small(context, "Title ID  ·  " + model.id));
         int readinessColor = model.building
                 ? PocketUi.accentColor(context)
                 : (model.ready ? PocketUi.leafColor(context) : PocketUi.accentColor(context));
@@ -776,9 +770,7 @@ final class GamePage {
         TextView line = PocketUi.small(context, played);
         line.setMaxLines(2);
         line.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        LinearLayout.LayoutParams params = PocketUi.gapTop(context, PocketUi.SPACE_1);
-        params.leftMargin = PocketUi.dp(context, PocketUi.SPACE_1);
-        parent.addView(line, params);
+        parent.addView(line, PocketUi.gapTop(context, PocketUi.SPACE_1));
     }
 
     /**
