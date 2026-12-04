@@ -24,6 +24,7 @@ final class Icons {
     private static final Map<Ink, Resources.Theme> THEMES = new HashMap<>();
     private static int night = -1;
     private static String themeSignature;
+    private static Resources themeResources;
     private static Resources.Theme solidMenuTheme;
 
     private Icons() {}
@@ -38,6 +39,14 @@ final class Icons {
         return v;
     }
 
+    private static String paletteSignature(Context c) {
+        return Themes.signature(c) + ":"
+                + Integer.toHexString(Themes.colour(c, ThemeIds.Role.TEXT, false)) + ":"
+                + Integer.toHexString(Themes.colour(c, ThemeIds.Role.TEXT_2, false)) + ":"
+                + Integer.toHexString(Themes.colour(c, ThemeIds.Role.ACCENT, false)) + ":"
+                + Integer.toHexString(Themes.colour(c, ThemeIds.Role.ON_BANANA, false));
+    }
+
     /** {@code pi_<name>} in these colours; null when missing. */
     static Drawable get(Context c, String name, Ink ink) {
         if (name == null || name.isEmpty()) return null;
@@ -47,14 +56,16 @@ final class Icons {
         }
         int d = id(c, "pi_" + name.replace('-', '_'), "drawable");
         if (d == 0) return null;
+        Resources resources = c.getResources();
         int mode = c.getResources().getConfiguration().uiMode
                 & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
-        String signature = Themes.signature(c);
-        if (mode != night || !signature.equals(themeSignature)) {
+        String signature = paletteSignature(c);
+        if (mode != night || resources != themeResources || !signature.equals(themeSignature)) {
             THEMES.clear();
             solidMenuTheme = null;
             night = mode;
             themeSignature = signature;
+            themeResources = resources;
         }
         Resources.Theme t = THEMES.get(ink);
         if (t == null) {
@@ -66,7 +77,7 @@ final class Icons {
             THEMES.put(ink, t);
         }
         try {
-            return c.getResources().getDrawable(d, t);
+            return resources.getDrawable(d, t);
         } catch (Resources.NotFoundException e) {
             return null;
         }
