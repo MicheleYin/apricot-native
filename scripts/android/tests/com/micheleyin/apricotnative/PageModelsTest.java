@@ -100,8 +100,13 @@ public final class PageModelsTest {
                 && item(sections, "help", "help-shortcuts").description.toLowerCase()
                         .contains("c-stick"),
                 "Help explains in-game C-stick / pause shortcuts");
-        check(item(sections, "help", "copy-logs") instanceof PageModels.Action,
-                "log export remains reachable under Help");
+        PageModels.Item saveReport = item(sections, "help", "save-report");
+        PageModels.Item shareReport = item(sections, "help", "share-report");
+        check(saveReport instanceof PageModels.Action && shareReport instanceof PageModels.Action,
+                "save and share report actions are available under Help");
+        check(saveReport.title.equals(GameHelp.actionTitle("save-report"))
+                        && shareReport.title.equals(GameHelp.actionTitle("share-report")),
+                "device and per-game Help use consistent report action labels");
         check(((PageModels.Setting) item(sections, "controls", "right_stick"))
                         .description.toLowerCase().contains("zl"),
                 "Controls Right stick blurb names ZL/ZR");
@@ -243,7 +248,7 @@ public final class PageModelsTest {
                 "Original", "Integer", "FourThree", "SixteenTen", "SixteenNine", "Stretch");
         setting(sections, "display", "resolution", "2.5",
                 "1.0", "1.25", "1.5", "1.75", "2.0", "2.25", "2.5",
-                "2.75", "3.0", "3.25", "3.5");
+                "2.75", "3.0", "3.25", "3.5", "3.75", "4.0");
         setting(sections, "display", "smooth", "false", "true", "false");
         setting(sections, "display", "bottom-screen", "true", "true", "false");
         check("companion".equals(PageModels.valueIcon("display", "bottom-screen", "true"))

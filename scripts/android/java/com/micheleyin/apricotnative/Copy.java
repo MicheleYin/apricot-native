@@ -118,7 +118,7 @@ final class Copy {
   "smooth_start_log": "Hide a startup log cover when Apricot Native provides one. No separate log cover is shown yet.",
   "smooth_warm": "Hide the shader-preparation notice. Shader work still runs before play.",
   "smooth_skip": "Hide a graphics-driver notice when one is shown. Apricot Native has no separate in-game driver notice yet.",
-  "help.section_summary": "Shortcuts, Back behaviour, readiness, and logs",
+  "help.section_summary": "Controls, game builds, and logs",
   "about.section_summary": "Versions, credits, and what this app is built on",
   "advanced.section_summary": "Speed hacks for every game unless overridden",
   "gpu.install_driver": "Install a Vulkan driver zip (meta.json + libraryName .so), as Eden and other Android emulators use. Needed for Turnip and similar custom drivers when the backend is Vulkan.",
@@ -133,10 +133,11 @@ final class Copy {
   "popups_time": "How long each pop-up stays before it slides away.",
   "popups_size": "Text size of pop-up cards.",
   "popups_at_once": "How many pop-ups can show together before the rest wait.",
-  "help.shortcuts": "Open pause: Back / on-screen Menu, or hold Select+Start (see Controls › pause). R3: C-stick ↔ touch cursor (C-stick mode: L2=ZL, R2=ZR). FN+L1 (or L3+L1): swap screens. FN+R1 (or L3+R1): one big screen. FN+Select (or L3+Select): cycle D-pad job. In touch-cursor mode only: R2 touches, tap L2 swaps screens, hold L2+right stick tilts. Quit only from pause › Quit.",
-  "help.ready": "Ready games already have a pack. Build needed is a loose dump or an unfinished title — once a dump is built into a pack, only the pack cover stays (the original dump is not listed again). Settings › Library › Free up space can delete the dump file to reclaim storage.",
-  "help.back": "Back or controller B pops one sheet or page. Leave a running game from the pause menu Quit row — Back alone does not quit the game.",
-  "help.copy_logs": "Copy the latest game logs and Android exit details.",
+  "help.shortcuts": "Pause: Back/Menu, or hold Select+Start.\nC-stick mode: R3 toggles the cursor; L2/R2 act as ZL/ZR.\nFN (or L3) + L1 swaps screens; +R1 enlarges one; +Select changes the D-pad action.\nTouch mode: R2 taps; L2 swaps screens; hold L2 + right stick to tilt.\nQuit from pause › Quit.",
+  "help.ready": "Ready means the game has a built pack. Build needed means it still needs a build. After a successful build, only the pack is listed; Settings › Library › Free up space removes the original dump.",
+  "help.back": "Back / B returns one page. Quit a running game from pause › Quit.",
+  "help.save_report": "Choose where to save the latest diagnostic report.",
+  "help.share_report": "Open Android's share sheet with the latest diagnostic report.",
   "about.app": "AOT 3DS recompiler for Android handhelds. Packs, originals, and keys stay on this device.",
   "about.zakuro": "Runtime host in engine/ for AOT-recompiled titles (CPU helpers, GPU, services, filesystems). Fork of the Zakuro tree by fearkov. Name this version when sharing packs or comparing builds.",
   "about.recompiler": "Ahead-of-time recompiler in recompiler/. Fork of the 3dsrecomp tree by fearkov. Same workspace version as the Zakuro host crates in this tree.",
@@ -295,7 +296,7 @@ final class Copy {
         map.put("smooth_start_log", "Hide a startup log cover when Apricot Native provides one. No separate log cover is shown yet.");
         map.put("smooth_warm", "Hide the shader-preparation notice. Shader work still runs before play.");
         map.put("smooth_skip", "Hide a graphics-driver notice when one is shown. Apricot Native has no separate in-game driver notice yet.");
-        map.put("help.section_summary", "Shortcuts, Back behaviour, readiness, and logs");
+        map.put("help.section_summary", "Controls, game builds, and logs");
         map.put("about.section_summary", "Versions, credits, and what this app is built on");
         map.put("advanced.section_summary", "Speed hacks for every game unless overridden");
         map.put("gpu.install_driver", "Install a Vulkan driver zip (meta.json + libraryName .so), as Eden and other Android emulators use. Needed for Turnip and similar custom drivers when the backend is Vulkan.");
@@ -310,10 +311,11 @@ final class Copy {
         map.put("popups_time", "How long each pop-up stays before it slides away.");
         map.put("popups_size", "Text size of pop-up cards.");
         map.put("popups_at_once", "How many pop-ups can show together before the rest wait.");
-        map.put("help.shortcuts", "Open pause: Back / on-screen Menu, or hold Select+Start (see Controls › pause). R3: C-stick ↔ touch cursor (C-stick mode: L2=ZL, R2=ZR). FN+L1 (or L3+L1): swap screens. FN+R1 (or L3+R1): one big screen. FN+Select (or L3+Select): cycle D-pad job. In touch-cursor mode only: R2 touches, tap L2 swaps screens, hold L2+right stick tilts. Quit only from pause › Quit.");
-        map.put("help.ready", "Ready games already have a pack. Build needed is a loose dump or an unfinished title — once a dump is built into a pack, only the pack cover stays (the original dump is not listed again). Settings › Library › Free up space can delete the dump file to reclaim storage.");
-        map.put("help.back", "Back or controller B pops one sheet or page. Leave a running game from the pause menu Quit row — Back alone does not quit the game.");
-        map.put("help.copy_logs", "Copy the latest game logs and Android exit details.");
+        map.put("help.shortcuts", "Pause: Back/Menu, or hold Select+Start.\nC-stick mode: R3 toggles the cursor; L2/R2 act as ZL/ZR.\nFN (or L3) + L1 swaps screens; +R1 enlarges one; +Select changes the D-pad action.\nTouch mode: R2 taps; L2 swaps screens; hold L2 + right stick to tilt.\nQuit from pause › Quit.");
+        map.put("help.ready", "Ready means the game has a built pack. Build needed means it still needs a build. After a successful build, only the pack is listed; Settings › Library › Free up space removes the original dump.");
+        map.put("help.back", "Back / B returns one page. Quit a running game from pause › Quit.");
+        map.put("help.save_report", "Choose where to save the latest diagnostic report.");
+        map.put("help.share_report", "Open Android's share sheet with the latest diagnostic report.");
         map.put("about.app", "AOT 3DS recompiler for Android handhelds. Packs, originals, and keys stay on this device.");
         map.put("about.zakuro", "Runtime host in engine/ for AOT-recompiled titles (CPU helpers, GPU, services, filesystems). Fork of the Zakuro tree by fearkov. Name this version when sharing packs or comparing builds.");
         map.put("about.recompiler", "Ahead-of-time recompiler in recompiler/. Fork of the 3dsrecomp tree by fearkov. Same workspace version as the Zakuro host crates in this tree.");

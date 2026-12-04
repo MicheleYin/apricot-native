@@ -42,6 +42,8 @@ public final class HomeViewsTest {
                 "short viewport still fits the carousel cover");
         check(HomeViews.bigCover(HomeViews.CAROUSEL, 804, 390, false, 88) == 154,
                 "landscape carousel fits the available height");
+        check(HomeViews.bigCover(HomeViews.CAROUSEL, 400, 900, false, 88) == 136,
+                "landscape carousel matches Peanuts width fit");
         check(HomeViews.fitShelfCover(220, 260) == 204,
                 "shelf cover leaves room for its title and status");
         check(HomeViews.fitShelfCover(220, 0) == 220,

@@ -1025,9 +1025,6 @@ final class LibraryPage {
         selectedTitleView.setGravity(carousel ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
         shelfDetails.addView(selectedTitleView, PocketUi.fill());
         updateShelfDetails(next.games.get(selected));
-        if (!carousel) {
-            list.addView(shelfDetails, PocketUi.gapBottom(context, PocketUi.SPACE_2));
-        }
 
         shelf = new HomeShelf(context, carousel, index -> {
             if (index < 0 || index >= next.games.size()) return;
@@ -1040,9 +1037,7 @@ final class LibraryPage {
         shelf.setItems(tiles, ids, selected, PocketUi.dp(context, largeDp),
                 PocketUi.dp(context, smallDp), PocketUi.dp(context, carousel ? 16 : 14));
         list.addView(shelf, PocketUi.fill());
-        if (carousel) {
-            list.addView(shelfDetails, PocketUi.gapTop(context, PocketUi.SPACE_2));
-        }
+        list.addView(shelfDetails, PocketUi.gapTop(context, PocketUi.SPACE_2));
         HomeShelf renderedShelf = shelf;
         int renderedLargeDp = largeDp;
         list.getViewTreeObserver().addOnGlobalLayoutListener(

@@ -803,9 +803,11 @@ final class SettingsPage {
         name.setTextSize(17);
         tile.addView(name, PocketUi.gapTop(context, PocketUi.SPACE_3));
         String summary = section.summary.isEmpty() ? section.title : section.summary;
-        TextView line = PocketUi.small(context, summary);
+        TextView line = PocketUi.text(context, summary, 14,
+                PocketUi.mutedColor(context), 400);
         line.setMaxLines(4);
         line.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        line.setLineSpacing(PocketUi.dp(context, 2), 1.2f);
         tile.addView(line, PocketUi.gapTop(context, PocketUi.SPACE_1));
         tile.setClickable(true);
         tile.setFocusable(true);
@@ -966,16 +968,35 @@ final class SettingsPage {
             rowView = row.view;
         } else if (item instanceof PageModels.Action) {
             PageModels.Action action = (PageModels.Action) item;
-            PocketUi.Setting row = PocketUi.setting(context, icon, action.title, view ->
-                    callbacks.onAction(action.id)).chevron(context);
-            if (!action.description.isEmpty()) {
-                row.value(action.description);
-                indentSubmenuDescription(row);
+            if ("help".equals(section.id)) {
+                Button button = PocketUi.button(context, action.title,
+                        PocketUi.Kind.TONAL, view -> callbacks.onAction(action.id));
+                button.setMinimumHeight(PocketUi.dp(context, PocketUi.CONTROL_MIN));
+                button.setContentDescription(action.title
+                        + (action.description.isEmpty() ? "" : ". " + action.description));
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                int horizontal = PocketUi.dp(context, PocketUi.SPACE_2);
+                int top = PocketUi.dp(context,
+                        "save-report".equals(action.id) ? PocketUi.SPACE_2 : PocketUi.SPACE_1);
+                params.setMargins(horizontal, top, horizontal,
+                        PocketUi.dp(context, PocketUi.SPACE_1));
+                button.setLayoutParams(params);
+                button.setEnabled(action.enabled);
+                button.setAlpha(action.enabled ? 1f : 0.55f);
+                rowView = button;
+            } else {
+                PocketUi.Setting row = PocketUi.setting(context, icon, action.title, view ->
+                        callbacks.onAction(action.id)).chevron(context);
+                if (!action.description.isEmpty()) {
+                    row.value(action.description);
+                    indentSubmenuDescription(row);
+                }
+                row.view.setEnabled(action.enabled);
+                row.view.setAlpha(action.enabled ? 1f : 0.55f);
+                settingRows.put(key(section.id, item.id), row);
+                rowView = row.view;
             }
-            row.view.setEnabled(action.enabled);
-            row.view.setAlpha(action.enabled ? 1f : 0.55f);
-            settingRows.put(key(section.id, item.id), row);
-            rowView = row.view;
         } else {
             PageModels.Info info = (PageModels.Info) item;
             // Read-only, but focusable: Help / About (and other Info rows) must
@@ -984,6 +1005,7 @@ final class SettingsPage {
             PocketUi.Setting row = PocketUi.setting(context, icon, info.title, view -> { });
             if (!info.description.isEmpty()) {
                 row.value(info.description);
+                if ("help".equals(section.id)) styleHelpDescription(row);
                 indentSubmenuDescription(row);
             }
             row.view.setClickable(false);
@@ -1001,6 +1023,13 @@ final class SettingsPage {
     private void indentSubmenuDescription(PocketUi.Setting row) {
         if (!model.inlineSections) return;
         row.value.setPadding(PocketUi.dp(context, PocketUi.SPACE_2), 0, 0, 0);
+    }
+
+    private void styleHelpDescription(PocketUi.Setting row) {
+        row.value.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14.5f);
+        row.value.setTextColor(PocketUi.textColor(context));
+        row.value.setLineSpacing(PocketUi.dp(context, 2), 1.2f);
+        row.value.setMaxLines(6);
     }
 
     /**

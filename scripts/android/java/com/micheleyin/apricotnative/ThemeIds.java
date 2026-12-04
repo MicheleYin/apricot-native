@@ -7,13 +7,21 @@ package com.micheleyin.apricotnative;
 final class ThemeIds {
     static final String CLASSIC = "classic";
     static final String BLACK = "black";
+    static final String AURORA = "aurora";
     static final String PAPER = "paper";
     static final String CONTOURS = "contours";
+    static final String HORIZON = "horizon";
+    static final String MONO = "mono";
+    static final String FROST = "frost";
+    static final String IRIDESCENT = "iridescent";
     static final String GAMEART = "gameart";
     static final String CUSTOM = "custom";
 
-    /** Theme page order (Wave 3C). */
-    static final String[] ALL = {CLASSIC, BLACK, PAPER, CONTOURS, GAMEART, CUSTOM};
+    /** Theme page order. */
+    static final String[] ALL = {
+            CLASSIC, BLACK, AURORA, CONTOURS, HORIZON, PAPER, MONO, FROST,
+            IRIDESCENT, GAMEART, CUSTOM
+    };
 
     enum Role {
         BG("anBg"),
@@ -50,8 +58,13 @@ final class ThemeIds {
     static String name(String k) {
         switch (known(k)) {
             case BLACK: return "Black";
+            case AURORA: return "Aurora";
             case PAPER: return "Paper";
             case CONTOURS: return "Contours";
+            case HORIZON: return "Horizon";
+            case MONO: return "Monochrome";
+            case FROST: return "Liquid frost";
+            case IRIDESCENT: return "Iridescent";
             case GAMEART: return "Game art";
             case CUSTOM: return "Custom";
             default: return "Classic";
@@ -61,8 +74,13 @@ final class ThemeIds {
     static String line(String k) {
         switch (known(k)) {
             case BLACK: return "True black, and nothing moves.";
+            case AURORA: return "A quiet northern glow over deep teal.";
             case PAPER: return "Light and calm, the same day and night.";
             case CONTOURS: return "The lines of a map, standing still.";
+            case HORIZON: return "A warm horizon under a plum evening sky.";
+            case MONO: return "A calm monochrome palette, from ink to frost.";
+            case FROST: return "Cool blue glass and a soft, frosted light.";
+            case IRIDESCENT: return "Lilac and cyan over a deep, prismatic night.";
             case GAMEART: return "The game you are on fills both screens, softly blurred.";
             case CUSTOM: return "Your own colour, with your accent.";
             default:
@@ -73,8 +91,13 @@ final class ThemeIds {
     static String styleName(String k) {
         switch (known(k)) {
             case BLACK: return "Black";
+            case AURORA: return "Aurora";
             case PAPER: return "Paper";
             case CONTOURS: return "Contours";
+            case HORIZON: return "Horizon";
+            case MONO: return "Monochrome";
+            case FROST: return "Frost";
+            case IRIDESCENT: return "Iridescent";
             case GAMEART: return "GameArt";
             case CUSTOM: return "Custom";
             default: return "Classic";
@@ -82,13 +105,13 @@ final class ThemeIds {
     }
 
     static boolean forcesLight(String k) {
-        return PAPER.equals(known(k));
+        k = known(k);
+        return PAPER.equals(k) || FROST.equals(k);
     }
 
     static boolean paintsBackdrop(String k) {
         k = known(k);
-        return BLACK.equals(k) || PAPER.equals(k) || CONTOURS.equals(k)
-                || GAMEART.equals(k) || CUSTOM.equals(k);
+        return !CLASSIC.equals(k);
     }
 
     /** Themes that need Choreographer frames for Backdrop. */
@@ -104,8 +127,13 @@ final class ThemeIds {
         if (role == null) return dark ? 0xFFF5F1EA : 0xFF14110F;
         String k = known(themeKey);
         if (BLACK.equals(k)) return black(role);
+        if (AURORA.equals(k)) return aurora(role);
         if (PAPER.equals(k)) return paper(role);
         if (CONTOURS.equals(k)) return contours(role);
+        if (HORIZON.equals(k)) return horizon(role);
+        if (MONO.equals(k)) return mono(role);
+        if (FROST.equals(k)) return frost(role);
+        if (IRIDESCENT.equals(k)) return iridescent(role);
         if (GAMEART.equals(k) || CUSTOM.equals(k)) return gameart(role);
         return orchard(role, dark);
     }
@@ -152,6 +180,27 @@ final class ThemeIds {
         }
     }
 
+    private static int aurora(Role role) {
+        switch (role) {
+            case BG: return 0xFF071219;
+            case CARD: return 0xFF0F1F27;
+            case CARD_STROKE: return 0xFF1C333D;
+            case TINT: return 0xFF163039;
+            case BANANA: return 0xFFB9A4FF;
+            case BANANA_DEEP: return 0xFF9A80F5;
+            case ON_BANANA: return 0xFF1A0F3D;
+            case TEXT: return 0xFFE7F3F2;
+            case TEXT_2: return 0xFF9DBAB7;
+            case ACCENT: return 0xFFB9A4FF;
+            case LEAF: return 0xFF74E0AE;
+            case ON_LEAF: return 0xFF05261A;
+            case DANGER: return 0xFFFF8F85;
+            case DANGER_TINT: return 0xFF3A1A1C;
+            case WARN_TINT: return 0xFF2E2A14;
+            default: return 0xFFE7F3F2;
+        }
+    }
+
     private static int paper(Role role) {
         switch (role) {
             case BG: return 0xFFF5F2EA;
@@ -191,6 +240,90 @@ final class ThemeIds {
             case DANGER_TINT: return 0xFF3A1D1B;
             case WARN_TINT: return 0xFF352A18;
             default: return 0xFFECEFEA;
+        }
+    }
+
+    private static int horizon(Role role) {
+        switch (role) {
+            case BG: return 0xFF1B1230;
+            case CARD: return 0xFF22172F;
+            case CARD_STROKE: return 0xFF3A2A4A;
+            case TINT: return 0xFF31233F;
+            case BANANA: return 0xFFFFB36B;
+            case BANANA_DEEP: return 0xFFF5934A;
+            case ON_BANANA: return 0xFF3A1A05;
+            case TEXT: return 0xFFFBF0F2;
+            case TEXT_2: return 0xFFCDB0C2;
+            case ACCENT: return 0xFFFFB36B;
+            case LEAF: return 0xFF8EDDB0;
+            case ON_LEAF: return 0xFF0E2619;
+            case DANGER: return 0xFFFF8A8A;
+            case DANGER_TINT: return 0xFF3E1A22;
+            case WARN_TINT: return 0xFF3A2A17;
+            default: return 0xFFFBF0F2;
+        }
+    }
+
+    private static int mono(Role role) {
+        switch (role) {
+            case BG: return 0xFF111111;
+            case CARD: return 0xFF1B1B1B;
+            case CARD_STROKE: return 0xFF2E2E2E;
+            case TINT: return 0xFF262626;
+            case BANANA: return 0xFFEDEDED;
+            case BANANA_DEEP: return 0xFFCFCFCF;
+            case ON_BANANA: return 0xFF111111;
+            case TEXT: return 0xFFF2F2F2;
+            case TEXT_2: return 0xFFA8A8A8;
+            case ACCENT: return 0xFFEDEDED;
+            case LEAF: return 0xFFD4D4D4;
+            case ON_LEAF: return 0xFF111111;
+            case DANGER: return 0xFFE6E6E6;
+            case DANGER_TINT: return 0xFF3A3A3A;
+            case WARN_TINT: return 0xFF303030;
+            default: return 0xFFF2F2F2;
+        }
+    }
+
+    private static int frost(Role role) {
+        switch (role) {
+            case BG: return 0xFFE6EEF5;
+            case CARD: return 0xFFF8FBFD;
+            case CARD_STROKE: return 0xFFD2DEE8;
+            case TINT: return 0xFFE2EBF2;
+            case BANANA: return 0xFF2C6CAA;
+            case BANANA_DEEP: return 0xFF235889;
+            case ON_BANANA: return 0xFFFFFFFF;
+            case TEXT: return 0xFF13202D;
+            case TEXT_2: return 0xFF4C5D6E;
+            case ACCENT: return 0xFF2C6CAA;
+            case LEAF: return 0xFF2E7A4E;
+            case ON_LEAF: return 0xFFFFFFFF;
+            case DANGER: return 0xFFB3261E;
+            case DANGER_TINT: return 0xFFF6DEDC;
+            case WARN_TINT: return 0xFFF2E7C6;
+            default: return 0xFF13202D;
+        }
+    }
+
+    private static int iridescent(Role role) {
+        switch (role) {
+            case BG: return 0xFF0E0B16;
+            case CARD: return 0xFF17131F;
+            case CARD_STROKE: return 0xFF2C2538;
+            case TINT: return 0xFF221C2E;
+            case BANANA: return 0xFFF0A8E8;
+            case BANANA_DEEP: return 0xFFD985D0;
+            case ON_BANANA: return 0xFF2A0A28;
+            case TEXT: return 0xFFF5F0FA;
+            case TEXT_2: return 0xFFB9AFC8;
+            case ACCENT: return 0xFF8FE3E0;
+            case LEAF: return 0xFF9BE8B4;
+            case ON_LEAF: return 0xFF0B2616;
+            case DANGER: return 0xFFFF8F8F;
+            case DANGER_TINT: return 0xFF3A1820;
+            case WARN_TINT: return 0xFF2F2A16;
+            default: return 0xFFF5F0FA;
         }
     }
 
