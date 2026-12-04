@@ -55,13 +55,18 @@ final class BuildsPage {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         tabs = PocketUi.row(context);
         tabs.setGravity(Gravity.CENTER_VERTICAL);
-        root.addView(tabs);
         scroll = new ScrollView(context);
         scroll.setFillViewport(true);
         scroll.setFocusable(false);
         body = new LinearLayout(context);
         body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(0, PocketUi.dp(context, PocketUi.SPACE_2), 0, 0);
+        body.addView(PocketUi.header(context,
+                PocketUi.back(context, view -> {
+                    if (host != null) host.onClose();
+                }), "Builds", null));
+        LinearLayout.LayoutParams tabsParams = PocketUi.wrap();
+        tabsParams.topMargin = PocketUi.dp(context, PocketUi.SPACE_2);
+        body.addView(tabs, tabsParams);
         scroll.addView(body);
         root.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
@@ -84,7 +89,9 @@ final class BuildsPage {
     /** Full rebuild of tabs + body. */
     void render() {
         paintTabs();
-        body.removeAllViews();
+        if (body.getChildCount() > 2) {
+            body.removeViews(2, body.getChildCount() - 2);
+        }
         livePercent = null;
         liveDetail = null;
         liveEta = null;

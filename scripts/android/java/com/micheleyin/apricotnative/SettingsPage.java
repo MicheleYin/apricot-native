@@ -196,6 +196,11 @@ final class SettingsPage {
             } else {
                 LinearLayout tools = PocketUi.row(context);
                 tools.setGravity(Gravity.CENTER_VERTICAL);
+                if (model.hubNavigation && shell == SettingsShell.Mode.HUB) {
+                    tools.addView(PocketUi.back(context, view -> {
+                        if (callbacks != null) callbacks.onBack();
+                    }), settingsIconParams());
+                }
                 LinearLayout titles = new LinearLayout(context);
                 titles.setOrientation(LinearLayout.VERTICAL);
                 TextView title = PocketUi.heading(context,
