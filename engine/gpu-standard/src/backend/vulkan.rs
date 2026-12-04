@@ -128,9 +128,16 @@ pub struct VulkanPresenter {
     filter: ScreenFilter,
     integer: bool,
     stereo: Stereo,
+    /// exact panel rectangles supplied by Apricot's existing layout engine
+    custom_areas: Option<[Option<Viewport>; 2]>,
     /// set when the swapchain no longer matches the window
     stale: bool,
 }
+
+// Vulkan host objects are not tied to the thread that created them. The
+// Android host serializes every access through its presenter mutex; the
+// mapped pointer remains valid when the presenter is moved between threads.
+unsafe impl Send for VulkanPresenter {}
 
 impl VulkanPresenter {
     pub fn new(
@@ -407,6 +414,7 @@ impl VulkanPresenter {
             filter: ScreenFilter::default(),
             integer: false,
             stereo: Stereo::default(),
+            custom_areas: None,
             stale: false,
         };
 
@@ -763,8 +771,23 @@ impl VulkanPresenter {
                     Some((self.gpu_sets[self.frame][index], [x, y, width, height, left, top, right, bottom]))
                 }
             };
-            let places = place(self.extent.width, self.extent.height, self.arrangement, self.orientation, self.top_width, self.integer, self.stereo, right);
-            for (viewport, shown) in places {
+            let custom_places = self.custom_areas.map(|areas| {
+                [
+                    areas[0].map(|viewport| (viewport, Shown::Top)),
+                    areas[1].map(|viewport| (viewport, Shown::Bottom)),
+                ]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+            });
+            let default_places;
+            let places = if let Some(places) = custom_places.as_ref() {
+                places.as_slice()
+            } else {
+                default_places = place(self.extent.width, self.extent.height, self.arrangement, self.orientation, self.top_width, self.integer, self.stereo, right);
+                default_places.as_slice()
+            };
+            for &(viewport, shown) in places {
                 let index = match shown {
                     Shown::Top | Shown::Both => 0,
                     Shown::Bottom => 1,
@@ -961,6 +984,24 @@ impl Presenter for VulkanPresenter {
 
     fn set_stereo(&mut self, stereo: Stereo) {
         self.stereo = stereo;
+    }
+}
+
+impl VulkanPresenter {
+    /// presents Apricot's already-laid-out screen rectangles rather than
+    /// deriving a second layout from the presenter's generic settings.
+    pub fn present_areas(
+        &mut self,
+        top: ScreenImage<'_>,
+        bottom: ScreenImage<'_>,
+        overlay: &Overlay,
+        areas: [Option<Viewport>; 2],
+    ) -> Result<(), PresentError> {
+        self.custom_areas = Some(areas);
+        let empty = ScreenImage { width: 0, height: 0, pixels: &[], gpu: None };
+        let result = <Self as Presenter>::present(self, top, bottom, empty, overlay);
+        self.custom_areas = None;
+        result
     }
 }
 

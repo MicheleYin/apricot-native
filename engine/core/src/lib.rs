@@ -3,6 +3,7 @@
 
 pub mod cro;
 pub mod dual;
+pub mod graphics;
 pub mod hints;
 pub mod kernel;
 pub mod loader;
@@ -19,7 +20,8 @@ use zakuro_common::memory_map::*;
 use zakuro_common::ConsoleModel;
 use zakuro_cpu::{Cpu, Exit};
 use zakuro_fs::Title;
-use zakuro_gpu::{Gpu, GpuMemory, Renderer, SoftwareRenderer};
+use graphics::{Backend as GraphicsBackend, Gpu, Renderer};
+use zakuro_gpu::GpuMemory;
 
 use kernel::thread::{ThreadId, WaitResult, WaitSyscall, THREAD_EXIT_MAGIC};
 use kernel::Kernel;
@@ -52,6 +54,10 @@ pub struct Config {
     pub data_dir: Option<std::path::PathBuf>,
     /// draw on the host's GPU through OpenGL ES, when there is one that can.
     pub hardware_renderer: bool,
+    /// host GPU API selected by the frontend.
+    pub gpu_backend: GraphicsBackend,
+    /// the presenter's Vulkan device, when it can be shared with the renderer.
+    pub vulkan_device: Option<std::sync::Arc<zakuro_gpu_standard::SharedDevice>>,
     /// with hardware_renderer, the host's GPU only showing the screens, the
     /// software rasterizer drawing them.
     pub software_draws: bool,
@@ -77,6 +83,8 @@ impl Default for Config {
             find_recompiled: false,
             data_dir: None,
             hardware_renderer: false,
+            gpu_backend: GraphicsBackend::Gles,
+            vulkan_device: None,
             software_draws: false,
             resolution: 1.0,
             clock: None,
@@ -118,7 +126,7 @@ pub struct System {
     pub kernel: Kernel,
     pub services: ServiceState,
     pub gpu: Gpu,
-    pub renderer: Box<dyn Renderer>,
+    pub renderer: Renderer,
     pub title: Option<Title>,
     /// Baked title update (`update.cia` beside the pack), when present.
     pub title_update: Option<zakuro_fs::TitleUpdate>,
@@ -136,7 +144,7 @@ pub struct System {
     pub realtime_gpu: bool,
     /// the scaled picture each screen had at the last presentation, which
     /// goes up at the next, once the GPU had a frame's time to draw it.
-    showing: [Option<zakuro_gpu::ScreenRef>; 2],
+    showing: [Option<graphics::ScreenRef>; 2],
     /// the panel's layout, cursor, blanking, filtering and overlay at the
     /// last presentation, and the presentations since one was made whether
     /// anything changed or not.
@@ -225,13 +233,14 @@ impl System {
         if let Some(dir) = &config.data_dir {
             services.fs.user_dir = dir.join("user");
         }
+        let gpu_backend = config.gpu_backend;
         System {
             cpu: Box::new(Cpu::new()),
             memory: Memory::new(config.new3ds, app_bytes).with_linear_base(linear_heap_base(config.new3ds)),
             kernel: Kernel::new(0, memory::MemoryRegion::Application, linear_heap_base(config.new3ds)),
             services,
-            gpu: Gpu::new(),
-            renderer: Box::new(SoftwareRenderer::default()),
+            gpu: Gpu::new(gpu_backend),
+            renderer: Renderer::software(gpu_backend),
             title: None,
             title_update: None,
             config,
@@ -884,7 +893,11 @@ impl System {
         }
         // a core gets a thread of its own once the title has one there
         for core in [1, 2] {
-            if dual::enabled(core) && !dual::active(core) && self.kernel.core_used(core as i32) {
+            if !self.gpu.draws_on_gpu()
+                && dual::enabled(core)
+                && !dual::active(core)
+                && self.kernel.core_used(core as i32)
+            {
                 dual::start(self, core);
             }
         }
@@ -945,6 +958,10 @@ impl System {
     /// mixes the DSP's frames on a thread of its own from here on, as the
     /// console's DSP mixes beside its CPU.
     pub fn enable_async_sound(&mut self) {
+        if self.gpu.draws_on_gpu() {
+            log::info!("switch: sound thread off while Vulkan PICA rendering uses guest memory synchronously");
+            return;
+        }
         services::dsp::start_sound_thread(&mut self.services.dsp);
     }
 
@@ -971,6 +988,10 @@ impl System {
     /// going on while it draws and hearing that the work finished once it
     /// did, as on the console.
     pub fn enable_async_gpu(&mut self) {
+        if self.gpu.draws_on_gpu() {
+            log::info!("switch: GPU thread off while Vulkan PICA rendering uses guest memory synchronously");
+            return;
+        }
         if self.gpu_queue.is_some() {
             return;
         }
@@ -989,17 +1010,43 @@ impl System {
 
     /// does GPU work, on the GPU thread when there is one, then raises its
     /// interrupts.
-    fn gpu_work(&mut self, interrupts: &[services::gsp::InterruptId], work: impl FnOnce(&mut Gpu, &mut dyn Renderer, &mut GuestMemory) + 'static) {
+    fn gpu_work(
+        &mut self,
+        interrupts: &[services::gsp::InterruptId],
+        work: impl FnOnce(&mut Gpu, &mut Renderer, &mut GuestMemory) + 'static,
+    ) {
         let linear_base = self.kernel.linear_base;
+        if self.gpu.draws_on_gpu() {
+            self.wait_gpu();
+            let mut guest = GuestMemory {
+                linear_base,
+                memory: &mut self.memory,
+                writes: 0,
+            };
+            work(&mut self.gpu, &mut self.renderer, &mut guest);
+            let flushed = self.gpu.flush_memory(&mut guest);
+            drop(guest);
+            if let Err(error) = flushed {
+                log::error!(
+                    "Vulkan could not synchronize rendered surfaces with guest memory: {error}"
+                );
+                self.broke = true;
+                return;
+            }
+            for &interrupt in interrupts {
+                services::gsp::signal_interrupt(self, interrupt);
+            }
+            return;
+        }
         let Some(queue) = &self.gpu_queue else {
-            let mut guest = GuestMemory { linear_base, memory: &mut self.memory };
-            work(&mut self.gpu, self.renderer.as_mut(), &mut guest);
+            let mut guest = GuestMemory { linear_base, memory: &mut self.memory, writes: 0 };
+            work(&mut self.gpu, &mut self.renderer, &mut guest);
             for &interrupt in interrupts {
                 services::gsp::signal_interrupt(self, interrupt);
             }
             return;
         };
-        let parts = Shared((&mut self.gpu as *mut Gpu, self.renderer.as_mut() as *mut dyn Renderer, &mut self.memory as *mut Memory));
+        let parts = Shared((&mut self.gpu as *mut Gpu, &mut self.renderer as *mut Renderer, &mut self.memory as *mut Memory));
         let interrupts = interrupts.to_vec();
         let (pending, done, finished, waiter) = (queue.pending.clone(), queue.done.clone(), queue.finished.clone(), queue.waiter.clone());
         pending.fetch_add(1, Ordering::AcqRel);
@@ -1011,7 +1058,7 @@ impl System {
             // queue is empty, wait_gpu sees to that, and the memory is the
             // console's, which the title shares with the GPU as on hardware
             unsafe {
-                let mut guest = GuestMemory { linear_base, memory: &mut *memory };
+                let mut guest = GuestMemory { linear_base, memory: &mut *memory, writes: 0 };
                 (work.0)(&mut *gpu, &mut *renderer, &mut guest);
             }
             if !interrupts.is_empty() {
@@ -1027,6 +1074,19 @@ impl System {
 
     /// lets the GPU's threads finish, for the process to end.
     pub fn stop_gpu(&mut self) {
+        if self.gpu.draws_on_gpu() {
+            self.gpu_work(&[], |gpu, _, memory| {
+                if let Err(error) = gpu.flush_memory(memory) {
+                    log::error!(
+                        "Vulkan could not synchronize rendered surfaces before shutdown: {error}"
+                    );
+                    return;
+                }
+                gpu.stop_hardware();
+            });
+            self.wait_gpu();
+            return;
+        }
         self.gpu_work(&[], |gpu, _, _| gpu.stop_hardware());
         self.wait_gpu();
     }
@@ -1078,40 +1138,40 @@ impl System {
     /// draws the bottom screen with every picture while it changes, rather
     /// than every other one.
     pub fn set_bottom_full_rate(&mut self, full: bool) {
-        self.gpu_work(&[], move |gpu, _, _| gpu.bottom_full_rate = full);
+        self.gpu_work(&[], move |gpu, _, _| gpu.set_bottom_full_rate(full));
     }
 
     pub fn set_skip_bottom(&mut self, skip: bool) {
-        self.gpu_work(&[], move |gpu, _, _| gpu.skip_bottom = skip);
+        self.gpu_work(&[], move |gpu, _, _| gpu.set_skip_bottom(skip));
     }
 
     pub fn set_skip_right_eye(&mut self, skip: bool) {
-        self.gpu_work(&[], move |gpu, _, _| gpu.skip_right_eye = skip);
+        self.gpu_work(&[], move |gpu, _, _| gpu.set_skip_right_eye(skip));
     }
 
     /// how many display transfers the GPU did, which grows with each new
     /// picture.
     pub fn transfers(&mut self) -> u64 {
         self.wait_gpu();
-        self.gpu.transfers
+        self.gpu.transfers()
     }
 
     /// how many pictures the title finished for the top screen.
     pub fn top_pictures(&mut self) -> u64 {
         self.wait_gpu();
-        self.gpu.top_pictures
+        self.gpu.top_pictures()
     }
 
     /// how many bottom screen pictures were drawn.
     pub fn bottom_pictures(&mut self) -> u64 {
         self.wait_gpu();
-        self.gpu.bottom_pictures
+        self.gpu.bottom_pictures()
     }
 
     /// how many times the panel showed the screens.
     pub fn shown(&mut self) -> u64 {
         self.wait_gpu();
-        self.gpu.shown
+        self.gpu.shown()
     }
 
     pub fn gpu_read_register(&mut self, offset: u32) -> u32 {
@@ -1165,6 +1225,7 @@ impl System {
         let mut guest = GuestMemory {
             linear_base,
             memory: &mut self.memory,
+            writes: 0,
         };
         self.gpu.sync_memory_for(&mut guest, addr, len, from);
     }
@@ -1175,7 +1236,7 @@ impl System {
         count_sync(from);
         self.wait_gpu();
         let linear_base = self.kernel.linear_base;
-        let mut guest = GuestMemory { linear_base, memory: &mut self.memory };
+        let mut guest = GuestMemory { linear_base, memory: &mut self.memory, writes: 0 };
         self.gpu.before_overwrite(&mut guest, addr, len);
     }
 
@@ -1188,7 +1249,7 @@ impl System {
         self.memory.read_bytes(source, &mut data);
         self.memory.write_bytes(dest, &data);
         // a title may copy its picture into a screen's buffer this way
-        self.gpu.pictures += 1;
+        self.gpu.note_picture();
         services::gsp::signal_interrupt(self, services::gsp::InterruptId::Dma);
     }
 
@@ -1237,8 +1298,8 @@ impl System {
     /// the nine words gsp::ImportDisplayCaptureInfo returns.
     pub fn display_capture_info(&mut self) -> [u32; 9] {
         self.wait_gpu();
-        let top = self.gpu.framebuffers[0];
-        let bottom = self.gpu.framebuffers[1];
+        let top = self.gpu.framebuffer(0);
+        let bottom = self.gpu.framebuffer(1);
         [
             top.address_left(),
             top.address_right(),
@@ -1291,8 +1352,8 @@ impl System {
 
     /// the picture the host's GPU drew for a screen, when it is still what
     /// the screen shows.
-    fn screen_ref(&mut self, screen: zakuro_common::Screen) -> Option<zakuro_gpu::ScreenRef> {
-        let mut guest = GuestMemory { linear_base: self.kernel.linear_base, memory: &mut self.memory };
+    fn screen_ref(&mut self, screen: zakuro_common::Screen) -> Option<graphics::ScreenRef> {
+        let mut guest = GuestMemory { linear_base: self.kernel.linear_base, memory: &mut self.memory, writes: 0 };
         screen_ref(&mut self.gpu, &mut guest, screen, self.lcd_force_black)
     }
 
@@ -1332,14 +1393,13 @@ impl System {
                 return;
             }
             gpu.presented = state;
-            gpu.shown += 1;
             let frames = frame.saturating_sub(std::mem::replace(&mut gpu.presented_frame, frame)).min(2) as u32;
             let mut shown = [None, None];
             for (index, screen) in [zakuro_common::Screen::Top, zakuro_common::Screen::Bottom].into_iter().enumerate() {
                 let Some(area) = areas[index] else { continue };
-                let image = match screen_ref(gpu, guest, screen, black) {
-                    Some(found) => zakuro_gpu::PanelImage::Gpu(found),
-                    None => zakuro_gpu::PanelImage::Pixels(screen_pixels(gpu, guest, screen, black), screen.width(), screen.height()),
+                let image = match (gpu.backend(), screen_ref(gpu, guest, screen, black)) {
+                    (GraphicsBackend::Gles, Some(graphics::ScreenRef::Gles(found))) => zakuro_gpu::PanelImage::Gpu(found),
+                    _ => zakuro_gpu::PanelImage::Pixels(screen_pixels(gpu, guest, screen, black), screen.width(), screen.height()),
                 };
                 shown[index] = Some((image, area));
             }
@@ -1355,7 +1415,7 @@ impl System {
     /// reads one screen into a straight RGBA8 buffer for presentation.
     pub fn read_screen(&mut self, screen: zakuro_common::Screen) -> Vec<u8> {
         self.wait_gpu();
-        let mut guest = GuestMemory { linear_base: self.kernel.linear_base, memory: &mut self.memory };
+        let mut guest = GuestMemory { linear_base: self.kernel.linear_base, memory: &mut self.memory, writes: 0 };
         screen_pixels(&mut self.gpu, &mut guest, screen, self.lcd_force_black)
     }
 
@@ -1366,10 +1426,10 @@ impl System {
             self.frames,
             self.kernel.live_thread_count(),
             self.cro.len(),
-            self.gpu.draw_calls,
-            self.gpu.transfers,
-            self.gpu.fills,
-            self.gpu.busy,
+            self.gpu.draw_calls(),
+            self.gpu.transfers(),
+            self.gpu.fills(),
+            self.gpu.busy(),
         );
         if let Some(library) = &self.recompiled {
             // the fallbacks ran inside recompiled code, which counted them
@@ -1385,6 +1445,7 @@ impl System {
 struct GuestMemory<'a> {
     memory: &'a mut Memory,
     linear_base: u32,
+    writes: u64,
 }
 
 impl GpuMemory for GuestMemory<'_> {
@@ -1393,6 +1454,7 @@ impl GpuMemory for GuestMemory<'_> {
     }
 
     fn write(&mut self, addr: u32, data: &[u8]) {
+        self.writes = self.writes.wrapping_add(1);
         self.memory.write_bytes_quiet(addr, data);
     }
 
@@ -1416,13 +1478,61 @@ impl GpuMemory for GuestMemory<'_> {
         } else {
             return None;
         };
-        self.memory.phys.host_slice_mut(physical, u32::try_from(len).ok()?)
+        let slice = self.memory.phys.host_slice_mut(physical, u32::try_from(len).ok()?);
+        if slice.is_some() {
+            self.writes = self.writes.wrapping_add(1);
+        }
+        slice
     }
 
     fn translate(&self, paddr: u32) -> u32 {
         // GX commands name the linear heap by its virtual address, which a
         // New 3DS has past physical FCRAM, the rest of the GPU's addresses
         // are physical
+        if (FCRAM_PADDR..FCRAM_PADDR + FCRAM_SIZE_NEW3DS).contains(&paddr) {
+            self.linear_base + (paddr - FCRAM_PADDR)
+        } else if (VRAM_PADDR..VRAM_PADDR + VRAM_SIZE).contains(&paddr) {
+            VRAM_VADDR + (paddr - VRAM_PADDR)
+        } else {
+            paddr
+        }
+    }
+}
+
+impl zakuro_gpu_standard::GpuMemory for GuestMemory<'_> {
+    fn read(&mut self, addr: u32, out: &mut [u8]) {
+        self.memory.read_bytes_quiet(addr, out);
+    }
+
+    fn write(&mut self, addr: u32, data: &[u8]) {
+        self.writes = self.writes.wrapping_add(1);
+        self.memory.write_bytes_quiet(addr, data);
+    }
+
+    fn slice(&mut self, addr: u32, len: usize) -> Option<&[u8]> {
+        zakuro_gpu_standard::GpuMemory::slice_mut(self, addr, len).map(|slice| &*slice)
+    }
+
+    fn slice_mut(&mut self, addr: u32, len: usize) -> Option<&mut [u8]> {
+        let physical = if (VRAM_VADDR..VRAM_VADDR + VRAM_SIZE).contains(&addr) {
+            VRAM_PADDR + (addr - VRAM_VADDR)
+        } else if addr >= self.linear_base && addr - self.linear_base < FCRAM_SIZE_NEW3DS {
+            FCRAM_PADDR + (addr - self.linear_base)
+        } else {
+            return None;
+        };
+        let slice = self.memory.phys.host_slice_mut(physical, u32::try_from(len).ok()?);
+        if slice.is_some() {
+            self.writes = self.writes.wrapping_add(1);
+        }
+        slice
+    }
+
+    fn writes(&self) -> Option<u64> {
+        Some(self.writes)
+    }
+
+    fn translate(&self, paddr: u32) -> u32 {
         if (FCRAM_PADDR..FCRAM_PADDR + FCRAM_SIZE_NEW3DS).contains(&paddr) {
             self.linear_base + (paddr - FCRAM_PADDR)
         } else if (VRAM_PADDR..VRAM_PADDR + VRAM_SIZE).contains(&paddr) {
@@ -1483,13 +1593,13 @@ fn grow(pixels: &[u8], width: u32, scale: u32) -> Vec<u8> {
 
 /// the picture the host's GPU drew for a screen, when it is still what the
 /// screen shows.
-fn screen_ref(gpu: &mut Gpu, guest: &mut GuestMemory, screen: zakuro_common::Screen, black: bool) -> Option<zakuro_gpu::ScreenRef> {
+fn screen_ref(gpu: &mut Gpu, guest: &mut GuestMemory, screen: zakuro_common::Screen, black: bool) -> Option<graphics::ScreenRef> {
     let (width, height) = (screen.width(), screen.height());
     let index = match screen {
         zakuro_common::Screen::Top => 0,
         zakuro_common::Screen::Bottom => 1,
     };
-    let config = gpu.framebuffers[index];
+    let config = gpu.framebuffer(index);
     let address = gpu.shown_address(index);
     let format = config.color_format();
     let bpp = format.bytes_per_pixel() as u32;
@@ -1521,7 +1631,7 @@ fn screen_pixels(gpu: &mut Gpu, guest: &mut GuestMemory, screen: zakuro_common::
         zakuro_common::Screen::Top => 0,
         zakuro_common::Screen::Bottom => 1,
     };
-    let config = gpu.framebuffers[index];
+    let config = gpu.framebuffer(index);
     let width = screen.width();
     let height = screen.height();
     let mut out = vec![0u8; (width * height * 4) as usize];

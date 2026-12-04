@@ -27,6 +27,7 @@ zakuro-common = { path = "engine/common" }
 zakuro-fs     = { path = "engine/fs" }
 zakuro-cpu    = { path = "engine/cpu" }
 zakuro-gpu    = { path = "engine/gpu" }
+zakuro-gpu-standard = { path = "engine/gpu-standard", default-features = false, features = ["vulkan"] }
 zakuro-core   = { path = "engine/core" }
 recomp-abi    = { path = "recompiler/abi" }
 

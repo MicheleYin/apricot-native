@@ -164,20 +164,57 @@ pub fn load(path: impl AsRef<std::path::Path>, mut config: Config) -> Result<Sys
     }
 
     if system.config.hardware_renderer && system.config.software_draws {
-        match system.gpu.enable_panel() {
-            Ok(()) => log::info!("switch: drawing in software, the screens shown through OpenGL ES"),
-            Err(error) => log::warn!("{error}, drawing in software with no panel"),
+        if let Err(error) = system.gpu.enable_panel() {
+            if switch_to_gles(&mut system, &error) {
+                match system.gpu.enable_panel() {
+                    Ok(()) => log::warn!("Vulkan presentation failed ({error}); falling back to the GLES presenter"),
+                    Err(fallback) => log::error!("Vulkan presentation failed ({error}); GLES fallback also failed: {fallback}"),
+                }
+            } else {
+                log::warn!("{error}, drawing in software with no panel");
+            }
+        } else {
+            log::info!("switch: drawing in software, screens shown by the selected presenter");
         }
     } else if system.config.hardware_renderer {
-        match system.gpu.enable_hardware_renderer(system.config.resolution) {
-            Ok(name) => log::info!("drawing on {name} through OpenGL ES"),
-            Err(error) => log::warn!("{error}, drawing in software"),
+        let title_id = system.title.as_ref().map(|title| title.program_id());
+        match system.gpu.enable_hardware_renderer(
+            system.config.resolution,
+            system.config.vulkan_device.clone(),
+            title_id,
+        ) {
+            Ok(name) => log::info!("drawing on {name} through {:?}", system.config.gpu_backend),
+            Err(error) => {
+                if switch_to_gles(&mut system, &error) {
+                    match system.gpu.enable_hardware_renderer(system.config.resolution, None, title_id) {
+                        Ok(name) => log::warn!("Vulkan renderer failed ({error}); falling back to GLES on {name}"),
+                        Err(fallback) => log::error!("Vulkan renderer failed ({error}); GLES fallback also failed: {fallback}; drawing in software"),
+                    }
+                } else {
+                    log::warn!("{error}, drawing in software");
+                }
+            }
         }
     }
 
     system.title = Some(title);
     system.title_update = title_update;
     Ok(system)
+}
+
+fn switch_to_gles(system: &mut System, reason: &str) -> bool {
+    if system.config.gpu_backend != crate::graphics::Backend::Vulkan {
+        return false;
+    }
+    log::warn!("Vulkan initialization failed ({reason}); selecting GLES fallback");
+    #[cfg(target_os = "android")]
+    crate::graphics::deactivate_android_vulkan();
+    system.wait_gpu();
+    system.gpu = crate::graphics::Gpu::new(crate::graphics::Backend::Gles);
+    system.renderer = crate::graphics::Renderer::software(crate::graphics::Backend::Gles);
+    system.config.gpu_backend = crate::graphics::Backend::Gles;
+    system.config.vulkan_device = None;
+    true
 }
 
 /// the library 3dsrecomp build installed for the title, when the system is

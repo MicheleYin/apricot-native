@@ -406,6 +406,9 @@ fn android_main(app: AndroidApp) {
     let stacked = window_height * 2 == window_width * 3;
     zakuro_gpu::set_stacked(stacked);
     zakuro_gpu::set_window(window.ptr().as_ptr().cast());
+    if let Err(error) = pocket_native::set_vulkan_window(false, window.ptr().as_ptr().cast(), (window_width, window_height)) {
+        log::warn!("could not register the primary Vulkan surface: {error}");
+    }
     for axis in [Axis::Z, Axis::Rz, Axis::Rx, Axis::Ry, Axis::HatX, Axis::HatY, Axis::Ltrigger, Axis::Rtrigger, Axis::Gas, Axis::Brake] {
         app.enable_motion_axis(axis);
     }
@@ -443,6 +446,9 @@ fn android_main(app: AndroidApp) {
             // its window goes while it is away, the renderer letting go of it
             // first, and a new one comes back
             PollEvent::Main(MainEvent::TerminateWindow { .. }) => {
+                if let Err(error) = pocket_native::set_vulkan_window(false, std::ptr::null_mut(), (0, 0)) {
+                    log::warn!("could not release the primary Vulkan surface: {error}");
+                }
                 zakuro_gpu::set_window(std::ptr::null_mut());
                 window = None;
             }
@@ -450,6 +456,9 @@ fn android_main(app: AndroidApp) {
                 window = app.native_window();
                 if let Some(window) = &window {
                     zakuro_gpu::set_window(window.ptr().as_ptr().cast());
+                    if let Err(error) = pocket_native::set_vulkan_window(false, window.ptr().as_ptr().cast(), (window.width(), window.height())) {
+                        log::warn!("could not register the primary Vulkan surface: {error}");
+                    }
                 }
             }
             // closed for good, which ends the game as quitting from the menu does
@@ -463,6 +472,11 @@ fn android_main(app: AndroidApp) {
             last_size = size;
             PORTRAIT.store(height > width, Ordering::Relaxed);
             ROTATION.store(display_rotation(&app), Ordering::Relaxed);
+            if let Some(window) = &window {
+                if let Err(error) = pocket_native::set_vulkan_window(false, window.ptr().as_ptr().cast(), (width, height)) {
+                    log::warn!("could not resize the primary Vulkan surface: {error}");
+                }
+            }
         }
         if let (Ok(mut events), Some(size)) = (app.input_events_iter(), size) {
             while events.next(|event| handle(event, &pad, size)) {}
@@ -499,8 +513,7 @@ fn set_up(
     match gpu_driver.filter(|value| !value.is_empty() && *value != "system") {
         Some(path) => {
             std::env::set_var("ZAKURO_VK_DRIVER", path);
-            // Peanuts / Banana Native name for the same folder; kept for a
-            // future adrenotools ICD load beside Zakuro's Presenter path.
+            // Peanuts-compatible name for the same installed Vulkan driver.
             std::env::set_var("DM_VK_DRIVER", path);
         }
         None => {
@@ -1002,6 +1015,15 @@ extern "system" fn surface_ready(env: JNIEnv, _class: JClass, surface: JObject) 
         unsafe { android_activity::ndk_sys::ANativeWindow_release(window) };
         return;
     }
+    let size = unsafe {
+        (
+            android_activity::ndk_sys::ANativeWindow_getWidth(window),
+            android_activity::ndk_sys::ANativeWindow_getHeight(window),
+        )
+    };
+    if let Err(error) = pocket_native::set_vulkan_window(true, window.cast(), size) {
+        log::warn!("could not register the companion Vulkan surface: {error}");
+    }
     if !old.is_null() {
         zakuro_gpu::set_second_window(std::ptr::null_mut());
         // SAFETY: the window acquired for it before, which the renderer let go
@@ -1013,6 +1035,9 @@ extern "system" fn surface_ready(env: JNIEnv, _class: JClass, surface: JObject) 
 /// SecondScreen's surface going away: the renderer lets go of it first.
 extern "system" fn surface_gone(_env: JNIEnv, _class: JClass) {
     let old = SECOND.swap(std::ptr::null_mut(), Ordering::AcqRel);
+    if let Err(error) = pocket_native::set_vulkan_window(true, std::ptr::null_mut(), (0, 0)) {
+        log::warn!("could not release the companion Vulkan surface: {error}");
+    }
     zakuro_gpu::set_second_window(std::ptr::null_mut());
     if !old.is_null() {
         // SAFETY: as in surface_ready

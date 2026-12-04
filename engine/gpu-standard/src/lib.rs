@@ -680,6 +680,12 @@ impl Gpu {
         Ok(name)
     }
 
+    /// stops the host renderer, waiting for its in-flight work before releasing its resources.
+    #[cfg(feature = "vulkan")]
+    pub fn stop_hardware(&mut self) {
+        self.resources.hardware = None;
+    }
+
     /// draws the texture pack's pictures in place of the textures they replace, or no pack's
     /// only the host's GPU draws them, so a pack waits for enable_hardware_renderer, and says if it's drawn
     pub fn set_texture_pack(&mut self, pack: Option<std::sync::Arc<pack::Pack>>) -> bool {
@@ -699,6 +705,17 @@ impl Gpu {
             return true;
         }
         false
+    }
+
+    /// waits for host-rendered surfaces to be written back to guest memory.
+    pub fn flush_memory<M: GpuMemory>(&mut self, memory: &mut M) -> Result<(), String> {
+        #[cfg(feature = "vulkan")]
+        if let Some(hardware) = self.resources.hardware.as_mut() {
+            return hardware.flush(memory);
+        }
+        #[cfg(not(feature = "vulkan"))]
+        let _ = memory;
+        Ok(())
     }
 
     /// are the screens the host's GPU draws shown straight from it by a presenter sharing its device, see screen_image

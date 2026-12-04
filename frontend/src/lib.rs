@@ -50,7 +50,7 @@ use crate::input::{Pad, B, FN, L1, L2, L3, R1, R2, R3, SELECT, START};
 use crate::menu::{Action, Menu, Status};
 use crate::performance::FrameHistory;
 use crate::profile::Profile;
-use crate::settings::{Advanced, Cursor, Dpad, GameSettings, Layout, Power, RightStick, Rotation, Settings, Stick};
+use crate::settings::{Advanced, Aspect, Cursor, Dpad, GameSettings, Layout, Power, RightStick, Rotation, Settings, Stick};
 
 /// the exit code that asks the launcher to start the game again.
 const RESET: i32 = 3;
@@ -94,6 +94,15 @@ pub fn set_pause_ui_handler(handler: PauseUiHandler) {
     if PAUSE_UI_HANDLER.set(handler).is_err() {
         log::warn!("pause: an Android pause UI handler is already installed");
     }
+}
+
+#[cfg(target_os = "android")]
+pub fn set_vulkan_window(second: bool, window: *mut std::ffi::c_void, size: (i32, i32)) -> Result<(), String> {
+    let size = (
+        u32::try_from(size.0).map_err(|_| format!("invalid Android surface width: {}", size.0))?,
+        u32::try_from(size.1).map_err(|_| format!("invalid Android surface height: {}", size.1))?,
+    );
+    zakuro_core::graphics::set_android_window(second, window, size)
 }
 
 fn external_text_input(request: &zakuro_core::services::keyboard::Request) -> Option<(String, usize)> {
@@ -282,7 +291,7 @@ pub fn run(mut args: Vec<String>) {
             _ => settings.gpu_backend,
         };
     }
-    let effective_backend = settings.gpu_backend.effective();
+    let mut effective_backend = settings.gpu_backend.effective();
     let driver = std::env::var("ZAKURO_VK_DRIVER").unwrap_or_else(|_| "system".into());
     log::info!(
         "GPU backend: {} (effective {}), driver: {}",
@@ -290,14 +299,6 @@ pub fn run(mut args: Vec<String>) {
         effective_backend.as_str(),
         driver
     );
-    if cfg!(target_os = "android") && matches!(settings.gpu_backend, settings::GpuBackend::Vulkan) {
-        log::warn!(
-            "Vulkan was requested; Android still presents with OpenGL ES until the Presenter path lands"
-        );
-    }
-    if driver != "system" {
-        log::info!("custom Vulkan driver path noted for a future ICD load: {driver}");
-    }
     // the layout this game was left in, over the one used last
     (settings.layout, settings.swapped) = (game.layout.unwrap_or(settings.layout), game.swapped.unwrap_or(settings.swapped));
     // Azahar-style secondary display: when dual is on and this game has no
@@ -308,6 +309,28 @@ pub fn run(mut args: Vec<String>) {
             settings::SecondaryDisplay::Bottom => settings.swapped = false,
             settings::SecondaryDisplay::Off => {}
         }
+    }
+    #[cfg(target_os = "android")]
+    {
+        let stretched = settings.aspect == Aspect::Stretch || settings.stretched.stretches(settings.swapped);
+        zakuro_core::graphics::set_android_second_screen_options(settings.swapped, stretched);
+        if effective_backend == settings::GpuBackend::Vulkan {
+            if let Err(error) = zakuro_core::graphics::activate_android_vulkan() {
+                log::warn!("Vulkan presenter initialization failed ({error}); falling back to GLES");
+                zakuro_core::graphics::deactivate_android_vulkan();
+                effective_backend = settings::GpuBackend::Gles;
+            } else {
+                log::info!("Vulkan presenter initialized on the Android surface (requested driver: {driver})");
+            }
+        } else {
+            zakuro_core::graphics::deactivate_android_vulkan();
+        }
+        if effective_backend == settings::GpuBackend::Vulkan && advanced.gpu_drawing {
+            log::warn!("Android Vulkan currently presents software-rendered frames; GPU PICA rendering remains disabled until guest-memory synchronization is implemented");
+        }
+    }
+    if driver != "system" && effective_backend != settings::GpuBackend::Vulkan {
+        log::warn!("custom Vulkan driver {driver} is selected but the active backend is GLES");
     }
     settings.frame_cap = game.frame_cap.unwrap_or(settings.frame_cap);
     let initial_game_controls = (settings.layout, settings.swapped, settings.frame_cap);
@@ -324,6 +347,10 @@ pub fn run(mut args: Vec<String>) {
     let config = Config {
         recompiled: std::env::var("ZAKURO_RECOMPILED").ok().filter(|_| advanced.recompiled).map(Into::into),
         hardware_renderer: true,
+        gpu_backend: match effective_backend {
+            settings::GpuBackend::Vulkan => zakuro_core::graphics::Backend::Vulkan,
+            _ => zakuro_core::graphics::Backend::Gles,
+        },
         software_draws: !advanced.gpu_drawing,
         data_dir: Some(data.clone()),
         language: game.language.unwrap_or(zakuro_core::services::cfg::LANGUAGE_ENGLISH),
@@ -348,12 +375,10 @@ pub fn run(mut args: Vec<String>) {
     // a Citra or Azahar texture pack in the game's data folder, what the pack
     // puts in load/textures/<title id>/
     let pack_dir = data.join("textures");
-    if let Some(pack) = zakuro_gpu::pack::Pack::open(&pack_dir) {
-        if system.gpu.set_texture_pack(Some(std::sync::Arc::new(pack))) {
-            log::info!("texture pack from {}", pack_dir.display());
-        } else {
-            log::warn!("a texture pack in {} needs the GPU drawing", pack_dir.display());
-        }
+    match system.gpu.set_texture_pack_path(&pack_dir) {
+        Some(true) => log::info!("texture pack from {}", pack_dir.display()),
+        Some(false) => log::warn!("a texture pack in {} needs the GPU drawing", pack_dir.display()),
+        None => {}
     }
 
     let title_id = system.title.as_ref().map_or(0, |title| title.program_id());
@@ -436,7 +461,9 @@ pub fn run(mut args: Vec<String>) {
     if std::env::var_os("ZAKURO_SYNC_SOUND").is_none() {
         system.enable_async_sound();
     }
-    if std::env::var_os("ZAKURO_SYNC_GPU").is_none() {
+    if system.gpu.draws_on_gpu() {
+        log::info!("switch: Vulkan PICA rendering uses synchronous guest-memory flushes");
+    } else if std::env::var_os("ZAKURO_SYNC_GPU").is_none() {
         system.enable_async_gpu();
         system.realtime_gpu = std::env::var_os("ZAKURO_GPU_REALTIME").is_some();
         if system.realtime_gpu {

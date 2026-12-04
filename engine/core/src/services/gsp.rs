@@ -682,8 +682,8 @@ mod tests {
 
         apply_framebuffer_updates(&mut system);
 
-        assert_eq!(system.gpu.framebuffers[0].address_left(), 0x1F30_0000);
-        assert_eq!(system.gpu.framebuffers[0].stride, 720);
+        assert_eq!(system.gpu.framebuffer(0).address_left(), 0x1F30_0000);
+        assert_eq!(system.gpu.framebuffer(0).stride, 720);
         assert_eq!(
             system.memory.read32(record) & 0xFF00,
             0,
@@ -720,7 +720,7 @@ mod tests {
 
         apply_framebuffer_updates(&mut system);
 
-        assert_eq!(system.gpu.framebuffers[0].address_left(), 0x1234_0000);
+        assert_eq!(system.gpu.framebuffer(0).address_left(), 0x1234_0000);
         let _ = vaddr;
     }
 }

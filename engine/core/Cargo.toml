@@ -12,6 +12,8 @@ zakuro-common.workspace = true
 zakuro-cpu.workspace = true
 zakuro-fs.workspace = true
 zakuro-gpu = { workspace = true, features = ["gles"] }
+zakuro-gpu-standard.workspace = true
+raw-window-handle = "0.6"
 rayon.workspace = true
 log.workspace = true
 thiserror.workspace = true

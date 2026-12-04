@@ -4592,6 +4592,7 @@ dependencies = [
  "libc",
  "libloading",
  "log",
+ "raw-window-handle",
  "rayon",
  "recomp-abi",
  "rustc-hash 1.1.0",
@@ -4602,6 +4603,7 @@ dependencies = [
  "zakuro-cpu",
  "zakuro-fs",
  "zakuro-gpu",
+ "zakuro-gpu-standard",
 ]
 
 [[package]]
@@ -4657,6 +4659,7 @@ dependencies = [
  "cranelift-module",
  "cranelift-native",
  "glow 0.16.0",
+ "libc",
  "log",
  "naga",
  "png",

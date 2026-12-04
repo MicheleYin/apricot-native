@@ -4,34 +4,27 @@ Apricot Native draws 3DS games through Zakuro. Two GPU crates live in this tree:
 
 | Crate | Role |
 | --- | --- |
-| `zakuro-gpu` (`engine/gpu`) | Android / handheld path: **OpenGL ES 3.1** (`gles`) via `present_panel` / `set_window` |
-| `zakuro-gpu-standard` (`engine/gpu-standard`) | Upstream fearkov/zakuro **v0.2.33**: **Vulkan**, **OpenGL**, **JIT** |
+| `zakuro-gpu` (`engine/gpu`) | Android / handheld **OpenGL ES 3.1** (`gles`) renderer and presenter |
+| `zakuro-gpu-standard` (`engine/gpu-standard`) | Zakuro **Vulkan** renderer and presenter; Android Vulkan currently uses its presenter |
 
 ## Settings › Performance
 
 | Row | Values | Effect today |
 | --- | --- | --- |
-| **GPU backend** | Auto · OpenGL ES · Vulkan | Stored in `settings.toml` as `gpu_backend`. Auto → GLES on Android. Passed to the game process as `ZAKURO_GPU_BACKEND`. Vulkan is remembered and logged; presentation still uses GLES until the Android host speaks Zakuro’s `Presenter` API. |
-| **GPU driver** | System · installed Turnip/Mesa zips | Stored in launcher prefs (`gpu_driver`). Custom picks unpack under `files/gpu_drivers/<id>/`. Passed as `ZAKURO_VK_DRIVER` and `DM_VK_DRIVER` (Peanuts-compatible name) when not System. |
-| **Install GPU driver…** | Zip with `meta.json` + `libraryName` `.so` | Same layout Eden / Peanuts / other Android emulators use. Installing a zip also switches the backend preference to Vulkan. |
+| **GPU backend** | Auto · OpenGL ES · Vulkan | Stored in `settings.toml` as `gpu_backend`. Auto → GLES on Android. Vulkan uses Zakuro swapchains for the primary and optional companion Android surfaces; initialization failures fall back to GLES. |
+| **GPU driver** | System · installed Turnip/Mesa zips | Stored in launcher prefs (`gpu_driver`) and passed as `ZAKURO_VK_DRIVER`. Android custom ICDs load through libadrenotools before Zakuro creates its first Vulkan instance; a load failure is logged and falls back to the system Vulkan loader. |
+| **Install GPU driver…** | Zip with `meta.json` + `libraryName` `.so` | Installs under `files/gpu_drivers/<id>/` and selects Vulkan. Drivers must remain in app-private storage, not shared storage. |
 | **Remove picked GPU driver** | Deletes the app’s copy | Falls back to System. |
 
-In-game advanced **Renderer** (Software vs GPU) is separate: that toggles PICA draws on the CPU vs the host GPU **within** the active backend.
+On Android with Vulkan selected, the Vulkan PICA renderer is enabled when the advanced **Renderer** choice selects GPU rendering. Each GPU job waits for dirty surfaces to be written back to guest memory before the CPU resumes. To keep that synchronization safe, GPU jobs run synchronously, and the asynchronous DSP and secondary-core threads are not started while Vulkan PICA rendering is active. This trades throughput for guest-memory correctness; GLES keeps its existing renderer selection.
 
-## Plan: load Turnip / Mesa (custom Vulkan ICDs)
+## Android surface lifecycle
 
-Custom drivers only matter once games present through **Vulkan**. The intended path mirrors Peanuts / Banana Native:
+The Android host registers the primary `ANativeWindow` and the optional companion-display window, forwards size changes, and unregisters each surface before releasing its native-window reference. Zakuro owns the Vulkan swapchains and presents the CPU-produced screen buffers using Apricot's existing screen layout and overlays. The Android package extracts its native libraries so libadrenotools can locate the hook libraries in the app's native-library directory.
 
-1. **Keep GLES as the default Android presenter** until a Vulkan surface path exists (`ANativeWindow` → Vulkan swapchain via `zakuro-gpu-standard`’s `Presenter`, instead of EGL `set_window`).
-2. **Before the first `vkCreateInstance`**, open the picked driver with [libadrenotools](https://github.com/bylaws/libadrenotools) (or equivalent linker-namespace hook):  
-   `adrenotools_open_libvulkan(..., hookLibDir, customDriverDir, libraryName, ...)`.  
-   Folder comes from `ZAKURO_VK_DRIVER` / `DM_VK_DRIVER`; `system` / unset uses `/system/lib64/libvulkan.so`.
-3. **Namespace shader / pipeline caches by driver id** (folder name + `meta.json` version), so switching System ↔ Turnip does not reuse foreign binaries. GLES already keys on `GL_RENDERER` / `GL_VERSION`; Vulkan should use an explicit `cache/zakuro/vulkan/<driverId>/` tree and wipe or ignore it when the pick changes.
-4. **Game process only**: load the ICD in `:game` (`Game` NativeActivity), never in the launcher UI process. Preferences are read at start (`commit()` on select).
-5. **Optional later**: per-game driver override (Peanuts: Default / System / installed), readiness check that reports `driverID` / vendor, and a download list for known Turnip builds. Install-from-zip is enough for v1.
-6. **Do not** vendor driver `.so` files in the APK or git; players supply zips.
+## Remaining Vulkan work
 
-Until step 1 lands, picking Vulkan or installing Turnip is safe preference plumbing: the log records the choice, GLES keeps drawing, and no custom `.so` is `dlopen`’d.
+1. Validate primary/companion presentation, custom Turnip loading, lifecycle recreation, overlays, and fallback on physical Android devices. No device validation has been completed yet.
 
 ## Refresh upstream Vulkan sources
 
