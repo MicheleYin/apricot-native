@@ -8,6 +8,12 @@ public final class HomeViewsTest {
         check(HomeViews.shelf(HomeViews.ROW) && HomeViews.shelf(HomeViews.CAROUSEL),
                 "row and carousel use the cover shelf");
         check(!HomeViews.shelf(HomeViews.GRID), "grid does not use the cover shelf");
+        check(HomeViews.locksShelfScroll(HomeViews.ROW, false)
+                        && HomeViews.locksShelfScroll(HomeViews.CAROUSEL, false),
+                "non-docked shelves lock vertical scrolling");
+        check(!HomeViews.locksShelfScroll(HomeViews.ROW, true)
+                        && !HomeViews.locksShelfScroll(HomeViews.GRID, false),
+                "docked shelves and grids can scroll");
         check(HomeViews.controllerKeyBar(HomeViews.ROW)
                         && HomeViews.controllerKeyBar(HomeViews.CAROUSEL),
                 "controller hints show in row and carousel");
@@ -42,7 +48,7 @@ public final class HomeViewsTest {
                 "short viewport still fits the carousel cover");
         check(HomeViews.bigCover(HomeViews.CAROUSEL, 804, 390, false, 88) == 154,
                 "landscape carousel fits the available height");
-        check(HomeViews.bigCover(HomeViews.CAROUSEL, 400, 900, false, 88) == 136,
+        check(HomeViews.bigCover(HomeViews.CAROUSEL, 400, 900, false, 88) == 120,
                 "landscape carousel matches Peanuts width fit");
         check(HomeViews.fitShelfCover(220, 260) == 204,
                 "shelf cover leaves room for its title and status");

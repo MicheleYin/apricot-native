@@ -50,6 +50,10 @@ final class HomeViews {
         return clamp(view) == ROW || clamp(view) == CAROUSEL;
     }
 
+    static boolean locksShelfScroll(int view, boolean docked) {
+        return shelf(view) && !docked;
+    }
+
     static boolean controllerKeyBar(int view) {
         return shelf(view);
     }
@@ -78,7 +82,7 @@ final class HomeViews {
         if (upright) {
             return Math.round(contentDp * (clamp(view) == CAROUSEL ? 0.80f : 0.77f));
         }
-        int byWidth = Math.round(contentDp * (clamp(view) == CAROUSEL ? 0.34f : 0.31f));
+        int byWidth = Math.round(contentDp * (clamp(view) == CAROUSEL ? 0.30f : 0.31f));
         return Math.max(96, Math.min(byWidth, screenHeightDp - 148 - belowDp));
     }
 
