@@ -28,6 +28,7 @@ public final class Game extends NativeActivity {
     private static native void nativeControllerConfig(int panelPad, int quickKey);
     private static native void nativePanelComboReset();
     private long playSegmentStarted;
+    private long playSessionDuration;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -103,11 +104,14 @@ public final class Game extends NativeActivity {
     protected void onPause() {
         if (playSegmentStarted > 0) {
             long duration = Math.max(0, SystemClock.elapsedRealtime() - playSegmentStarted);
+            playSessionDuration = Long.MAX_VALUE - playSessionDuration < duration
+                    ? Long.MAX_VALUE : playSessionDuration + duration;
             String game = getIntent().getStringExtra("game");
             if (game != null) {
                 try {
                     PlayLedger.record(new File(getFilesDir(), "apricot-play-ledger.tsv"),
-                            new File(game).getName(), System.currentTimeMillis(), duration);
+                            new File(game).getName(), System.currentTimeMillis(), duration,
+                            playSessionDuration);
                 } catch (IOException error) {
                     Log.w("ApricotNative", "Could not save play history", error);
                 }
