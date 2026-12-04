@@ -177,6 +177,8 @@ final class SettingsPage {
                 config.smallestScreenWidthDp, config.screenWidthDp);
         this.atHub = shell == SettingsShell.Mode.HUB && model.startAtHub;
         page = PocketUi.page(context);
+        page.setPadding(page.getPaddingLeft(), page.getPaddingTop(),
+                page.getPaddingRight(), 0);
         page.setLayoutParams(new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         stage = new android.widget.FrameLayout(context);
@@ -362,6 +364,12 @@ final class SettingsPage {
                     ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         }
         detailBody = detail;
+        int bottomSpace = PocketUi.SPACE_6;
+        if (model.inlineSections
+                && config.screenWidthDp >= SettingsShell.WIDE_DP) {
+            bottomSpace += PocketUi.SPACE_6;
+        }
+        PocketUi.padBottomForSystemBars(scroll, bottomSpace);
         LinearLayout.LayoutParams stageParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
         stageParams.topMargin = PocketUi.dp(context, PocketUi.GAP);
@@ -548,6 +556,7 @@ final class SettingsPage {
         sideScroll.setVerticalScrollBarEnabled(false);
         sideScroll.addView(sideCol, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        PocketUi.padBottomForSystemBars(sideScroll, PocketUi.SPACE_4);
         LinearLayout.LayoutParams sideParams = new LinearLayout.LayoutParams(
                 PocketUi.dp(context, SettingsShell.SIDEBAR_DP), ViewGroup.LayoutParams.MATCH_PARENT);
         sideParams.rightMargin = PocketUi.dp(context, 18);
@@ -803,6 +812,7 @@ final class SettingsPage {
         ScrollView hubScroll = new ScrollView(context);
         hubScroll.setFillViewport(true);
         hubScroll.addView(col);
+        PocketUi.padBottomForSystemBars(hubScroll, PocketUi.SPACE_6);
         LinearLayout wrap = new LinearLayout(context);
         wrap.setOrientation(LinearLayout.VERTICAL);
         wrap.addView(hubScroll, new LinearLayout.LayoutParams(

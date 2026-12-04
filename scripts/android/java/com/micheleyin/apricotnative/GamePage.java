@@ -317,16 +317,21 @@ final class GamePage {
             ScrollView scroll = new ScrollView(context);
             scroll.setFillViewport(true);
             LinearLayout pane = PocketUi.page(context);
+            pane.setPadding(pane.getPaddingLeft(), pane.getPaddingTop(),
+                    pane.getPaddingRight(), 0);
             pane.addView(PocketUi.section(context, "Game areas"));
             pane.addView(areaHub(context, model, callbacks, true),
                     PocketUi.gapTop(context, PocketUi.SPACE_2));
             scroll.addView(pane);
+            PocketUi.padBottomForSystemBars(scroll, PocketUi.SPACE_6);
             contentRow.addView(scroll, new LinearLayout.LayoutParams(0,
                     ViewGroup.LayoutParams.MATCH_PARENT, 1));
         } else {
             ScrollView scroll = new ScrollView(context);
             scroll.setFillViewport(true);
             LinearLayout page = PocketUi.page(context);
+            page.setPadding(page.getPaddingLeft(), page.getPaddingTop(),
+                    page.getPaddingRight(), 0);
             page.setLayoutParams(new ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             LinearLayout backRow = PocketUi.row(context);
@@ -343,6 +348,7 @@ final class GamePage {
             page.addView(areaHub(context, model, callbacks, false),
                     PocketUi.gapTop(context, PocketUi.SPACE_2));
             scroll.addView(page);
+            PocketUi.padBottomForSystemBars(scroll, PocketUi.SPACE_6);
             shell.addView(scroll, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         }
@@ -487,6 +493,8 @@ final class GamePage {
         if (content.getParent() instanceof ViewGroup) {
             ((ViewGroup) content.getParent()).removeView(content);
         }
+        content.setPadding(content.getPaddingLeft(), content.getPaddingTop(),
+                content.getPaddingRight(), 0);
         LinearLayout.LayoutParams headerParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         if (scrollContent != null) {
@@ -503,11 +511,14 @@ final class GamePage {
             scroll.setFillViewport(true);
             scroll.setFocusable(false);
             LinearLayout body = PocketUi.page(context);
+            body.setPadding(body.getPaddingLeft(), body.getPaddingTop(),
+                    body.getPaddingRight(), 0);
             body.setLayoutParams(new ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             body.addView(header, headerParams);
             body.addView(content, PocketUi.fill());
             scroll.addView(body);
+            PocketUi.padBottomForSystemBars(scroll, PocketUi.SPACE_6);
             pane.addView(scroll, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         }
@@ -557,6 +568,7 @@ final class GamePage {
                 PocketUi.dp(context, PocketUi.SPACE_3),
                 PocketUi.dp(context, PocketUi.SPACE_3),
                 PocketUi.dp(context, PocketUi.SPACE_3));
+        PocketUi.padBottomForSystemBars(panel, PocketUi.SPACE_3);
         if (onBack != null) {
             LinearLayout.LayoutParams backParams = new LinearLayout.LayoutParams(
                     PocketUi.dp(context, 40), PocketUi.dp(context, 40));

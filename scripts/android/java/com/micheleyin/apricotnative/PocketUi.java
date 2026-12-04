@@ -9,6 +9,7 @@ import android.content.res.Configuration;
 import android.view.ContextThemeWrapper;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.Insets;
 import android.graphics.Typeface;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
@@ -23,6 +24,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
 import android.view.Window;
+import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.animation.AccelerateDecelerateInterpolator;
 import android.view.inputmethod.EditorInfo;
@@ -96,6 +98,20 @@ final class PocketUi {
                 ? SPACE_4 : SPACE_5;
         view.setPadding(dp(context, side), dp(context, SPACE_2),
                 dp(context, side), dp(context, SPACE_6));
+    }
+
+    static void padBottomForSystemBars(View view, int extraDp) {
+        if (view instanceof ScrollView) {
+            ((ScrollView) view).setClipToPadding(false);
+        }
+        view.setOnApplyWindowInsetsListener((v, insets) -> {
+            Insets safe = insets.getInsets(
+                    WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            v.setPadding(v.getPaddingLeft(), v.getPaddingTop(), v.getPaddingRight(),
+                    safe.bottom + dp(v.getContext(), extraDp));
+            return insets;
+        });
+        view.requestApplyInsets();
     }
 
     static void padToolbar(View view) {

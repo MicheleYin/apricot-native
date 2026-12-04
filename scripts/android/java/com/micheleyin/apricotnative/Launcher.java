@@ -430,16 +430,6 @@ public final class Launcher extends Activity {
         showLibraryChrome();
         devicePage = new FrameLayout(this);
         devicePage.setVisibility(View.GONE);
-        int devicePagePaddingBottom = devicePage.getPaddingBottom();
-        devicePage.setOnApplyWindowInsetsListener((view, insets) -> {
-            Insets bars = insets.getInsets(
-                    WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-            Insets ime = insets.getInsets(WindowInsets.Type.ime());
-            view.setPadding(view.getPaddingLeft(), view.getPaddingTop(),
-                    view.getPaddingRight(),
-                    devicePagePaddingBottom + Math.max(bars.bottom, ime.bottom));
-            return insets;
-        });
         body.addView(devicePage);
         root.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
