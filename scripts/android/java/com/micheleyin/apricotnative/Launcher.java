@@ -2378,7 +2378,7 @@ public final class Launcher extends Activity {
                         PocketUi.dp(this, PocketUi.SPACE_2));
                 gameSettingsPage.addScrollableContent(map, mapParams);
             }
-            showGameAreaPage(folder, areaId, settings);
+            showGameAreaPage(folder, areaId, settings, keep == null);
             if (keep != null) {
                 keep.restore(gameSettingsPage.contentScroll());
             } else {
@@ -3521,6 +3521,11 @@ public final class Launcher extends Activity {
     }
 
     private void showGameAreaPage(File folder, String areaId, View content) {
+        showGameAreaPage(folder, areaId, content, true);
+    }
+
+    private void showGameAreaPage(File folder, String areaId, View content,
+            boolean focusInitialContent) {
         if (folder == null || areaId == null || content == null) return;
         if (gameSettingsPage != null || GamePage.AREA_GRAPHICS.equals(areaId)
                 || GamePage.AREA_PROFILE_OPTIONS.equals(areaId)
@@ -3556,17 +3561,27 @@ public final class Launcher extends Activity {
         hideToolbarChrome();
         View page = GamePage.areaPage(this, activeGamePageModel, activeGamePageCallbacks,
                 areaId, content, gameSettingsPage != null,
-                () -> showGameDetails(folder));
+                () -> {
+                    android.util.Log.i(GAME_SETTINGS_TRACE_TAG, "touch back"
+                            + " area=" + areaId
+                            + " game=" + folder.getName()
+                            + " settingsVisible=" + gameSettingsPageVisible
+                            + " overviewVisible=" + gameOverviewVisible
+                            + " deviceVisible=" + (devicePage.getVisibility() == View.VISIBLE));
+                    showGameDetails(folder);
+                });
         devicePage.removeAllViews();
         devicePage.addView(page, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         PocketUi.enter(page);
-        page.post(() -> {
-            View contentRoot = GamePage.areaContent(page);
-            View focus = contentRoot == null ? null : firstFocusable(contentRoot);
-            if (focus == null) focus = firstFocusable(page);
-            if (focus != null) focus.requestFocus();
-        });
+        if (focusInitialContent) {
+            page.post(() -> {
+                View contentRoot = GamePage.areaContent(page);
+                View focus = contentRoot == null ? null : firstFocusable(contentRoot);
+                if (focus == null) focus = firstFocusable(page);
+                if (focus != null) focus.requestFocus();
+            });
+        }
         updateLauncherSecondDisplay();
     }
 
@@ -7713,6 +7728,22 @@ public final class Launcher extends Activity {
      * @return true when Back/B was consumed instead of leaving the app.
      */
     private boolean navigateUp() {
+        if (gameSettingsPageVisible || activeGamePageFolder != null
+                || devicePage.getVisibility() == View.VISIBLE) {
+            android.util.Log.i(GAME_SETTINGS_TRACE_TAG, "navigateUp"
+                    + " settingsVisible=" + gameSettingsPageVisible
+                    + " overviewVisible=" + gameOverviewVisible
+                    + " savesVisible=" + gameSavesPageVisible
+                    + " buildsVisible=" + buildsPageVisible
+                    + " deviceVisible=" + (devicePage.getVisibility() == View.VISIBLE)
+                    + " settingsPage=" + (gameSettingsPage != null)
+                    + " deviceSettingsPage=" + (deviceSettingsPage != null)
+                    + " activeArea=" + activeGameAreaId
+                    + " settingsArea=" + activeGameSettingsArea
+                    + " game=" + (activeGamePageFolder == null
+                            ? "null" : activeGamePageFolder.getName()),
+                    new Throwable("Back navigation call site"));
+        }
         if (dumpBuildSheetDialog != null && dumpBuildSheetDialog.isShowing()) {
             dumpBuildSheetDialog.cancel();
             return true;
@@ -7812,6 +7843,17 @@ public final class Launcher extends Activity {
                 showDevice(true);
             }
             return true;
+        }
+        if (PocketUi.isBack(keyCode) && event.getAction() == KeyEvent.ACTION_UP
+                && event.getRepeatCount() == 0
+                && (gameSettingsPageVisible || activeGamePageFolder != null
+                        || devicePage.getVisibility() == View.VISIBLE)) {
+            android.util.Log.i(GAME_SETTINGS_TRACE_TAG, "back key"
+                    + " keyCode=" + keyCode
+                    + " pageOverlay=" + pageOverlay
+                    + " settingsVisible=" + gameSettingsPageVisible
+                    + " overviewVisible=" + gameOverviewVisible
+                    + " deviceVisible=" + (devicePage.getVisibility() == View.VISIBLE));
         }
         // L1 / R1 step game areas (Peanuts GamePage.step / PadFocus.tabStep).
         int areaStep = PadFocus.tabStep(keyCode);
