@@ -1464,29 +1464,40 @@ final class LibraryPage {
         int stateColor = game.ready ? PocketUi.leafColor(context)
                 : game.building ? PocketUi.accentColor(context) : PocketUi.bananaColor(context);
         TextView status = PocketUi.status(context, state, stateColor);
-        status.setMaxLines(1);
+        status.setSingleLine(true);
         status.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        selectedShelfFacts.addView(status, PocketUi.gapTop(context, PocketUi.SPACE_1));
+        LinearLayout statusRow = PocketUi.row(context);
+        boolean carousel = model != null && model.view == HomeViews.CAROUSEL;
+        int detailGravity = carousel ? Gravity.CENTER_HORIZONTAL : Gravity.START;
+        statusRow.setGravity(Gravity.CENTER_VERTICAL | detailGravity);
+        statusRow.addView(status, PocketUi.wrap());
+        if (game.ready && !game.building) {
+            TextView played = PocketUi.caption(context,
+                    HomeViews.played(game.lastPlayed, System.currentTimeMillis()));
+            played.setSingleLine(true);
+            played.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams playedParams = PocketUi.wrap();
+            playedParams.leftMargin = PocketUi.dp(context, PocketUi.SPACE_2);
+            statusRow.addView(played, playedParams);
+            if (game.playTime > 0) {
+                TextView time = PocketUi.caption(context,
+                        PlayLedger.text(game.playTime) + " played");
+                time.setSingleLine(true);
+                time.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                LinearLayout.LayoutParams timeParams = PocketUi.wrap();
+                timeParams.leftMargin = PocketUi.dp(context, PocketUi.SPACE_2);
+                statusRow.addView(time, timeParams);
+            }
+        }
+        LinearLayout.LayoutParams statusRowParams = PocketUi.wrap();
+        statusRowParams.topMargin = PocketUi.dp(context, PocketUi.SPACE_1);
+        selectedShelfFacts.addView(statusRow, statusRowParams);
         if (game.building && !game.buildDetail.isEmpty()) {
             TextView detail = PocketUi.caption(context, game.buildDetail);
             detail.setMaxLines(1);
             detail.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            detail.setGravity(detailGravity);
             selectedShelfFacts.addView(detail, PocketUi.gapTop(context, PocketUi.SPACE_1));
-        } else if (game.ready) {
-            LinearLayout metadata = PocketUi.row(context);
-            metadata.setGravity(Gravity.CENTER_VERTICAL);
-            TextView played = PocketUi.caption(context,
-                    HomeViews.played(game.lastPlayed, System.currentTimeMillis()));
-            metadata.addView(played, PocketUi.wrap());
-            if (game.playTime > 0) {
-                TextView time = PocketUi.caption(context,
-                        PlayLedger.text(game.playTime) + " played");
-                LinearLayout.LayoutParams timeParams = PocketUi.wrap();
-                timeParams.leftMargin = PocketUi.dp(context, PocketUi.SPACE_2);
-                metadata.addView(time, timeParams);
-            }
-            selectedShelfFacts.addView(metadata,
-                    PocketUi.gapTop(context, PocketUi.SPACE_1));
         }
 
         selectedShelfActions.removeAllViews();
