@@ -529,9 +529,11 @@ final class GamePage {
                 PocketUi.dp(context, PocketUi.SPACE_3),
                 PocketUi.dp(context, PocketUi.SPACE_3));
         if (onBack != null) {
+            LinearLayout.LayoutParams backParams = new LinearLayout.LayoutParams(
+                    PocketUi.dp(context, 40), PocketUi.dp(context, 40));
+            backParams.bottomMargin = PocketUi.dp(context, PocketUi.SPACE_2);
             panel.addView(PocketUi.back(context, view -> onBack.run()),
-                    new LinearLayout.LayoutParams(PocketUi.dp(context, 40),
-                            PocketUi.dp(context, 40)));
+                    backParams);
         }
         TextView cover = PocketUi.tile(context, model.title, 132);
         Bitmap bitmap = model.iconPath == null ? null : BitmapFactory.decodeFile(model.iconPath);

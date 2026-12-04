@@ -12,6 +12,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import android.widget.GridLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
@@ -21,7 +22,7 @@ import java.io.IOException;
 import java.io.InputStream;
 
 /**
- * Settings › App › Theme: pick Classic / Black / Paper / Contours / Game art / Custom.
+ * Settings › App › Theme: choose a palette and its launcher background.
  */
 public final class ThemePage extends Activity {
     static final int REQUEST = 87;
@@ -60,10 +61,24 @@ public final class ThemePage extends Activity {
         page.addView(PocketUi.header(this, PocketUi.back(this, v -> finish()),
                 "Theme", "The background and the colours. Games never change.", null));
         String now = Themes.current(this);
+        boolean wide = getResources().getConfiguration().screenWidthDp >= 600;
+        GridLayout grid = new GridLayout(this);
+        grid.setColumnCount(wide ? 4 : 1);
+        View selected = null;
         for (String k : ThemeIds.ALL) {
-            page.addView(card(k, k.equals(now)),
-                    PocketUi.gapTop(this, PocketUi.SPACE_2));
+            boolean inUse = k.equals(now);
+            View themeCard = card(k, inUse, !wide);
+            GridLayout.LayoutParams lp = new GridLayout.LayoutParams(
+                    GridLayout.spec(GridLayout.UNDEFINED),
+                    GridLayout.spec(GridLayout.UNDEFINED, 1f));
+            lp.width = 0;
+            int margin = PocketUi.dp(this, 6);
+            lp.setMargins(margin, margin, margin, margin);
+            grid.addView(themeCard, lp);
+            if (inUse) selected = themeCard;
         }
+        page.addView(grid, PocketUi.gapTop(this, PocketUi.SPACE_2));
+        if (selected != null) selected.setFocusedByDefault(true);
         if (ThemeIds.CUSTOM.equals(now)) {
             page.addView(PocketUi.section(this, "Custom"),
                     PocketUi.gapTop(this, PocketUi.SECTION_GAP));
@@ -81,33 +96,86 @@ public final class ThemePage extends Activity {
         super.onSaveInstanceState(out);
     }
 
-    private View card(String k, boolean inUse) {
+    private View card(String k, boolean inUse, boolean across) {
         LinearLayout card = PocketUi.card(this);
-        card.setOrientation(LinearLayout.HORIZONTAL);
-        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setOrientation(across ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        card.setPadding(0, 0, 0, 0);
+        card.setClipToOutline(true);
         Preview preview = new Preview(this, k);
-        preview.setMinimumHeight(PocketUi.dp(this, 72));
-        LinearLayout.LayoutParams picLp = new LinearLayout.LayoutParams(
-                PocketUi.dp(this, 96), PocketUi.dp(this, 72));
-        card.addView(preview, picLp);
+        preview.setMinimumHeight(PocketUi.dp(this, 112));
+        FrameLayout picture = new FrameLayout(this);
+        picture.addView(preview, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (inUse && across) {
+            FrameLayout.LayoutParams markParams = new FrameLayout.LayoutParams(
+                    PocketUi.dp(this, 22), PocketUi.dp(this, 22), Gravity.TOP | Gravity.END);
+            markParams.setMargins(0, PocketUi.dp(this, 8), PocketUi.dp(this, 8), 0);
+            picture.addView(readyMark(), markParams);
+        }
+        if (across) {
+            card.addView(picture, new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0.65f));
+        } else {
+            card.addView(picture, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, PocketUi.dp(this, 104)));
+        }
         LinearLayout words = new LinearLayout(this);
         words.setOrientation(LinearLayout.VERTICAL);
-        words.setPadding(PocketUi.dp(this, PocketUi.SPACE_2), 0, 0, 0);
-        TextView title = PocketUi.heading(this, Themes.name(k));
-        if (inUse) {
-            title.setText(Themes.name(k) + "  ✓");
+        if (across) words.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout titleRow = PocketUi.row(this);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+        titleRow.setPadding(PocketUi.dp(this, 12), PocketUi.dp(this, across ? 0 : 9),
+                PocketUi.dp(this, across ? 10 : 12), PocketUi.dp(this, across ? 4 : 10));
+        TextView title = PocketUi.text(this, Themes.name(k), 15,
+                PocketUi.textColor(this), 700);
+        title.setSingleLine(true);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        titleRow.addView(title, PocketUi.weight());
+        if (inUse && !across) {
+            titleRow.addView(readyMark(), new LinearLayout.LayoutParams(
+                    PocketUi.dp(this, 20), PocketUi.dp(this, 20)));
         }
-        words.addView(title);
-        words.addView(PocketUi.small(this, Themes.line(k)),
-                PocketUi.gapTop(this, PocketUi.SPACE_1));
-        card.addView(words, new LinearLayout.LayoutParams(0,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        words.addView(titleRow);
+        TextView line = PocketUi.small(this, Themes.line(k));
+        line.setPadding(PocketUi.dp(this, 12), 0,
+                PocketUi.dp(this, across ? 10 : 12), PocketUi.dp(this, across ? 0 : 12));
+        words.addView(line);
+        card.addView(words, across ? new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.MATCH_PARENT, 0.35f)
+                : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT));
         card.setClickable(true);
         card.setFocusable(true);
         card.setContentDescription(Themes.name(k) + (inUse ? ", in use" : ""));
         card.setOnClickListener(v -> use(k));
         PocketUi.pressed(card);
         return card;
+    }
+
+    private View readyMark() {
+        return new View(this) {
+            private final android.graphics.Paint paint =
+                    new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            private final android.graphics.Path check = new android.graphics.Path();
+
+            @Override
+            protected void onDraw(Canvas canvas) {
+                float width = getWidth(), height = getHeight();
+                paint.setStyle(android.graphics.Paint.Style.FILL);
+                paint.setColor(PocketUi.leafColor(ThemePage.this));
+                canvas.drawCircle(width / 2, height / 2, Math.min(width, height) / 2, paint);
+                check.reset();
+                check.moveTo(width * 0.28f, height * 0.52f);
+                check.lineTo(width * 0.44f, height * 0.68f);
+                check.lineTo(width * 0.73f, height * 0.36f);
+                paint.setStyle(android.graphics.Paint.Style.STROKE);
+                paint.setStrokeWidth(width * 0.12f);
+                paint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+                paint.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+                paint.setColor(PocketUi.col(ThemePage.this, ThemeIds.Role.ON_LEAF));
+                canvas.drawPath(check, paint);
+            }
+        };
     }
 
     private View customPanel() {
@@ -274,18 +342,30 @@ public final class ThemePage extends Activity {
     /** Mini wallpaper preview for one theme key. */
     private static final class Preview extends View {
         private final String key;
-        private final Resources.Theme previewTheme;
+        private final int bg;
+        private final int tint;
+        private final int card;
+        private final int text;
+        private final int accent;
+        private final int banana;
+        private final android.graphics.Paint paint =
+                new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
 
         Preview(Context context, String key) {
             super(context);
             this.key = key;
-            previewTheme = context.getResources().newTheme();
+            Resources.Theme previewTheme = context.getResources().newTheme();
             previewTheme.setTo(context.getTheme());
-            int colors = Themes.id(context, "ApricotColors." + ThemeIds.styleName(key), "style");
-            if (colors != 0) previewTheme.applyStyle(colors, true);
+            Themes.apply(context, previewTheme, key);
+            bg = Themes.colour(context, previewTheme, ThemeIds.Role.BG, key, false);
+            tint = Themes.colour(context, previewTheme, ThemeIds.Role.TINT, key, false);
+            card = Themes.colour(context, previewTheme, ThemeIds.Role.CARD, key, false);
+            text = Themes.colour(context, previewTheme, ThemeIds.Role.TEXT, key, false);
+            accent = Themes.colour(context, previewTheme, ThemeIds.Role.ACCENT, key, false);
+            banana = Themes.colour(context, previewTheme, ThemeIds.Role.BANANA, key, false);
             GradientDrawable clip = new GradientDrawable();
             clip.setCornerRadius(PocketUi.dp(context, 12));
-            clip.setColor(ThemeIds.colour(ThemeIds.Role.BG, key, false));
+            clip.setColor(bg);
             setBackground(clip);
             setClipToOutline(true);
             Backdrop.watch(this);
@@ -295,11 +375,44 @@ public final class ThemePage extends Activity {
             int w = getWidth(), h = getHeight();
             if (w == 0 || h == 0) return;
             float d = getResources().getDisplayMetrics().density;
-            if (ThemeIds.CLASSIC.equals(key)) {
-                canvas.drawColor(ThemeIds.colour(ThemeIds.Role.BG, key, false));
-                return;
+            canvas.drawColor(bg);
+            if (!ThemeIds.CLASSIC.equals(key)) {
+                Backdrop.paint(canvas, getContext(), key, 0, 0, w / d, h / d, w / d, h / d, d, 0);
             }
-            Backdrop.paint(canvas, getContext(), key, 0, 0, w / d, h / d, w / d, h / d, d, 0);
+            float u = d;
+            float left = 8 * u, right = w - 8 * u;
+            paint.setStyle(android.graphics.Paint.Style.FILL);
+            paint.setColor(text);
+            canvas.drawRoundRect(left, 8 * u, left + Math.min(42 * u, right - left),
+                    13 * u, 2 * u, 2 * u, paint);
+            paint.setColor(accent);
+            canvas.drawRoundRect(left, 18 * u, Math.min(right, left + 31 * u),
+                    20 * u, u, u, paint);
+
+            float gap = 4 * u;
+            float top = 27 * u, bottom = h - 18 * u;
+            float cell = (right - left - 2 * gap) / 3;
+            for (int i = 0; i < 3; i++) {
+                float x = left + i * (cell + gap);
+                paint.setColor(i == 0 ? card : tint);
+                canvas.drawRoundRect(x, top, x + cell, bottom, 4 * u, 4 * u, paint);
+                if (i == 0) {
+                    paint.setStyle(android.graphics.Paint.Style.STROKE);
+                    paint.setStrokeWidth(1.5f * u);
+                    paint.setColor(accent);
+                    canvas.drawRoundRect(x - u, top - u, x + cell + u, bottom + u,
+                            5 * u, 5 * u, paint);
+                    paint.setStyle(android.graphics.Paint.Style.FILL);
+                }
+                paint.setColor(text);
+                paint.setAlpha(170);
+                canvas.drawRoundRect(x + 4 * u, top + 5 * u,
+                        x + cell * 0.72f, top + 7 * u, u, u, paint);
+                paint.setAlpha(255);
+            }
+            paint.setColor(banana);
+            canvas.drawRoundRect(right - 43 * u, h - 13 * u, right, h - 7 * u,
+                    3 * u, 3 * u, paint);
         }
     }
 }

@@ -54,6 +54,12 @@ final class Themes {
     static String name(String k) { return ThemeIds.name(k); }
     static String line(String k) { return ThemeIds.line(k); }
 
+    static String signature(Context c) {
+        String k = current(c);
+        if (!ThemeIds.CUSTOM.equals(k) || c == null) return k;
+        return k + ":" + CustomTheme.ground(c) + ":" + CustomTheme.accent(c);
+    }
+
     static boolean forcesLight(Context c) {
         String k = current(c);
         if (ThemeIds.CUSTOM.equals(k) && c != null) return CustomTheme.light(c);
@@ -71,13 +77,25 @@ final class Themes {
         return resolved != 0 ? resolved : ThemeIds.colour(role, theme, darkFallback);
     }
 
+    static int colour(Context c, Resources.Theme t, ThemeIds.Role role, String key,
+            boolean darkFallback) {
+        if (role == null) role = ThemeIds.Role.TEXT;
+        int resolved = resolveAttr(c, t, role.attr);
+        return resolved != 0 ? resolved : ThemeIds.colour(role, key, darkFallback);
+    }
+
     static void apply(Context c) {
         if (c != null) apply(c, c.getTheme());
     }
 
     static boolean apply(Context c, Resources.Theme t) {
         if (c == null || t == null) return false;
-        String k = current(c);
+        return apply(c, t, current(c));
+    }
+
+    static boolean apply(Context c, Resources.Theme t, String k) {
+        if (c == null || t == null) return false;
+        k = ThemeIds.known(k);
         if (ThemeIds.CUSTOM.equals(k)) {
             int ground = id(c, "ApricotGround." + CustomTheme.style(CustomTheme.ground(c)), "style");
             String accentName = "ApricotAccent." + CustomTheme.style(CustomTheme.accent(c))
@@ -120,11 +138,16 @@ final class Themes {
     }
 
     private static int resolveAttr(Context c, String attrName) {
+        return resolveAttr(c, c == null ? null : c.getTheme(), attrName);
+    }
+
+    private static int resolveAttr(Context c, Resources.Theme theme, String attrName) {
+        if (c == null || theme == null) return 0;
         try {
             int attrId = id(c, attrName, "attr");
             if (attrId == 0) return 0;
             TypedValue value = new TypedValue();
-            if (!c.getTheme().resolveAttribute(attrId, value, true)) return 0;
+            if (!theme.resolveAttribute(attrId, value, true)) return 0;
             if (value.type >= TypedValue.TYPE_FIRST_COLOR_INT
                     && value.type <= TypedValue.TYPE_LAST_COLOR_INT) {
                 return value.data;

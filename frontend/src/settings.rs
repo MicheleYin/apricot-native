@@ -241,7 +241,7 @@ pub struct Settings {
     pub secondary_display: SecondaryDisplay,
     pub aspect: Aspect,
     /// how many times the console's resolution the GPU draws at, in
-    /// quarters from 1 to 3.5, from the next start.
+    /// quarters from 1 to 4, from the next start.
     pub resolution: f32,
     /// OpenGL ES vs Vulkan (and Auto). See [`GpuBackend`].
     pub gpu_backend: GpuBackend,

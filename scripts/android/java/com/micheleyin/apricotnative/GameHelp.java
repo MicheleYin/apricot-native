@@ -42,7 +42,7 @@ final class GameHelp {
         if ("remove".equals(id)) return "Hide this title from the library. Its files stay on storage.";
         if ("pin".equals(id)) return "Add a shortcut that opens this game page.";
         if ("move".equals(id)) return "Move the game pack to another storage volume.";
-        if ("copy-report".equals(id)) return "Copy this game's diagnostic summary and recent log details.";
+        if ("save-report".equals(id)) return "Choose where to save this game's diagnostic report.";
         if ("share-report".equals(id)) return "Share this game's diagnostic report.";
         if ("save-export".equals(id)) return "Back up this game's savedata in an interop format.";
         if ("save-import".equals(id)) return "Import a backup after first making a safety copy of the current save.";
@@ -62,7 +62,7 @@ final class GameHelp {
         if ("remove".equals(id)) return "Remove from list";
         if ("pin".equals(id)) return "Pin shortcut";
         if ("move".equals(id)) return "Move game";
-        if ("copy-report".equals(id)) return "Copy report";
+        if ("save-report".equals(id)) return "Save report";
         if ("share-report".equals(id)) return "Share report";
         if ("save-export".equals(id)) return "Export save";
         if ("save-import".equals(id)) return "Import save";

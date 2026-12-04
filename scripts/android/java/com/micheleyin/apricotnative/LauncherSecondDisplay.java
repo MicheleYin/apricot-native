@@ -697,27 +697,27 @@ final class LauncherSecondDisplay {
             LinearLayout card = PocketUi.card(context);
             int pad = PocketUi.dp(context, 16);
             card.setPadding(pad, pad, pad, pad);
-            exTitle = PocketUi.text(context, "", wide ? 22 : 20,
+            exTitle = PocketUi.text(context, "", wide ? 24 : 22,
                     PocketUi.textColor(context), 800);
             exTitle.setMaxLines(2);
             exTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
             card.addView(exTitle);
-            exPlace = PocketUi.text(context, "", wide ? 14 : 13,
+            exPlace = PocketUi.text(context, "", wide ? 16 : 15,
                     PocketUi.accentColor(context), 600);
             LinearLayout.LayoutParams placeParams = PocketUi.fill();
             placeParams.topMargin = PocketUi.dp(context, 4);
             card.addView(exPlace, placeParams);
-            exText = PocketUi.text(context, "", wide ? 16 : 15,
+            exText = PocketUi.text(context, "", wide ? 18 : 17,
                     PocketUi.textColor(context), 400);
-            exText.setLineSpacing(0, 1.3f);
+            exText.setLineSpacing(PocketUi.dp(context, 1), 1.3f);
             LinearLayout.LayoutParams textParams = PocketUi.fill();
             textParams.topMargin = PocketUi.dp(context, 12);
             card.addView(exText, textParams);
             exSectionOptionsBox = PocketUi.inner(context);
             exSectionOptionsBox.addView(PocketUi.section(context, "In this section"));
-            exSectionOptions = PocketUi.text(context, "", wide ? 15 : 14,
+            exSectionOptions = PocketUi.text(context, "", wide ? 17 : 16,
                     PocketUi.textColor(context), 600);
-            exSectionOptions.setLineSpacing(0, 1.25f);
+            exSectionOptions.setLineSpacing(PocketUi.dp(context, 1), 1.3f);
             LinearLayout.LayoutParams optionsTextParams = PocketUi.fill();
             optionsTextParams.topMargin = PocketUi.dp(context, 6);
             exSectionOptionsBox.addView(exSectionOptions, optionsTextParams);
@@ -728,9 +728,10 @@ final class LauncherSecondDisplay {
             int innerPad = PocketUi.dp(context, 12);
             exNowBox.setPadding(innerPad, PocketUi.dp(context, 10), innerPad,
                     PocketUi.dp(context, 10));
-            TextView nowLabel = PocketUi.text(context, "Now", 12, PocketUi.mutedColor(context), 700);
+            TextView nowLabel = PocketUi.text(context, "Now", 13,
+                    PocketUi.mutedColor(context), 700);
             exNowBox.addView(nowLabel);
-            exNow = PocketUi.text(context, "", wide ? 17 : 16,
+            exNow = PocketUi.text(context, "", wide ? 18 : 17,
                     PocketUi.textColor(context), 700);
             exNow.setMaxLines(4);
             exNow.setEllipsize(android.text.TextUtils.TruncateAt.END);

@@ -92,6 +92,7 @@ public final class Launcher extends Activity {
     private static final int SAVE_IMPORT = 6;
     private static final int PICK_STORAGE_FOLDER = 7;
     private static final int PICK_GPU_DRIVER = 8;
+    private static final int SAVE_REPORT = 9;
     private static final String[] DEVICE_SECTIONS = {
         "Library", "Storage", "Screen & display", "Performance", "Advanced", "Controls",
         "3DS system", "App", "Help", "About"
@@ -150,6 +151,8 @@ public final class Launcher extends Activity {
     private File saveFlowGame;
     private SaveInterop.Kind saveFlowExportKind = SaveInterop.Kind.APRICOT_NATIVE;
     private File saveFlowImportSpool;
+    private File pendingReportSaveGame;
+    private boolean reportSavePending;
     private GameList list;
     private GridView gameGridView;
     private File selectedGame;
@@ -201,6 +204,7 @@ public final class Launcher extends Activity {
     private String gameSettingsSearchText = "";
     private boolean gameOverviewVisible;
     private boolean gameSettingsPageVisible;
+    private Configuration lastGamePageConfiguration;
     /** Builds page (Now / History) covering the library body. */
     private boolean buildsPageVisible;
     private final LibraryYPress libraryYPress = new LibraryYPress();
@@ -409,6 +413,7 @@ public final class Launcher extends Activity {
         ScreensOff.setAfterHide(() -> runOnUiThread(this::updateLauncherSecondDisplay));
 
         setContentView(root);
+        lastGamePageConfiguration = new Configuration(getResources().getConfiguration());
         if (getWindow() != null) PadFocus.watch(getWindow());
         Pads.watch(getApplicationContext(), this::refreshPadChrome);
         // targetSdk 34 enables predictive back: system Back (and B mapped to
@@ -3488,12 +3493,12 @@ public final class Launcher extends Activity {
         summary.setPadding(dp(PocketUi.SPACE_3), dp(PocketUi.SPACE_2),
                 dp(PocketUi.SPACE_3), dp(PocketUi.SPACE_2));
         content.addView(summary, PocketUi.gapTop(this, PocketUi.SPACE_2));
-        Button copy = PocketUi.button(this, "Copy report", PocketUi.Kind.TONAL,
-                view -> copyLogs(folder));
-        GamePage.watchAction(copy, folder.getName(), "copy-report", activeGamePageCallbacks);
-        content.addView(copy, PocketUi.gapTop(this, PocketUi.SPACE_2));
-        Button share = PocketUi.button(this, "Share report", PocketUi.Kind.DANGER,
-                view -> shareGameReport(folder));
+        Button save = PocketUi.button(this, "Save report", PocketUi.Kind.TONAL,
+                view -> startReportSave(folder));
+        GamePage.watchAction(save, folder.getName(), "save-report", activeGamePageCallbacks);
+        content.addView(save, PocketUi.gapTop(this, PocketUi.SPACE_2));
+        Button share = PocketUi.button(this, "Share report", PocketUi.Kind.TONAL,
+                view -> shareReport(folder));
         GamePage.watchAction(share, folder.getName(), "share-report", activeGamePageCallbacks);
         content.addView(share, PocketUi.gapTop(this, PocketUi.SPACE_1));
         showGameAreaPage(folder, GamePage.AREA_HELP, content);
@@ -3555,7 +3560,7 @@ public final class Launcher extends Activity {
             summary.append("\n").append(path).append(": ")
                     .append(log.isFile() ? formatBytes(log.length()) : "not present");
         }
-        summary.append("\n\nCopy or share a report to include this title's metadata and logs. "
+        summary.append("\n\nSave or share a report to include this title's metadata and logs. "
                 + "This report does not determine game compatibility.");
         return summary.toString();
     }
@@ -3568,10 +3573,6 @@ public final class Launcher extends Activity {
             return String.format(Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0));
         }
         return String.format(Locale.ROOT, "%.1f KB", bytes / 1024.0);
-    }
-
-    private void shareGameReport(File folder) {
-        copyLogs(folder, true);
     }
 
     /** Start building this library game immediately — no Build queue or folder pickers. */
@@ -5516,6 +5517,15 @@ public final class Launcher extends Activity {
             selectedStorageFolder(data.getData());
             return;
         }
+        if (request == SAVE_REPORT) {
+            File game = pendingReportSaveGame;
+            pendingReportSaveGame = null;
+            reportSavePending = false;
+            if (result == RESULT_OK && data != null && data.getData() != null) {
+                writeDiagnosticReport(data.getData(), game);
+            }
+            return;
+        }
         if (request == SAVE_EXPORT || request == SAVE_IMPORT) {
             if (result != RESULT_OK || data == null || data.getData() == null) {
                 cancelSaveFlow();
@@ -6082,6 +6092,10 @@ public final class Launcher extends Activity {
                     showStorageUsage();
                 } else if ("copy-logs".equals(actionId)) {
                     copyLogs();
+                } else if ("save-report".equals(actionId)) {
+                    startReportSave(null);
+                } else if ("share-report".equals(actionId)) {
+                    shareReport(null);
                 } else if ("edit-console-name".equals(actionId)) {
                     editConsoleName();
                 } else if ("add-console-keys".equals(actionId)) {
@@ -6706,7 +6720,8 @@ public final class Launcher extends Activity {
                 indexOf(aspects, setting("aspect", "\"Original\"").replace("\"", "")), true,
                 which -> putSetting("aspect", "\"" + aspects[which] + "\"")),
                 "aspect ratio screen shape original integer 4:3 16:10 16:9 stretch");
-        String[] resolutions = {"Native", "1.25x", "1.5x", "1.75x", "2x", "2.25x", "2.5x", "2.75x", "3x", "3.25x", "3.5x"};
+        String[] resolutions = {"Native", "1.25x", "1.5x", "1.75x", "2x", "2.25x", "2.5x",
+                "2.75x", "3x", "3.25x", "3.5x", "3.75x", "4x"};
         int resolution = 0;
         try {
             resolution = (int) Math.round((Double.parseDouble(setting("resolution", "1.0")) - 1.0) * 4.0);
@@ -7258,8 +7273,43 @@ public final class Launcher extends Activity {
         copyLogs(null, false);
     }
 
-    private void copyLogs(File selectedGame) {
-        copyLogs(selectedGame, false);
+    private void startReportSave(File selectedGame) {
+        if (reportSavePending) return;
+        reportSavePending = true;
+        pendingReportSaveGame = selectedGame;
+        Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("text/plain")
+                .putExtra(Intent.EXTRA_TITLE, selectedGame == null
+                        ? "apricot-native-logs.txt"
+                        : "apricot-native-" + selectedGame.getName() + "-report.txt");
+        try {
+            startActivityForResult(create, SAVE_REPORT);
+        } catch (android.content.ActivityNotFoundException error) {
+            pendingReportSaveGame = null;
+            reportSavePending = false;
+            Popups.warning(this, "No document picker is available to save the report.",
+                    "save-report");
+        }
+    }
+
+    private void writeDiagnosticReport(Uri destination, File selectedGame) {
+        inBackground("Saving report", progress -> {
+            File game = selectedGame == null ? mostRecentGame() : selectedGame;
+            String report = selectedGame == null
+                    ? buildLogBundle(game) : buildDiagnosticReport(selectedGame);
+            try (OutputStream output = getContentResolver().openOutputStream(destination, "wt")) {
+                if (output == null) {
+                    throw new IOException("the document provider did not open the report");
+                }
+                output.write(report.getBytes(StandardCharsets.UTF_8));
+            }
+            return "Diagnostic report saved";
+        });
+    }
+
+    private void shareReport(File selectedGame) {
+        copyLogs(selectedGame, true);
     }
 
     private void copyLogs(File selectedGame, boolean share) {
@@ -7291,17 +7341,19 @@ public final class Launcher extends Activity {
                     }
                     out.write(report.getBytes(StandardCharsets.UTF_8));
                 }
-                if (share && selectedGame != null) {
+                if (share) {
                     Uri reportUri = copy;
                     runOnUiThread(() -> {
                         Intent send = new Intent(Intent.ACTION_SEND);
                         send.setType("text/plain");
-                        send.putExtra(Intent.EXTRA_SUBJECT, "Apricot Native report: " + name(selectedGame));
+                        send.putExtra(Intent.EXTRA_SUBJECT, selectedGame == null
+                                ? "Apricot Native diagnostic report"
+                                : "Apricot Native report: " + name(selectedGame));
                         send.putExtra(Intent.EXTRA_STREAM, reportUri);
                         send.setClipData(android.content.ClipData.newRawUri("Game report", reportUri));
                         send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                         try {
-                            startActivity(Intent.createChooser(send, "Share game report"));
+                            startActivity(Intent.createChooser(send, "Share diagnostic report"));
                         } catch (android.content.ActivityNotFoundException error) {
                             Popups.info(this, "No app can share this report", null);
                         }
@@ -7311,12 +7363,13 @@ public final class Launcher extends Activity {
                 said = game == null ? "No game log yet, Android's notes copied to Downloads"
                         : "Logs copied to Downloads as " + filename;
             } catch (IOException e) {
-                said = "Could not copy the logs, " + e.getMessage();
+                said = (share ? "Could not prepare the report, " : "Could not copy the logs, ")
+                        + e.getMessage();
             }
             String shown = said;
             runOnUiThread(() -> {
                 if (shown.startsWith("Could not")) {
-                    Popups.warning(this, shown, "copy-logs");
+                    Popups.warning(this, shown, share ? "share-report" : "copy-logs");
                 } else {
                     Popups.success(this, shown, "copy-logs");
                 }
@@ -7557,13 +7610,17 @@ public final class Launcher extends Activity {
     @Override
     public void onConfigurationChanged(Configuration changed) {
         super.onConfigurationChanged(changed);
-        // turned: the choices laid out again for the new width
+        boolean gamePageLayoutChanged = gamePageLayoutChanged(changed);
         if (gameSettingsPageVisible && activeGamePageFolder != null) {
-            routeGameArea(activeGamePageFolder, activeGameSettingsArea);
+            if (gamePageLayoutChanged) {
+                routeGameArea(activeGamePageFolder, activeGameSettingsArea);
+            }
         } else if (activeGameAreaId != null && activeGamePageFolder != null) {
-            routeGameArea(activeGamePageFolder, activeGameAreaId);
+            if (gamePageLayoutChanged) {
+                routeGameArea(activeGamePageFolder, activeGameAreaId);
+            }
         } else if (gameOverviewVisible) {
-            renderGameOverview();
+            if (gamePageLayoutChanged) renderGameOverview();
         } else if (gameSettingsDialog != null && gameSettingsDialog.isShowing()
                 && gameSettingsFocusFolder != null
                 && (gameSettingsChoiceDialog == null || !gameSettingsChoiceDialog.isShowing())) {
@@ -7573,6 +7630,17 @@ public final class Launcher extends Activity {
         } else if (isHomeScreen() && libraryPage != null) {
             updateGameList();
         }
+    }
+
+    private boolean gamePageLayoutChanged(Configuration changed) {
+        Configuration previous = lastGamePageConfiguration;
+        lastGamePageConfiguration = new Configuration(changed);
+        return previous == null
+                || previous.orientation != changed.orientation
+                || previous.screenWidthDp != changed.screenWidthDp
+                || previous.screenHeightDp != changed.screenHeightDp
+                || previous.smallestScreenWidthDp != changed.smallestScreenWidthDp
+                || previous.screenLayout != changed.screenLayout;
     }
 
     /**

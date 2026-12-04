@@ -18,7 +18,7 @@ public final class GameAreas3dsTest {
                 "Files area help explains its contents");
         for (String action : new String[] {
                 "build", "rebuild", "update", "clear-build", "folders", "move", "pin",
-                "remove", "copy-report", "share-report", "save-export", "save-import",
+                "remove", "save-report", "share-report", "save-export", "save-import",
                 "save-restore", "save-clear", "save-folder"}) {
             check(!GameHelp.action(action).isEmpty(), action + " help copy exists");
         }

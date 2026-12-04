@@ -475,7 +475,7 @@ pub fn snapshot(folder: &Path, internal: &Path, global_gpu_driver: &str) -> Resu
         resolution,
         false,
         [
-            1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75, 3.0, 3.25, 3.5,
+            1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75, 3.0, 3.25, 3.5, 3.75, 4.0,
         ]
         .into_iter()
         .map(|scale: f32| {
@@ -1036,7 +1036,7 @@ fn set_global(internal: &Path, id: &str, value: &str) -> Result<(), String> {
         }
         "resolution" => {
             let scale = value.parse::<f32>().map_err(|_| "invalid resolution")?;
-            if !(1.0..=3.5).contains(&scale) {
+            if !(1.0..=4.0).contains(&scale) {
                 return Err("invalid resolution".into());
             }
             settings.resolution = scale;
@@ -1263,6 +1263,17 @@ mod tests {
         fn drop_fixture(&self) {
             fs::remove_dir_all(&self.0).unwrap();
         }
+    }
+
+    #[test]
+    fn global_resolution_allows_four_x_but_rejects_higher_values() {
+        let fixture = Fixture::new();
+        let folder = fixture.folder();
+        set(&folder, &fixture.0, "global:resolution", "4.0").unwrap();
+        let settings: Settings = settings::load(&fixture.0.join("config/settings.toml"));
+        assert_eq!(settings.resolution, 4.0);
+        assert!(set(&folder, &fixture.0, "global:resolution", "4.25").is_err());
+        fixture.drop_fixture();
     }
 
     #[test]

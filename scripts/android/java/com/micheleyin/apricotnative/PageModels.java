@@ -347,7 +347,8 @@ final class PageModels {
         display.add(shared("resolution", "Resolution", values.resolution,
                 choices("Native", "1.0", "1.25x", "1.25", "1.5x", "1.5",
                         "1.75x", "1.75", "2x", "2.0", "2.25x", "2.25", "2.5x", "2.5",
-                        "2.75x", "2.75", "3x", "3.0", "3.25x", "3.25", "3.5x", "3.5"),
+                        "2.75x", "2.75", "3x", "3.0", "3.25x", "3.25", "3.5x", "3.5",
+                        "3.75x", "3.75", "4x", "4.0"),
                 "sharp 3d gpu native scale", true));
         display.add(shared("smooth", "Smooth scaling", values.smooth,
                 choices("On", "true", "Off", "false"),
@@ -575,9 +576,12 @@ final class PageModels {
                 new Info("help-back", "Back and B",
                         Copy.get("help.back"),
                         "back button b navigate up quit help"),
-                new Action("copy-logs", "Copy game logs to Downloads",
-                        Copy.get("help.copy_logs"),
-                        "copy game logs downloads diagnostics report help", true)));
+                new Action("save-report", "Save report",
+                        Copy.get("help.save_report"),
+                        "save report logs diagnostics choose location help", true),
+                new Action("share-report", "Share report",
+                        Copy.get("help.share_report"),
+                        "share report logs diagnostics android sheet help", true)));
         sections.add(section("about", "About", "apricot",
                 Copy.get("about.section_summary"),
                 new Info("about-app", "Apricot Native " + pocket,

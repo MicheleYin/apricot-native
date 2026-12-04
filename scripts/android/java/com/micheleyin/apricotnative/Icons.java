@@ -23,6 +23,7 @@ final class Icons {
     private static final Map<String, Integer> IDS = new HashMap<>();
     private static final Map<Ink, Resources.Theme> THEMES = new HashMap<>();
     private static int night = -1;
+    private static String themeSignature;
     private static Resources.Theme solidMenuTheme;
 
     private Icons() {}
@@ -48,10 +49,12 @@ final class Icons {
         if (d == 0) return null;
         int mode = c.getResources().getConfiguration().uiMode
                 & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
-        if (mode != night) {
+        String signature = Themes.signature(c);
+        if (mode != night || !signature.equals(themeSignature)) {
             THEMES.clear();
             solidMenuTheme = null;
             night = mode;
+            themeSignature = signature;
         }
         Resources.Theme t = THEMES.get(ink);
         if (t == null) {

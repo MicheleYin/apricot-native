@@ -28,7 +28,7 @@ Branch `feature/android-app-feature-parity` already landed banana chrome, cover 
 | --- | --- | --- |
 | Home / library grid (`Library.java`) | `LibraryPage` + `Launcher` | **Closer** — cover grid, banana bg, Y/long-press Manage, empty setup; missing Not Supported / hidden filters, sort |
 | Settings shell (hub / sidebar / drawer) | `SettingsPage` + `SettingsShell` | **Matched modes** — tablet hub tiles, wide sidebar+detail, phone page+drawer (same thresholds as Peanuts); Pocket maps 3DS sections |
-| Theme picker (Settings › App › Theme) | `ThemePage` + `Themes` | **Implemented** — Classic, Black, Paper, Contours, Game art, and Custom picture/colour; dual-screen continuity still needs manual Thor QA |
+| Theme picker (Settings › App › Theme) | `ThemePage` + `Themes` | **Closer** — 11 responsive preview cards and expanded palettes; custom picture/colour controls; dual-screen continuity still needs manual Thor QA |
 | Settings search sheet | `SettingsPage.openSearch` | **Close** |
 | Game page (`GamePage` + `GameAreas`) | `GamePage` | **Implemented in the parity worktree** — responsive panel/tile hub, nested settings/Build/Files/Help areas, Y release and L1/R1 stepping; Mods/Companion remain out of scope |
 | Per-game settings | Host-driven `SettingsPage` | **Closer** — icons on rows; value-dependent icons thin |
@@ -41,7 +41,7 @@ Branch `feature/android-app-feature-parity` already landed banana chrome, cover 
 | Keyboard | `GameKeyboard` + Rust | **Closer** — PocketUi dialog with B/Back, PadFocus, sheet spacing, banana confirmation; Rust fallback uses Orchard Mist palette |
 
 ---
-
+in
 ## 2. Design tokens
 
 Mostly matched (Title 24 / Heading 18 / Body 15 / Small 13 / Section 12; radii 20/14/16; gutter 20; banana palette).
