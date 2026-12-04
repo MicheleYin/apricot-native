@@ -87,6 +87,7 @@ import org.json.JSONObject;
  * Recompiled code goes in code/ in the app's own storage.
  */
 public final class Launcher extends Activity {
+    private static final String GAME_SETTINGS_TRACE_TAG = "ApricotGameSettings";
     private static final int PICK_KEYS = 4;
     private static final int SAVE_EXPORT = 5;
     private static final int SAVE_IMPORT = 6;
@@ -167,6 +168,7 @@ public final class Launcher extends Activity {
     /** the game list, and Settings in its place while that destination is open. */
     private View gamesPage;
     private FrameLayout devicePage;
+    private LinearLayout launcherRoot;
     private FrameLayout toolbarHost;
     private LinearLayout settingsButton;
     private View screensOffButton;
@@ -186,6 +188,8 @@ public final class Launcher extends Activity {
     /** SettingsPage row currently explained on the second display ({@code itemId}). */
     private String deviceFocusItemId = "";
     private String deviceSearchText = "";
+    private static final String STATE_DEVICE_SETTINGS_VISIBLE = "device_settings_visible";
+    private static final String STATE_DEVICE_SETTINGS_SCROLL_Y = "device_settings_scroll_y";
     private String gameSettingsFocusId = "";
     private String gameSettingsSectionName = "";
     private File gameSettingsFocusFolder;
@@ -227,6 +231,19 @@ public final class Launcher extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        boolean restoreDeviceSettings = state != null
+                && state.getBoolean(STATE_DEVICE_SETTINGS_VISIBLE, false);
+        int restoredDeviceSettingsScrollY = 0;
+        if (restoreDeviceSettings) {
+            deviceAtHub = state.getBoolean("device_at_hub", true);
+            deviceSection = state.getInt("device_section", 0);
+            deviceSearchText = state.getString("device_search_text", "");
+            deviceNavFocused = state.getBoolean("device_nav_focused", false);
+            deviceFocusSectionId = state.getString("device_focus_section_id", "");
+            deviceFocusItemId = state.getString("device_focus_item_id", "");
+            deviceSettingFocusLabel = state.getString("device_focus_label", "");
+            restoredDeviceSettingsScrollY = state.getInt(STATE_DEVICE_SETTINGS_SCROLL_Y, 0);
+        }
         BuildTrace.installCrashHook(this);
         BuildTrace.mark(this, "launcher onCreate sdk=" + Build.VERSION.SDK_INT
                 + " app=" + version());
@@ -234,6 +251,7 @@ public final class Launcher extends Activity {
         Haptics.refresh(this);
         Motion.refresh(this);
         LinearLayout root = new LinearLayout(this);
+        launcherRoot = root;
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(PocketUi.background(this));
         root.setFitsSystemWindows(true);
@@ -426,6 +444,15 @@ public final class Launcher extends Activity {
         // activity. Register so Settings / game details pop to the library.
         registerLauncherBackCallback();
         refresh();
+        if (restoreDeviceSettings) {
+            showDevice(true);
+            SettingsPage restoredPage = deviceSettingsPage;
+            int scrollY = restoredDeviceSettingsScrollY;
+            if (restoredPage != null && scrollY > 0) {
+                restoredPage.contentScroll().post(
+                        () -> restoredPage.contentScroll().scrollTo(0, scrollY));
+            }
+        }
         playShortcut(getIntent());
         openBuildsFromIntent(getIntent());
     }
@@ -2183,6 +2210,12 @@ public final class Launcher extends Activity {
         boolean samePage = gameSettingsPageVisible && gameSettingsFocusFolder != null
                 && gameSettingsFocusFolder.equals(folder)
                 && areaId.equals(activeGameSettingsArea);
+        android.util.Log.i(GAME_SETTINGS_TRACE_TAG, "settings request"
+                + " area=" + areaId
+                + " game=" + folder.getName()
+                + " samePage=" + samePage
+                + " visible=" + gameSettingsPageVisible,
+                new Throwable("settings page request call site"));
         PagePlace keep = samePage && gameSettingsPage != null
                 ? PagePlace.of(gameSettingsPage.contentScroll()) : null;
         if (!samePage) {
@@ -2371,7 +2404,7 @@ public final class Launcher extends Activity {
                         PocketUi.dp(this, PocketUi.SPACE_2));
                 gameSettingsPage.addScrollableContent(map, mapParams);
             }
-            showGameAreaPage(folder, areaId, settings);
+            showGameAreaPage(folder, areaId, settings, keep == null);
             if (keep != null) {
                 keep.restore(gameSettingsPage.contentScroll());
             } else {
@@ -3514,7 +3547,26 @@ public final class Launcher extends Activity {
     }
 
     private void showGameAreaPage(File folder, String areaId, View content) {
+        showGameAreaPage(folder, areaId, content, true);
+    }
+
+    private void showGameAreaPage(File folder, String areaId, View content,
+            boolean focusInitialContent) {
         if (folder == null || areaId == null || content == null) return;
+        if (gameSettingsPage != null || GamePage.AREA_GRAPHICS.equals(areaId)
+                || GamePage.AREA_PROFILE_OPTIONS.equals(areaId)
+                || GamePage.AREA_CONTROLS.equals(areaId)
+                || GamePage.AREA_ADVANCED.equals(areaId)) {
+            android.util.Log.i(GAME_SETTINGS_TRACE_TAG, "page rebuild"
+                    + " area=" + areaId
+                    + " game=" + folder.getName()
+                    + " currentArea=" + activeGameSettingsArea
+                    + " visible=" + gameSettingsPageVisible
+                    + " previousPage=" + Integer.toHexString(System.identityHashCode(
+                            devicePage.getChildCount() == 0 ? null : devicePage.getChildAt(0)))
+                    + " newContent=" + Integer.toHexString(System.identityHashCode(content)),
+                    new Throwable("game settings page rebuild call site"));
+        }
         if (activeGamePageModel == null || !folder.getName().equals(activeGamePageModel.id)) {
             activeGamePageFolder = folder;
             activeGamePageModel = gamePageModel(folder);
@@ -3534,18 +3586,29 @@ public final class Launcher extends Activity {
         gamePlayFocused = false;
         hideToolbarChrome();
         View page = GamePage.areaPage(this, activeGamePageModel, activeGamePageCallbacks,
-                areaId, content, gameSettingsPage != null,
-                () -> showGameDetails(folder));
+                areaId, content, gameSettingsPage != null && content == gameSettingsPage.view()
+                        ? gameSettingsPage.scrollContent() : null,
+                () -> {
+                    android.util.Log.i(GAME_SETTINGS_TRACE_TAG, "touch back"
+                            + " area=" + areaId
+                            + " game=" + folder.getName()
+                            + " settingsVisible=" + gameSettingsPageVisible
+                            + " overviewVisible=" + gameOverviewVisible
+                            + " deviceVisible=" + (devicePage.getVisibility() == View.VISIBLE));
+                    showGameDetails(folder);
+                });
         devicePage.removeAllViews();
         devicePage.addView(page, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         PocketUi.enter(page);
-        page.post(() -> {
-            View contentRoot = GamePage.areaContent(page);
-            View focus = contentRoot == null ? null : firstFocusable(contentRoot);
-            if (focus == null) focus = firstFocusable(page);
-            if (focus != null) focus.requestFocus();
-        });
+        if (focusInitialContent) {
+            page.post(() -> {
+                View contentRoot = GamePage.areaContent(page);
+                View focus = contentRoot == null ? null : firstFocusable(contentRoot);
+                if (focus == null) focus = firstFocusable(page);
+                if (focus != null) focus.requestFocus();
+            });
+        }
         updateLauncherSecondDisplay();
     }
 
@@ -5069,6 +5132,12 @@ public final class Launcher extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (gameSettingsPageVisible) {
+            android.util.Log.i(GAME_SETTINGS_TRACE_TAG, "activity onResume"
+                    + " area=" + activeGameSettingsArea
+                    + " game=" + (activeGamePageFolder == null
+                            ? "null" : activeGamePageFolder.getName()));
+        }
         launcherResumed = true;
         // a builder that died never said it finished
         if (building && !busyBuilding()) {
@@ -5098,6 +5167,12 @@ public final class Launcher extends Activity {
 
     @Override
     protected void onPause() {
+        if (gameSettingsPageVisible) {
+            android.util.Log.i(GAME_SETTINGS_TRACE_TAG, "activity onPause"
+                    + " area=" + activeGameSettingsArea
+                    + " game=" + (activeGamePageFolder == null
+                            ? "null" : activeGamePageFolder.getName()));
+        }
         launcherResumed = false;
         if (bananaBackground != null) bananaBackground.setRunning(false);
         if (launcherSecondDisplay != null) {
@@ -5508,6 +5583,25 @@ public final class Launcher extends Activity {
             }
             return built.size() == 1 ? "Added the game built here" : "Added " + built.size() + " games built here";
         }));
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        boolean settingsVisible = devicePage != null
+                && devicePage.getVisibility() == View.VISIBLE && deviceSettingsPage != null;
+        outState.putBoolean(STATE_DEVICE_SETTINGS_VISIBLE, settingsVisible);
+        if (settingsVisible) {
+            outState.putBoolean("device_at_hub", deviceAtHub);
+            outState.putInt("device_section", deviceSection);
+            outState.putString("device_search_text", deviceSearchText);
+            outState.putBoolean("device_nav_focused", deviceNavFocused);
+            outState.putString("device_focus_section_id", deviceFocusSectionId);
+            outState.putString("device_focus_item_id", deviceFocusItemId);
+            outState.putString("device_focus_label", deviceSettingFocusLabel);
+            outState.putInt(STATE_DEVICE_SETTINGS_SCROLL_Y,
+                    deviceSettingsPage.contentScroll().getScrollY());
+        }
+        super.onSaveInstanceState(outState);
     }
 
     @Override
@@ -5950,8 +6044,14 @@ public final class Launcher extends Activity {
     /** Peanuts-style single chrome: library = app title; other screens = back + screen title. */
     private void showLibraryChrome() {
         settingsAction = v -> showDevice(true);
-        setToolbarChrome(null, "Apricot Native", version(), true,
+        ImageView brand = new ImageView(this);
+        brand.setImageResource(R.mipmap.ic_launcher);
+        brand.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        brand.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        brand.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(44)));
+        setToolbarChrome(brand, "Apricot Native", version(), true,
                 libraryPage == null ? null : libraryPage.headerTools());
+        if (libraryPage != null) libraryPage.setScrollingHeader(toolbarHost);
     }
 
     private void setToolbarChrome(View leading, CharSequence title, CharSequence subtitle,
@@ -5994,8 +6094,18 @@ public final class Launcher extends Activity {
     }
 
     private void hideToolbarChrome() {
+        if (libraryPage != null) libraryPage.setScrollingHeader(null);
+        attachToolbarHostToRoot();
         toolbarHost.removeAllViews();
         toolbarHost.setVisibility(View.GONE);
+    }
+
+    private void attachToolbarHostToRoot() {
+        if (toolbarHost.getParent() instanceof ViewGroup) {
+            ((ViewGroup) toolbarHost.getParent()).removeView(toolbarHost);
+        }
+        launcherRoot.addView(toolbarHost, 0, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     }
 
     private static void detachFromParent(View child) {
@@ -6009,6 +6119,8 @@ public final class Launcher extends Activity {
     }
 
     private void showBackChrome(CharSequence title, Runnable onBack) {
+        if (libraryPage != null) libraryPage.setScrollingHeader(null);
+        attachToolbarHostToRoot();
         settingsAction = null;
         setToolbarChrome(PocketUi.back(this, v -> onBack.run()), title, null, false);
     }
@@ -7624,7 +7736,15 @@ public final class Launcher extends Activity {
     @Override
     public void onConfigurationChanged(Configuration changed) {
         super.onConfigurationChanged(changed);
+        String previousConfiguration = gamePageConfigurationLabel(lastGamePageConfiguration);
         boolean gamePageLayoutChanged = gamePageLayoutChanged(changed);
+        if (gameSettingsPageVisible) {
+            android.util.Log.i(GAME_SETTINGS_TRACE_TAG, "configuration changed"
+                    + " previous=" + previousConfiguration
+                    + " current=" + gamePageConfigurationLabel(changed)
+                    + " layoutChanged=" + gamePageLayoutChanged
+                    + " area=" + activeGameSettingsArea);
+        }
         if (gameSettingsPageVisible && activeGamePageFolder != null) {
             if (gamePageLayoutChanged) {
                 routeGameArea(activeGamePageFolder, activeGameSettingsArea);
@@ -7657,12 +7777,37 @@ public final class Launcher extends Activity {
                 || previous.screenLayout != changed.screenLayout;
     }
 
+    private static String gamePageConfigurationLabel(Configuration configuration) {
+        if (configuration == null) return "unknown";
+        return "orientation=" + configuration.orientation
+                + ",widthDp=" + configuration.screenWidthDp
+                + ",heightDp=" + configuration.screenHeightDp
+                + ",smallestWidthDp=" + configuration.smallestScreenWidthDp
+                + ",screenLayout=" + configuration.screenLayout;
+    }
+
     /**
      * Pop one launcher screen toward the library
      * (dialogs → game settings → game page → Build → Settings → library).
      * @return true when Back/B was consumed instead of leaving the app.
      */
     private boolean navigateUp() {
+        if (gameSettingsPageVisible || activeGamePageFolder != null
+                || devicePage.getVisibility() == View.VISIBLE) {
+            android.util.Log.i(GAME_SETTINGS_TRACE_TAG, "navigateUp"
+                    + " settingsVisible=" + gameSettingsPageVisible
+                    + " overviewVisible=" + gameOverviewVisible
+                    + " savesVisible=" + gameSavesPageVisible
+                    + " buildsVisible=" + buildsPageVisible
+                    + " deviceVisible=" + (devicePage.getVisibility() == View.VISIBLE)
+                    + " settingsPage=" + (gameSettingsPage != null)
+                    + " deviceSettingsPage=" + (deviceSettingsPage != null)
+                    + " activeArea=" + activeGameAreaId
+                    + " settingsArea=" + activeGameSettingsArea
+                    + " game=" + (activeGamePageFolder == null
+                            ? "null" : activeGamePageFolder.getName()),
+                    new Throwable("Back navigation call site"));
+        }
         if (dumpBuildSheetDialog != null && dumpBuildSheetDialog.isShowing()) {
             dumpBuildSheetDialog.cancel();
             return true;
@@ -7762,6 +7907,17 @@ public final class Launcher extends Activity {
                 showDevice(true);
             }
             return true;
+        }
+        if (PocketUi.isBack(keyCode) && event.getAction() == KeyEvent.ACTION_UP
+                && event.getRepeatCount() == 0
+                && (gameSettingsPageVisible || activeGamePageFolder != null
+                        || devicePage.getVisibility() == View.VISIBLE)) {
+            android.util.Log.i(GAME_SETTINGS_TRACE_TAG, "back key"
+                    + " keyCode=" + keyCode
+                    + " pageOverlay=" + pageOverlay
+                    + " settingsVisible=" + gameSettingsPageVisible
+                    + " overviewVisible=" + gameOverviewVisible
+                    + " deviceVisible=" + (devicePage.getVisibility() == View.VISIBLE));
         }
         // L1 / R1 step game areas (Peanuts GamePage.step / PadFocus.tabStep).
         int areaStep = PadFocus.tabStep(keyCode);

@@ -181,6 +181,7 @@ final class GamePage {
     /** Tag on the primary Play / Build action for Y-to-Play (Peanuts GamePage.playKey). */
     static final Object PLAY_TAG = new Object();
     private static final Object AREA_CONTENT_TAG = new Object();
+    private static final Object AREA_HEADER_TAG = new Object();
     private static final Object BUILD_STATUS_TAG = new Object();
     private static final Object BUILD_STRIP_TAG = new Object();
     private static final Object BUILD_DETAIL_TAG = new Object();
@@ -420,7 +421,7 @@ final class GamePage {
     }
 
     static View areaPage(Context context, Model model, Callbacks callbacks, String areaId,
-            View content, boolean contentOwnsScroll, Runnable onBack) {
+            View content, ViewGroup scrollContent, Runnable onBack) {
         boolean wide = context.getResources().getConfiguration().screenWidthDp >= 600;
         LinearLayout root = new LinearLayout(context);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -438,9 +439,12 @@ final class GamePage {
         LinearLayout pane = new LinearLayout(context);
         pane.setOrientation(LinearLayout.VERTICAL);
         LinearLayout header = PocketUi.row(context);
+        header.setTag(AREA_HEADER_TAG);
         header.setGravity(Gravity.CENTER_VERTICAL);
         if (!wide && onBack != null) {
-            header.addView(PocketUi.back(context, view -> onBack.run()),
+            View back = PocketUi.back(context, view -> onBack.run());
+            back.setFocusable(false);
+            header.addView(back,
                     new LinearLayout.LayoutParams(PocketUi.dp(context, 44),
                             PocketUi.dp(context, 44)));
         }
@@ -461,13 +465,19 @@ final class GamePage {
         }
         header.addView(titles, PocketUi.weight());
         header.setMinimumHeight(PocketUi.dp(context, wide ? 48 : 56));
-        pane.addView(header, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         content.setTag(AREA_CONTENT_TAG);
         if (content.getParent() instanceof ViewGroup) {
             ((ViewGroup) content.getParent()).removeView(content);
         }
-        if (contentOwnsScroll) {
+        LinearLayout.LayoutParams headerParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        if (scrollContent != null) {
+            for (int i = scrollContent.getChildCount() - 1; i >= 0; i--) {
+                if (scrollContent.getChildAt(i).getTag() == AREA_HEADER_TAG) {
+                    scrollContent.removeViewAt(i);
+                }
+            }
+            scrollContent.addView(header, 0, headerParams);
             pane.addView(content, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         } else {
@@ -477,6 +487,7 @@ final class GamePage {
             LinearLayout body = PocketUi.page(context);
             body.setLayoutParams(new ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            body.addView(header, headerParams);
             body.addView(content, PocketUi.fill());
             scroll.addView(body);
             pane.addView(scroll, new LinearLayout.LayoutParams(
