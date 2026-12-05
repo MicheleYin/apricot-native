@@ -11,7 +11,7 @@ use crate::input::{self, A, B, DOWN, LEFT, MAPPED, RIGHT, UP};
 use crate::profile::Profile;
 use crate::settings::{
     Advanced, Aspect, Buttons, Cursor, Dpad, GameSettings, Key, Layout, Power, RightStick,
-    Rotation, Settings, Speed, Stick, Stretch, FRAME_CAPS,
+    Rotation, Settings, Speed, Stick, Stretch, VertexShading, FRAME_CAPS,
 };
 
 // Orchard Mist (PocketUi.java) — pause menu sheet over the game.
@@ -73,6 +73,7 @@ enum Field {
     Reset,
     Quit,
     Toggle(usize),
+    VertexShading,
     FrameSkip,
     Language,
     Region,
@@ -91,7 +92,7 @@ const ON_OFF: [&str; 2] = ["Off", "On"];
 
 /// Advanced toggles: catalog key (see `settings_help`), label, setter, Off/On labels.
 #[allow(clippy::type_complexity)]
-const TOGGLES: [(&str, &str, fn(&mut Advanced) -> &mut bool, [&str; 2]); 36] = [
+const TOGGLES: [(&str, &str, fn(&mut Advanced) -> &mut bool, [&str; 2]); 35] = [
     ("skip_bottom", "Bottom screen skipping", |a| &mut a.skip_bottom, ON_OFF),
     ("fast", "Speed hacks", |a| &mut a.fast, ON_OFF),
     ("quick_checks", "Quick surface checks", |a| &mut a.quick_checks, ON_OFF),
@@ -105,7 +106,6 @@ const TOGGLES: [(&str, &str, fn(&mut Advanced) -> &mut bool, [&str; 2]); 36] = [
     ("small_cache", "Small texture cache", |a| &mut a.small_cache, ON_OFF),
     ("cull", "Hide scenery out of view", |a| &mut a.cull, ON_OFF),
     ("gpu_drawing", "Renderer", |a| &mut a.gpu_drawing, ["Software", "GPU"]),
-    ("gpu_vertices", "Vertex shading", |a| &mut a.gpu_vertices, ["CPU", "GPU"]),
     ("gpu_transfers", "Display transfers", |a| &mut a.gpu_transfers, ["CPU", "GPU"]),
     ("gpu_texture_copies", "Drawn texture copies", |a| &mut a.gpu_texture_copies, ["Memory", "GPU"]),
     ("in_place", "Drawn textures in place", |a| &mut a.in_place, ON_OFF),
@@ -286,12 +286,12 @@ fn sections(page: Page, profile: &Profile) -> Vec<(&'static str, Vec<Field>)> {
             ("Game", vec![Field::Resume, Field::Advanced, Field::Reset, Field::Quit]),
         ],
         Page::Advanced => vec![
-            ("Applies at once", vec![Field::Toggle(0), Field::Toggle(29), Field::Toggle(30), Field::FrameSkip]),
+            ("Applies at once", vec![Field::Toggle(0), Field::Toggle(28), Field::Toggle(29), Field::FrameSkip]),
             ("Speed hacks - requires restart", toggles(1..=11)),
-            ("Graphics - requires restart", [toggles(12..=18), vec![Field::Toggle(31)], toggles(19..=22), vec![Field::Toggle(28), Field::Toggle(33)]].concat()),
-            ("CPU - requires restart", [toggles(23..=24), toggles(34..=35)].concat()),
-            ("Loading - requires restart", toggles(25..=27)),
-            ("System - requires restart", vec![Field::Language, Field::Region, Field::Name, Field::Toggle(32)]),
+            ("Graphics - requires restart", [toggles(12..=17), vec![Field::VertexShading, Field::Toggle(30)], toggles(18..=21), vec![Field::Toggle(27), Field::Toggle(32)]].concat()),
+            ("CPU - requires restart", [toggles(22..=23), toggles(33..=34)].concat()),
+            ("Loading - requires restart", toggles(24..=26)),
+            ("System - requires restart", vec![Field::Language, Field::Region, Field::Name, Field::Toggle(31)]),
             ("", vec![Field::Restart, Field::Compatible, Field::Defaults, Field::Back]),
         ],
         Page::Buttons => vec![("The handheld's button for each 3DS one", (0..MAPPED.len()).map(Field::Map).collect()), ("", vec![Field::Unmap, Field::Back])],
@@ -417,6 +417,18 @@ fn label(field: Field, settings: &Settings, game: &GameSettings, profile: &Profi
             let mut advanced = Advanced::of(game, profile, &settings.advanced);
             return (name.to_owned(), values[*setting(&mut advanced) as usize].to_owned());
         }
+        Field::VertexShading => {
+            let mode = Advanced::of(game, profile, &settings.advanced).gpu_vertices;
+            (
+                "Vertex shading",
+                match mode {
+                    VertexShading::Auto => "Auto",
+                    VertexShading::Cpu => "CPU",
+                    VertexShading::Gpu => "GPU",
+                }
+                .into(),
+            )
+        }
         Field::FrameSkip => {
             let skip = Advanced::of(game, profile, &settings.advanced).frame_skip;
             ("Frame skip", if skip == 0 { "Off".into() } else { format!("Up to {skip}") })
@@ -502,6 +514,15 @@ fn change(field: Field, by: isize, settings: &mut Settings, game: &mut GameSetti
             *setting = !*setting;
             game.advanced = Some(advanced);
         }
+        Field::VertexShading => {
+            let mut advanced = Advanced::of(game, profile, &settings.advanced);
+            advanced.gpu_vertices = step(
+                &[VertexShading::Auto, VertexShading::Cpu, VertexShading::Gpu],
+                advanced.gpu_vertices,
+                by,
+            );
+            game.advanced = Some(advanced);
+        }
         Field::FrameSkip => {
             let mut advanced = Advanced::of(game, profile, &settings.advanced);
             advanced.frame_skip = step(&[0, 1, 2, 3], advanced.frame_skip, by);
@@ -575,6 +596,7 @@ fn help(field: Field, profile: &Profile) -> &str {
             }
         }
         Field::Toggle(index) => copy::advanced(TOGGLES[index].0),
+        Field::VertexShading => copy::advanced("gpu_vertices"),
         Field::FrameSkip => copy::get("frame_skip").unwrap(),
         Field::Language => copy::get("language").unwrap(),
         Field::Region => copy::get("region").unwrap(),

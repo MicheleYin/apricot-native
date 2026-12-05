@@ -250,7 +250,7 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "gpu_vertices",
-        "Where shapes are shaded. Try CPU if shapes are wrong (slower).",
+        "Auto picks the device's best path. CPU is slower; GPU can be faster but may render some games incorrectly.",
     ),
     (
         "gpu_transfers",

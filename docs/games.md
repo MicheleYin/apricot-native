@@ -125,7 +125,7 @@ trust_textures = true     # trust cached textures
 small_cache = true        # small texture cache
 cull = true               # hide scenery out of view
 gpu_drawing = true        # false draws in software, for telling GPU bugs apart
-gpu_vertices = true       # vertex shading on the GPU, false for the CPU
+gpu_vertices = "auto"     # auto, cpu, or gpu vertex shading
 gpu_transfers = true      # display transfers on the GPU, false for the CPU
 gpu_texture_copies = true # textures the game drew copied on the GPU, false
                           # reads them back from memory

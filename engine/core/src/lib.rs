@@ -1707,11 +1707,36 @@ impl System {
             let frames = frame.saturating_sub(std::mem::replace(&mut gpu.presented_frame, frame)).min(2) as u32;
             let mut shown = [None, None];
             let prepare_started = std::time::Instant::now();
+            #[cfg(target_os = "android")]
+            let (companion_screen, companion_fallback_all) = if gpu.backend() == GraphicsBackend::Vulkan {
+                match graphics::android_vulkan_companion_screen_index() {
+                    Ok(screen) => (screen, false),
+                    Err(error) => {
+                        log::error!("could not inspect the Vulkan companion presenter: {error}");
+                        (None, true)
+                    }
+                }
+            } else {
+                (None, false)
+            };
+            #[cfg(not(target_os = "android"))]
+            let (companion_screen, companion_fallback_all): (Option<usize>, bool) = (None, false);
             for (index, screen) in [zakuro_common::Screen::Top, zakuro_common::Screen::Bottom].into_iter().enumerate() {
                 let Some(area) = areas[index] else { continue };
-                let image = match (gpu.backend(), screen_ref(gpu, guest, screen, black)) {
-                    (GraphicsBackend::Gles, Some(graphics::ScreenRef::Gles(found))) => zakuro_gpu::PanelImage::Gpu(found),
-                    _ => zakuro_gpu::PanelImage::Pixels(screen_pixels(gpu, guest, screen, black), screen.width(), screen.height()),
+                let reference = screen_ref(gpu, guest, screen, black);
+                let image = match (gpu.backend(), reference) {
+                    (GraphicsBackend::Gles, Some(graphics::ScreenRef::Gles(found))) => graphics::PanelImage::Gles(zakuro_gpu::PanelImage::Gpu(found)),
+                    (GraphicsBackend::Vulkan, Some(graphics::ScreenRef::Vulkan(found))) => {
+                        if let Some(image) = gpu.screen_image(graphics::ScreenRef::Vulkan(found)) {
+                            let companion_pixels = (companion_screen == Some(index) || companion_fallback_all).then(|| {
+                                (screen_pixels(gpu, guest, screen, black), screen.width(), screen.height())
+                            });
+                            graphics::PanelImage::Vulkan { image, companion_pixels }
+                        } else {
+                            graphics::PanelImage::Pixels(screen_pixels(gpu, guest, screen, black), screen.width(), screen.height())
+                        }
+                    }
+                    _ => graphics::PanelImage::Pixels(screen_pixels(gpu, guest, screen, black), screen.width(), screen.height()),
                 };
                 shown[index] = Some((image, area));
             }

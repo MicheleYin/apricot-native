@@ -74,7 +74,6 @@ final class SettingsDefaults {
             case "gpu_arrays":
             case "cull":
             case "gpu_drawing":
-            case "gpu_vertices":
             case "gpu_transfers":
             case "gpu_texture_copies":
             case "in_place":
@@ -90,6 +89,8 @@ final class SettingsDefaults {
             case "new3ds":
             case "third_core":
                 return "On";
+            case "gpu_vertices":
+                return "auto";
             case "shown_only":
             case "generic_shaders":
             case "generic_lighting":

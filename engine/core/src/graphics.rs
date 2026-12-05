@@ -51,6 +51,22 @@ fn android_presenters() -> &'static std::sync::Mutex<AndroidPresenters> {
 }
 
 #[cfg(target_os = "android")]
+pub fn android_vulkan_shared_device() -> Result<Option<Arc<vulkan::SharedDevice>>, String> {
+    let presenters = android_presenters()
+        .lock()
+        .map_err(|_| "Android Vulkan presenter lock is poisoned".to_owned())?;
+    Ok(presenters.primary.as_ref().and_then(|primary| primary.shared_device()))
+}
+
+#[cfg(target_os = "android")]
+pub fn android_vulkan_companion_screen_index() -> Result<Option<usize>, String> {
+    let presenters = android_presenters()
+        .lock()
+        .map_err(|_| "Android Vulkan presenter lock is poisoned".to_owned())?;
+    Ok(presenters.second.as_ref().map(|_| if presenters.second_shows_top { 0 } else { 1 }))
+}
+
+#[cfg(target_os = "android")]
 fn create_android_presenter(window: (usize, (u32, u32))) -> Result<vulkan::backend::vulkan::VulkanPresenter, String> {
     let pointer = std::ptr::NonNull::new(window.0 as *mut std::ffi::c_void)
         .ok_or_else(|| "Android Vulkan surface has no native window".to_owned())?;
@@ -174,21 +190,29 @@ impl LayoutFit {
 
 #[cfg(target_os = "android")]
 fn present_android_vulkan(
-    shown: [Option<(gles::PanelImage, [i32; 4])>; 2],
+    shown: [Option<(PanelImage, [i32; 4])>; 2],
     cursor: Option<(i32, i32)>,
     overlays: Vec<Arc<gles::Overlay>>,
     smooth: bool,
 ) -> Result<bool, String> {
     let mut frames: [Option<PixelFrame>; 2] = [None, None];
+    let mut gpu_images = [None, None];
     let mut areas = [None, None];
     for (index, item) in shown.into_iter().enumerate() {
         let Some((image, area)) = item else { continue };
         areas[index] = Some(area);
         match image {
-            gles::PanelImage::Pixels(pixels, width, height) => {
+            PanelImage::Pixels(pixels, width, height)
+            | PanelImage::Gles(gles::PanelImage::Pixels(pixels, width, height)) => {
                 frames[index] = Some(PixelFrame { pixels, width, height });
             }
-            gles::PanelImage::Gpu(_) => {
+            PanelImage::Vulkan { image, companion_pixels } => {
+                gpu_images[index] = Some(image);
+                if let Some((pixels, width, height)) = companion_pixels {
+                    frames[index] = Some(PixelFrame { pixels, width, height });
+                }
+            }
+            PanelImage::Gles(gles::PanelImage::Gpu(_)) => {
                 return Err("Vulkan presenter received a GLES framebuffer instead of pixels".into());
             }
         }
@@ -247,8 +271,8 @@ fn present_android_vulkan(
         append_cursor(&mut primary_overlay, fit.point(x as f32, y as f32), fit.scale, primary_size);
     }
 
-    let top = pixel_image(frames[0].as_ref());
-    let bottom = pixel_image(frames[1].as_ref());
+    let top = pixel_image(frames[0].as_ref(), gpu_images[0]);
+    let bottom = pixel_image(frames[1].as_ref(), gpu_images[1]);
     let primary = presenters.primary.as_mut().expect("checked above");
     vulkan::Presenter::set_scaling(
         primary,
@@ -280,7 +304,7 @@ fn present_android_vulkan(
 
     if let (Some(second), Some(second_size)) = (presenters.second.as_mut(), second_size) {
         let source = frames[secondary_index].as_ref();
-        let image = pixel_image(source);
+        let image = pixel_image(source, None);
         let mut second_overlay = vulkan::Overlay::default();
         if !shows_top {
             for overlay in overlays.iter().filter(|overlay| overlay.bottom) {
@@ -304,7 +328,7 @@ fn present_android_vulkan(
         let companion_started = std::time::Instant::now();
         let companion_result = second.present_areas(
             image,
-            pixel_image(None),
+            pixel_image(None, None),
             &second_overlay,
             [Some(vulkan::Viewport { x: 0.0, y: 0.0, width: second_size.0 as f32, height: second_size.1 as f32 }), None],
         );
@@ -333,7 +357,10 @@ fn accumulate_vulkan_present_timings() {
 }
 
 #[cfg(target_os = "android")]
-fn pixel_image(frame: Option<&PixelFrame>) -> vulkan::ScreenImage<'_> {
+fn pixel_image(frame: Option<&PixelFrame>, gpu: Option<vulkan::GpuScreen>) -> vulkan::ScreenImage<'_> {
+    if let Some(gpu) = gpu {
+        return vulkan::ScreenImage { width: 0, height: 0, pixels: &[], gpu: Some(gpu) };
+    }
     match frame {
         Some(frame) => vulkan::ScreenImage { width: frame.width, height: frame.height, pixels: &frame.pixels, gpu: None },
         None => vulkan::ScreenImage { width: 0, height: 0, pixels: &[], gpu: None },
@@ -434,6 +461,15 @@ impl Renderer {
 pub enum ScreenRef {
     Gles(gles::ScreenRef),
     Vulkan(vulkan::ScreenRef),
+}
+
+pub enum PanelImage {
+    Gles(gles::PanelImage),
+    Vulkan {
+        image: vulkan::GpuScreen,
+        companion_pixels: Option<(Vec<u8>, u32, u32)>,
+    },
+    Pixels(Vec<u8>, u32, u32),
 }
 
 #[derive(Clone, Copy, Default)]
@@ -776,9 +812,25 @@ impl Gpu {
         }
     }
 
-    pub fn present_panel(&mut self, shown: [Option<(gles::PanelImage, [i32; 4])>; 2], cursor: Option<(i32, i32)>, overlays: Vec<Arc<gles::Overlay>>, smooth: bool, interpolate: bool, frames: u32) {
+    pub fn present_panel(&mut self, shown: [Option<(PanelImage, [i32; 4])>; 2], cursor: Option<(i32, i32)>, overlays: Vec<Arc<gles::Overlay>>, smooth: bool, interpolate: bool, frames: u32) {
         match &mut self.inner {
             InnerGpu::Gles(gpu) => {
+                let shown = shown.map(|item| {
+                    item.and_then(|(image, area)| {
+                        let image = match image {
+                            PanelImage::Gles(image) => image,
+                            PanelImage::Pixels(pixels, width, height) => gles::PanelImage::Pixels(pixels, width, height),
+                            PanelImage::Vulkan { companion_pixels: Some((pixels, width, height)), .. } => {
+                                gles::PanelImage::Pixels(pixels, width, height)
+                            }
+                            PanelImage::Vulkan { .. } => {
+                                log::error!("GLES presenter received a Vulkan image without a CPU fallback");
+                                return None;
+                            }
+                        };
+                        Some((image, area))
+                    })
+                });
                 let started = std::time::Instant::now();
                 gpu.present_panel(shown, cursor, overlays, smooth, interpolate, frames);
                 crate::PRESENT_GLES_CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -811,7 +863,12 @@ impl Gpu {
                     }
                 }
                 #[cfg(not(target_os = "android"))]
-                log::error!("Vulkan presentation is only attached on Android");
+                {
+                    if shown.iter().flatten().any(|(image, _)| matches!(image, PanelImage::Vulkan { .. })) {
+                        log::error!("Vulkan GPU screen cannot be presented without an Android Vulkan surface");
+                    }
+                    log::error!("Vulkan presentation is only attached on Android");
+                }
             }
         }
     }

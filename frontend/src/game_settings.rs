@@ -237,7 +237,7 @@ fn advanced_value(advanced: &Advanced, name: &str) -> Option<String> {
         "small_cache" => advanced.small_cache.to_string(),
         "cull" => advanced.cull.to_string(),
         "gpu_drawing" => advanced.gpu_drawing.to_string(),
-        "gpu_vertices" => advanced.gpu_vertices.to_string(),
+        "gpu_vertices" => advanced.gpu_vertices.as_str().to_owned(),
         "gpu_transfers" => advanced.gpu_transfers.to_string(),
         "gpu_texture_copies" => advanced.gpu_texture_copies.to_string(),
         "in_place" => advanced.in_place.to_string(),
@@ -264,6 +264,13 @@ fn advanced_value(advanced: &Advanced, name: &str) -> Option<String> {
 }
 
 fn set_advanced(advanced: &mut Advanced, name: &str, value: &str) -> bool {
+    if name == "gpu_vertices" {
+        let Some(mode) = crate::settings::VertexShading::parse(value) else {
+            return false;
+        };
+        advanced.gpu_vertices = mode;
+        return true;
+    }
     if name == "frame_skip" {
         let Ok(parsed) = value.parse::<u32>() else {
             return false;
@@ -293,7 +300,6 @@ fn set_advanced(advanced: &mut Advanced, name: &str, value: &str) -> bool {
         "small_cache" => &mut advanced.small_cache,
         "cull" => &mut advanced.cull,
         "gpu_drawing" => &mut advanced.gpu_drawing,
-        "gpu_vertices" => &mut advanced.gpu_vertices,
         "gpu_transfers" => &mut advanced.gpu_transfers,
         "gpu_texture_copies" => &mut advanced.gpu_texture_copies,
         "in_place" => &mut advanced.in_place,
@@ -338,7 +344,7 @@ const ADVANCED: [(&str, &str, bool); 38] = [
     ("small_cache", "Small texture cache", true),
     ("cull", "Hide scenery out of view", true),
     ("gpu_drawing", "GPU renderer", true),
-    ("gpu_vertices", "GPU vertex shading", true),
+    ("gpu_vertices", "GPU vertex shading", false),
     ("gpu_transfers", "GPU display transfers", true),
     ("gpu_texture_copies", "GPU drawn texture copies", true),
     ("in_place", "Drawn textures in place", true),
@@ -802,7 +808,9 @@ pub fn snapshot(folder: &Path, internal: &Path, global_gpu_driver: &str) -> Resu
     let advanced = Advanced::of(&game, &profile, &global.advanced);
     for (key, label, is_bool) in ADVANCED {
         let value = advanced_value(&advanced, key).expect("known advanced setting");
-        let choices = if is_bool {
+        let choices = if key == "gpu_vertices" {
+            vec![choice("Auto", "auto"), choice("CPU", "cpu"), choice("GPU", "gpu")]
+        } else if is_bool {
             vec![choice("Off", "false"), choice("On", "true")]
         } else {
             vec![
@@ -1223,6 +1231,18 @@ pub fn reset_category(folder: &Path, category: &str) -> Result<(), String> {
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn vertex_shading_accepts_auto_cpu_and_gpu_modes() {
+        let mut advanced = Advanced::default();
+        assert!(set_advanced(&mut advanced, "gpu_vertices", "gpu"));
+        assert_eq!(advanced.gpu_vertices, crate::settings::VertexShading::Gpu);
+        assert!(set_advanced(&mut advanced, "gpu_vertices", "cpu"));
+        assert_eq!(advanced.gpu_vertices, crate::settings::VertexShading::Cpu);
+        assert!(set_advanced(&mut advanced, "gpu_vertices", "auto"));
+        assert_eq!(advanced.gpu_vertices, crate::settings::VertexShading::Auto);
+        assert!(!set_advanced(&mut advanced, "gpu_vertices", "invalid"));
+    }
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     struct Fixture(PathBuf);

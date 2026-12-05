@@ -1812,6 +1812,14 @@ impl Hardware {
             let blend_state = dynamic.blend.then(|| ash::ext::extended_dynamic_state3::Device::new(&instance, &device));
             let logic_op_state = dynamic.logic_op.then(|| ash::ext::extended_dynamic_state2::Device::new(&instance, &device));
             let completion = FenceCompletion::new(device.clone())?;
+            // Integrated GPUs can lose to CPU shading because each vertex reads inputs and uniforms from storage buffers.
+            let (shades, vertex_mode) = match (std::env::var_os("ZAKURO_CPU_SHADERS"), std::env::var_os("ZAKURO_GPU_SHADERS")) {
+                (Some(_), _) => (false, "CPU (forced)"),
+                (None, Some(_)) => (true, "GPU (forced)"),
+                (None, None) if properties.device_type == vk::PhysicalDeviceType::INTEGRATED_GPU => (false, "CPU (automatic)"),
+                (None, None) => (true, "GPU (automatic)"),
+            };
+            log::info!("Vulkan vertex shading: {vertex_mode}");
             let mut hardware = Hardware {
                 ring: unmade(),
                 in_flight: VecDeque::with_capacity(IN_FLIGHT),
@@ -1835,15 +1843,7 @@ impl Hardware {
                 fragment_shader,
                 depth_fragment_shader,
                 shade_shader,
-                // shading on the CPU instead, to tell the two apart
-                // an integrated GPU does worse at it than the CPU,
-                // its draws read each vertex's inputs and uniforms out of storage buffers, one load after another
-                // ZAKURO_GPU_SHADERS=1 makes it shade anyway
-                shades: match (std::env::var_os("ZAKURO_CPU_SHADERS"), std::env::var_os("ZAKURO_GPU_SHADERS")) {
-                    (Some(_), _) => false,
-                    (None, Some(_)) => true,
-                    (None, None) => properties.device_type != vk::PhysicalDeviceType::INTEGRATED_GPU,
-                },
+                shades,
                 // interpreting them all instead, to tell the two apart
                 translates: std::env::var_os("ZAKURO_INTERPRET_SHADERS").is_none(),
                 scratch: Vec::new(),

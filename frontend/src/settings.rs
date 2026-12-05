@@ -33,6 +33,63 @@ pub fn strong() -> bool {
 /// Frame caps the menus offer (Peanuts pace list plus 15).
 pub const FRAME_CAPS: &[u32] = &[15, 20, 30, 40, 45, 60];
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum VertexShading {
+    Auto,
+    Cpu,
+    Gpu,
+}
+
+impl VertexShading {
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.to_ascii_lowercase().as_str() {
+            "auto" => Some(Self::Auto),
+            "cpu" => Some(Self::Cpu),
+            "gpu" => Some(Self::Gpu),
+            "true" => Some(Self::Auto),
+            "false" => Some(Self::Cpu),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Cpu => "cpu",
+            Self::Gpu => "gpu",
+        }
+    }
+}
+
+impl Default for VertexShading {
+    fn default() -> Self {
+        Self::Auto
+    }
+}
+
+impl<'de> Deserialize<'de> for VertexShading {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Stored {
+            Legacy(bool),
+            Mode(String),
+        }
+
+        match Stored::deserialize(deserializer)? {
+            Stored::Legacy(true) => Ok(Self::Auto),
+            Stored::Legacy(false) => Ok(Self::Cpu),
+            Stored::Mode(value) => Self::parse(&value).ok_or_else(|| {
+                serde::de::Error::custom("expected auto, cpu, or gpu vertex shading")
+            }),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Layout {
     BigTop,
@@ -492,7 +549,7 @@ pub struct Advanced {
     pub gpu_drawing: bool,
     /// vertices shaded on the GPU through translated programs, rather than
     /// on the CPU.
-    pub gpu_vertices: bool,
+    pub gpu_vertices: VertexShading,
     /// display transfers done on the GPU, rather than on the CPU.
     pub gpu_transfers: bool,
     /// textures the game drew copied on the GPU, rather than read back from
@@ -565,7 +622,7 @@ impl Default for Advanced {
             small_cache: small,
             cull: true,
             gpu_drawing: true,
-            gpu_vertices: true,
+            gpu_vertices: VertexShading::Auto,
             gpu_transfers: true,
             gpu_texture_copies: true,
             in_place: true,
@@ -649,7 +706,6 @@ impl Advanced {
         for (variable, on) in [
             ("ZAKURO_FAST", self.fast),
             ("ZAKURO_NO_CULL", !self.cull),
-            ("ZAKURO_CPU_SHADERS", !self.gpu_vertices),
             ("ZAKURO_CPU_TRANSFERS", !self.gpu_transfers),
             ("ZAKURO_NO_GPU_TEXTURES", !self.gpu_texture_copies),
             ("ZAKURO_NO_IN_PLACE", !self.in_place),
@@ -677,6 +733,13 @@ impl Advanced {
         if !self.prewarm {
             log::info!("switch: shader prewarm off");
             std::env::remove_var("ZAKURO_SHADER_MANIFEST");
+        }
+        std::env::remove_var("ZAKURO_CPU_SHADERS");
+        std::env::remove_var("ZAKURO_GPU_SHADERS");
+        match self.gpu_vertices {
+            VertexShading::Auto => {}
+            VertexShading::Cpu => std::env::set_var("ZAKURO_CPU_SHADERS", "1"),
+            VertexShading::Gpu => std::env::set_var("ZAKURO_GPU_SHADERS", "1"),
         }
     }
 }
@@ -722,7 +785,7 @@ pub fn write_safely(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::Settings;
+    use super::{Advanced, Settings, VertexShading};
 
     #[test]
     fn paused_menu_screen_defaults_to_main_and_loads_saved_choice() {
@@ -752,5 +815,18 @@ mod tests {
         assert!(settings.hides_preparing_notice());
         settings.smooth_warm = false;
         assert!(!settings.hides_preparing_notice());
+    }
+
+    #[test]
+    fn vertex_shading_defaults_to_auto_and_loads_legacy_values() {
+        let defaults: Advanced = toml::from_str("").unwrap();
+        assert_eq!(defaults.gpu_vertices, VertexShading::Auto);
+
+        let legacy_gpu: Advanced = toml::from_str("gpu_vertices = true").unwrap();
+        let legacy_cpu: Advanced = toml::from_str("gpu_vertices = false").unwrap();
+        let forced_gpu: Advanced = toml::from_str("gpu_vertices = \"gpu\"").unwrap();
+        assert_eq!(legacy_gpu.gpu_vertices, VertexShading::Auto);
+        assert_eq!(legacy_cpu.gpu_vertices, VertexShading::Cpu);
+        assert_eq!(forced_gpu.gpu_vertices, VertexShading::Gpu);
     }
 }

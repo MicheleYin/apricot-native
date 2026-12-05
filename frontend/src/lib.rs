@@ -341,6 +341,24 @@ pub fn run(mut args: Vec<String>) {
     if let Some(rotate) = rotate {
         std::env::set_var("ZAKURO_PANEL_ROTATE", rotate);
     }
+    #[cfg(target_os = "android")]
+    let vulkan_device = if effective_backend == settings::GpuBackend::Vulkan {
+        match zakuro_core::graphics::android_vulkan_shared_device() {
+            Ok(device @ Some(_)) => device,
+            Ok(None) => {
+                log::info!("Vulkan presenter device sharing is unavailable; using CPU-pixel screen presentation");
+                None
+            }
+            Err(error) => {
+                log::warn!("could not share the Vulkan presenter device with the renderer: {error}");
+                None
+            }
+        }
+    } else {
+        None
+    };
+    #[cfg(not(target_os = "android"))]
+    let vulkan_device = None;
     let config = Config {
         recompiled: std::env::var("ZAKURO_RECOMPILED").ok().filter(|_| advanced.recompiled).map(Into::into),
         hardware_renderer: true,
@@ -348,6 +366,7 @@ pub fn run(mut args: Vec<String>) {
             settings::GpuBackend::Vulkan => zakuro_core::graphics::Backend::Vulkan,
             _ => zakuro_core::graphics::Backend::Gles,
         },
+        vulkan_device,
         software_draws: !advanced.gpu_drawing,
         data_dir: Some(data.clone()),
         language: game.language.unwrap_or(zakuro_core::services::cfg::LANGUAGE_ENGLISH),

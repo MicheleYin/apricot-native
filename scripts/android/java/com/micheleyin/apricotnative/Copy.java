@@ -71,7 +71,7 @@ final class Copy {
   "small_cache": "Keeps fewer textures to save memory. Try Off if busy scenes stutter.",
   "cull": "Skips big off-screen shapes. Try Off if things pop in at the edges.",
   "gpu_drawing": "GPU is for play. Software is far too slow — use it only to tell GPU glitches apart.",
-  "gpu_vertices": "Where shapes are shaded. Try CPU if shapes are wrong (slower).",
+  "gpu_vertices": "Auto picks the device's best path. CPU is slower; GPU can be faster but may render some games incorrectly.",
   "gpu_transfers": "How pictures reach the screens. Try CPU for garbage or the wrong picture.",
   "gpu_texture_copies": "Drawn pictures reused as textures. Try Memory if it freezes or reflections look wrong.",
   "in_place": "Reads those pictures without copying. Try Off for upside-down or shifted effects.",
@@ -249,7 +249,7 @@ final class Copy {
         map.put("small_cache", "Keeps fewer textures to save memory. Try Off if busy scenes stutter.");
         map.put("cull", "Skips big off-screen shapes. Try Off if things pop in at the edges.");
         map.put("gpu_drawing", "GPU is for play. Software is far too slow — use it only to tell GPU glitches apart.");
-        map.put("gpu_vertices", "Where shapes are shaded. Try CPU if shapes are wrong (slower).");
+        map.put("gpu_vertices", "Auto picks the device's best path. CPU is slower; GPU can be faster but may render some games incorrectly.");
         map.put("gpu_transfers", "How pictures reach the screens. Try CPU for garbage or the wrong picture.");
         map.put("gpu_texture_copies", "Drawn pictures reused as textures. Try Memory if it freezes or reflections look wrong.");
         map.put("in_place", "Reads those pictures without copying. Try Off for upside-down or shifted effects.");
