@@ -996,16 +996,75 @@ impl System {
         if self.gpu_queue.is_some() {
             return;
         }
+        let pending: Arc<AtomicUsize> = Arc::default();
+        let done: Arc<std::sync::Mutex<Vec<services::gsp::InterruptId>>> = Arc::default();
+        let finished: Arc<AtomicUsize> = Arc::default();
+        let waiter: Arc<Waiter> = Arc::default();
+        let failed: Arc<std::sync::atomic::AtomicBool> = Arc::default();
+        let (completion_jobs, completion_worker) = if let Some(completion) = self.gpu.completion() {
+            let (sender, receiver) = std::sync::mpsc::channel::<GpuCompletionJob>();
+            let (pending, done, finished, waiter, failed) = (
+                pending.clone(),
+                done.clone(),
+                finished.clone(),
+                waiter.clone(),
+                failed.clone(),
+            );
+            let worker = match std::thread::Builder::new()
+                .name("vulkan-completions".into())
+                .spawn(move || {
+                    for job in receiver {
+                        let wait_started = std::time::Instant::now();
+                        let result = completion.wait_for(job.batch);
+                        VULKAN_ASYNC_WAIT_US.fetch_add(
+                            wait_started.elapsed().as_micros() as u64,
+                            Ordering::Relaxed,
+                        );
+                        if let Err(error) = result {
+                            log::error!("Vulkan GPU completion failed: {error}");
+                            failed.store(true, Ordering::Release);
+                        } else {
+                            VULKAN_ASYNC_COMPLETIONS.fetch_add(1, Ordering::Relaxed);
+                            if !job.interrupts.is_empty() {
+                                done.lock().unwrap().extend(job.interrupts);
+                                finished.fetch_add(1, Ordering::AcqRel);
+                            }
+                        }
+                        if pending.fetch_sub(1, Ordering::SeqCst) == 1 {
+                            waiter.wake();
+                        }
+                    }
+                })
+            {
+                Ok(worker) => worker,
+                Err(error) => {
+                    log::error!("could not start Vulkan completion worker: {error}");
+                    return;
+                }
+            };
+            (Some(sender), Some(worker))
+        } else {
+            (None, None)
+        };
         let (jobs, receiver) = std::sync::mpsc::channel::<GpuJob>();
-        let spawned = std::thread::Builder::new().name("gpu".into()).spawn(move || {
-            for job in receiver {
-                job();
+        let gpu_worker = match std::thread::Builder::new()
+            .name("gpu".into())
+            .spawn(move || {
+                for job in receiver {
+                    job();
+                }
+            })
+        {
+            Ok(worker) => worker,
+            Err(error) => {
+                log::warn!("no GPU thread, drawing on the CPU's, {error}");
+                drop(completion_jobs);
+                if let Some(worker) = completion_worker {
+                    let _ = worker.join();
+                }
+                return;
             }
-        });
-        if let Err(error) = spawned {
-            log::warn!("no GPU thread, drawing on the CPU's, {error}");
-            return;
-        }
+        };
         #[cfg(any(target_os = "linux", target_os = "android"))]
         let (fault_sync, fault_worker) = if self.gpu.draws_on_gpu() {
             let sync = Arc::new(memory::fastmem::FaultSync::new());
@@ -1034,6 +1093,13 @@ impl System {
                 Err(error) => {
                     log::error!("could not start Vulkan memory-sync worker: {error}");
                     drop(jobs);
+                    if gpu_worker.join().is_err() {
+                        log::error!("GPU worker panicked while stopping");
+                    }
+                    drop(completion_jobs);
+                    if completion_worker.is_some_and(|worker| worker.join().is_err()) {
+                        log::error!("Vulkan completion worker panicked while stopping");
+                    }
                     return;
                 }
             }
@@ -1044,13 +1110,14 @@ impl System {
         let (fault_sync, fault_worker) = (None, None);
         self.gpu_queue = Some(GpuQueue {
             jobs,
-            pending: Arc::default(),
-            done: Arc::default(),
-            deferred: Arc::default(),
-            finished: Arc::default(),
+            completion_jobs,
+            completion_worker,
+            pending,
+            done,
+            finished,
             presents: Arc::default(),
-            waiter: Arc::default(),
-            failed: Arc::default(),
+            waiter,
+            failed,
             #[cfg(any(target_os = "linux", target_os = "android"))]
             fault_sync,
             #[cfg(any(target_os = "linux", target_os = "android"))]
@@ -1116,14 +1183,13 @@ impl System {
         };
         let parts = Shared((&mut self.gpu as *mut Gpu, &mut self.renderer as *mut Renderer, &mut self.memory as *mut Memory));
         let interrupts = interrupts.to_vec();
-        let (pending, done, deferred, finished, waiter, failed, jobs) = (
+        let (pending, done, finished, waiter, failed, completion_jobs) = (
             queue.pending.clone(),
             queue.done.clone(),
-            queue.deferred.clone(),
             queue.finished.clone(),
             queue.waiter.clone(),
             queue.failed.clone(),
-            queue.jobs.clone(),
+            queue.completion_jobs.clone(),
         );
         pending.fetch_add(1, Ordering::AcqRel);
         let work = Shared(work);
@@ -1133,7 +1199,7 @@ impl System {
             // SAFETY: the GPU and renderer are only touched here until the
             // queue is empty, wait_gpu sees to that, and the memory is the
             // console's, which the title shares with the GPU as on hardware
-            let (success, vulkan, guards_ok) = unsafe {
+            let (success, vulkan, guards_ok, batch) = unsafe {
                 let mut guest = GuestMemory { linear_base, memory: &mut *memory, writes: 0 };
                 let work_started = std::time::Instant::now();
                 (work.0)(&mut *gpu, &mut *renderer, &mut guest);
@@ -1154,39 +1220,39 @@ impl System {
                         );
                     }
                 }
-                let submitted = if vulkan {
+                let (submitted, batch) = if vulkan {
                     let submit_started = std::time::Instant::now();
                     let result = (*gpu).submit_pending();
-                    VULKAN_ASYNC_WAIT_US.fetch_add(
+                    VULKAN_ASYNC_SUBMIT_US.fetch_add(
                         submit_started.elapsed().as_micros() as u64,
                         Ordering::Relaxed,
                     );
                     match result {
-                        Ok(()) if !guards_ok => {
+                        Ok(batch) if !guards_ok => {
                             VULKAN_ASYNC_GPU_WAITS.fetch_add(1, Ordering::Relaxed);
                             let wait_started = std::time::Instant::now();
                             let result = (*gpu).wait_idle();
-                            VULKAN_ASYNC_WAIT_US.fetch_add(
+                            VULKAN_ASYNC_DRAIN_US.fetch_add(
                                 wait_started.elapsed().as_micros() as u64,
                                 Ordering::Relaxed,
                             );
                             if let Err(error) = result {
                                 log::error!("Vulkan GPU job failed: {error}");
                                 failed.store(true, Ordering::Release);
-                                false
+                                (false, batch)
                             } else {
-                                true
+                                (true, batch)
                             }
                         }
-                        Ok(()) => true,
+                        Ok(batch) => (true, batch),
                         Err(error) => {
                             log::error!("Vulkan GPU job failed: {error}");
                             failed.store(true, Ordering::Release);
-                            false
+                            (false, None)
                         }
                     }
                 } else {
-                    true
+                    (true, None)
                 };
                 let flushed = if guards_ok {
                     true
@@ -1203,60 +1269,46 @@ impl System {
                 if !guards_ok {
                     guest.memory.clear_guards();
                 }
-                (submitted && flushed, vulkan, guards_ok)
+                (submitted && flushed, vulkan, guards_ok, batch)
             };
-            if success && !interrupts.is_empty() {
-                if vulkan && guards_ok {
-                    deferred.lock().unwrap().extend(interrupts);
-                    pending.fetch_add(1, Ordering::AcqRel);
-                    let completion_gpu = Shared(gpu);
-                    let completion_pending = pending.clone();
-                    let completion_deferred = deferred.clone();
-                    let completion_done = done.clone();
-                    let completion_finished = finished.clone();
-                    let completion_waiter = waiter.clone();
-                    let completion_failed = failed.clone();
-                    let completion = move || {
-                        VULKAN_ASYNC_GPU_WAITS.fetch_add(1, Ordering::Relaxed);
-                        let wait_started = std::time::Instant::now();
-                        let gpu = completion_gpu.get();
-                        let result = unsafe { (*gpu).wait_idle() };
-                        VULKAN_ASYNC_WAIT_US.fetch_add(
-                            wait_started.elapsed().as_micros() as u64,
-                            Ordering::Relaxed,
-                        );
-                        if let Err(error) = result {
-                            log::error!("Vulkan GPU completion barrier failed: {error}");
-                            completion_failed.store(true, Ordering::Release);
-                        } else {
-                            let interrupts =
-                                std::mem::take(&mut *completion_deferred.lock().unwrap());
-                            if !interrupts.is_empty() {
-                                completion_done.lock().unwrap().extend(interrupts);
-                                completion_finished.fetch_add(1, Ordering::AcqRel);
-                            }
-                        }
-                        if completion_pending.fetch_sub(1, Ordering::SeqCst) == 1 {
-                            completion_waiter.wake();
-                        }
-                    };
-                    if jobs.send(Box::new(completion)).is_err() {
-                        log::error!("GPU worker stopped before accepting a completion barrier");
+            let mut completion_queued = false;
+            if success && vulkan && guards_ok {
+                if let (Some(batch), Some(completion_jobs)) =
+                    (batch, completion_jobs.as_ref())
+                {
+                    if completion_jobs
+                        .send(GpuCompletionJob { batch, interrupts })
+                        .is_ok()
+                    {
+                        completion_queued = true;
+                    } else {
+                        log::error!("Vulkan completion worker stopped before accepting a batch");
                         failed.store(true, Ordering::Release);
-                        if pending.fetch_sub(1, Ordering::SeqCst) == 1 {
-                            waiter.wake();
-                        }
                     }
-                } else {
-                    if vulkan {
-                        let earlier_interrupts = std::mem::take(&mut *deferred.lock().unwrap());
-                        done.lock().unwrap().extend(earlier_interrupts);
+                } else if batch.is_some() {
+                    VULKAN_ASYNC_GPU_WAITS.fetch_add(1, Ordering::Relaxed);
+                    let wait_started = std::time::Instant::now();
+                    let result = unsafe { (*gpu).wait_idle() };
+                    VULKAN_ASYNC_DRAIN_US.fetch_add(
+                        wait_started.elapsed().as_micros() as u64,
+                        Ordering::Relaxed,
+                    );
+                    if let Err(error) = result {
+                        log::error!("Vulkan GPU fallback wait failed: {error}");
+                        failed.store(true, Ordering::Release);
+                    } else if !interrupts.is_empty() {
+                        done.lock().unwrap().extend(interrupts);
+                        finished.fetch_add(1, Ordering::AcqRel);
                     }
+                } else if !interrupts.is_empty() {
                     done.lock().unwrap().extend(interrupts);
                     finished.fetch_add(1, Ordering::AcqRel);
                 }
+            } else if success && !interrupts.is_empty() {
+                done.lock().unwrap().extend(interrupts);
+                finished.fetch_add(1, Ordering::AcqRel);
             }
-            if pending.fetch_sub(1, Ordering::SeqCst) == 1 {
+            if !completion_queued && pending.fetch_sub(1, Ordering::SeqCst) == 1 {
                 waiter.wake();
             }
         };
@@ -1293,6 +1345,12 @@ impl System {
                         if worker.join().is_err() {
                             log::error!("Vulkan memory-sync worker panicked while stopping");
                         }
+                    }
+                }
+                drop(queue.completion_jobs.take());
+                if let Some(worker) = queue.completion_worker.take() {
+                    if worker.join().is_err() {
+                        log::error!("Vulkan completion worker panicked while stopping");
                     }
                 }
             }
@@ -1818,6 +1876,14 @@ impl Drop for System {
                 }
             }
         }
+        if let Some(queue) = &mut self.gpu_queue {
+            drop(queue.completion_jobs.take());
+            if let Some(worker) = queue.completion_worker.take() {
+                if worker.join().is_err() {
+                    log::error!("Vulkan completion worker panicked while dropping the system");
+                }
+            }
+        }
         if let Some(hints) = &mut self.hints {
             hints.save();
         }
@@ -1960,6 +2026,11 @@ impl Waiter {
 
 type GpuJob = Box<dyn FnOnce() + Send>;
 
+struct GpuCompletionJob {
+    batch: u64,
+    interrupts: Vec<services::gsp::InterruptId>,
+}
+
 /// microseconds the CPU's thread spent waiting on the GPU thread.
 pub static GPU_WAITED: AtomicU64 = AtomicU64::new(0);
 /// the part of it with no thread of the title's able to run.
@@ -1982,9 +2053,15 @@ pub static VULKAN_SYNC_BYTES: AtomicU64 = AtomicU64::new(0);
 pub static VULKAN_ASYNC_JOBS: AtomicU64 = AtomicU64::new(0);
 /// time spent recording queued Vulkan work.
 pub static VULKAN_ASYNC_WORK_US: AtomicU64 = AtomicU64::new(0);
-/// time spent blocked in Vulkan submission and completion operations.
+/// time spent inside Vulkan submission calls on the GPU worker.
+pub static VULKAN_ASYNC_SUBMIT_US: AtomicU64 = AtomicU64::new(0);
+/// time the completion worker spent waiting for submitted GPU batches.
 pub static VULKAN_ASYNC_WAIT_US: AtomicU64 = AtomicU64::new(0);
-/// completion barriers and fallback drains that waited for GPU completion.
+/// time spent on synchronous GPU drains for protected-memory fallback.
+pub static VULKAN_ASYNC_DRAIN_US: AtomicU64 = AtomicU64::new(0);
+/// completion requests retired by the fence worker.
+pub static VULKAN_ASYNC_COMPLETIONS: AtomicU64 = AtomicU64::new(0);
+/// synchronous GPU drains used when protected-memory setup fails.
 pub static VULKAN_ASYNC_GPU_WAITS: AtomicU64 = AtomicU64::new(0);
 /// targeted Vulkan guest-memory sync requests serviced by the worker.
 pub static VULKAN_DEMAND_SYNC_REQUESTS: AtomicU64 = AtomicU64::new(0);
@@ -2019,9 +2096,10 @@ fn count_sync(from: &'static str) {
 /// what it did.
 struct GpuQueue {
     jobs: std::sync::mpsc::Sender<GpuJob>,
+    completion_jobs: Option<std::sync::mpsc::Sender<GpuCompletionJob>>,
+    completion_worker: Option<std::thread::JoinHandle<()>>,
     pending: Arc<AtomicUsize>,
     done: Arc<std::sync::Mutex<Vec<services::gsp::InterruptId>>>,
-    deferred: Arc<std::sync::Mutex<Vec<services::gsp::InterruptId>>>,
     finished: Arc<AtomicUsize>,
     presents: Arc<AtomicUsize>,
     waiter: Arc<Waiter>,
@@ -2040,12 +2118,6 @@ impl<T: Copy> Copy for Shared<T> {}
 impl<T: Copy> Clone for Shared<T> {
     fn clone(&self) -> Self {
         *self
-    }
-}
-
-impl<T: Copy> Shared<T> {
-    fn get(self) -> T {
-        self.0
     }
 }
 

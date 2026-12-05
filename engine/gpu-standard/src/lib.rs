@@ -29,6 +29,115 @@ pub use renderer::{DrawCall, Renderer, RendererKind, SoftwareRenderer};
 #[cfg(feature = "vulkan")]
 pub use device::SharedDevice;
 
+#[cfg(feature = "vulkan")]
+#[derive(Clone)]
+pub struct GpuCompletion(
+    std::sync::Arc<(std::sync::Mutex<GpuCompletionStatus>, std::sync::Condvar)>,
+);
+
+#[cfg(feature = "vulkan")]
+#[derive(Default)]
+struct GpuCompletionStatus {
+    completed: Option<u64>,
+    error: Option<String>,
+}
+
+#[cfg(feature = "vulkan")]
+impl GpuCompletion {
+    fn new() -> Self {
+        Self(std::sync::Arc::new((
+            std::sync::Mutex::new(GpuCompletionStatus::default()),
+            std::sync::Condvar::new(),
+        )))
+    }
+
+    pub fn wait_for(&self, batch: u64) -> Result<(), String> {
+        let (status, changed) = &*self.0;
+        let mut status = status
+            .lock()
+            .map_err(|_| "Vulkan completion state is poisoned".to_owned())?;
+        loop {
+            if status.completed.is_some_and(|completed| completed >= batch) {
+                return Ok(());
+            }
+            if let Some(error) = &status.error {
+                return Err(error.clone());
+            }
+            status = changed
+                .wait(status)
+                .map_err(|_| "Vulkan completion state is poisoned".to_owned())?;
+        }
+    }
+
+    fn is_complete(&self, batch: u64) -> Result<bool, String> {
+        let (status, _) = &*self.0;
+        let status = status
+            .lock()
+            .map_err(|_| "Vulkan completion state is poisoned".to_owned())?;
+        if status.completed.is_some_and(|completed| completed >= batch) {
+            return Ok(true);
+        }
+        if let Some(error) = &status.error {
+            return Err(error.clone());
+        }
+        Ok(false)
+    }
+
+    fn complete(&self, batch: u64) {
+        let (status, changed) = &*self.0;
+        let mut status = status.lock().unwrap();
+        if status.completed.is_none_or(|completed| completed < batch) {
+            status.completed = Some(batch);
+        }
+        changed.notify_all();
+    }
+
+    fn fail(&self, error: String) {
+        let (status, changed) = &*self.0;
+        status.lock().unwrap().error = Some(error);
+        changed.notify_all();
+    }
+}
+
+#[cfg(all(test, feature = "vulkan"))]
+mod gpu_completion_tests {
+    use super::GpuCompletion;
+
+    #[test]
+    fn waits_for_the_requested_batch() {
+        let completion = GpuCompletion::new();
+        let waiter = completion.clone();
+        let waiting = std::thread::spawn(move || waiter.wait_for(4));
+
+        completion.complete(3);
+        assert!(!completion.is_complete(4).unwrap());
+        completion.complete(4);
+
+        assert!(waiting.join().unwrap().is_ok());
+    }
+
+    #[test]
+    fn reports_fence_wait_failure() {
+        let completion = GpuCompletion::new();
+        let waiter = completion.clone();
+        let waiting = std::thread::spawn(move || waiter.wait_for(1));
+
+        completion.fail("fence lost".to_owned());
+
+        assert_eq!(waiting.join().unwrap(), Err("fence lost".to_owned()));
+    }
+
+    #[test]
+    fn preserves_earlier_completions_after_a_later_failure() {
+        let completion = GpuCompletion::new();
+        completion.complete(1);
+        completion.fail("fence lost".to_owned());
+
+        assert!(completion.wait_for(1).is_ok());
+        assert_eq!(completion.wait_for(2), Err("fence lost".to_owned()));
+    }
+}
+
 /// how the GPU reaches guest memory
 pub trait GpuMemory {
     fn read(&mut self, addr: u32, out: &mut [u8]);
@@ -726,12 +835,20 @@ impl Gpu {
 
     /// submits recorded hardware-renderer work without making its surfaces
     /// visible in guest memory yet.
-    pub fn submit_pending(&mut self) -> Result<(), String> {
+    pub fn submit_pending(&mut self) -> Result<Option<u64>, String> {
         #[cfg(feature = "vulkan")]
         if let Some(hardware) = self.resources.hardware.as_mut() {
             return hardware.submit_pending();
         }
-        Ok(())
+        Ok(None)
+    }
+
+    #[cfg(feature = "vulkan")]
+    pub fn completion(&self) -> Option<GpuCompletion> {
+        self.resources
+            .hardware
+            .as_ref()
+            .map(|hardware| hardware.completion())
     }
 
     /// waits for submitted hardware-renderer work without reading surfaces back.

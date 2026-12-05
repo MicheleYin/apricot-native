@@ -623,10 +623,17 @@ impl Gpu {
         }
     }
 
-    pub fn submit_pending(&mut self) -> Result<(), String> {
+    pub fn submit_pending(&mut self) -> Result<Option<u64>, String> {
         match &mut self.inner {
-            InnerGpu::Gles(_) => Ok(()),
+            InnerGpu::Gles(_) => Ok(None),
             InnerGpu::Vulkan(gpu) => gpu.submit_pending(),
+        }
+    }
+
+    pub fn completion(&self) -> Option<vulkan::GpuCompletion> {
+        match &self.inner {
+            InnerGpu::Gles(_) => None,
+            InnerGpu::Vulkan(gpu) => gpu.completion(),
         }
     }
 

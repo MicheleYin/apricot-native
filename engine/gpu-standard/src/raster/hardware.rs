@@ -852,6 +852,61 @@ struct Frame {
     pending: Option<u64>,
 }
 
+struct FenceCompletion {
+    sender: Option<mpsc::Sender<(vk::Fence, u64)>>,
+    worker: Option<thread::JoinHandle<()>>,
+    completion: crate::GpuCompletion,
+}
+
+impl FenceCompletion {
+    fn new(device: ash::Device) -> Result<Self, String> {
+        let completion = crate::GpuCompletion::new();
+        let worker_completion = completion.clone();
+        let (sender, receiver) = mpsc::channel();
+        let worker = thread::Builder::new()
+            .name("vulkan-fences".into())
+            .spawn(move || {
+                for (fence, batch) in receiver {
+                    if let Err(error) =
+                        unsafe { device.wait_for_fences(&[fence], true, u64::MAX) }
+                    {
+                        worker_completion
+                            .fail(format!("waiting for Vulkan batch {batch}: {error}"));
+                        break;
+                    }
+                    worker_completion.complete(batch);
+                }
+            })
+            .map_err(|error| format!("could not start Vulkan fence waiter: {error}"))?;
+        Ok(Self {
+            sender: Some(sender),
+            worker: Some(worker),
+            completion,
+        })
+    }
+
+    fn watch(&self, fence: vk::Fence, batch: u64) -> Result<(), String> {
+        self.sender
+            .as_ref()
+            .ok_or_else(|| "Vulkan fence waiter has stopped".to_owned())?
+            .send((fence, batch))
+            .map_err(|_| "Vulkan fence waiter stopped before accepting a batch".to_owned())
+    }
+
+    fn stop(&mut self) {
+        self.sender.take();
+        if self.worker.take().is_some_and(|worker| worker.join().is_err()) {
+            log::error!("Vulkan fence waiter panicked while stopping");
+        }
+    }
+}
+
+impl Drop for FenceCompletion {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
 /// a display transfer's registers, taken apart
 /// a TextureCopy, its bytes in lines w/ gaps between them (see Gpu::texture_copy)
 pub(crate) struct TileCopy {
@@ -1489,6 +1544,7 @@ pub struct Hardware {
     /// does the presenter share the device and show screens straight from the images the GPU turns them upright into
     direct: bool,
     device: ash::Device,
+    completion: FenceCompletion,
     push: ash::khr::push_descriptor::Device,
     queue: vk::Queue,
     memory_types: vk::PhysicalDeviceMemoryProperties,
@@ -1755,6 +1811,7 @@ impl Hardware {
             let compiler = Compiler::start(device.clone(), pipeline_cache, kept_pipelines.clone(), layout, [fragment_shader, depth_fragment_shader], dynamic, depth_format);
             let blend_state = dynamic.blend.then(|| ash::ext::extended_dynamic_state3::Device::new(&instance, &device));
             let logic_op_state = dynamic.logic_op.then(|| ash::ext::extended_dynamic_state2::Device::new(&instance, &device));
+            let completion = FenceCompletion::new(device.clone())?;
             let mut hardware = Hardware {
                 ring: unmade(),
                 in_flight: VecDeque::with_capacity(IN_FLIGHT),
@@ -1763,6 +1820,7 @@ impl Hardware {
                 _shared: shared,
                 direct,
                 device,
+                completion,
                 push,
                 queue,
                 memory_types,
@@ -4273,8 +4331,13 @@ impl Hardware {
         Ok(stats)
     }
 
-    pub(crate) fn submit_pending(&mut self) -> Result<(), String> {
-        self.submit()
+    pub(crate) fn submit_pending(&mut self) -> Result<Option<u64>, String> {
+        self.submit()?;
+        Ok(self.batch.checked_sub(1))
+    }
+
+    pub(crate) fn completion(&self) -> crate::GpuCompletion {
+        self.completion.completion.clone()
     }
 
     pub(crate) fn wait_idle(&mut self) -> Result<(), String> {
@@ -5325,13 +5388,16 @@ impl Hardware {
         }
         self.recording = false;
         let next = self.free.pop().expect("a frame was freed above");
+        let submitted_batch = self.batch;
         let submitted = Frame {
             commands: std::mem::replace(&mut self.commands, next.commands),
             fence: std::mem::replace(&mut self.fence, next.fence),
             ring: std::mem::replace(&mut self.ring, next.ring),
-            pending: Some(self.batch),
+            pending: Some(submitted_batch),
         };
+        let submitted_fence = submitted.fence;
         self.in_flight.push_back(submitted);
+        self.completion.watch(submitted_fence, submitted_batch)?;
         for surface in &mut self.surfaces {
             surface.checked = false;
         }
@@ -5436,8 +5502,8 @@ impl Hardware {
     /// frees the batches the GPU already finished, oldest first
     fn retire_finished(&mut self) -> Result<(), String> {
         while let Some(frame) = self.in_flight.front() {
-            // safe bc it's a fence of ours, submitted w/ its batch
-            let done = unsafe { self.device.get_fence_status(frame.fence) }.map_err(vk_error("ask the GPU"))?;
+            let Some(batch) = frame.pending else { break };
+            let done = self.completion.completion.is_complete(batch)?;
             if !done {
                 break;
             }
@@ -5448,10 +5514,13 @@ impl Hardware {
 
     /// waits for the oldest batch in flight and frees what it used
     fn retire_oldest(&mut self) -> Result<(), String> {
+        let Some(batch) = self.in_flight.front().and_then(|frame| frame.pending) else {
+            return Ok(());
+        };
+        self.completion.completion.wait_for(batch)?;
         let Some(mut frame) = self.in_flight.pop_front() else { return Ok(()) };
-        // safe bc the fence belongs to the batch, and the command buffer only gets reset once the GPU is done w/ it
+        // safe bc the completion worker waited for this batch's fence
         unsafe {
-            self.device.wait_for_fences(&[frame.fence], true, u64::MAX).map_err(vk_error("wait for the GPU"))?;
             self.device.reset_fences(&[frame.fence]).map_err(vk_error("reset a fence"))?;
             self.device
                 .reset_command_buffer(frame.commands, vk::CommandBufferResetFlags::empty())
@@ -5747,6 +5816,7 @@ impl Drop for Hardware {
         // safe bc this waits for the GPU b4 anything it uses goes
         unsafe {
             let _ = self.device.device_wait_idle();
+            self.completion.stop();
             if let Some(path) = &self.kept_pipelines {
                 save_pipeline_cache(&self.device, self.pipeline_cache, path);
             }
