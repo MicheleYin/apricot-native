@@ -180,6 +180,8 @@ type Staged = (u64, u64);
 struct ShadingStaged {
     /// the program, its uniforms, the inputs and the indices
     ranges: [Staged; 4],
+    /// bytes staged for each range
+    staged_bytes: [u64; 4],
     /// how wide the indices are, none for vertices in a row
     index_type: Option<vk::IndexType>,
     /// are the inputs the heap's instead of the ring's
@@ -822,6 +824,10 @@ struct Timing {
     current: Work,
     /// milliseconds per kind of work
     totals: [f64; WORK_NAMES.len()],
+    /// CPU time and bytes copied while staging GPU vertex draws
+    staging_ms: f64,
+    staging_bytes: [u64; 4],
+    staging_draws: u64,
     batches: u32,
     barriers: u64,
     renderings: u64,
@@ -1398,11 +1404,11 @@ fn work(
         Job::Compile(key, module) => {
             let modules = [module, fragment_module(fragments, &key)];
             let made = compile_pipeline(device, cache, layout, modules, &key, vk::PipelineCreateFlags::empty(), dynamic, depth_format);
-            log::debug!(
-                target: "zakuro_gpu::pipelines",
-                "compiled a pipeline while drawing went on, in {:.1} ms",
-                started.elapsed().as_secs_f64() * 1000.0
-            );
+            let elapsed = started.elapsed().as_secs_f64() * 1000.0;
+            match &made {
+                Ok(_) => log::debug!(target: "zakuro_gpu::pipelines", "compiled pipeline {key:?} in {elapsed:.1} ms"),
+                Err(error) => log::warn!(target: "zakuro_gpu::pipelines", "pipeline {key:?} creation failed in {elapsed:.1} ms: {error}"),
+            }
             Made::Compiled(key, made)
         }
     }
@@ -1535,7 +1541,7 @@ fn compile_pipeline(
     // safe bc every state the create info points at lives till it returns
     unsafe { device.create_graphics_pipelines(cache, &[info], None) }
         .map(|pipelines| pipelines[0])
-        .map_err(|(_, error)| format!("could not create a pipeline, {error}"))
+        .map_err(|(_, error)| format!("could not create a pipeline, {error} (VkResult {})", error.as_raw()))
 }
 
 pub struct Hardware {
@@ -1925,6 +1931,9 @@ impl Hardware {
                         pools: HashMap::new(),
                         current: Work::Other,
                         totals: [0.0; WORK_NAMES.len()],
+                        staging_ms: 0.0,
+                        staging_bytes: [0; 4],
+                        staging_draws: 0,
                         batches: 0,
                         barriers: 0,
                         renderings: 0,
@@ -2284,18 +2293,30 @@ impl Hardware {
                 }
                 None => String::new(),
             };
+            let [program_bytes, uniform_bytes, input_bytes, index_bytes] = timing.staging_bytes;
             let [(room, rooms), (done, dones)] = timing.waited;
             log::info!(
                 target: "zakuro_gpu::times",
                 "GPU over {TIMED_BATCHES} batches: {total:.1} ms, {}, {} barriers, {} render passes, {} draws{shaded}, \
+                 vertex staging {} draws/{:.1} CPU ms, {} bytes (program {}, uniforms {}, inputs {}, indices {}), \
                  the host waited {room:.1} ms for room {rooms} times and {done:.1} ms for work done {dones} times",
                 parts.join(", "),
                 timing.barriers,
                 timing.renderings,
-                timing.draws
+                timing.draws,
+                timing.staging_draws,
+                timing.staging_ms,
+                program_bytes + uniform_bytes + input_bytes + index_bytes,
+                program_bytes,
+                uniform_bytes,
+                input_bytes,
+                index_bytes
             );
             timing.waited = [(0.0, 0); 2];
             timing.totals = [0.0; WORK_NAMES.len()];
+            timing.staging_ms = 0.0;
+            timing.staging_bytes = [0; 4];
+            timing.staging_draws = 0;
             timing.batches = 0;
             timing.barriers = 0;
             timing.renderings = 0;
@@ -3536,14 +3557,19 @@ impl Hardware {
             Made::Compiled(key, Err(error)) => match key.vertex {
                 // a translated program the driver turns down goes back to the interpreter
                 VertexStage::Translated(failed) => {
+                    let programs: Vec<_> = self
+                        .translated
+                        .iter()
+                        .filter_map(|(program, translation)| (*translation == Translation::Done(failed)).then_some((program.0, program.1)))
+                        .collect();
                     if self.forced_gpu_shades {
                         self.shades = false;
                         self.forced_gpu_shades = false;
                         log::warn!(
-                            "forced GPU vertex shading disabled after translated pipeline creation failed ({error}); future draws will shade vertices on the CPU"
+                            "forced GPU vertex shading disabled after translated pipeline failure for programs {programs:?}; future draws will shade vertices on the CPU"
                         );
                     } else {
-                        log::warn!("a translated vertex shader could not be used, {error}, interpreting it");
+                        log::warn!("translated vertex pipeline for programs {programs:?} is unavailable; interpreting them");
                     }
                     for translation in self.translated.values_mut() {
                         if *translation == Translation::Done(failed) {
@@ -3567,8 +3593,8 @@ impl Hardware {
     ) -> Result<ShadingStaged, String> {
         let unit = shading.unit;
         let fingerprint = unit.fingerprint();
-        let program = match self.programs.get(&fingerprint) {
-            Some(&offset) => offset,
+        let (program, program_bytes) = match self.programs.get(&fingerprint) {
+            Some(&offset) => (offset, 0),
             None => {
                 let offset = self.stage(PROGRAM_BYTES, self.storage_alignment)?;
                 // the program, then its descriptors, each a run as fast as copying, a chain of the two goes a word at a time
@@ -3580,7 +3606,7 @@ impl Hardware {
                     *out = word.to_le_bytes();
                 }
                 self.programs.insert(fingerprint, offset);
-                offset
+                (offset, PROGRAM_BYTES)
             }
         };
 
@@ -3650,6 +3676,7 @@ impl Hardware {
         words.extend([x, y, width, height].map(f32::to_bits));
         words.extend_from_slice(attributes.as_flattened());
         words.extend(defaults.as_flattened().iter().map(|value| value.to_bits()));
+        let uniforms_bytes = if block.staged().is_some() { 0 } else { SHADING_SIZE };
         let uniforms = self.stage_block(&mut block, SHADING_SIZE, self.storage_alignment);
         self.shading = block;
         let uniforms = uniforms?;
@@ -3675,7 +3702,7 @@ impl Hardware {
         if let Some((batch, inputs, indices, were_kept)) = self.twinned_inputs.filter(|_| self.pass == Pass::Twin) {
             if batch == self.batch && inputs.1 == input_bytes && indices.1 == index_bytes && were_kept == kept {
                 let ranges = [(program, PROGRAM_BYTES), (uniforms, SHADING_SIZE), inputs, indices];
-                return Ok(ShadingStaged { ranges, index_type, kept });
+                return Ok(ShadingStaged { ranges, staged_bytes: [program_bytes, uniforms_bytes, 0, 0], index_type, kept });
             }
         }
 
@@ -3735,7 +3762,12 @@ impl Hardware {
             self.twinned_inputs = Some((self.batch, (inputs, input_bytes), (indices, index_bytes), kept));
         }
         let ranges = [(program, PROGRAM_BYTES), (uniforms, SHADING_SIZE), (inputs, input_bytes), (indices, index_bytes)];
-        Ok(ShadingStaged { ranges, index_type, kept })
+        Ok(ShadingStaged {
+            ranges,
+            staged_bytes: [program_bytes, uniforms_bytes, if kept { 0 } else { input_bytes }, index_bytes],
+            index_type,
+            kept,
+        })
     }
 
     /// where the heap has each of a draw's arrays,
@@ -3918,7 +3950,15 @@ impl Hardware {
                 (indices.len(), offsets, None, (VertexStage::Placed, false))
             }
             Geometry::Shaded(shading) => {
+                let staging_started = self.timing.as_ref().map(|_| std::time::Instant::now());
                 let staged = self.stage_shading(memory, shading, depth_map)?;
+                if let (Some(timing), Some(started)) = (self.timing.as_mut(), staging_started) {
+                    timing.staging_ms += started.elapsed().as_secs_f64() * 1000.0;
+                    timing.staging_draws += 1;
+                    for (total, staged) in timing.staging_bytes.iter_mut().zip(staged.staged_bytes) {
+                        *total += staged;
+                    }
+                }
                 (shading.primitives.count(), (0, 0), Some(staged), self.vertex_stage(shading))
             }
         };
