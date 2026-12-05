@@ -1681,7 +1681,7 @@ impl System {
         let frame = self.frames;
         if let Some((presents, waiter)) = &presents {
             let start = std::time::Instant::now();
-            waiter.wait(|| presents.load(Ordering::SeqCst) == 0);
+            waiter.wait(|| presents.load(Ordering::SeqCst) < PRESENT_QUEUE_DEPTH);
             PRESENT_WAITED.fetch_add(start.elapsed().as_micros() as u64, Ordering::Relaxed);
             presents.fetch_add(1, Ordering::AcqRel);
         }
@@ -1692,9 +1692,8 @@ impl System {
             let again = interpolate && std::mem::replace(&mut gpu.presented_new, new);
             if !forced && !new && !again {
                 if let Some((presents, waiter)) = presents {
-                    if presents.fetch_sub(1, Ordering::SeqCst) == 1 {
-                        waiter.wake();
-                    }
+                    presents.fetch_sub(1, Ordering::SeqCst);
+                    waiter.wake();
                 }
                 return;
             }
@@ -1711,9 +1710,8 @@ impl System {
             }
             gpu.present_panel(shown, cursor, overlays, smooth, interpolate, frames);
             if let Some((presents, waiter)) = presents {
-                if presents.fetch_sub(1, Ordering::SeqCst) == 1 {
-                    waiter.wake();
-                }
+                presents.fetch_sub(1, Ordering::SeqCst);
+                waiter.wake();
             }
         });
     }
@@ -2125,6 +2123,8 @@ fn count_sync(from: &'static str) {
 
 /// the GPU thread's queue, what it has not finished and the interrupts of
 /// what it did.
+const PRESENT_QUEUE_DEPTH: usize = 2;
+
 struct GpuQueue {
     jobs: std::sync::mpsc::Sender<GpuJob>,
     completion_jobs: Option<std::sync::mpsc::Sender<GpuCompletionJob>>,
