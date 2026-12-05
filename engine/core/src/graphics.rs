@@ -194,7 +194,13 @@ fn present_android_vulkan(
         }
     }
 
-    let mut presenters = android_presenters().lock().map_err(|_| "Android Vulkan presenter lock is poisoned".to_owned())?;
+    let lock_started = std::time::Instant::now();
+    let lock_result = android_presenters().lock();
+    crate::PRESENT_VULKAN_LOCK_WAIT_US.fetch_add(
+        lock_started.elapsed().as_micros() as u64,
+        std::sync::atomic::Ordering::Relaxed,
+    );
+    let mut presenters = lock_result.map_err(|_| "Android Vulkan presenter lock is poisoned".to_owned())?;
     if presenters.primary.is_none() {
         return Err("Android Vulkan primary presenter is not initialized".into());
     }
@@ -249,7 +255,8 @@ fn present_android_vulkan(
         if smooth { vulkan::ScreenFilter::Smooth } else { vulkan::ScreenFilter::Pixels },
         false,
     );
-    match primary.present_areas(
+    let primary_started = std::time::Instant::now();
+    let primary_result = primary.present_areas(
         top,
         bottom,
         &primary_overlay,
@@ -259,7 +266,13 @@ fn present_android_vulkan(
             width: width as f32,
             height: height as f32,
         })),
-    ) {
+    );
+    crate::PRESENT_VULKAN_PRIMARY_US.fetch_add(
+        primary_started.elapsed().as_micros() as u64,
+        std::sync::atomic::Ordering::Relaxed,
+    );
+    accumulate_vulkan_present_timings();
+    match primary_result {
         Ok(()) => {}
         Err(vulkan::PresentError::OutOfDate) => return Ok(false),
         Err(error) => return Err(error.to_string()),
@@ -288,17 +301,35 @@ fn present_android_vulkan(
             if smooth { vulkan::ScreenFilter::Smooth } else { vulkan::ScreenFilter::Pixels },
             false,
         );
-        match second.present_areas(
+        let companion_started = std::time::Instant::now();
+        let companion_result = second.present_areas(
             image,
             pixel_image(None),
             &second_overlay,
             [Some(vulkan::Viewport { x: 0.0, y: 0.0, width: second_size.0 as f32, height: second_size.1 as f32 }), None],
-        ) {
+        );
+        crate::PRESENT_VULKAN_COMPANION_US.fetch_add(
+            companion_started.elapsed().as_micros() as u64,
+            std::sync::atomic::Ordering::Relaxed,
+        );
+        accumulate_vulkan_present_timings();
+        match companion_result {
             Ok(()) | Err(vulkan::PresentError::OutOfDate) => {}
             Err(error) => return Err(format!("companion display: {error}")),
         }
     }
     Ok(true)
+}
+
+#[cfg(target_os = "android")]
+fn accumulate_vulkan_present_timings() {
+    let timings = vulkan::backend::vulkan::take_present_timings();
+    use std::sync::atomic::Ordering::Relaxed;
+    crate::PRESENT_VULKAN_FENCE_WAIT_US.fetch_add(timings.fence_wait_us, Relaxed);
+    crate::PRESENT_VULKAN_ACQUIRE_US.fetch_add(timings.acquire_us, Relaxed);
+    crate::PRESENT_VULKAN_RECORD_US.fetch_add(timings.record_us, Relaxed);
+    crate::PRESENT_VULKAN_SUBMIT_US.fetch_add(timings.submit_us, Relaxed);
+    crate::PRESENT_VULKAN_QUEUE_PRESENT_US.fetch_add(timings.queue_present_us, Relaxed);
 }
 
 #[cfg(target_os = "android")]
@@ -748,12 +779,26 @@ impl Gpu {
     pub fn present_panel(&mut self, shown: [Option<(gles::PanelImage, [i32; 4])>; 2], cursor: Option<(i32, i32)>, overlays: Vec<Arc<gles::Overlay>>, smooth: bool, interpolate: bool, frames: u32) {
         match &mut self.inner {
             InnerGpu::Gles(gpu) => {
+                let started = std::time::Instant::now();
                 gpu.present_panel(shown, cursor, overlays, smooth, interpolate, frames);
+                crate::PRESENT_GLES_CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                crate::PRESENT_GLES_DISPATCH_US.fetch_add(
+                    started.elapsed().as_micros() as u64,
+                    std::sync::atomic::Ordering::Relaxed,
+                );
                 self.shown = self.shown.wrapping_add(1);
             }
             InnerGpu::Vulkan(_) => {
                 #[cfg(target_os = "android")]
-                match present_android_vulkan(shown, cursor, overlays, smooth) {
+                {
+                    let started = std::time::Instant::now();
+                    let result = present_android_vulkan(shown, cursor, overlays, smooth);
+                    crate::PRESENT_VULKAN_CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    crate::PRESENT_VULKAN_CALL_US.fetch_add(
+                        started.elapsed().as_micros() as u64,
+                        std::sync::atomic::Ordering::Relaxed,
+                    );
+                    match result {
                     Ok(true) => self.shown = self.shown.wrapping_add(1),
                     Ok(false) => {
                         static OUT_OF_DATE_WARNING: std::sync::atomic::AtomicBool =
@@ -763,6 +808,7 @@ impl Gpu {
                         }
                     }
                     Err(error) => log::error!("could not present Vulkan screens: {error}"),
+                    }
                 }
                 #[cfg(not(target_os = "android"))]
                 log::error!("Vulkan presentation is only attached on Android");

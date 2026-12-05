@@ -3,6 +3,7 @@
 use std::ffi::CStr;
 use std::mem::ManuallyDrop;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use ash::vk;
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
@@ -30,6 +31,31 @@ const STEREO_CONSTANTS: u32 = 80;
 
 /// how many frames may be recorded b4 waiting on the oldest
 const FRAMES_IN_FLIGHT: usize = 2;
+
+#[derive(Default)]
+pub struct PresentTimings {
+    pub fence_wait_us: u64,
+    pub acquire_us: u64,
+    pub record_us: u64,
+    pub submit_us: u64,
+    pub queue_present_us: u64,
+}
+
+static PRESENT_FENCE_WAIT_US: AtomicU64 = AtomicU64::new(0);
+static PRESENT_ACQUIRE_US: AtomicU64 = AtomicU64::new(0);
+static PRESENT_RECORD_US: AtomicU64 = AtomicU64::new(0);
+static PRESENT_SUBMIT_US: AtomicU64 = AtomicU64::new(0);
+static PRESENT_QUEUE_US: AtomicU64 = AtomicU64::new(0);
+
+pub fn take_present_timings() -> PresentTimings {
+    PresentTimings {
+        fence_wait_us: PRESENT_FENCE_WAIT_US.swap(0, Ordering::Relaxed),
+        acquire_us: PRESENT_ACQUIRE_US.swap(0, Ordering::Relaxed),
+        record_us: PRESENT_RECORD_US.swap(0, Ordering::Relaxed),
+        submit_us: PRESENT_SUBMIT_US.swap(0, Ordering::Relaxed),
+        queue_present_us: PRESENT_QUEUE_US.swap(0, Ordering::Relaxed),
+    }
+}
 
 /// a whole image, as the area of it a screen takes and the bounds its samples stay inside, for the fragment shader
 const WHOLE: [f32; 8] = [0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0];
@@ -875,12 +901,15 @@ impl Presenter for VulkanPresenter {
 
         let frame = self.frame;
         let fence = self.in_flight[frame];
-        unsafe {
+        let started = std::time::Instant::now();
+        let waited = unsafe {
             self.device
                 .wait_for_fences(&[fence], true, u64::MAX)
-                .map_err(vk_fail("waiting for a fence"))?;
-        }
+        };
+        PRESENT_FENCE_WAIT_US.fetch_add(started.elapsed().as_micros() as u64, Ordering::Relaxed);
+        waited.map_err(vk_fail("waiting for a fence"))?;
 
+        let started = std::time::Instant::now();
         let acquired = unsafe {
             self.swapchain_device.acquire_next_image(
                 self.swapchain,
@@ -889,6 +918,7 @@ impl Presenter for VulkanPresenter {
                 vk::Fence::null(),
             )
         };
+        PRESENT_ACQUIRE_US.fetch_add(started.elapsed().as_micros() as u64, Ordering::Relaxed);
         let (image_index, _) = match acquired {
             Ok(result) => result,
             Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => {
@@ -912,6 +942,7 @@ impl Presenter for VulkanPresenter {
         for screen in &mut self.screens {
             screen.dirty = false;
         }
+        let record_started = std::time::Instant::now();
         // the right eye's picture shows only in a frame that has one
         let has_right = !right.is_empty();
         let sources = [self.source(0, &top)?, self.source(1, &bottom)?, self.source(2, &right)?];
@@ -931,6 +962,10 @@ impl Presenter for VulkanPresenter {
         let recorded = self.record(command_buffer, self.framebuffers[image_index as usize], &mut painter, overlay, sources, has_right);
         painter.free(frame, overlay);
         self.overlay = Some(painter);
+        PRESENT_RECORD_US.fetch_add(
+            record_started.elapsed().as_micros() as u64,
+            Ordering::Relaxed,
+        );
         recorded?;
 
         for screen in &mut self.screens {
@@ -948,11 +983,13 @@ impl Presenter for VulkanPresenter {
             .wait_dst_stage_mask(&stages)
             .command_buffers(&buffers)
             .signal_semaphores(&signal);
-        unsafe {
+        let started = std::time::Instant::now();
+        let submitted = unsafe {
             self.device
                 .queue_submit(self.queue, &[submit], fence)
-                .map_err(vk_fail("submitting"))?;
-        }
+        };
+        PRESENT_SUBMIT_US.fetch_add(started.elapsed().as_micros() as u64, Ordering::Relaxed);
+        submitted.map_err(vk_fail("submitting"))?;
 
         let swapchains = [self.swapchain];
         let indices = [image_index];
@@ -960,7 +997,9 @@ impl Presenter for VulkanPresenter {
             .wait_semaphores(&signal)
             .swapchains(&swapchains)
             .image_indices(&indices);
+        let started = std::time::Instant::now();
         let result = unsafe { self.swapchain_device.queue_present(self.queue, &present) };
+        PRESENT_QUEUE_US.fetch_add(started.elapsed().as_micros() as u64, Ordering::Relaxed);
 
         self.frame = (self.frame + 1) % FRAMES_IN_FLIGHT;
 

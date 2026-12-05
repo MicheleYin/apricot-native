@@ -70,6 +70,28 @@ impl Busy {
         let present = zakuro_core::PRESENT_WAITED.swap(0, Ordering::Relaxed) as f64 / 1e6;
         let panel = zakuro_gpu::PANEL_HELD.swap(0, Ordering::Relaxed) as f64 / 1e6;
         out.push(format!("waiting on gpu {:.0}% (idle {:.0}%, present {:.0}%, gpu on panel {:.0}%)", waited / seconds * 100.0, idle / seconds * 100.0, present / seconds * 100.0, panel / seconds * 100.0));
+        let panel_jobs = zakuro_core::PRESENT_PANEL_JOBS.swap(0, Ordering::Relaxed);
+        let gpu_queue_ms = zakuro_core::PRESENT_GPU_QUEUE_DELAY_US.swap(0, Ordering::Relaxed) as f64 / 1e3;
+        let image_prep_ms = zakuro_core::PRESENT_IMAGE_PREP_US.swap(0, Ordering::Relaxed) as f64 / 1e3;
+        let gles_calls = zakuro_core::PRESENT_GLES_CALLS.swap(0, Ordering::Relaxed);
+        let gles_dispatch_ms = zakuro_core::PRESENT_GLES_DISPATCH_US.swap(0, Ordering::Relaxed) as f64 / 1e3;
+        let gles_worker_ms = zakuro_gpu::PANEL_WORK_US.swap(0, Ordering::Relaxed) as f64 / 1e3;
+        let gles_worker_jobs = zakuro_gpu::PANEL_WORKS.swap(0, Ordering::Relaxed);
+        let vk_calls = zakuro_core::PRESENT_VULKAN_CALLS.swap(0, Ordering::Relaxed);
+        let vk_call_ms = zakuro_core::PRESENT_VULKAN_CALL_US.swap(0, Ordering::Relaxed) as f64 / 1e3;
+        let vk_lock_ms = zakuro_core::PRESENT_VULKAN_LOCK_WAIT_US.swap(0, Ordering::Relaxed) as f64 / 1e3;
+        let vk_primary_ms = zakuro_core::PRESENT_VULKAN_PRIMARY_US.swap(0, Ordering::Relaxed) as f64 / 1e3;
+        let vk_companion_ms = zakuro_core::PRESENT_VULKAN_COMPANION_US.swap(0, Ordering::Relaxed) as f64 / 1e3;
+        let vk_fence_ms = zakuro_core::PRESENT_VULKAN_FENCE_WAIT_US.swap(0, Ordering::Relaxed) as f64 / 1e3;
+        let vk_acquire_ms = zakuro_core::PRESENT_VULKAN_ACQUIRE_US.swap(0, Ordering::Relaxed) as f64 / 1e3;
+        let vk_record_ms = zakuro_core::PRESENT_VULKAN_RECORD_US.swap(0, Ordering::Relaxed) as f64 / 1e3;
+        let vk_submit_ms = zakuro_core::PRESENT_VULKAN_SUBMIT_US.swap(0, Ordering::Relaxed) as f64 / 1e3;
+        let vk_queue_ms = zakuro_core::PRESENT_VULKAN_QUEUE_PRESENT_US.swap(0, Ordering::Relaxed) as f64 / 1e3;
+        if panel_jobs > 0 || gles_calls > 0 || vk_calls > 0 {
+            out.push(format!(
+                "present {panel_jobs} jobs: GPU queue {gpu_queue_ms:.1} ms, image prep {image_prep_ms:.1} ms; GLES {gles_calls} calls dispatch {gles_dispatch_ms:.1} ms, worker {gles_worker_ms:.1} ms/{gles_worker_jobs} jobs; Vulkan {vk_calls} calls {vk_call_ms:.1} ms (lock {vk_lock_ms:.1}, primary {vk_primary_ms:.1}, companion {vk_companion_ms:.1}; fence {vk_fence_ms:.1}, acquire {vk_acquire_ms:.1}, record {vk_record_ms:.1}, submit {vk_submit_ms:.1}, queue-present {vk_queue_ms:.1} ms)"
+            ));
+        }
         let sync_jobs = zakuro_core::VULKAN_SYNC_JOBS.swap(0, Ordering::Relaxed);
         let sync_work = zakuro_core::VULKAN_SYNC_WORK_US.swap(0, Ordering::Relaxed) as f64 / 1e3;
         let sync_flushes = zakuro_core::VULKAN_SYNC_FLUSHES.swap(0, Ordering::Relaxed);

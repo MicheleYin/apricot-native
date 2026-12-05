@@ -1685,7 +1685,13 @@ impl System {
             PRESENT_WAITED.fetch_add(start.elapsed().as_micros() as u64, Ordering::Relaxed);
             presents.fetch_add(1, Ordering::AcqRel);
         }
+        let queued_at = std::time::Instant::now();
         self.gpu_work(&[], move |gpu, _, guest| {
+            PRESENT_PANEL_JOBS.fetch_add(1, Ordering::Relaxed);
+            PRESENT_GPU_QUEUE_DELAY_US.fetch_add(
+                queued_at.elapsed().as_micros() as u64,
+                Ordering::Relaxed,
+            );
             let state = Some((gpu.pictures, gpu.shown_address(0), gpu.shown_address(1)));
             // a halfway picture went up for something new, which goes up next
             let new = gpu.presented != state;
@@ -1700,6 +1706,7 @@ impl System {
             gpu.presented = state;
             let frames = frame.saturating_sub(std::mem::replace(&mut gpu.presented_frame, frame)).min(2) as u32;
             let mut shown = [None, None];
+            let prepare_started = std::time::Instant::now();
             for (index, screen) in [zakuro_common::Screen::Top, zakuro_common::Screen::Bottom].into_iter().enumerate() {
                 let Some(area) = areas[index] else { continue };
                 let image = match (gpu.backend(), screen_ref(gpu, guest, screen, black)) {
@@ -1708,6 +1715,10 @@ impl System {
                 };
                 shown[index] = Some((image, area));
             }
+            PRESENT_IMAGE_PREP_US.fetch_add(
+                prepare_started.elapsed().as_micros() as u64,
+                Ordering::Relaxed,
+            );
             gpu.present_panel(shown, cursor, overlays, smooth, interpolate, frames);
             if let Some((presents, waiter)) = presents {
                 presents.fetch_sub(1, Ordering::SeqCst);
@@ -2066,6 +2077,36 @@ pub static GPU_WAITED: AtomicU64 = AtomicU64::new(0);
 pub static GPU_IDLE_WAITED: AtomicU64 = AtomicU64::new(0);
 /// microseconds the CPU's thread waited for the last picture to go up.
 pub static PRESENT_WAITED: AtomicU64 = AtomicU64::new(0);
+/// panel-update jobs started by the GPU worker.
+pub static PRESENT_PANEL_JOBS: AtomicU64 = AtomicU64::new(0);
+/// time panel-update jobs waited in the GPU work queue.
+pub static PRESENT_GPU_QUEUE_DELAY_US: AtomicU64 = AtomicU64::new(0);
+/// time spent obtaining screen images for panel updates.
+pub static PRESENT_IMAGE_PREP_US: AtomicU64 = AtomicU64::new(0);
+/// GLES present calls dispatched to the GLES panel worker.
+pub static PRESENT_GLES_CALLS: AtomicU64 = AtomicU64::new(0);
+/// time spent dispatching GLES panel work.
+pub static PRESENT_GLES_DISPATCH_US: AtomicU64 = AtomicU64::new(0);
+/// Android Vulkan panel-present calls.
+pub static PRESENT_VULKAN_CALLS: AtomicU64 = AtomicU64::new(0);
+/// total time spent in Android Vulkan panel presentation.
+pub static PRESENT_VULKAN_CALL_US: AtomicU64 = AtomicU64::new(0);
+/// time waiting to lock Android Vulkan presenters.
+pub static PRESENT_VULKAN_LOCK_WAIT_US: AtomicU64 = AtomicU64::new(0);
+/// time presenting to the primary Android Vulkan surface.
+pub static PRESENT_VULKAN_PRIMARY_US: AtomicU64 = AtomicU64::new(0);
+/// time presenting to the companion Android Vulkan surface.
+pub static PRESENT_VULKAN_COMPANION_US: AtomicU64 = AtomicU64::new(0);
+/// Vulkan presenter time waiting for its in-flight frame fence.
+pub static PRESENT_VULKAN_FENCE_WAIT_US: AtomicU64 = AtomicU64::new(0);
+/// Vulkan presenter time acquiring a swapchain image.
+pub static PRESENT_VULKAN_ACQUIRE_US: AtomicU64 = AtomicU64::new(0);
+/// Vulkan presenter command recording time.
+pub static PRESENT_VULKAN_RECORD_US: AtomicU64 = AtomicU64::new(0);
+/// Vulkan presenter queue submission time.
+pub static PRESENT_VULKAN_SUBMIT_US: AtomicU64 = AtomicU64::new(0);
+/// Vulkan presenter queue-present call time.
+pub static PRESENT_VULKAN_QUEUE_PRESENT_US: AtomicU64 = AtomicU64::new(0);
 /// Vulkan jobs completed synchronously when the protected-page worker is unavailable.
 pub static VULKAN_SYNC_JOBS: AtomicU64 = AtomicU64::new(0);
 /// microseconds spent recording/executing Vulkan GPU jobs on the CPU.

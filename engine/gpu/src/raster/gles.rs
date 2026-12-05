@@ -4263,6 +4263,7 @@ impl Gles {
         let presenting = self.presenting.clone();
         let gl = self.gl;
         self.worker.post_now(move || {
+            let started = std::time::Instant::now();
             // the shown screens' clears, those of pictures still being drawn
             // wait for their draws
             for part in &parts {
@@ -4275,7 +4276,13 @@ impl Gles {
             // once: held for even pacing, it would hold up the title, which
             // then skips frames and stays behind, Pokémon X at 16 fps
             let frames = if presenting.load(std::sync::atomic::Ordering::Acquire) >= 2 { 1 } else { frames };
-            if let Err(error) = show(gl, parts, frames) {
+            let result = show(gl, parts, frames);
+            crate::PANEL_WORK_US.fetch_add(
+                started.elapsed().as_micros() as u64,
+                std::sync::atomic::Ordering::Relaxed,
+            );
+            crate::PANEL_WORKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if let Err(error) = result {
                 log::error!("could not show the screens, {error}");
             }
             presenting.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
