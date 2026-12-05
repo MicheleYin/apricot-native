@@ -1618,9 +1618,22 @@ impl Gpu {
             Some(shown) if screen == 1 && [config.address_a_left, config.address_b_left].contains(&shown) => shown,
             _ => config.address_left(),
         };
-        match self.fresh[screen] {
+        let shown = match self.fresh[screen] {
             Some(fresh) if self.stale[screen].contains(&shown) => fresh,
             _ => shown,
+        };
+        // A screen can keep an old LCD address after that buffer has been
+        // handed to the other screen. Do not show the other screen's image
+        // in that stale slot.
+        let owner = self
+            .screen_buffers
+            .iter()
+            .rev()
+            .find_map(|&(owner, buffer)| (buffer == shown).then_some(owner));
+        if owner.is_some_and(|owner| owner != screen) {
+            0
+        } else {
+            shown
         }
     }
 
@@ -1938,6 +1951,16 @@ mod tests {
         assert_eq!(memory.0[0x3000..0x3010], memory.0[0x2000..0x2010]);
         assert_eq!(memory.0[0x3020..0x3030], memory.0[0x2010..0x2020]);
         assert_eq!(memory.0[0x3040..0x3050], memory.0[0x2020..0x2030]);
+    }
+
+    #[test]
+    fn a_screen_does_not_show_a_buffer_handed_to_the_other_screen() {
+        let mut gpu = Gpu::new();
+        gpu.set_framebuffer(1, 0, 0x1000, 0x3000, 1280, 0);
+        gpu.set_framebuffer(0, 0, 0x1000, 0x2000, 1600, 0);
+
+        assert_eq!(gpu.shown_address(0), 0x1000);
+        assert_eq!(gpu.shown_address(1), 0);
     }
 
     /// the inverse of [shader::isa::decode_float24], for normal values.
