@@ -41,6 +41,7 @@ mod hasher;
 const PREWARM_CACHE_VERSION: u32 = 1;
 const MAX_PREWARM_CACHE_BYTES: u64 = 64 << 20;
 const MAX_PREWARM_PIPELINES: usize = 8192;
+const PREWARM_SAVE_EVERY: std::time::Duration = std::time::Duration::from_secs(30);
 static PREPARING_TOTAL: AtomicUsize = AtomicUsize::new(0);
 static PREPARING_LEFT: AtomicUsize = AtomicUsize::new(0);
 static SKIP_PREPARING: AtomicBool = AtomicBool::new(false);
@@ -708,6 +709,10 @@ fn prewarm_cache_path(base: &std::path::Path) -> std::path::PathBuf {
     base.with_extension("warm.json")
 }
 
+fn prewarm_seed_path(manifest: &std::path::Path) -> std::path::PathBuf {
+    manifest.with_file_name("vulkan-prewarm.json")
+}
+
 /// the pipelines kept for a game, none when there are none or they grew past MOST_PIPELINE_BYTES, which then go
 fn read_pipeline_cache(path: &std::path::Path) -> Option<Vec<u8>> {
     let size = std::fs::metadata(path).ok()?.len();
@@ -787,7 +792,7 @@ impl WarmPipeline {
     }
 }
 
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct WarmCache {
     format: u32,
     app_version: String,
@@ -798,6 +803,88 @@ struct WarmCache {
     dynamic_logic_op: bool,
     shaders: Vec<WarmShader>,
     pipelines: Vec<WarmPipeline>,
+}
+
+fn cache_matches(cache: &WarmCache, shades: bool, generic: bool, logic_ops: bool, dynamic: Dynamic) -> bool {
+    cache.shades == shades
+        && cache.generic == generic
+        && cache.logic_ops == logic_ops
+        && cache.dynamic_blend == dynamic.blend
+        && cache.dynamic_logic_op == dynamic.logic_op
+}
+
+struct WarmCacheSaveQueue {
+    pending: Option<WarmCache>,
+    stopping: bool,
+}
+
+struct WarmCacheSaver {
+    queue: Arc<(Mutex<WarmCacheSaveQueue>, Condvar)>,
+    worker: Option<thread::JoinHandle<()>>,
+}
+
+impl WarmCacheSaver {
+    fn new(path: Arc<std::path::Path>) -> Option<Self> {
+        let queue = Arc::new((
+            Mutex::new(WarmCacheSaveQueue {
+                pending: None,
+                stopping: false,
+            }),
+            Condvar::new(),
+        ));
+        let worker_queue = queue.clone();
+        let worker = match thread::Builder::new()
+            .name("vulkan-prewarm-save".into())
+            .spawn(move || loop {
+                let cache = {
+                    let (state, ready) = &*worker_queue;
+                    let mut state = state.lock().unwrap_or_else(PoisonError::into_inner);
+                    loop {
+                        if let Some(cache) = state.pending.take() {
+                            break Some(cache);
+                        }
+                        if state.stopping {
+                            break None;
+                        }
+                        state = ready.wait(state).unwrap_or_else(PoisonError::into_inner);
+                    }
+                };
+                let Some(cache) = cache else { break };
+                save_warm_cache(&path, cache);
+            })
+        {
+            Ok(worker) => worker,
+            Err(error) => {
+                log::error!("could not start Vulkan prewarm cache writer: {error}");
+                return None;
+            }
+        };
+        Some(Self {
+            queue,
+            worker: Some(worker),
+        })
+    }
+
+    fn request(&self, cache: WarmCache) {
+        let (state, ready) = &*self.queue;
+        let mut state = state.lock().unwrap_or_else(PoisonError::into_inner);
+        if !state.stopping {
+            state.pending = Some(cache);
+            ready.notify_one();
+        }
+    }
+
+    fn finish(&mut self) {
+        let (state, ready) = &*self.queue;
+        state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .stopping = true;
+        ready.notify_one();
+        if self.worker.take().is_some_and(|worker| worker.join().is_err()) {
+            log::error!("Vulkan prewarm cache writer panicked while stopping");
+        }
+    }
 }
 
 fn read_warm_cache(path: &std::path::Path) -> Option<WarmCache> {
@@ -834,26 +921,7 @@ fn read_warm_cache(path: &std::path::Path) -> Option<WarmCache> {
     Some(cache)
 }
 
-fn save_warm_cache(
-    path: &std::path::Path,
-    shades: bool,
-    generic: bool,
-    logic_ops: bool,
-    dynamic: Dynamic,
-    shaders: &[WarmShader],
-    pipelines: &[WarmPipeline],
-) {
-    let cache = WarmCache {
-        format: PREWARM_CACHE_VERSION,
-        app_version: env!("CARGO_PKG_VERSION").to_owned(),
-        shades,
-        generic,
-        logic_ops,
-        dynamic_blend: dynamic.blend,
-        dynamic_logic_op: dynamic.logic_op,
-        shaders: shaders.to_vec(),
-        pipelines: pipelines.to_vec(),
-    };
+fn save_warm_cache(path: &std::path::Path, cache: WarmCache) {
     let data = match serde_json::to_vec(&cache) {
         Ok(data) => data,
         Err(error) => {
@@ -1824,7 +1892,11 @@ pub struct Hardware {
     /// uploads waiting for a barrier before anything reads them
     uploads: bool,
     /// the color and depth surfaces being rendered into
-    rendering: Option<(usize, Option<usize>)>,
+    rendering: Option<(usize, Option<usize>, vk::Rect2D)>,
+    /// clip rendering to the union of draw scissors (experimental A/B)
+    scissor_render_area: bool,
+    /// limit render-pass transition barriers to framebuffer writes (experimental A/B)
+    scoped_attachment_barriers: bool,
     /// what the draws do for frame interpolation
     pub(crate) pass: Pass,
     /// do draws go into twins at all, frame interpolation turns that on for a title drawing a picture every other refresh
@@ -1860,13 +1932,70 @@ pub struct Hardware {
     /// the file they are kept in, none for nowhere
     kept_pipelines: Option<Arc<std::path::Path>>,
     /// known pipeline recipes and translated SPIR-V, kept separately from driver-owned cache data
-    warm_pipelines: HashSet<WarmPipeline>,
+    warm_pipelines: Vec<WarmPipeline>,
+    warm_pipeline_set: HashSet<WarmPipeline>,
     warm_path: Option<Arc<std::path::Path>>,
+    warm_seed_path: Option<Arc<std::path::Path>>,
+    warm_saver: Option<WarmCacheSaver>,
+    warm_last_saved: std::time::Instant,
 }
 
 fn readback_rows(height: u32, dirty: Option<(u32, u32)>) -> (u32, u32) {
     let (first, last) = dirty.unwrap_or((0, height));
     (height - last, last - first)
+}
+
+fn full_render_area(width: u32, height: u32, scale: u32) -> vk::Rect2D {
+    vk::Rect2D {
+        offset: vk::Offset2D { x: 0, y: 0 },
+        extent: vk::Extent2D {
+            width: width * scale,
+            height: height * scale,
+        },
+    }
+}
+
+fn clipped_render_area(scissor: vk::Rect2D, width: u32, height: u32) -> vk::Rect2D {
+    let x0 = (scissor.offset.x as i64).clamp(0, width as i64);
+    let y0 = (scissor.offset.y as i64).clamp(0, height as i64);
+    let x1 = (scissor.offset.x as i64 + scissor.extent.width as i64).clamp(x0, width as i64);
+    let y1 = (scissor.offset.y as i64 + scissor.extent.height as i64).clamp(y0, height as i64);
+    vk::Rect2D {
+        offset: vk::Offset2D {
+            x: x0 as i32,
+            y: y0 as i32,
+        },
+        extent: vk::Extent2D {
+            width: (x1 - x0) as u32,
+            height: (y1 - y0) as u32,
+        },
+    }
+}
+
+fn union_render_areas(first: vk::Rect2D, second: vk::Rect2D) -> vk::Rect2D {
+    let x0 = (first.offset.x as i64).min(second.offset.x as i64);
+    let y0 = (first.offset.y as i64).min(second.offset.y as i64);
+    let x1 = (first.offset.x as i64 + first.extent.width as i64)
+        .max(second.offset.x as i64 + second.extent.width as i64);
+    let y1 = (first.offset.y as i64 + first.extent.height as i64)
+        .max(second.offset.y as i64 + second.extent.height as i64);
+    vk::Rect2D {
+        offset: vk::Offset2D {
+            x: x0 as i32,
+            y: y0 as i32,
+        },
+        extent: vk::Extent2D {
+            width: (x1 - x0) as u32,
+            height: (y1 - y0) as u32,
+        },
+    }
+}
+
+fn same_render_area(first: vk::Rect2D, second: vk::Rect2D) -> bool {
+    first.offset.x == second.offset.x
+        && first.offset.y == second.offset.y
+        && first.extent.width == second.extent.width
+        && first.extent.height == second.extent.height
 }
 
 impl Hardware {
@@ -1891,6 +2020,28 @@ impl Hardware {
             .filter(|_| std::env::var_os("ZAKURO_SHADER_MANIFEST").is_some())
             .map(prewarm_cache_path)
             .map(Arc::from);
+        let warm_seed_path = warm_path.as_ref().and_then(|_| {
+            std::env::var_os("ZAKURO_VULKAN_PREWARM_SEED")
+                .filter(|path| !path.is_empty())
+                .map(std::path::PathBuf::from)
+                .or_else(|| {
+                    std::env::var_os("ZAKURO_SHADER_MANIFEST")
+                        .map(std::path::PathBuf::from)
+                        .map(|path| prewarm_seed_path(&path))
+                })
+                .map(Arc::from)
+        });
+        let scissor_render_area =
+            std::env::var("ZAKURO_VULKAN_SCISSOR_RENDER_AREA").is_ok_and(|value| value == "1");
+        if scissor_render_area {
+            log::info!("Vulkan scissor render area enabled (experimental)");
+        }
+        let scoped_attachment_barriers =
+            std::env::var("ZAKURO_VULKAN_ATTACHMENT_BARRIER").is_ok_and(|value| value == "1");
+        if scoped_attachment_barriers {
+            log::info!("Vulkan framebuffer-write-scoped render barriers enabled (experimental)");
+        }
+        let warm_saver = warm_path.clone().and_then(WarmCacheSaver::new);
         let kept_pipelines: Option<Arc<std::path::Path>> = kept_pipelines
             .as_deref()
             .map(|path| driver_pipeline_cache_path(path, &properties.pipeline_cache_uuid))
@@ -2089,6 +2240,8 @@ impl Hardware {
                 recording: false,
                 uploads: false,
                 rendering: None,
+                scissor_render_area,
+                scoped_attachment_barriers,
                 pass: Pass::Real,
                 twins: false,
                 twin_draws: Vec::new(),
@@ -2123,8 +2276,12 @@ impl Hardware {
                 draws: 0,
                 pipeline_cache,
                 kept_pipelines,
-                warm_pipelines: HashSet::new(),
+                warm_pipelines: Vec::new(),
+                warm_pipeline_set: HashSet::new(),
                 warm_path,
+                warm_seed_path,
+                warm_saver,
+                warm_last_saved: std::time::Instant::now(),
             };
             let ring_usage = vk::BufferUsageFlags::VERTEX_BUFFER
                 | vk::BufferUsageFlags::INDEX_BUFFER
@@ -2525,6 +2682,38 @@ impl Hardware {
         }
     }
 
+    /// orders attachment writes at a render-pass boundary; other GPU work still uses the full barrier
+    fn attachment_barrier(&mut self) {
+        if !std::mem::take(&mut self.unfenced) {
+            return;
+        }
+        let barrier = [vk::MemoryBarrier2::default()
+            .src_stage_mask(
+                vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT
+                    | vk::PipelineStageFlags2::EARLY_FRAGMENT_TESTS
+                    | vk::PipelineStageFlags2::LATE_FRAGMENT_TESTS,
+            )
+            .src_access_mask(
+                vk::AccessFlags2::COLOR_ATTACHMENT_WRITE
+                    | vk::AccessFlags2::DEPTH_STENCIL_ATTACHMENT_WRITE,
+            )
+            .dst_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
+            .dst_access_mask(vk::AccessFlags2::MEMORY_READ | vk::AccessFlags2::MEMORY_WRITE)];
+        self.barriers += 1;
+        let work = self.timing.as_ref().map(|timing| timing.current);
+        self.mark(Work::Barrier, false);
+        // Rendering records only color/depth attachment writes; transfers and dispatches use barrier().
+        unsafe {
+            self.device.cmd_pipeline_barrier2(
+                self.commands,
+                &vk::DependencyInfo::default().memory_barriers(&barrier),
+            )
+        };
+        if let Some(work) = work {
+            self.mark(work, false);
+        }
+    }
+
     /// ends the rendering and draws what waits to go into twins, b4 anything else reads or writes them
     fn end_rendering(&mut self) {
         if self.rendering.take().is_some() {
@@ -2559,7 +2748,12 @@ impl Hardware {
                     },
                     None => None,
                 };
-                self.begin_rendering_into(recorded.color, color, depth);
+                let area = full_render_area(
+                    self.surfaces[recorded.color].width,
+                    self.surfaces[recorded.color].height,
+                    self.scale,
+                );
+                self.begin_rendering_into(color, depth, area);
                 into = Some(buffers);
             }
             self.record(recorded);
@@ -3406,51 +3600,92 @@ impl Hardware {
             return;
         }
         let Some(recipe) = self.warm_pipeline(key) else { return };
-        if self.warm_pipelines.contains(&recipe) {
+        if self.warm_pipeline_set.contains(&recipe) {
             return;
         }
         if self.warm_pipelines.len() >= MAX_PREWARM_PIPELINES {
             log::warn!("Vulkan pipeline prewarm reached its {MAX_PREWARM_PIPELINES}-pipeline limit");
             return;
         }
-        self.warm_pipelines.insert(recipe);
+        self.warm_pipeline_set.insert(recipe.clone());
+        self.warm_pipelines.push(recipe);
+        if self.warm_pipelines.len() == 1 || self.warm_last_saved.elapsed() >= PREWARM_SAVE_EVERY {
+            self.save_prewarm();
+            self.warm_last_saved = std::time::Instant::now();
+        }
     }
 
     fn forget_pipeline(&mut self, key: PipelineKey) {
         if let Some(recipe) = self.warm_pipeline(key) {
-            self.warm_pipelines.remove(&recipe);
+            if self.warm_pipeline_set.remove(&recipe) {
+                self.warm_pipelines.retain(|saved| saved != &recipe);
+                self.save_prewarm();
+                self.warm_last_saved = std::time::Instant::now();
+            }
         }
     }
 
     fn prewarm(&mut self) {
-        let Some(path) = self.warm_path.clone() else { return };
-        let Some(cache) = read_warm_cache(&path) else { return };
-        if cache.shades != self.shades || cache.generic != self.generic || cache.logic_ops != self.logic_ops
-            || cache.dynamic_blend != self.dynamic.blend || cache.dynamic_logic_op != self.dynamic.logic_op
-        {
-            log::info!("Vulkan shader prewarm cache settings changed, rebuilding the pipeline list");
-            return;
+        let Some(cache_path) = self.warm_path.clone() else { return };
+        let mut caches = Vec::new();
+        if let Some(seed_path) = self.warm_seed_path.as_deref().filter(|path| *path != cache_path.as_ref()) {
+            if let Some(cache) = read_warm_cache(seed_path) {
+                if cache_matches(&cache, self.shades, self.generic, self.logic_ops, self.dynamic) {
+                    log::info!(
+                        "Vulkan shader prewarm seed: {} pipelines from {}",
+                        cache.pipelines.len(),
+                        seed_path.display()
+                    );
+                    caches.push(cache);
+                } else {
+                    log::info!("Vulkan shader prewarm seed settings changed, ignoring {}", seed_path.display());
+                }
+            }
         }
-        if cache.pipelines.len() > MAX_PREWARM_PIPELINES {
-            log::warn!("Vulkan shader prewarm cache has too many pipelines, ignoring it");
+        if let Some(cache) = read_warm_cache(&cache_path) {
+            if cache_matches(&cache, self.shades, self.generic, self.logic_ops, self.dynamic) {
+                caches.push(cache);
+            } else {
+                log::info!("Vulkan shader prewarm cache settings changed, rebuilding the pipeline list");
+            }
+        }
+        if caches.is_empty() {
             return;
         }
 
-        self.warm_pipelines.extend(cache.pipelines.iter().cloned());
-        let mut shader_modules = HashMap::new();
+        let mut shaders = HashMap::new();
+        let mut recipes = Vec::new();
         let mut seen = HashSet::new();
-        for shader in cache.shaders {
-            if !seen.insert(shader.program) || shader.spirv.is_empty() {
+        for cache in caches {
+            for shader in cache.shaders {
+                shaders.entry(shader.program).or_insert(shader.spirv);
+            }
+            for recipe in cache.pipelines {
+                if seen.insert(recipe.clone()) {
+                    if recipes.len() >= MAX_PREWARM_PIPELINES {
+                        log::warn!("Vulkan shader prewarm reached its {MAX_PREWARM_PIPELINES}-pipeline limit");
+                        break;
+                    }
+                    self.warm_pipeline_set.insert(recipe.clone());
+                    self.warm_pipelines.push(recipe.clone());
+                    recipes.push(recipe);
+                }
+            }
+        }
+
+        let mut shader_modules = HashMap::new();
+        for (program, spirv) in shaders {
+            if spirv.is_empty() {
                 continue;
             }
-            let info = vk::ShaderModuleCreateInfo::default().code(&shader.spirv);
+            let info = vk::ShaderModuleCreateInfo::default().code(&spirv);
             // safe bc the cache was generated from SPIR-V validated by naga
             match unsafe { self.device.create_shader_module(&info, None) } {
                 Ok(module) => {
-                    self.modules.insert(format!("prewarm:{:?}", shader.program), module);
-                    self.translated.insert(shader.program, Translation::Done(module));
-                    self.translated_spirv.insert(shader.program, shader.spirv);
-                    shader_modules.insert(shader.program, module);
+                    self.modules.insert(format!("prewarm:{program:?}"), module);
+                    self.translated.insert(program, Translation::Done(module));
+                    self.translated_spirv.insert(program, spirv);
+                    shader_modules.insert(program, module);
                 }
                 Err(error) => {
                     log::warn!("could not restore a prewarmed Vulkan shader module, {error}");
@@ -3458,14 +3693,12 @@ impl Hardware {
             }
         }
 
-        let recipes: Vec<_> = cache
-            .pipelines
-            .into_iter()
-            .filter(|recipe| self.shades || !matches!(recipe.vertex, WarmVertex::Translated(_)))
-            .collect();
         PREPARING_TOTAL.store(recipes.len(), Ordering::Relaxed);
         let mut queued = 0;
         for recipe in recipes {
+            if !self.shades && matches!(recipe.vertex, WarmVertex::Translated(_)) {
+                continue;
+            }
             let Some(key) = recipe.key(&shader_modules) else { continue };
             if self.pipelines.contains_key(&key) || self.cached(key).is_some() {
                 continue;
@@ -3481,11 +3714,11 @@ impl Hardware {
                 self.take(made);
             }
         }
-        log::info!("Vulkan shader prewarm: {queued} pipelines queued from {}", path.display());
+        log::info!("Vulkan shader prewarm: {queued} pipelines queued");
     }
 
-    fn save_prewarm(&self) {
-        let Some(path) = self.warm_path.as_deref() else { return };
+    fn warm_cache_snapshot(&self) -> Option<WarmCache> {
+        self.warm_path.as_deref()?;
         let pipelines: Vec<_> = self
             .warm_pipelines
             .iter()
@@ -3506,7 +3739,26 @@ impl Hardware {
             .into_iter()
             .filter_map(|program| self.translated_spirv.get(&program).map(|spirv| WarmShader { program, spirv: spirv.clone() }))
             .collect();
-        save_warm_cache(path, self.shades, self.generic, self.logic_ops, self.dynamic, &shaders, &pipelines);
+        Some(WarmCache {
+            format: PREWARM_CACHE_VERSION,
+            app_version: env!("CARGO_PKG_VERSION").to_owned(),
+            shades: self.shades,
+            generic: self.generic,
+            logic_ops: self.logic_ops,
+            dynamic_blend: self.dynamic.blend,
+            dynamic_logic_op: self.dynamic.logic_op,
+            shaders,
+            pipelines,
+        })
+    }
+
+    fn save_prewarm(&self) {
+        let Some(cache) = self.warm_cache_snapshot() else { return };
+        if let Some(saver) = &self.warm_saver {
+            saver.request(cache);
+        } else if let Some(path) = self.warm_path.as_deref() {
+            save_warm_cache(path, cache);
+        }
     }
 
     /// raster.frag leaving depth to the rasterizer, and working it out
@@ -4388,10 +4640,55 @@ impl Hardware {
             self.uploads = false;
         }
         if real {
-            if self.rendering != Some((color, depth)) {
+            let full_area = full_render_area(
+                self.surfaces[color].width,
+                self.surfaces[color].height,
+                self.scale,
+            );
+            let draw_area = if self.scissor_render_area {
+                clipped_render_area(
+                    vk::Rect2D {
+                        offset: vk::Offset2D {
+                            x: left * self.scale as i32,
+                            y: bottom * self.scale as i32,
+                        },
+                        extent: vk::Extent2D {
+                            width: (right - left) as u32 * self.scale,
+                            height: (top - bottom) as u32 * self.scale,
+                        },
+                    },
+                    full_area.extent.width,
+                    full_area.extent.height,
+                )
+            } else {
+                full_area
+            };
+            let area = self
+                .rendering
+                .as_ref()
+                .filter(|(active_color, active_depth, _)| {
+                    *active_color == color && *active_depth == depth
+                })
+                .map_or(draw_area, |(_, _, active_area)| {
+                    union_render_areas(*active_area, draw_area)
+                });
+            let rendering_matches =
+                self.rendering
+                    .as_ref()
+                    .is_some_and(|(active_color, active_depth, active_area)| {
+                        *active_color == color
+                            && *active_depth == depth
+                            && same_render_area(*active_area, area)
+                    });
+            if !rendering_matches {
+                let rendering_was_active = self.rendering.is_some();
                 self.end_rendering();
-                self.barrier();
-                self.begin_rendering(color, depth);
+                if rendering_was_active && self.scoped_attachment_barriers {
+                    self.attachment_barrier();
+                } else {
+                    self.barrier();
+                }
+                self.begin_rendering(color, depth, area);
             }
             if color_mask != 0 {
                 self.surfaces[color].drew(rows);
@@ -4636,20 +4933,15 @@ impl Hardware {
         }
     }
 
-    fn begin_rendering(&mut self, color: usize, depth: Option<usize>) {
+    fn begin_rendering(&mut self, color: usize, depth: Option<usize>, area: vk::Rect2D) {
         let views = (self.surfaces[color].image.view, depth.map(|d| self.surfaces[d].image.view));
-        self.begin_rendering_into(color, views.0, views.1);
-        self.rendering = Some((color, depth));
+        self.begin_rendering_into(views.0, views.1, area);
+        self.rendering = Some((color, depth, area));
     }
 
     /// begins rendering into views the size of a color surface, its own image and its depth surface's or their twins
-    fn begin_rendering_into(&mut self, color: usize, color_view: vk::ImageView, depth_view: Option<vk::ImageView>) {
+    fn begin_rendering_into(&mut self, color_view: vk::ImageView, depth_view: Option<vk::ImageView>, area: vk::Rect2D) {
         self.renderings += 1;
-        let surface = &self.surfaces[color];
-        let area = vk::Rect2D {
-            offset: vk::Offset2D { x: 0, y: 0 },
-            extent: vk::Extent2D { width: surface.width * self.scale, height: surface.height * self.scale },
-        };
         let attachment = |view: vk::ImageView| {
             vk::RenderingAttachmentInfo::default()
                 .image_view(view)
@@ -6195,6 +6487,9 @@ impl Drop for Hardware {
                 save_pipeline_cache(&self.device, self.pipeline_cache, path);
             }
             self.save_prewarm();
+            if let Some(saver) = &mut self.warm_saver {
+                saver.finish();
+            }
             self.device.destroy_pipeline_cache(self.pipeline_cache, None);
             for texture in self.textures.values() {
                 self.destroy_image(&texture.image);
@@ -6541,6 +6836,64 @@ mod tests {
         assert_eq!(readback_rows(240, Some((8, 24))), (216, 16));
         assert_eq!(readback_rows(240, Some((0, 240))), (0, 240));
         assert_eq!(readback_rows(240, None), (0, 240));
+    }
+
+    #[test]
+    fn scissor_render_area_is_clamped_to_its_attachment() {
+        let area = clipped_render_area(
+            vk::Rect2D {
+                offset: vk::Offset2D { x: -10, y: 6 },
+                extent: vk::Extent2D {
+                    width: 100,
+                    height: 300,
+                },
+            },
+            80,
+            200,
+        );
+        assert_eq!((area.offset.x, area.offset.y), (0, 6));
+        assert_eq!((area.extent.width, area.extent.height), (80, 194));
+    }
+
+    #[test]
+    fn render_area_union_covers_the_draws_without_changing_contained_bounds() {
+        let first = clipped_render_area(
+            vk::Rect2D {
+                offset: vk::Offset2D { x: 10, y: 20 },
+                extent: vk::Extent2D {
+                    width: 30,
+                    height: 40,
+                },
+            },
+            100,
+            100,
+        );
+        let inside = clipped_render_area(
+            vk::Rect2D {
+                offset: vk::Offset2D { x: 20, y: 30 },
+                extent: vk::Extent2D {
+                    width: 5,
+                    height: 5,
+                },
+            },
+            100,
+            100,
+        );
+        let expanded = clipped_render_area(
+            vk::Rect2D {
+                offset: vk::Offset2D { x: 0, y: 40 },
+                extent: vk::Extent2D {
+                    width: 60,
+                    height: 50,
+                },
+            },
+            100,
+            100,
+        );
+        assert!(same_render_area(first, union_render_areas(first, inside)));
+        let union = union_render_areas(first, expanded);
+        assert_eq!((union.offset.x, union.offset.y), (0, 20));
+        assert_eq!((union.extent.width, union.extent.height), (60, 70));
     }
 
     /// tables apart in any one entry, in its value or its step, by any one bit, never share a hash, and the same entries always do
