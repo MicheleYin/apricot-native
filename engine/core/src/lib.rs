@@ -1151,9 +1151,25 @@ impl System {
                         );
                     }
                 }
-                let wait_started = std::time::Instant::now();
+                let wait_for_completion = !interrupts.is_empty() || !guards_ok;
                 let submitted = if vulkan {
-                    match (*gpu).submit_pending().and_then(|()| (*gpu).wait_idle()) {
+                    match (*gpu).submit_pending() {
+                        Ok(()) if wait_for_completion => {
+                            VULKAN_ASYNC_GPU_WAITS.fetch_add(1, Ordering::Relaxed);
+                            let wait_started = std::time::Instant::now();
+                            let result = (*gpu).wait_idle();
+                            VULKAN_ASYNC_WAIT_US.fetch_add(
+                                wait_started.elapsed().as_micros() as u64,
+                                Ordering::Relaxed,
+                            );
+                            if let Err(error) = result {
+                                log::error!("Vulkan GPU job failed: {error}");
+                                failed.store(true, Ordering::Release);
+                                false
+                            } else {
+                                true
+                            }
+                        }
                         Ok(()) => true,
                         Err(error) => {
                             log::error!("Vulkan GPU job failed: {error}");
@@ -1164,12 +1180,6 @@ impl System {
                 } else {
                     true
                 };
-                if vulkan {
-                    VULKAN_ASYNC_WAIT_US.fetch_add(
-                        wait_started.elapsed().as_micros() as u64,
-                        Ordering::Relaxed,
-                    );
-                }
                 let flushed = if guards_ok {
                     true
                 } else {
@@ -1919,6 +1929,8 @@ pub static VULKAN_ASYNC_JOBS: AtomicU64 = AtomicU64::new(0);
 pub static VULKAN_ASYNC_WORK_US: AtomicU64 = AtomicU64::new(0);
 /// time the Vulkan worker waited for submitted GPU work to finish.
 pub static VULKAN_ASYNC_WAIT_US: AtomicU64 = AtomicU64::new(0);
+/// jobs that waited for GPU completion to preserve an interrupt or full flush.
+pub static VULKAN_ASYNC_GPU_WAITS: AtomicU64 = AtomicU64::new(0);
 /// targeted Vulkan guest-memory sync requests serviced by the worker.
 pub static VULKAN_DEMAND_SYNC_REQUESTS: AtomicU64 = AtomicU64::new(0);
 /// time spent servicing targeted Vulkan guest-memory sync requests.
