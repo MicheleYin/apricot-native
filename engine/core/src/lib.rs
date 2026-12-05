@@ -1193,7 +1193,19 @@ impl System {
         );
         pending.fetch_add(1, Ordering::AcqRel);
         let work = Shared(work);
+        let tracks_vulkan_queue = self.gpu.draws_on_gpu();
+        let enqueued_at = tracks_vulkan_queue.then(std::time::Instant::now);
+        if tracks_vulkan_queue {
+            let depth = VULKAN_ASYNC_QUEUE_DEPTH.fetch_add(1, Ordering::Relaxed) + 1;
+            VULKAN_ASYNC_QUEUE_MAX_DEPTH.fetch_max(depth, Ordering::Relaxed);
+        }
         let job = move || {
+            if let Some(enqueued_at) = enqueued_at {
+                let wait_us = enqueued_at.elapsed().as_micros() as u64;
+                VULKAN_ASYNC_QUEUE_DEPTH.fetch_sub(1, Ordering::Relaxed);
+                VULKAN_ASYNC_QUEUE_WAIT_US.fetch_add(wait_us, Ordering::Relaxed);
+                VULKAN_ASYNC_QUEUE_MAX_WAIT_US.fetch_max(wait_us, Ordering::Relaxed);
+            }
             let (parts, work) = (parts, work);
             let (gpu, renderer, memory) = parts.0;
             // SAFETY: the GPU and renderer are only touched here until the
@@ -1314,6 +1326,9 @@ impl System {
         };
         if queue.jobs.send(Box::new(job)).is_err() {
             log::error!("GPU worker stopped before accepting a job");
+            if tracks_vulkan_queue {
+                VULKAN_ASYNC_QUEUE_DEPTH.fetch_sub(1, Ordering::Relaxed);
+            }
             if queue.pending.fetch_sub(1, Ordering::SeqCst) == 1 {
                 queue.waiter.wake();
             }
@@ -2146,6 +2161,14 @@ pub static VULKAN_SYNC_SURFACES: AtomicU64 = AtomicU64::new(0);
 pub static VULKAN_SYNC_BYTES: AtomicU64 = AtomicU64::new(0);
 /// jobs submitted by the asynchronous Vulkan GPU worker.
 pub static VULKAN_ASYNC_JOBS: AtomicU64 = AtomicU64::new(0);
+/// jobs currently waiting in the asynchronous Vulkan GPU worker's queue.
+pub static VULKAN_ASYNC_QUEUE_DEPTH: AtomicU64 = AtomicU64::new(0);
+/// highest queued-job count observed since the last busy report.
+pub static VULKAN_ASYNC_QUEUE_MAX_DEPTH: AtomicU64 = AtomicU64::new(0);
+/// total enqueue-to-start delay for asynchronous Vulkan GPU jobs.
+pub static VULKAN_ASYNC_QUEUE_WAIT_US: AtomicU64 = AtomicU64::new(0);
+/// longest enqueue-to-start delay for an asynchronous Vulkan GPU job.
+pub static VULKAN_ASYNC_QUEUE_MAX_WAIT_US: AtomicU64 = AtomicU64::new(0);
 /// time spent recording queued Vulkan work.
 pub static VULKAN_ASYNC_WORK_US: AtomicU64 = AtomicU64::new(0);
 /// time spent inside Vulkan submission calls on the GPU worker.

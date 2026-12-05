@@ -105,6 +105,16 @@ impl Busy {
             ));
         }
         let async_jobs = zakuro_core::VULKAN_ASYNC_JOBS.swap(0, Ordering::Relaxed);
+        let async_queue_depth = zakuro_core::VULKAN_ASYNC_QUEUE_DEPTH.load(Ordering::Relaxed);
+        let async_queue_peak = zakuro_core::VULKAN_ASYNC_QUEUE_MAX_DEPTH
+            .swap(0, Ordering::Relaxed)
+            .max(async_queue_depth);
+        let async_queue_wait = zakuro_core::VULKAN_ASYNC_QUEUE_WAIT_US
+            .swap(0, Ordering::Relaxed) as f64
+            / 1e3;
+        let async_queue_max_wait = zakuro_core::VULKAN_ASYNC_QUEUE_MAX_WAIT_US
+            .swap(0, Ordering::Relaxed) as f64
+            / 1e3;
         let async_work = zakuro_core::VULKAN_ASYNC_WORK_US.swap(0, Ordering::Relaxed) as f64 / 1e3;
         let async_submit = zakuro_core::VULKAN_ASYNC_SUBMIT_US.swap(0, Ordering::Relaxed) as f64 / 1e3;
         let async_wait = zakuro_core::VULKAN_ASYNC_WAIT_US.swap(0, Ordering::Relaxed) as f64 / 1e3;
@@ -115,9 +125,9 @@ impl Busy {
         let demand_time = zakuro_core::VULKAN_DEMAND_SYNC_US.swap(0, Ordering::Relaxed) as f64 / 1e3;
         let demand_fallbacks = zakuro_core::VULKAN_DEMAND_SYNC_FALLBACKS.swap(0, Ordering::Relaxed);
         let guard_fallbacks = zakuro_core::VULKAN_GUARD_FLUSH_FALLBACKS.swap(0, Ordering::Relaxed);
-        if async_jobs > 0 || demand_syncs > 0 {
+        if async_jobs > 0 || demand_syncs > 0 || async_queue_depth > 0 {
             out.push(format!(
-                "Vulkan async {async_jobs} jobs: record {async_work:.1} ms, submit {async_submit:.1} ms, fence wait {async_wait:.1} ms / {async_completions} completions, synchronous drains {async_drain:.1} ms / {async_drains}; demand sync {demand_syncs}: {demand_time:.1} ms, {demand_fallbacks} targeted + {guard_fallbacks} guard-failure full-flush fallbacks",
+                "Vulkan async {async_jobs} jobs: queued {async_queue_peak} peak/{async_queue_depth} now, queue wait {async_queue_wait:.1} ms (max {async_queue_max_wait:.1}), record {async_work:.1} ms, submit {async_submit:.1} ms, fence wait {async_wait:.1} ms / {async_completions} completions, synchronous drains {async_drain:.1} ms / {async_drains}; demand sync {demand_syncs}: {demand_time:.1} ms, {demand_fallbacks} targeted + {guard_fallbacks} guard-failure full-flush fallbacks",
             ));
         }
         if let Some((gpu, loads)) = &self.gpu {
