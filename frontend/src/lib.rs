@@ -518,7 +518,7 @@ pub fn run(mut args: Vec<String>) {
     // ZAKURO_SLOW_FRAMES=ms logs every frame that took longer to run
     let slow: Option<f64> = std::env::var("ZAKURO_SLOW_FRAMES").ok().and_then(|ms| ms.parse().ok());
     prepare_shaders(&mut system, &font, &settings, &pad);
-    let hint = if probe.is_none() { hint::Hint::new(frame) } else { None };
+    let hint = if probe.is_none() { hint::Hint::new(frame, "game thread") } else { None };
     loop {
         let began = Instant::now();
         let (mut keys, mut axes, fingers, second_touch, pad_used, osh_pb, motion) = {

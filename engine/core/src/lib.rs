@@ -8,6 +8,7 @@ pub mod hints;
 pub mod kernel;
 pub mod loader;
 pub mod memory;
+pub mod performance;
 pub mod replay;
 pub mod recompiled;
 pub mod services;
@@ -21,6 +22,7 @@ use zakuro_common::ConsoleModel;
 use zakuro_cpu::{Cpu, Exit};
 use zakuro_fs::Title;
 use graphics::{Backend as GraphicsBackend, Gpu, Renderer};
+use performance::PerformanceHint;
 use zakuro_gpu::GpuMemory;
 
 use kernel::thread::{ThreadId, WaitResult, WaitSyscall, THREAD_EXIT_MAGIC};
@@ -1047,11 +1049,34 @@ impl System {
             (None, None)
         };
         let (jobs, receiver) = std::sync::mpsc::channel::<GpuJob>();
+        let gpu_worker_runs_vulkan = self.gpu.draws_on_gpu();
         let gpu_worker = match std::thread::Builder::new()
             .name("gpu".into())
             .spawn(move || {
-                for job in receiver {
-                    job();
+                let target = std::time::Duration::from_nanos(16_666_667);
+                let hint = gpu_worker_runs_vulkan
+                    .then(|| PerformanceHint::new(target, "Vulkan GPU worker"))
+                    .flatten();
+                if let Some(hint) = hint {
+                    let mut interval = std::time::Instant::now();
+                    let mut work = std::time::Duration::ZERO;
+                    for job in receiver {
+                        let started = std::time::Instant::now();
+                        job();
+                        work += started.elapsed();
+                        if interval.elapsed() >= target {
+                            hint.report(work);
+                            work = std::time::Duration::ZERO;
+                            interval = std::time::Instant::now();
+                        }
+                    }
+                    if !work.is_zero() {
+                        hint.report(work);
+                    }
+                } else {
+                    for job in receiver {
+                        job();
+                    }
                 }
             })
         {
@@ -1214,6 +1239,7 @@ impl System {
             let (success, vulkan, guards_ok, batch) = unsafe {
                 let mut guest = GuestMemory { linear_base, memory: &mut *memory, writes: 0 };
                 let work_started = std::time::Instant::now();
+                let work_cpu_started = thread_cpu_time();
                 (work.0)(&mut *gpu, &mut *renderer, &mut guest);
                 let vulkan = (*gpu).draws_on_gpu();
                 if vulkan {
@@ -1222,6 +1248,9 @@ impl System {
                         work_started.elapsed().as_micros() as u64,
                         Ordering::Relaxed,
                     );
+                    if let Some(cpu_us) = elapsed_thread_cpu_us(work_cpu_started) {
+                        VULKAN_ASYNC_WORK_CPU_US.fetch_add(cpu_us, Ordering::Relaxed);
+                    }
                 }
                 let guards_ok = !guest.memory.guard_failed();
                 if !guards_ok {
@@ -1234,11 +1263,15 @@ impl System {
                 }
                 let (submitted, batch) = if vulkan {
                     let submit_started = std::time::Instant::now();
+                    let submit_cpu_started = thread_cpu_time();
                     let result = (*gpu).submit_pending();
                     VULKAN_ASYNC_SUBMIT_US.fetch_add(
                         submit_started.elapsed().as_micros() as u64,
                         Ordering::Relaxed,
                     );
+                    if let Some(cpu_us) = elapsed_thread_cpu_us(submit_cpu_started) {
+                        VULKAN_ASYNC_SUBMIT_CPU_US.fetch_add(cpu_us, Ordering::Relaxed);
+                    }
                     match result {
                         Ok(batch) if !guards_ok => {
                             VULKAN_ASYNC_GPU_WAITS.fetch_add(1, Ordering::Relaxed);
@@ -2171,8 +2204,12 @@ pub static VULKAN_ASYNC_QUEUE_WAIT_US: AtomicU64 = AtomicU64::new(0);
 pub static VULKAN_ASYNC_QUEUE_MAX_WAIT_US: AtomicU64 = AtomicU64::new(0);
 /// time spent recording queued Vulkan work.
 pub static VULKAN_ASYNC_WORK_US: AtomicU64 = AtomicU64::new(0);
+/// CPU-thread time spent recording queued Vulkan work.
+pub static VULKAN_ASYNC_WORK_CPU_US: AtomicU64 = AtomicU64::new(0);
 /// time spent inside Vulkan submission calls on the GPU worker.
 pub static VULKAN_ASYNC_SUBMIT_US: AtomicU64 = AtomicU64::new(0);
+/// CPU-thread time spent inside Vulkan submission calls on the GPU worker.
+pub static VULKAN_ASYNC_SUBMIT_CPU_US: AtomicU64 = AtomicU64::new(0);
 /// time the completion worker spent waiting for submitted GPU batches.
 pub static VULKAN_ASYNC_WAIT_US: AtomicU64 = AtomicU64::new(0);
 /// time spent on synchronous GPU drains for protected-memory fallback.
@@ -2189,6 +2226,42 @@ pub static VULKAN_DEMAND_SYNC_US: AtomicU64 = AtomicU64::new(0);
 pub static VULKAN_DEMAND_SYNC_FALLBACKS: AtomicU64 = AtomicU64::new(0);
 /// queued GPU jobs that needed a full flush because page protection failed.
 pub static VULKAN_GUARD_FLUSH_FALLBACKS: AtomicU64 = AtomicU64::new(0);
+
+#[cfg(any(target_os = "linux", target_os = "android"))]
+fn thread_cpu_time() -> Option<std::time::Duration> {
+    let mut time = std::mem::MaybeUninit::<libc::timespec>::uninit();
+    // SAFETY: `time` points to valid storage for the returned timespec.
+    if unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, time.as_mut_ptr()) } != 0 {
+        static ERROR_LOGGED: std::sync::atomic::AtomicBool =
+            std::sync::atomic::AtomicBool::new(false);
+        if !ERROR_LOGGED.swap(true, Ordering::Relaxed) {
+            log::warn!(
+                "could not read Vulkan worker CPU time: {}",
+                std::io::Error::last_os_error()
+            );
+        }
+        return None;
+    }
+    // SAFETY: clock_gettime initialized the timespec on success.
+    let time = unsafe { time.assume_init() };
+    let (seconds, nanoseconds) = (u64::try_from(time.tv_sec).ok()?, u32::try_from(time.tv_nsec).ok()?);
+    Some(std::time::Duration::new(seconds, nanoseconds))
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
+fn thread_cpu_time() -> Option<std::time::Duration> {
+    None
+}
+
+fn elapsed_thread_cpu_us(started: Option<std::time::Duration>) -> Option<u64> {
+    Some(
+        thread_cpu_time()?
+            .saturating_sub(started?)
+            .as_micros()
+            .try_into()
+            .unwrap_or(u64::MAX),
+    )
+}
 
 /// how many times each thing asked for the GPU's drawings to be in memory,
 /// logged every few hundred, for telling what stalls the GPU in a game.
