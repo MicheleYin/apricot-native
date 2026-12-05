@@ -176,7 +176,7 @@ impl Blend {
 }
 
 /// what the output merger does w/ a fragment and the pixel under it when it's not blending, bit by bit, in the PICA's order
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum LogicOp {
     Clear,
     And,

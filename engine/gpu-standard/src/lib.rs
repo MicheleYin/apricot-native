@@ -30,6 +30,16 @@ pub use renderer::{DrawCall, Renderer, RendererKind, SoftwareRenderer};
 pub use device::SharedDevice;
 
 #[cfg(feature = "vulkan")]
+pub fn preparing() -> (usize, usize) {
+    raster::hardware::preparing()
+}
+
+#[cfg(feature = "vulkan")]
+pub fn skip_preparing() {
+    raster::hardware::skip_preparing()
+}
+
+#[cfg(feature = "vulkan")]
 #[derive(Clone)]
 pub struct GpuCompletion(
     std::sync::Arc<(std::sync::Mutex<GpuCompletionStatus>, std::sync::Condvar)>,

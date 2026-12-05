@@ -673,6 +673,20 @@ impl Gpu {
         }
     }
 
+    pub fn preparing(&self) -> (usize, usize) {
+        match &self.inner {
+            InnerGpu::Gles(_) => gles::preparing(),
+            InnerGpu::Vulkan(_) => vulkan::preparing(),
+        }
+    }
+
+    pub fn skip_preparing(&mut self) {
+        match &mut self.inner {
+            InnerGpu::Gles(_) => gles::skip_preparing(),
+            InnerGpu::Vulkan(_) => vulkan::skip_preparing(),
+        }
+    }
+
     pub fn draws_on_gpu(&self) -> bool {
         match &self.inner {
             InnerGpu::Gles(_) => false,

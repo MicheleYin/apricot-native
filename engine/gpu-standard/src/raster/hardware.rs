@@ -13,8 +13,9 @@
 //! recording goes on in a second command buffer meanwhile, so the CPU rarely waits for the GPU
 
 use std::collections::hash_map::Entry;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::Cursor;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Condvar, Mutex, PoisonError};
 use std::thread;
 
@@ -36,6 +37,21 @@ use crate::GpuMemory;
 use hasher::{QuickMap, QuickSet};
 
 mod hasher;
+
+const PREWARM_CACHE_VERSION: u32 = 1;
+const MAX_PREWARM_CACHE_BYTES: u64 = 64 << 20;
+const MAX_PREWARM_PIPELINES: usize = 8192;
+static PREPARING_TOTAL: AtomicUsize = AtomicUsize::new(0);
+static PREPARING_LEFT: AtomicUsize = AtomicUsize::new(0);
+static SKIP_PREPARING: AtomicBool = AtomicBool::new(false);
+
+pub fn preparing() -> (usize, usize) {
+    (PREPARING_TOTAL.load(Ordering::Relaxed), PREPARING_LEFT.load(Ordering::Relaxed))
+}
+
+pub fn skip_preparing() {
+    SKIP_PREPARING.store(true, Ordering::Relaxed);
+}
 
 const SHADE_SPIRV: &[u8] = include_bytes!("../../shaders/shade.vert.spv");
 const VERTEX_SPIRV: &[u8] = include_bytes!("../../shaders/raster.vert.spv");
@@ -670,7 +686,7 @@ pub(crate) fn pipeline_cache(title: u64) -> Option<std::path::PathBuf> {
     } else {
         var("XDG_CACHE_HOME").or_else(|| var("HOME").map(|home| home.join(".cache")))
     }?;
-    let dir = dir.join("zakuro");
+    let dir = dir.join("zakuro").join("vulkan");
     // the one file every game shared before
     let old = dir.join("pipelines.bin");
     if old.exists() {
@@ -680,6 +696,16 @@ pub(crate) fn pipeline_cache(title: u64) -> Option<std::path::PathBuf> {
         }
     }
     Some(dir.join("pipelines").join(format!("{title:016X}.bin")))
+}
+
+fn driver_pipeline_cache_path(base: &std::path::Path, uuid: &[u8]) -> std::path::PathBuf {
+    let stem = base.file_stem().and_then(|stem| stem.to_str()).unwrap_or("pipelines");
+    let uuid = uuid.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+    base.with_file_name(format!("{stem}-{uuid}.bin"))
+}
+
+fn prewarm_cache_path(base: &std::path::Path) -> std::path::PathBuf {
+    base.with_extension("warm.json")
 }
 
 /// the pipelines kept for a game, none when there are none or they grew past MOST_PIPELINE_BYTES, which then go
@@ -716,6 +742,134 @@ fn save_pipeline_cache(device: &ash::Device, cache: vk::PipelineCache, path: &st
             log::warn!("could not save the pipeline cache to {}, {error}", path.display());
             let _ = std::fs::remove_file(&partial);
         }
+    }
+}
+
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct WarmShader {
+    program: ProgramKey,
+    spirv: Vec<u32>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "stage", content = "program")]
+enum WarmVertex {
+    Placed,
+    Interpreted,
+    Translated(ProgramKey),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+struct WarmPipeline {
+    blend: Option<u32>,
+    logic_op: Option<LogicOp>,
+    mask: u32,
+    depth: bool,
+    vertex: WarmVertex,
+    fragment: [u32; FRAGMENT_CONSTANTS],
+}
+
+impl WarmPipeline {
+    fn key(&self, shaders: &HashMap<ProgramKey, vk::ShaderModule>) -> Option<PipelineKey> {
+        let vertex = match self.vertex {
+            WarmVertex::Placed => VertexStage::Placed,
+            WarmVertex::Interpreted => VertexStage::Interpreted,
+            WarmVertex::Translated(program) => VertexStage::Translated(*shaders.get(&program)?),
+        };
+        Some(PipelineKey {
+            blend: self.blend,
+            logic_op: self.logic_op,
+            mask: self.mask,
+            depth: self.depth,
+            vertex,
+            fragment: self.fragment,
+        })
+    }
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct WarmCache {
+    format: u32,
+    app_version: String,
+    shades: bool,
+    generic: bool,
+    logic_ops: bool,
+    dynamic_blend: bool,
+    dynamic_logic_op: bool,
+    shaders: Vec<WarmShader>,
+    pipelines: Vec<WarmPipeline>,
+}
+
+fn read_warm_cache(path: &std::path::Path) -> Option<WarmCache> {
+    let size = match std::fs::metadata(path) {
+        Ok(metadata) => metadata.len(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(error) => {
+            log::warn!("could not inspect Vulkan shader prewarm cache {}, {error}", path.display());
+            return None;
+        }
+    };
+    if size > MAX_PREWARM_CACHE_BYTES {
+        log::warn!("Vulkan shader prewarm cache {} is too large ({size} bytes), ignoring it", path.display());
+        return None;
+    }
+    let data = match std::fs::read(path) {
+        Ok(data) => data,
+        Err(error) => {
+            log::warn!("could not read Vulkan shader prewarm cache {}, {error}", path.display());
+            return None;
+        }
+    };
+    let cache: WarmCache = match serde_json::from_slice(&data) {
+        Ok(cache) => cache,
+        Err(error) => {
+            log::warn!("could not parse Vulkan shader prewarm cache {}, {error}", path.display());
+            return None;
+        }
+    };
+    if cache.format != PREWARM_CACHE_VERSION || cache.app_version != env!("CARGO_PKG_VERSION") {
+        log::info!("Vulkan shader prewarm cache {} is from another version, rebuilding it", path.display());
+        return None;
+    }
+    Some(cache)
+}
+
+fn save_warm_cache(
+    path: &std::path::Path,
+    shades: bool,
+    generic: bool,
+    logic_ops: bool,
+    dynamic: Dynamic,
+    shaders: &[WarmShader],
+    pipelines: &[WarmPipeline],
+) {
+    let cache = WarmCache {
+        format: PREWARM_CACHE_VERSION,
+        app_version: env!("CARGO_PKG_VERSION").to_owned(),
+        shades,
+        generic,
+        logic_ops,
+        dynamic_blend: dynamic.blend,
+        dynamic_logic_op: dynamic.logic_op,
+        shaders: shaders.to_vec(),
+        pipelines: pipelines.to_vec(),
+    };
+    let data = match serde_json::to_vec(&cache) {
+        Ok(data) => data,
+        Err(error) => {
+            log::warn!("could not encode Vulkan shader prewarm cache {}, {error}", path.display());
+            return;
+        }
+    };
+    let partial = path.with_extension(format!("{}.partial", std::process::id()));
+    let result = path
+        .parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|()| std::fs::write(&partial, data))
+        .and_then(|()| std::fs::rename(&partial, path));
+    if let Err(error) = result {
+        log::warn!("could not save Vulkan shader prewarm cache {}, {error}", path.display());
+        let _ = std::fs::remove_file(partial);
     }
 }
 
@@ -1198,14 +1352,15 @@ enum Job {
     /// a program to translate
     Translate(ProgramKey, Arc<Program>),
     /// a pipeline to compile, w/ its vertex shader's module
-    Compile(PipelineKey, vk::ShaderModule),
+    Compile(PipelineKey, vk::ShaderModule, bool),
 }
 
 /// what the compiler thread made of a job
 enum Made {
     /// the SPIR-V and the source it came from, programs that run the same share a module by it
     Translated(ProgramKey, Result<(Vec<u32>, String), String>),
-    Compiled(PipelineKey, Result<vk::Pipeline, String>),
+    Compiled(PipelineKey, Result<vk::Pipeline, String>, bool),
+    PrewarmSkipped,
 }
 
 /// the jobs waiting for the compiler threads, translations first (they're quick and pipelines wait for them),
@@ -1297,7 +1452,7 @@ impl Compiler {
     }
 
     /// waits for the jobs the threads are on and drops the rest, giving back the pipelines they made that nobody took
-    fn finish(&mut self) -> Vec<vk::Pipeline> {
+    fn finish(&mut self) -> Vec<Made> {
         let (queue, ready) = &*self.queue;
         let mut waiting = queue.lock().unwrap_or_else(PoisonError::into_inner);
         waiting.stopped = true;
@@ -1309,11 +1464,7 @@ impl Compiler {
         for thread in self.threads.drain(..) {
             let _ = thread.join();
         }
-        let made = self.made.try_iter().filter_map(|made| match made {
-            Made::Compiled(_, Ok(pipeline)) => Some(pipeline),
-            _ => None,
-        });
-        made.collect()
+        self.made.try_iter().collect()
     }
 }
 
@@ -1401,15 +1552,22 @@ fn work(
             }
             Made::Translated(key, made)
         }
-        Job::Compile(key, module) => {
+        Job::Compile(key, module, prewarm) => {
+            if prewarm && SKIP_PREPARING.load(Ordering::Relaxed) {
+                PREPARING_LEFT.fetch_sub(1, Ordering::Relaxed);
+                return Made::PrewarmSkipped;
+            }
             let modules = [module, fragment_module(fragments, &key)];
             let made = compile_pipeline(device, cache, layout, modules, &key, vk::PipelineCreateFlags::empty(), dynamic, depth_format);
+            if prewarm {
+                PREPARING_LEFT.fetch_sub(1, Ordering::Relaxed);
+            }
             let elapsed = started.elapsed().as_secs_f64() * 1000.0;
             match &made {
                 Ok(_) => log::debug!(target: "zakuro_gpu::pipelines", "compiled pipeline {key:?} in {elapsed:.1} ms"),
                 Err(error) => log::warn!(target: "zakuro_gpu::pipelines", "pipeline {key:?} creation failed in {elapsed:.1} ms: {error}"),
             }
-            Made::Compiled(key, made)
+            Made::Compiled(key, made, prewarm)
         }
     }
 }
@@ -1579,6 +1737,8 @@ pub struct Hardware {
     scratch: Vec<u8>,
     /// the programs seen and how far their translation got
     translated: QuickMap<ProgramKey, Translation>,
+    /// SPIR-V generated for programs so their pipelines can be warmed next run
+    translated_spirv: HashMap<ProgramKey, Vec<u32>>,
     /// the last draw's program and how far its translation got, the next draw mostly shares it till the compiler brings anything in
     last_translation: Option<(ProgramKey, Translation)>,
     /// the modules made, by their source, programs differing only in words they never run share them, and so their pipelines
@@ -1699,6 +1859,9 @@ pub struct Hardware {
     pipeline_cache: vk::PipelineCache,
     /// the file they are kept in, none for nowhere
     kept_pipelines: Option<Arc<std::path::Path>>,
+    /// known pipeline recipes and translated SPIR-V, kept separately from driver-owned cache data
+    warm_pipelines: HashSet<WarmPipeline>,
+    warm_path: Option<Arc<std::path::Path>>,
 }
 
 fn readback_rows(height: u32, dirty: Option<(u32, u32)>) -> (u32, u32) {
@@ -1716,11 +1879,22 @@ impl Hardware {
     /// draws w/ a device made by render_device, the presenter may share it, and then shows screens straight from the GPU when direct
     /// the pipelines it compiles are kept in the file given
     pub fn with_device(shared: Arc<SharedDevice>, direct: bool, kept_pipelines: Option<std::path::PathBuf>) -> Result<Hardware, String> {
-        let kept_pipelines: Option<Arc<std::path::Path>> = kept_pipelines.map(Into::into);
+        PREPARING_TOTAL.store(0, Ordering::Relaxed);
+        PREPARING_LEFT.store(0, Ordering::Relaxed);
+        SKIP_PREPARING.store(false, Ordering::Relaxed);
         let (instance, device, physical, family) = (shared.instance.clone(), shared.device.clone(), shared.physical, shared.family);
         let (logic_ops, statistics, dynamic) = (shared.logic_ops, shared.statistics, shared.dynamic);
         // safe bc the physical device came from this instance
         let properties = unsafe { instance.get_physical_device_properties(physical) };
+        let warm_path = kept_pipelines
+            .as_deref()
+            .filter(|_| std::env::var_os("ZAKURO_SHADER_MANIFEST").is_some())
+            .map(prewarm_cache_path)
+            .map(Arc::from);
+        let kept_pipelines: Option<Arc<std::path::Path>> = kept_pipelines
+            .as_deref()
+            .map(|path| driver_pipeline_cache_path(path, &properties.pipeline_cache_uuid))
+            .map(Arc::from);
         let name = properties.device_name_as_c_str().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let push = ash::khr::push_descriptor::Device::new(&instance, &device);
 
@@ -1858,6 +2032,7 @@ impl Hardware {
                 translates: std::env::var_os("ZAKURO_INTERPRET_SHADERS").is_none(),
                 scratch: Vec::new(),
                 translated: QuickMap::default(),
+                translated_spirv: HashMap::new(),
                 last_translation: None,
                 modules: HashMap::new(),
                 // to draw thru the pipeline made for each draw from the first on, like the tests do
@@ -1948,6 +2123,8 @@ impl Hardware {
                 draws: 0,
                 pipeline_cache,
                 kept_pipelines,
+                warm_pipelines: HashSet::new(),
+                warm_path,
             };
             let ring_usage = vk::BufferUsageFlags::VERTEX_BUFFER
                 | vk::BufferUsageFlags::INDEX_BUFFER
@@ -1971,9 +2148,10 @@ impl Hardware {
             if dynamic.blend && !hardware.waits {
                 for key in generic_keys(hardware.shades) {
                     let module = hardware.vertex_module(key.vertex);
-                    hardware.compiler.send_generic(Job::Compile(key, module));
+                    hardware.compiler.send_generic(Job::Compile(key, module, false));
                 }
             }
+            hardware.prewarm();
             Ok(hardware)
         }
     }
@@ -3135,6 +3313,7 @@ impl Hardware {
             self.pipelines.len() + 1,
             started.elapsed().as_secs_f64() * 1000.0
         );
+        self.remember_pipeline(key);
         self.pipelines.insert(key, pipeline);
         Ok(pipeline)
     }
@@ -3181,10 +3360,11 @@ impl Hardware {
         }
         if !translating && self.compiler.asked.insert(key) {
             if let Some(pipeline) = self.cached(key) {
+                self.remember_pipeline(key);
                 return Ok(pipeline);
             }
             // made right here when waiting for it
-            self.hand(Job::Compile(key, self.vertex_module(key.vertex)));
+            self.hand(Job::Compile(key, self.vertex_module(key.vertex), false));
             if let Some(&pipeline) = self.pipelines.get(&key) {
                 return Ok(pipeline);
             }
@@ -3197,6 +3377,136 @@ impl Hardware {
             }
         }
         self.pipeline(generic)
+    }
+
+    fn warm_pipeline(&self, key: PipelineKey) -> Option<WarmPipeline> {
+        let vertex = match key.vertex {
+            VertexStage::Placed => WarmVertex::Placed,
+            VertexStage::Interpreted => WarmVertex::Interpreted,
+            VertexStage::Translated(module) => {
+                let program = self
+                    .translated
+                    .iter()
+                    .find_map(|(program, translation)| (*translation == Translation::Done(module)).then_some(*program))?;
+                self.translated_spirv.contains_key(&program).then_some(WarmVertex::Translated(program))?
+            }
+        };
+        Some(WarmPipeline {
+            blend: key.blend,
+            logic_op: key.logic_op,
+            mask: key.mask,
+            depth: key.depth,
+            vertex,
+            fragment: key.fragment,
+        })
+    }
+
+    fn remember_pipeline(&mut self, key: PipelineKey) {
+        if self.warm_path.is_none() {
+            return;
+        }
+        let Some(recipe) = self.warm_pipeline(key) else { return };
+        if self.warm_pipelines.contains(&recipe) {
+            return;
+        }
+        if self.warm_pipelines.len() >= MAX_PREWARM_PIPELINES {
+            log::warn!("Vulkan pipeline prewarm reached its {MAX_PREWARM_PIPELINES}-pipeline limit");
+            return;
+        }
+        self.warm_pipelines.insert(recipe);
+    }
+
+    fn forget_pipeline(&mut self, key: PipelineKey) {
+        if let Some(recipe) = self.warm_pipeline(key) {
+            self.warm_pipelines.remove(&recipe);
+        }
+    }
+
+    fn prewarm(&mut self) {
+        let Some(path) = self.warm_path.clone() else { return };
+        let Some(cache) = read_warm_cache(&path) else { return };
+        if cache.shades != self.shades || cache.generic != self.generic || cache.logic_ops != self.logic_ops
+            || cache.dynamic_blend != self.dynamic.blend || cache.dynamic_logic_op != self.dynamic.logic_op
+        {
+            log::info!("Vulkan shader prewarm cache settings changed, rebuilding the pipeline list");
+            return;
+        }
+        if cache.pipelines.len() > MAX_PREWARM_PIPELINES {
+            log::warn!("Vulkan shader prewarm cache has too many pipelines, ignoring it");
+            return;
+        }
+
+        self.warm_pipelines.extend(cache.pipelines.iter().cloned());
+        let mut shader_modules = HashMap::new();
+        let mut seen = HashSet::new();
+        for shader in cache.shaders {
+            if !seen.insert(shader.program) || shader.spirv.is_empty() {
+                continue;
+            }
+            let info = vk::ShaderModuleCreateInfo::default().code(&shader.spirv);
+            // safe bc the cache was generated from SPIR-V validated by naga
+            match unsafe { self.device.create_shader_module(&info, None) } {
+                Ok(module) => {
+                    self.modules.insert(format!("prewarm:{:?}", shader.program), module);
+                    self.translated.insert(shader.program, Translation::Done(module));
+                    self.translated_spirv.insert(shader.program, shader.spirv);
+                    shader_modules.insert(shader.program, module);
+                }
+                Err(error) => {
+                    log::warn!("could not restore a prewarmed Vulkan shader module, {error}");
+                }
+            }
+        }
+
+        let recipes: Vec<_> = cache
+            .pipelines
+            .into_iter()
+            .filter(|recipe| self.shades || !matches!(recipe.vertex, WarmVertex::Translated(_)))
+            .collect();
+        PREPARING_TOTAL.store(recipes.len(), Ordering::Relaxed);
+        let mut queued = 0;
+        for recipe in recipes {
+            let Some(key) = recipe.key(&shader_modules) else { continue };
+            if self.pipelines.contains_key(&key) || self.cached(key).is_some() {
+                continue;
+            }
+            if !self.compiler.asked.insert(key) {
+                continue;
+            }
+            let module = self.vertex_module(key.vertex);
+            PREPARING_LEFT.fetch_add(1, Ordering::Relaxed);
+            queued += 1;
+            if let Some(job) = self.compiler.send(Job::Compile(key, module, true)) {
+                let made = work(job, &self.device, self.pipeline_cache, self.layout, self.fragment_modules(), self.dynamic, self.depth_format);
+                self.take(made);
+            }
+        }
+        log::info!("Vulkan shader prewarm: {queued} pipelines queued from {}", path.display());
+    }
+
+    fn save_prewarm(&self) {
+        let Some(path) = self.warm_path.as_deref() else { return };
+        let pipelines: Vec<_> = self
+            .warm_pipelines
+            .iter()
+            .filter(|pipeline| match pipeline.vertex {
+                WarmVertex::Translated(program) => self.translated_spirv.contains_key(&program),
+                _ => true,
+            })
+            .cloned()
+            .collect();
+        let programs: HashSet<_> = pipelines
+            .iter()
+            .filter_map(|pipeline| match pipeline.vertex {
+                WarmVertex::Translated(program) => Some(program),
+                _ => None,
+            })
+            .collect();
+        let shaders: Vec<_> = programs
+            .into_iter()
+            .filter_map(|program| self.translated_spirv.get(&program).map(|spirv| WarmShader { program, spirv: spirv.clone() }))
+            .collect();
+        save_warm_cache(path, self.shades, self.generic, self.logic_ops, self.dynamic, &shaders, &pipelines);
     }
 
     /// raster.frag leaving depth to the rasterizer, and working it out
@@ -3522,6 +3832,7 @@ impl Hardware {
         self.last_translation = None;
         match made {
             Made::Translated(key, Ok((words, source))) => {
+                self.translated_spirv.insert(key, words.clone());
                 let module = match self.modules.get(&source) {
                     Some(&module) => module,
                     None => {
@@ -3546,40 +3857,49 @@ impl Hardware {
             Made::Translated(key, Err(_)) => {
                 self.translated.insert(key, Translation::Failed);
             }
-            Made::Compiled(key, Ok(pipeline)) => match self.pipelines.entry(key) {
-                Entry::Vacant(entry) => {
-                    entry.insert(pipeline);
+            Made::Compiled(key, Ok(pipeline), prewarm) => {
+                if !prewarm {
+                    self.remember_pipeline(key);
                 }
-                // a draw made it meanwhile
-                // safe bc nothing recorded uses the one just made
-                Entry::Occupied(_) => unsafe { self.device.destroy_pipeline(pipeline, None) },
-            },
-            Made::Compiled(key, Err(error)) => match key.vertex {
-                // a translated program the driver turns down goes back to the interpreter
-                VertexStage::Translated(failed) => {
-                    let programs: Vec<_> = self
-                        .translated
-                        .iter()
-                        .filter_map(|(program, translation)| (*translation == Translation::Done(failed)).then_some((program.0, program.1)))
-                        .collect();
-                    if self.forced_gpu_shades {
-                        self.shades = false;
-                        self.forced_gpu_shades = false;
-                        log::warn!(
-                            "forced GPU vertex shading disabled after translated pipeline failure for programs {programs:?}; future draws will shade vertices on the CPU"
-                        );
-                    } else {
-                        log::warn!("translated vertex pipeline for programs {programs:?} is unavailable; interpreting them");
+                match self.pipelines.entry(key) {
+                    Entry::Vacant(entry) => {
+                        entry.insert(pipeline);
                     }
-                    for translation in self.translated.values_mut() {
-                        if *translation == Translation::Done(failed) {
-                            *translation = Translation::Failed;
+                    // a draw made it meanwhile
+                    // safe bc nothing recorded uses the one just made
+                    Entry::Occupied(_) => unsafe { self.device.destroy_pipeline(pipeline, None) },
+                }
+            }
+            Made::Compiled(key, Err(error), _) => {
+                self.forget_pipeline(key);
+                match key.vertex {
+                    // a translated program the driver turns down goes back to the interpreter
+                    VertexStage::Translated(failed) => {
+                        let programs: Vec<_> = self
+                            .translated
+                            .iter()
+                            .filter_map(|(program, translation)| (*translation == Translation::Done(failed)).then_some((program.0, program.1)))
+                            .collect();
+                        if self.forced_gpu_shades {
+                            self.shades = false;
+                            self.forced_gpu_shades = false;
+                            log::warn!(
+                                "forced GPU vertex shading disabled after translated pipeline failure for programs {programs:?}; future draws will shade vertices on the CPU"
+                            );
+                        } else {
+                            log::warn!("translated vertex pipeline for programs {programs:?} is unavailable; interpreting them");
+                        }
+                        for translation in self.translated.values_mut() {
+                            if *translation == Translation::Done(failed) {
+                                *translation = Translation::Failed;
+                            }
                         }
                     }
+                    // the generic fragment shader goes on drawing it
+                    _ => log::warn!("could not compile a pipeline, {error}, drawing through the generic one"),
                 }
-                // the generic fragment shader goes on drawing it
-                _ => log::warn!("could not compile a pipeline, {error}, drawing through the generic one"),
-            },
+            }
+            Made::PrewarmSkipped => {}
         }
     }
 
@@ -5864,7 +6184,9 @@ pub(crate) fn format_index(format: ColorFormat) -> i32 {
 impl Drop for Hardware {
     fn drop(&mut self) {
         // the compiler first, it uses the cache, the layout and the modules
-        let unclaimed = self.compiler.finish();
+        for made in self.compiler.finish() {
+            self.take(made);
+        }
         // safe bc this waits for the GPU b4 anything it uses goes
         unsafe {
             let _ = self.device.device_wait_idle();
@@ -5872,6 +6194,7 @@ impl Drop for Hardware {
             if let Some(path) = &self.kept_pipelines {
                 save_pipeline_cache(&self.device, self.pipeline_cache, path);
             }
+            self.save_prewarm();
             self.device.destroy_pipeline_cache(self.pipeline_cache, None);
             for texture in self.textures.values() {
                 self.destroy_image(&texture.image);
@@ -5910,7 +6233,7 @@ impl Drop for Hardware {
                 self.device.destroy_buffer(samples.buffer, None);
                 self.device.free_memory(samples.memory, None);
             }
-            for &pipeline in self.pipelines.values().chain(&unclaimed) {
+            for &pipeline in self.pipelines.values() {
                 self.device.destroy_pipeline(pipeline, None);
             }
             for &sampler in self.samplers.values() {
@@ -6202,6 +6525,16 @@ fn pick(instance: &ash::Instance) -> Result<(vk::PhysicalDevice, u32), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pipeline_cache_file_is_scoped_to_driver_uuid() {
+        let base = std::path::Path::new("/cache/pipelines/123.bin");
+        let first = driver_pipeline_cache_path(base, &[1, 2]);
+        let second = driver_pipeline_cache_path(base, &[1, 3]);
+        assert_ne!(first, second);
+        assert_eq!(first.file_name().unwrap(), "123-0102.bin");
+        assert_eq!(prewarm_cache_path(base), std::path::Path::new("/cache/pipelines/123.warm.json"));
+    }
 
     #[test]
     fn dirty_guest_rows_map_to_their_vertically_flipped_image_rows() {
