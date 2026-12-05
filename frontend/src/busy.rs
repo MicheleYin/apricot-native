@@ -109,12 +109,10 @@ impl Busy {
         let async_queue_peak = zakuro_core::VULKAN_ASYNC_QUEUE_MAX_DEPTH
             .swap(0, Ordering::Relaxed)
             .max(async_queue_depth);
-        let async_queue_wait = zakuro_core::VULKAN_ASYNC_QUEUE_WAIT_US
-            .swap(0, Ordering::Relaxed) as f64
-            / 1e3;
-        let async_queue_max_wait = zakuro_core::VULKAN_ASYNC_QUEUE_MAX_WAIT_US
-            .swap(0, Ordering::Relaxed) as f64
-            / 1e3;
+        let async_queue_wait =
+            zakuro_core::VULKAN_ASYNC_QUEUE_WAIT_US.swap(0, Ordering::Relaxed) as f64 / 1e3;
+        let async_queue_max_wait =
+            zakuro_core::VULKAN_ASYNC_QUEUE_MAX_WAIT_US.swap(0, Ordering::Relaxed) as f64 / 1e3;
         let async_work = zakuro_core::VULKAN_ASYNC_WORK_US.swap(0, Ordering::Relaxed) as f64 / 1e3;
         let async_submit = zakuro_core::VULKAN_ASYNC_SUBMIT_US.swap(0, Ordering::Relaxed) as f64 / 1e3;
         let async_wait = zakuro_core::VULKAN_ASYNC_WAIT_US.swap(0, Ordering::Relaxed) as f64 / 1e3;
