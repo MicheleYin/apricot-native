@@ -1046,6 +1046,7 @@ impl System {
             jobs,
             pending: Arc::default(),
             done: Arc::default(),
+            deferred: Arc::default(),
             finished: Arc::default(),
             presents: Arc::default(),
             waiter: Arc::default(),
@@ -1115,12 +1116,14 @@ impl System {
         };
         let parts = Shared((&mut self.gpu as *mut Gpu, &mut self.renderer as *mut Renderer, &mut self.memory as *mut Memory));
         let interrupts = interrupts.to_vec();
-        let (pending, done, finished, waiter, failed) = (
+        let (pending, done, deferred, finished, waiter, failed, jobs) = (
             queue.pending.clone(),
             queue.done.clone(),
+            queue.deferred.clone(),
             queue.finished.clone(),
             queue.waiter.clone(),
             queue.failed.clone(),
+            queue.jobs.clone(),
         );
         pending.fetch_add(1, Ordering::AcqRel);
         let work = Shared(work);
@@ -1130,7 +1133,7 @@ impl System {
             // SAFETY: the GPU and renderer are only touched here until the
             // queue is empty, wait_gpu sees to that, and the memory is the
             // console's, which the title shares with the GPU as on hardware
-            let success = unsafe {
+            let (success, vulkan, guards_ok) = unsafe {
                 let mut guest = GuestMemory { linear_base, memory: &mut *memory, writes: 0 };
                 let work_started = std::time::Instant::now();
                 (work.0)(&mut *gpu, &mut *renderer, &mut guest);
@@ -1151,10 +1154,15 @@ impl System {
                         );
                     }
                 }
-                let wait_for_completion = !interrupts.is_empty() || !guards_ok;
                 let submitted = if vulkan {
-                    match (*gpu).submit_pending() {
-                        Ok(()) if wait_for_completion => {
+                    let submit_started = std::time::Instant::now();
+                    let result = (*gpu).submit_pending();
+                    VULKAN_ASYNC_WAIT_US.fetch_add(
+                        submit_started.elapsed().as_micros() as u64,
+                        Ordering::Relaxed,
+                    );
+                    match result {
+                        Ok(()) if !guards_ok => {
                             VULKAN_ASYNC_GPU_WAITS.fetch_add(1, Ordering::Relaxed);
                             let wait_started = std::time::Instant::now();
                             let result = (*gpu).wait_idle();
@@ -1195,11 +1203,58 @@ impl System {
                 if !guards_ok {
                     guest.memory.clear_guards();
                 }
-                submitted && flushed
+                (submitted && flushed, vulkan, guards_ok)
             };
             if success && !interrupts.is_empty() {
-                done.lock().unwrap().extend(interrupts);
-                finished.fetch_add(1, Ordering::AcqRel);
+                if vulkan && guards_ok {
+                    deferred.lock().unwrap().extend(interrupts);
+                    pending.fetch_add(1, Ordering::AcqRel);
+                    let completion_gpu = Shared(gpu);
+                    let completion_pending = pending.clone();
+                    let completion_deferred = deferred.clone();
+                    let completion_done = done.clone();
+                    let completion_finished = finished.clone();
+                    let completion_waiter = waiter.clone();
+                    let completion_failed = failed.clone();
+                    let completion = move || {
+                        VULKAN_ASYNC_GPU_WAITS.fetch_add(1, Ordering::Relaxed);
+                        let wait_started = std::time::Instant::now();
+                        let gpu = completion_gpu.get();
+                        let result = unsafe { (*gpu).wait_idle() };
+                        VULKAN_ASYNC_WAIT_US.fetch_add(
+                            wait_started.elapsed().as_micros() as u64,
+                            Ordering::Relaxed,
+                        );
+                        if let Err(error) = result {
+                            log::error!("Vulkan GPU completion barrier failed: {error}");
+                            completion_failed.store(true, Ordering::Release);
+                        } else {
+                            let interrupts =
+                                std::mem::take(&mut *completion_deferred.lock().unwrap());
+                            if !interrupts.is_empty() {
+                                completion_done.lock().unwrap().extend(interrupts);
+                                completion_finished.fetch_add(1, Ordering::AcqRel);
+                            }
+                        }
+                        if completion_pending.fetch_sub(1, Ordering::SeqCst) == 1 {
+                            completion_waiter.wake();
+                        }
+                    };
+                    if jobs.send(Box::new(completion)).is_err() {
+                        log::error!("GPU worker stopped before accepting a completion barrier");
+                        failed.store(true, Ordering::Release);
+                        if pending.fetch_sub(1, Ordering::SeqCst) == 1 {
+                            waiter.wake();
+                        }
+                    }
+                } else {
+                    if vulkan {
+                        let earlier_interrupts = std::mem::take(&mut *deferred.lock().unwrap());
+                        done.lock().unwrap().extend(earlier_interrupts);
+                    }
+                    done.lock().unwrap().extend(interrupts);
+                    finished.fetch_add(1, Ordering::AcqRel);
+                }
             }
             if pending.fetch_sub(1, Ordering::SeqCst) == 1 {
                 waiter.wake();
@@ -1927,9 +1982,9 @@ pub static VULKAN_SYNC_BYTES: AtomicU64 = AtomicU64::new(0);
 pub static VULKAN_ASYNC_JOBS: AtomicU64 = AtomicU64::new(0);
 /// time spent recording queued Vulkan work.
 pub static VULKAN_ASYNC_WORK_US: AtomicU64 = AtomicU64::new(0);
-/// time the Vulkan worker waited for submitted GPU work to finish.
+/// time spent blocked in Vulkan submission and completion operations.
 pub static VULKAN_ASYNC_WAIT_US: AtomicU64 = AtomicU64::new(0);
-/// jobs that waited for GPU completion to preserve an interrupt or full flush.
+/// completion barriers and fallback drains that waited for GPU completion.
 pub static VULKAN_ASYNC_GPU_WAITS: AtomicU64 = AtomicU64::new(0);
 /// targeted Vulkan guest-memory sync requests serviced by the worker.
 pub static VULKAN_DEMAND_SYNC_REQUESTS: AtomicU64 = AtomicU64::new(0);
@@ -1966,6 +2021,7 @@ struct GpuQueue {
     jobs: std::sync::mpsc::Sender<GpuJob>,
     pending: Arc<AtomicUsize>,
     done: Arc<std::sync::Mutex<Vec<services::gsp::InterruptId>>>,
+    deferred: Arc<std::sync::Mutex<Vec<services::gsp::InterruptId>>>,
     finished: Arc<AtomicUsize>,
     presents: Arc<AtomicUsize>,
     waiter: Arc<Waiter>,
@@ -1984,6 +2040,12 @@ impl<T: Copy> Copy for Shared<T> {}
 impl<T: Copy> Clone for Shared<T> {
     fn clone(&self) -> Self {
         *self
+    }
+}
+
+impl<T: Copy> Shared<T> {
+    fn get(self) -> T {
+        self.0
     }
 }
 
