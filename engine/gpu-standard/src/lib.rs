@@ -196,6 +196,12 @@ pub struct Gpu {
     ahead: std::collections::VecDeque<Option<raster::Handed>>,
 }
 
+#[derive(Debug, Clone, Copy, Default)]
+pub struct FlushStats {
+    pub surfaces: u64,
+    pub bytes: u64,
+}
+
 /// number of external register words we track (0x1EF00000 to 0x1EF04000)
 const EXTERNAL_REGISTER_WORDS: usize = 0x1000;
 /// PICA internal register file size
@@ -708,13 +714,32 @@ impl Gpu {
     }
 
     /// waits for host-rendered surfaces to be written back to guest memory.
-    pub fn flush_memory<M: GpuMemory>(&mut self, memory: &mut M) -> Result<(), String> {
+    pub fn flush_memory<M: GpuMemory>(&mut self, memory: &mut M) -> Result<FlushStats, String> {
         #[cfg(feature = "vulkan")]
         if let Some(hardware) = self.resources.hardware.as_mut() {
             return hardware.flush(memory);
         }
         #[cfg(not(feature = "vulkan"))]
         let _ = memory;
+        Ok(FlushStats::default())
+    }
+
+    /// submits recorded hardware-renderer work without making its surfaces
+    /// visible in guest memory yet.
+    pub fn submit_pending(&mut self) -> Result<(), String> {
+        #[cfg(feature = "vulkan")]
+        if let Some(hardware) = self.resources.hardware.as_mut() {
+            return hardware.submit_pending();
+        }
+        Ok(())
+    }
+
+    /// waits for submitted hardware-renderer work without reading surfaces back.
+    pub fn wait_idle(&mut self) -> Result<(), String> {
+        #[cfg(feature = "vulkan")]
+        if let Some(hardware) = self.resources.hardware.as_mut() {
+            return hardware.wait_idle();
+        }
         Ok(())
     }
 
@@ -838,14 +863,24 @@ impl Gpu {
     /// makes guest memory right over a range something other than a draw is about to read or write,
     /// the host GPU keeps what it draws till then
     pub fn sync_memory<M: GpuMemory>(&mut self, memory: &mut M, addr: u32, len: u32) {
+        if let Err(error) = self.try_sync_memory(memory, addr, len) {
+            log::error!("the GPU could not write back a buffer, {error}");
+        }
+    }
+
+    pub fn try_sync_memory<M: GpuMemory>(
+        &mut self,
+        memory: &mut M,
+        addr: u32,
+        len: u32,
+    ) -> Result<(), String> {
         #[cfg(feature = "vulkan")]
         if let Some(hardware) = self.resources.hardware.as_mut() {
-            if let Err(error) = hardware.sync(memory, addr, len) {
-                log::error!("the GPU could not write back a buffer, {error}");
-            }
+            return hardware.sync(memory, addr, len);
         }
         #[cfg(not(feature = "vulkan"))]
         let _ = (memory, addr, len);
+        Ok(())
     }
 
     /// makes guest memory hold what the host GPU drew of the depth buffers over a range, for the CPU reading there

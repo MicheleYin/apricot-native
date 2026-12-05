@@ -959,7 +959,7 @@ impl System {
     /// console's DSP mixes beside its CPU.
     pub fn enable_async_sound(&mut self) {
         if self.gpu.draws_on_gpu() {
-            log::info!("switch: sound thread off while Vulkan PICA rendering uses guest memory synchronously");
+            log::info!("switch: sound thread off while Vulkan PICA rendering synchronizes guest memory");
             return;
         }
         services::dsp::start_sound_thread(&mut self.services.dsp);
@@ -988,8 +988,9 @@ impl System {
     /// going on while it draws and hearing that the work finished once it
     /// did, as on the console.
     pub fn enable_async_gpu(&mut self) {
+        #[cfg(not(any(target_os = "linux", target_os = "android")))]
         if self.gpu.draws_on_gpu() {
-            log::info!("switch: GPU thread off while Vulkan PICA rendering uses guest memory synchronously");
+            log::warn!("Vulkan fastmem synchronization is unavailable on this platform; keeping GPU work synchronous");
             return;
         }
         if self.gpu_queue.is_some() {
@@ -1005,7 +1006,59 @@ impl System {
             log::warn!("no GPU thread, drawing on the CPU's, {error}");
             return;
         }
-        self.gpu_queue = Some(GpuQueue { jobs, pending: Arc::default(), done: Arc::default(), finished: Arc::default(), presents: Arc::default(), waiter: Arc::default() });
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        let (fault_sync, fault_worker) = if self.gpu.draws_on_gpu() {
+            let sync = Arc::new(memory::fastmem::FaultSync::new());
+            let worker_sync = sync.clone();
+            let worker_jobs = jobs.clone();
+            let parts = Shared((&mut self.gpu as *mut Gpu, &mut self.memory as *mut Memory));
+            let linear_base = self.kernel.linear_base;
+            match std::thread::Builder::new()
+                .name("vulkan-memory-sync".into())
+                .spawn(move || {
+                    while let Some((addr, len)) = worker_sync.wait_request() {
+                        let sync = worker_sync.clone();
+                        let parts = parts;
+                        let job = move || run_vulkan_memory_sync(parts, linear_base, sync, addr, len);
+                        if worker_jobs.send(Box::new(job)).is_err() {
+                            worker_sync.complete(false);
+                            break;
+                        }
+                    }
+                })
+            {
+                Ok(worker) => {
+                    self.memory.set_fault_sync(Some(sync.clone()));
+                    (Some(sync), Some(worker))
+                }
+                Err(error) => {
+                    log::error!("could not start Vulkan memory-sync worker: {error}");
+                    drop(jobs);
+                    return;
+                }
+            }
+        } else {
+            (None, None)
+        };
+        #[cfg(not(any(target_os = "linux", target_os = "android")))]
+        let (fault_sync, fault_worker) = (None, None);
+        self.gpu_queue = Some(GpuQueue {
+            jobs,
+            pending: Arc::default(),
+            done: Arc::default(),
+            finished: Arc::default(),
+            presents: Arc::default(),
+            waiter: Arc::default(),
+            failed: Arc::default(),
+            #[cfg(any(target_os = "linux", target_os = "android"))]
+            fault_sync,
+            #[cfg(any(target_os = "linux", target_os = "android"))]
+            fault_worker,
+        });
+    }
+
+    pub fn async_gpu_enabled(&self) -> bool {
+        self.gpu_queue.is_some()
     }
 
     /// does GPU work, on the GPU thread when there is one, then raises its
@@ -1016,22 +1069,36 @@ impl System {
         work: impl FnOnce(&mut Gpu, &mut Renderer, &mut GuestMemory) + 'static,
     ) {
         let linear_base = self.kernel.linear_base;
-        if self.gpu.draws_on_gpu() {
+        if self.gpu.draws_on_gpu() && self.gpu_queue.is_none() {
             self.wait_gpu();
             let mut guest = GuestMemory {
                 linear_base,
                 memory: &mut self.memory,
                 writes: 0,
             };
+            let work_started = std::time::Instant::now();
             work(&mut self.gpu, &mut self.renderer, &mut guest);
+            VULKAN_SYNC_JOBS.fetch_add(1, Ordering::Relaxed);
+            VULKAN_SYNC_WORK_US.fetch_add(work_started.elapsed().as_micros() as u64, Ordering::Relaxed);
+            let flush_started = std::time::Instant::now();
             let flushed = self.gpu.flush_memory(&mut guest);
+            VULKAN_SYNC_FLUSHES.fetch_add(1, Ordering::Relaxed);
+            VULKAN_SYNC_FLUSH_US.fetch_add(flush_started.elapsed().as_micros() as u64, Ordering::Relaxed);
             drop(guest);
-            if let Err(error) = flushed {
-                log::error!(
-                    "Vulkan could not synchronize rendered surfaces with guest memory: {error}"
-                );
-                self.broke = true;
-                return;
+            match flushed {
+                Ok(stats) => {
+                    VULKAN_SYNC_SURFACES.fetch_add(stats.surfaces, Ordering::Relaxed);
+                    VULKAN_SYNC_BYTES.fetch_add(stats.bytes, Ordering::Relaxed);
+                    self.memory.clear_guards();
+                }
+                Err(error) => {
+                    self.memory.clear_guards();
+                    log::error!(
+                        "Vulkan could not synchronize rendered surfaces with guest memory: {error}"
+                    );
+                    self.broke = true;
+                    return;
+                }
             }
             for &interrupt in interrupts {
                 services::gsp::signal_interrupt(self, interrupt);
@@ -1048,7 +1115,13 @@ impl System {
         };
         let parts = Shared((&mut self.gpu as *mut Gpu, &mut self.renderer as *mut Renderer, &mut self.memory as *mut Memory));
         let interrupts = interrupts.to_vec();
-        let (pending, done, finished, waiter) = (queue.pending.clone(), queue.done.clone(), queue.finished.clone(), queue.waiter.clone());
+        let (pending, done, finished, waiter, failed) = (
+            queue.pending.clone(),
+            queue.done.clone(),
+            queue.finished.clone(),
+            queue.waiter.clone(),
+            queue.failed.clone(),
+        );
         pending.fetch_add(1, Ordering::AcqRel);
         let work = Shared(work);
         let job = move || {
@@ -1057,11 +1130,59 @@ impl System {
             // SAFETY: the GPU and renderer are only touched here until the
             // queue is empty, wait_gpu sees to that, and the memory is the
             // console's, which the title shares with the GPU as on hardware
-            unsafe {
+            let success = unsafe {
                 let mut guest = GuestMemory { linear_base, memory: &mut *memory, writes: 0 };
+                let work_started = std::time::Instant::now();
                 (work.0)(&mut *gpu, &mut *renderer, &mut guest);
-            }
-            if !interrupts.is_empty() {
+                let vulkan = (*gpu).draws_on_gpu();
+                if vulkan {
+                    VULKAN_ASYNC_JOBS.fetch_add(1, Ordering::Relaxed);
+                    VULKAN_ASYNC_WORK_US.fetch_add(
+                        work_started.elapsed().as_micros() as u64,
+                        Ordering::Relaxed,
+                    );
+                }
+                let guards_ok = !guest.memory.guard_failed();
+                if !guards_ok {
+                    log::error!("Vulkan fastmem protection failed; falling back to a full surface flush");
+                }
+                let wait_started = std::time::Instant::now();
+                let submitted = if vulkan {
+                    match (*gpu).submit_pending().and_then(|()| (*gpu).wait_idle()) {
+                        Ok(()) => true,
+                        Err(error) => {
+                            log::error!("Vulkan GPU job failed: {error}");
+                            failed.store(true, Ordering::Release);
+                            false
+                        }
+                    }
+                } else {
+                    true
+                };
+                if vulkan {
+                    VULKAN_ASYNC_WAIT_US.fetch_add(
+                        wait_started.elapsed().as_micros() as u64,
+                        Ordering::Relaxed,
+                    );
+                }
+                let flushed = if guards_ok {
+                    true
+                } else {
+                    match (*gpu).flush_memory(&mut guest) {
+                        Ok(_) => true,
+                        Err(error) => {
+                            log::error!("Vulkan fallback guest-memory flush failed: {error}");
+                            failed.store(true, Ordering::Release);
+                            false
+                        }
+                    }
+                };
+                if !guards_ok {
+                    guest.memory.clear_guards();
+                }
+                submitted && flushed
+            };
+            if success && !interrupts.is_empty() {
                 done.lock().unwrap().extend(interrupts);
                 finished.fetch_add(1, Ordering::AcqRel);
             }
@@ -1069,11 +1190,44 @@ impl System {
                 waiter.wake();
             }
         };
-        let _ = queue.jobs.send(Box::new(job));
+        if queue.jobs.send(Box::new(job)).is_err() {
+            log::error!("GPU worker stopped before accepting a job");
+            if queue.pending.fetch_sub(1, Ordering::SeqCst) == 1 {
+                queue.waiter.wake();
+            }
+            self.broke = true;
+        }
     }
 
     /// lets the GPU's threads finish, for the process to end.
     pub fn stop_gpu(&mut self) {
+        if self.gpu.draws_on_gpu() && self.gpu_queue.is_some() {
+            self.gpu_work(&[], |gpu, _, memory| {
+                if let Err(error) = gpu.flush_memory(memory) {
+                    log::error!(
+                        "Vulkan could not synchronize rendered surfaces before shutdown: {error}"
+                    );
+                    return;
+                }
+                gpu.stop_hardware();
+            });
+            self.wait_gpu();
+            if let Some(mut queue) = self.gpu_queue.take() {
+                #[cfg(any(target_os = "linux", target_os = "android"))]
+                {
+                    if let Some(sync) = queue.fault_sync.take() {
+                        sync.stop();
+                    }
+                    self.memory.set_fault_sync(None);
+                    if let Some(worker) = queue.fault_worker.take() {
+                        if worker.join().is_err() {
+                            log::error!("Vulkan memory-sync worker panicked while stopping");
+                        }
+                    }
+                }
+            }
+            return;
+        }
         if self.gpu.draws_on_gpu() {
             self.gpu_work(&[], |gpu, _, memory| {
                 if let Err(error) = gpu.flush_memory(memory) {
@@ -1095,6 +1249,13 @@ impl System {
     /// GPU's state can be looked at, and raises what it finished.
     pub fn wait_gpu(&mut self) {
         self.wait_gpu_idle();
+        if self
+            .gpu_queue
+            .as_ref()
+            .is_some_and(|queue| queue.failed.swap(false, Ordering::AcqRel))
+        {
+            self.broke = true;
+        }
         self.gpu_interrupts();
     }
 
@@ -1532,6 +1693,14 @@ impl zakuro_gpu_standard::GpuMemory for GuestMemory<'_> {
         Some(self.writes)
     }
 
+    fn guard(&mut self, addr: u32, len: u32) {
+        self.memory.guard_gpu_range(addr, len);
+    }
+
+    fn guard_writes(&mut self, addr: u32, len: u32) {
+        self.memory.guard_gpu_range(addr, len);
+    }
+
     fn translate(&self, paddr: u32) -> u32 {
         if (FCRAM_PADDR..FCRAM_PADDR + FCRAM_SIZE_NEW3DS).contains(&paddr) {
             self.linear_base + (paddr - FCRAM_PADDR)
@@ -1541,6 +1710,7 @@ impl zakuro_gpu_standard::GpuMemory for GuestMemory<'_> {
             paddr
         }
     }
+
 }
 
 /// with ZAKURO_INTERP_STATS, how often each address ran in the interpreter,
@@ -1566,6 +1736,18 @@ impl Drop for System {
             }
         }
         self.wait_gpu();
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        if let Some(queue) = &mut self.gpu_queue {
+            if let Some(sync) = queue.fault_sync.take() {
+                sync.stop();
+            }
+            self.memory.set_fault_sync(None);
+            if let Some(worker) = queue.fault_worker.take() {
+                if worker.join().is_err() {
+                    log::error!("Vulkan memory-sync worker panicked while dropping the system");
+                }
+            }
+        }
         if let Some(hints) = &mut self.hints {
             hints.save();
         }
@@ -1714,6 +1896,30 @@ pub static GPU_WAITED: AtomicU64 = AtomicU64::new(0);
 pub static GPU_IDLE_WAITED: AtomicU64 = AtomicU64::new(0);
 /// microseconds the CPU's thread waited for the last picture to go up.
 pub static PRESENT_WAITED: AtomicU64 = AtomicU64::new(0);
+/// Vulkan jobs completed synchronously when the protected-page worker is unavailable.
+pub static VULKAN_SYNC_JOBS: AtomicU64 = AtomicU64::new(0);
+/// microseconds spent recording/executing Vulkan GPU jobs on the CPU.
+pub static VULKAN_SYNC_WORK_US: AtomicU64 = AtomicU64::new(0);
+/// number of end-of-job Vulkan guest-memory flushes.
+pub static VULKAN_SYNC_FLUSHES: AtomicU64 = AtomicU64::new(0);
+/// microseconds spent flushing Vulkan render surfaces back to guest memory.
+pub static VULKAN_SYNC_FLUSH_US: AtomicU64 = AtomicU64::new(0);
+/// dirty Vulkan surfaces selected for guest-memory synchronization.
+pub static VULKAN_SYNC_SURFACES: AtomicU64 = AtomicU64::new(0);
+/// estimated image bytes selected for Vulkan guest-memory synchronization.
+pub static VULKAN_SYNC_BYTES: AtomicU64 = AtomicU64::new(0);
+/// jobs submitted by the asynchronous Vulkan GPU worker.
+pub static VULKAN_ASYNC_JOBS: AtomicU64 = AtomicU64::new(0);
+/// time spent recording queued Vulkan work.
+pub static VULKAN_ASYNC_WORK_US: AtomicU64 = AtomicU64::new(0);
+/// time the Vulkan worker waited for submitted GPU work to finish.
+pub static VULKAN_ASYNC_WAIT_US: AtomicU64 = AtomicU64::new(0);
+/// targeted Vulkan guest-memory sync requests serviced by the worker.
+pub static VULKAN_DEMAND_SYNC_REQUESTS: AtomicU64 = AtomicU64::new(0);
+/// time spent servicing targeted Vulkan guest-memory sync requests.
+pub static VULKAN_DEMAND_SYNC_US: AtomicU64 = AtomicU64::new(0);
+/// requests that needed a full flush after targeted sync failed.
+pub static VULKAN_DEMAND_SYNC_FALLBACKS: AtomicU64 = AtomicU64::new(0);
 
 /// how many times each thing asked for the GPU's drawings to be in memory,
 /// logged every few hundred, for telling what stalls the GPU in a game.
@@ -1744,14 +1950,72 @@ struct GpuQueue {
     finished: Arc<AtomicUsize>,
     presents: Arc<AtomicUsize>,
     waiter: Arc<Waiter>,
+    failed: Arc<std::sync::atomic::AtomicBool>,
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    fault_sync: Option<Arc<memory::fastmem::FaultSync>>,
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    fault_worker: Option<std::thread::JoinHandle<()>>,
 }
 
 /// what the GPU thread works on, handed over while the queue holds it.
 struct Shared<T>(T);
 
+impl<T: Copy> Copy for Shared<T> {}
+
+impl<T: Copy> Clone for Shared<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
 // SAFETY: the queue's owner leaves what is shared alone until the GPU
 // thread is done with it
 unsafe impl<T> Send for Shared<T> {}
+
+#[cfg(any(target_os = "linux", target_os = "android"))]
+fn run_vulkan_memory_sync(
+    parts: Shared<(*mut Gpu, *mut Memory)>,
+    linear_base: u32,
+    sync: Arc<memory::fastmem::FaultSync>,
+    addr: u32,
+    len: u32,
+) {
+    let started = std::time::Instant::now();
+    VULKAN_DEMAND_SYNC_REQUESTS.fetch_add(1, Ordering::Relaxed);
+    let (gpu, memory) = parts.0;
+    // SAFETY: the CPU is blocked on this fault request; this worker is the
+    // only one accessing the Vulkan GPU and guest memory until it completes.
+    let (gpu, mut guest) = unsafe {
+        (
+            &mut *gpu,
+            GuestMemory {
+                linear_base,
+                memory: &mut *memory,
+                writes: 0,
+            },
+        )
+    };
+    let success = match gpu.try_sync_memory_for(&mut guest, addr, len) {
+        Ok(()) => true,
+        Err(error) => {
+            VULKAN_DEMAND_SYNC_FALLBACKS.fetch_add(1, Ordering::Relaxed);
+            log::error!("Vulkan targeted guest-memory synchronization failed: {error}");
+            match gpu.flush_memory(&mut guest) {
+                Ok(_) => true,
+                Err(fallback) => {
+                    log::error!("Vulkan fallback guest-memory flush failed: {fallback}");
+                    false
+                }
+            }
+        }
+    };
+    let success = success && guest.memory.unprotect_guarded(addr, len);
+    if !success {
+        log::error!("Vulkan could not unprotect guest-memory pages after synchronization");
+    }
+    VULKAN_DEMAND_SYNC_US.fetch_add(started.elapsed().as_micros() as u64, Ordering::Relaxed);
+    sync.complete(success);
+}
 
 #[cfg(test)]
 mod tests {

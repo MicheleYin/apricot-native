@@ -70,6 +70,29 @@ impl Busy {
         let present = zakuro_core::PRESENT_WAITED.swap(0, Ordering::Relaxed) as f64 / 1e6;
         let panel = zakuro_gpu::PANEL_HELD.swap(0, Ordering::Relaxed) as f64 / 1e6;
         out.push(format!("waiting on gpu {:.0}% (idle {:.0}%, present {:.0}%, gpu on panel {:.0}%)", waited / seconds * 100.0, idle / seconds * 100.0, present / seconds * 100.0, panel / seconds * 100.0));
+        let sync_jobs = zakuro_core::VULKAN_SYNC_JOBS.swap(0, Ordering::Relaxed);
+        let sync_work = zakuro_core::VULKAN_SYNC_WORK_US.swap(0, Ordering::Relaxed) as f64 / 1e3;
+        let sync_flushes = zakuro_core::VULKAN_SYNC_FLUSHES.swap(0, Ordering::Relaxed);
+        let sync_flush = zakuro_core::VULKAN_SYNC_FLUSH_US.swap(0, Ordering::Relaxed) as f64 / 1e3;
+        let sync_surfaces = zakuro_core::VULKAN_SYNC_SURFACES.swap(0, Ordering::Relaxed);
+        let sync_bytes = zakuro_core::VULKAN_SYNC_BYTES.swap(0, Ordering::Relaxed) as f64 / (1024.0 * 1024.0);
+        if sync_jobs > 0 {
+            out.push(format!(
+                "Vulkan sync {sync_jobs} jobs: record {:.1} ms, flush {:.1} ms / {sync_flushes} flushes, {sync_surfaces} surfaces / {:.1} MiB",
+                sync_work, sync_flush, sync_bytes
+            ));
+        }
+        let async_jobs = zakuro_core::VULKAN_ASYNC_JOBS.swap(0, Ordering::Relaxed);
+        let async_work = zakuro_core::VULKAN_ASYNC_WORK_US.swap(0, Ordering::Relaxed) as f64 / 1e3;
+        let async_wait = zakuro_core::VULKAN_ASYNC_WAIT_US.swap(0, Ordering::Relaxed) as f64 / 1e3;
+        let demand_syncs = zakuro_core::VULKAN_DEMAND_SYNC_REQUESTS.swap(0, Ordering::Relaxed);
+        let demand_time = zakuro_core::VULKAN_DEMAND_SYNC_US.swap(0, Ordering::Relaxed) as f64 / 1e3;
+        let demand_fallbacks = zakuro_core::VULKAN_DEMAND_SYNC_FALLBACKS.swap(0, Ordering::Relaxed);
+        if async_jobs > 0 || demand_syncs > 0 {
+            out.push(format!(
+                "Vulkan async {async_jobs} jobs: record {async_work:.1} ms, GPU wait {async_wait:.1} ms; demand sync {demand_syncs}: {demand_time:.1} ms, {demand_fallbacks} full-flush fallbacks",
+            ));
+        }
         if let Some((gpu, loads)) = &self.gpu {
             let (sum, count, mhz) = (gpu.0.swap(0, Ordering::Relaxed), gpu.1.swap(0, Ordering::Relaxed), gpu.2.swap(0, Ordering::Relaxed));
             if let (Some(load), Some(mhz)) = (sum.checked_div(count), mhz.checked_div(count)) {

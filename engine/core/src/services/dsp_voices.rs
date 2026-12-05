@@ -93,6 +93,9 @@ pub trait SampleMemory {
 
 impl SampleMemory for Memory {
     fn physical(&mut self, address: u32, length: u32) -> Option<&[u8]> {
+        if !self.sync_physical_access(address, length) {
+            panic!("Vulkan guest-memory synchronization failed before DSP read at 0x{address:08X}");
+        }
         self.phys.host_slice_mut(address, length).map(|slice| &*slice)
     }
 }

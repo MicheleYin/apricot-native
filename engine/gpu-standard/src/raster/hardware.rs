@@ -1637,6 +1637,11 @@ pub struct Hardware {
     kept_pipelines: Option<Arc<std::path::Path>>,
 }
 
+fn readback_rows(height: u32, dirty: Option<(u32, u32)>) -> (u32, u32) {
+    let (first, last) = dirty.unwrap_or((0, height));
+    (height - last, last - first)
+}
+
 impl Hardware {
     /// on a device of its own, keeping no pipelines, like the tests draw
     #[cfg(test)]
@@ -4234,12 +4239,47 @@ impl Hardware {
     }
 
     /// runs what the batch recorded and writes everything it drew back to guest memory
-    pub(crate) fn flush<M: GpuMemory>(&mut self, memory: &mut M) -> Result<(), String> {
+    pub(crate) fn flush<M: GpuMemory>(&mut self, memory: &mut M) -> Result<crate::FlushStats, String> {
         let dirty: Vec<usize> = (0..self.surfaces.len()).filter(|&i| self.surfaces[i].dirty.is_some()).collect();
         if dirty.is_empty() {
-            return Ok(());
+            return Ok(crate::FlushStats::default());
         }
-        self.write_back(memory, dirty)
+        let bytes = dirty
+            .iter()
+            .map(|&i| {
+                let surface = &self.surfaces[i];
+                let factor = if self.scale > 1 && surface.native.is_none() && matches!(surface.kind, Kind::Depth(_)) {
+                    self.scale as u64
+                } else {
+                    1
+                };
+                match surface.kind {
+                    Kind::Color(_) => {
+                        let (_, rows) = readback_rows(surface.height, surface.dirty);
+                        surface.width as u64 * rows as u64 * 4
+                    }
+                    Kind::Depth(_) => {
+                        let pixels = surface.width as u64 * surface.height as u64 * factor * factor;
+                        pixels * 5
+                    }
+                }
+            })
+            .sum();
+        let stats = crate::FlushStats {
+            surfaces: dirty.len() as u64,
+            bytes,
+        };
+        self.write_back(memory, dirty)?;
+        Ok(stats)
+    }
+
+    pub(crate) fn submit_pending(&mut self) -> Result<(), String> {
+        self.submit()
+    }
+
+    pub(crate) fn wait_idle(&mut self) -> Result<(), String> {
+        self.submit()?;
+        self.wait()
     }
 
     /// drops what the GPU drew that guest memory lacks, memory having been put back like a save state had it,
@@ -5509,18 +5549,36 @@ impl Hardware {
             let s = &self.surfaces[i];
             let n = factor(s);
             let extent = vk::Extent3D { width: s.width * n, height: s.height * n, depth: 1 };
-            let region = |at: u64, aspect: vk::ImageAspectFlags| {
+            let region = |at: u64, aspect: vk::ImageAspectFlags, y: u32, height: u32| {
                 vk::BufferImageCopy::default()
                     .buffer_offset(at)
-                    .image_subresource(vk::ImageSubresourceLayers::default().aspect_mask(aspect).layer_count(1))
-                    .image_extent(extent)
+                    .image_offset(vk::Offset3D {
+                        x: 0,
+                        y: y as i32,
+                        z: 0,
+                    })
+                    .image_subresource(
+                        vk::ImageSubresourceLayers::default()
+                            .aspect_mask(aspect)
+                            .layer_count(1),
+                    )
+                    .image_extent(vk::Extent3D { height, ..extent })
             };
             let pixels = (s.width * s.height * n * n) as u64;
             let regions: Vec<_> = match s.kind {
-                Kind::Color(_) => vec![region(offset, vk::ImageAspectFlags::COLOR)],
+                Kind::Color(_) => {
+                    let (y, rows) = readback_rows(s.height, s.dirty);
+                    let row_offset = y as u64 * s.width as u64 * 4;
+                    vec![region(
+                        offset + row_offset,
+                        vk::ImageAspectFlags::COLOR,
+                        y,
+                        rows,
+                    )]
+                }
                 Kind::Depth(_) => vec![
-                    region(offset, vk::ImageAspectFlags::DEPTH),
-                    region(offset + pixels * 4, vk::ImageAspectFlags::STENCIL),
+                    region(offset, vk::ImageAspectFlags::DEPTH, 0, extent.height),
+                    region(offset + pixels * 4, vk::ImageAspectFlags::STENCIL, 0, extent.height),
                 ],
             };
             let image = s.native.as_ref().unwrap_or(&s.image).image;
@@ -6022,6 +6080,13 @@ fn pick(instance: &ash::Instance) -> Result<(vk::PhysicalDevice, u32), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dirty_guest_rows_map_to_their_vertically_flipped_image_rows() {
+        assert_eq!(readback_rows(240, Some((8, 24))), (216, 16));
+        assert_eq!(readback_rows(240, Some((0, 240))), (0, 240));
+        assert_eq!(readback_rows(240, None), (0, 240));
+    }
 
     /// tables apart in any one entry, in its value or its step, by any one bit, never share a hash, and the same entries always do
     #[test]

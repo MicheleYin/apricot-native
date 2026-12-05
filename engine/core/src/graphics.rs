@@ -562,6 +562,21 @@ impl Gpu {
         }
     }
 
+    pub fn try_sync_memory_for<M>(
+        &mut self,
+        memory: &mut M,
+        addr: u32,
+        len: u32,
+    ) -> Result<(), String>
+    where
+        M: gles::GpuMemory + vulkan::GpuMemory,
+    {
+        match &mut self.inner {
+            InnerGpu::Gles(_) => Ok(()),
+            InnerGpu::Vulkan(gpu) => gpu.try_sync_memory(memory, addr, len),
+        }
+    }
+
     pub fn before_overwrite<M>(&mut self, memory: &mut M, addr: u32, len: u32)
     where
         M: gles::GpuMemory + vulkan::GpuMemory,
@@ -591,13 +606,27 @@ impl Gpu {
         }
     }
 
-    pub fn flush_memory<M>(&mut self, memory: &mut M) -> Result<(), String>
+    pub fn flush_memory<M>(&mut self, memory: &mut M) -> Result<vulkan::FlushStats, String>
     where
         M: gles::GpuMemory + vulkan::GpuMemory,
     {
         match &mut self.inner {
-            InnerGpu::Gles(_) => Ok(()),
+            InnerGpu::Gles(_) => Ok(vulkan::FlushStats::default()),
             InnerGpu::Vulkan(gpu) => gpu.flush_memory(memory),
+        }
+    }
+
+    pub fn submit_pending(&mut self) -> Result<(), String> {
+        match &mut self.inner {
+            InnerGpu::Gles(_) => Ok(()),
+            InnerGpu::Vulkan(gpu) => gpu.submit_pending(),
+        }
+    }
+
+    pub fn wait_idle(&mut self) -> Result<(), String> {
+        match &mut self.inner {
+            InnerGpu::Gles(_) => Ok(()),
+            InnerGpu::Vulkan(gpu) => gpu.wait_idle(),
         }
     }
 

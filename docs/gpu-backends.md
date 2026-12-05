@@ -16,7 +16,13 @@ Apricot Native draws 3DS games through Zakuro. Two GPU crates live in this tree:
 | **Install GPU driver…** | Zip with `meta.json` + `libraryName` `.so` | Installs under `files/gpu_drivers/<id>/` and selects Vulkan. Drivers must remain in app-private storage, not shared storage. |
 | **Remove picked GPU driver** | Deletes the app’s copy | Falls back to System. |
 
-On Android with Vulkan selected, the Vulkan PICA renderer is enabled when the advanced **Renderer** choice selects GPU rendering. Each GPU job waits for dirty surfaces to be written back to guest memory before the CPU resumes. To keep that synchronization safe, GPU jobs run synchronously, and the asynchronous DSP and secondary-core threads are not started while Vulkan PICA rendering is active. This trades throughput for guest-memory correctness; GLES keeps its existing renderer selection.
+On Android with Vulkan selected, the Vulkan PICA renderer is enabled when the advanced **Renderer** choice selects GPU rendering. On Linux/Android, GPU jobs run on a worker and no longer read dirty surfaces back after every job. Fastmem pages overlapping GPU-written surfaces are protected, including mapped aliases; when the CPU touches a protected page, the worker writes back the relevant surface before the access resumes. Ordinary bus and direct physical-memory accesses use the same synchronization path. GPU completion and interrupt ordering are preserved. If guarded-page setup or the worker is unavailable, the renderer falls back to synchronous full-surface flushes. Async DSP remains disabled while Vulkan PICA rendering is active.
+
+Vulkan color-surface readback copies only the dirty row span into the staging buffer; depth readback remains full-surface. This reduces color transfer volume without changing the synchronous guest-memory visibility guarantee.
+
+## Diagnosing Vulkan performance
+
+The frontend's periodic `speed` log (every 300 frames) reports thread CPU use, GPU wait time, and device GPU load/frequency when Android exposes those metrics. Vulkan worker mode also reports `Vulkan async N jobs: record X ms, GPU wait Y ms; demand sync Z: W ms, F full-flush fallbacks`. `record` measures CPU-side GPU job work, `GPU wait` measures time the worker waits for submitted Vulkan work, and `demand sync` counts CPU accesses that required surface readback. A nonzero fallback count means a targeted sync failed and the worker had to flush all dirty surfaces. The `Vulkan sync ...` row remains for synchronous fallback mode and reports dirty surfaces and estimated bytes. Compare these with the `GPU ...%` device-load metric and the same scene under GLES to distinguish CPU job overhead, required readbacks, GPU waiting, and GPU saturation. Vulkan's deeper GPU batch breakdown can be enabled with `ZAKURO_GPU_TIMES=1` when that environment variable is available to the process.
 
 ## Android surface lifecycle
 

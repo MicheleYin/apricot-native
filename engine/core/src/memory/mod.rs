@@ -5,7 +5,7 @@ pub mod config;
 pub mod fastmem;
 pub mod physical;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use zakuro_common::memory_map::*;
 use zakuro_common::VAddr;
@@ -21,6 +21,7 @@ bitflags::bitflags! {
         const WRITE = 2;
         const EXECUTE = 4;
     }
+
 }
 
 impl Permission {
@@ -75,6 +76,11 @@ pub struct Memory {
     /// mappings keyed by base address, for svcQueryMemory and unmapping.
     mappings: BTreeMap<VAddr, Mapping>,
 
+    /// physical pages the Vulkan renderer may still own, including pages
+    /// reachable through guest aliases.
+    guarded_physical_pages: BTreeSet<u32>,
+    guard_failed: bool,
+
     /// accesses to unmapped addresses, deduplicated so one bad loop does not
     /// produce a gigabyte of log.
     faults: BTreeMap<VAddr, u32>,
@@ -104,6 +110,8 @@ impl Memory {
             read_table: vec![std::ptr::null_mut(); PAGE_TABLE_ENTRIES],
             write_table: vec![std::ptr::null_mut(); PAGE_TABLE_ENTRIES],
             mappings: BTreeMap::new(),
+            guarded_physical_pages: BTreeSet::new(),
+            guard_failed: false,
             faults: BTreeMap::new(),
             new_fault: None,
             #[cfg(any(target_os = "linux", target_os = "android"))]
@@ -141,6 +149,172 @@ impl Memory {
             return view.base();
         }
         std::ptr::null_mut()
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    pub fn set_fault_sync(&mut self, sync: Option<std::sync::Arc<fastmem::FaultSync>>) {
+        if let Some(view) = &mut self.view {
+            view.set_fault_sync(sync);
+        }
+    }
+
+    fn physical_address(&self, vaddr: VAddr) -> Option<u32> {
+        if vaddr >= self.linear_base && vaddr - self.linear_base < FCRAM_SIZE_NEW3DS {
+            return Some(FCRAM_PADDR + (vaddr - self.linear_base));
+        }
+        if (VRAM_VADDR..VRAM_VADDR + VRAM_SIZE).contains(&vaddr) {
+            return Some(VRAM_PADDR + (vaddr - VRAM_VADDR));
+        }
+        self.mapping_at(vaddr)
+            .map(|mapping| mapping.paddr + vaddr - mapping.base)
+    }
+
+    fn gpu_address(&self, paddr: u32) -> Option<VAddr> {
+        if (FCRAM_PADDR..FCRAM_PADDR + FCRAM_SIZE_NEW3DS).contains(&paddr) {
+            return Some(self.linear_base + paddr - FCRAM_PADDR);
+        }
+        if (VRAM_PADDR..VRAM_PADDR + VRAM_SIZE).contains(&paddr) {
+            return Some(VRAM_VADDR + paddr - VRAM_PADDR);
+        }
+        None
+    }
+
+    pub(crate) fn sync_physical_access(&self, paddr: u32, len: u32) -> bool {
+        self.gpu_address(paddr)
+            .is_none_or(|addr| self.sync_guarded(addr, len))
+    }
+
+    fn protect_physical_page(&mut self, paddr: u32) {
+        let page = paddr & !PAGE_MASK;
+        self.guarded_physical_pages.insert(page);
+        let aliases: Vec<VAddr> = self
+            .mappings
+            .values()
+            .filter_map(|mapping| {
+                let offset = page.checked_sub(mapping.paddr)?;
+                (offset < mapping.size).then_some(mapping.base + offset)
+            })
+            .collect();
+        if aliases.is_empty() {
+            self.guard_failed = true;
+        }
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        if self.view.is_none() {
+            self.guard_failed = true;
+        }
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        for alias in aliases {
+            if self.view.as_ref().is_some_and(|view| !view.protect(alias, PAGE_SIZE)) {
+                log::error!("fastmem could not protect guarded page at 0x{alias:08X}");
+                self.guard_failed = true;
+            }
+        }
+    }
+
+    pub(crate) fn guard_gpu_range(&mut self, addr: VAddr, len: u32) {
+        if len == 0 {
+            return;
+        }
+        let Some(paddr) = self.physical_address(addr) else {
+            log::error!("Vulkan tried to guard unmapped guest address 0x{addr:08X}");
+            self.guard_failed = true;
+            return;
+        };
+        let end = paddr as u64 + len as u64;
+        let mut page = paddr & !PAGE_MASK;
+        while (page as u64) < end {
+            self.protect_physical_page(page);
+            page = page.saturating_add(PAGE_SIZE);
+            if page == u32::MAX & !PAGE_MASK {
+                break;
+            }
+        }
+    }
+
+    pub fn sync_guarded(&self, vaddr: VAddr, len: u32) -> bool {
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        if let Some(view) = &self.view {
+            let mut page = vaddr & !PAGE_MASK;
+            let end = vaddr as u64 + len as u64;
+            while (page as u64) < end {
+                if view.is_guarded(page) {
+                    if !view.sync_guarded(page, PAGE_SIZE)
+                        || !view.unprotect(page, PAGE_SIZE)
+                    {
+                        return false;
+                    }
+                }
+                page = page.saturating_add(PAGE_SIZE);
+                if page == u32::MAX & !PAGE_MASK {
+                    break;
+                }
+            }
+        }
+        true
+    }
+
+    pub fn unprotect_guarded(&mut self, vaddr: VAddr, len: u32) -> bool {
+        let Some(paddr) = self.physical_address(vaddr) else {
+            return false;
+        };
+        let first = paddr & !PAGE_MASK;
+        let end = paddr as u64 + len.max(1) as u64;
+        let mut page = first;
+        while (page as u64) < end {
+            self.guarded_physical_pages.remove(&page);
+            let aliases: Vec<VAddr> = self
+                .mappings
+                .values()
+                .filter_map(|mapping| {
+                    let offset = page.checked_sub(mapping.paddr)?;
+                    (offset < mapping.size).then_some(mapping.base + offset)
+                })
+                .collect();
+            #[cfg(any(target_os = "linux", target_os = "android"))]
+            for alias in aliases {
+                if self.view.as_ref().is_some_and(|view| !view.unprotect(alias, PAGE_SIZE)) {
+                    log::error!("fastmem could not unprotect synchronized page at 0x{alias:08X}");
+                    return false;
+                }
+            }
+            page = page.saturating_add(PAGE_SIZE);
+            if page == u32::MAX & !PAGE_MASK {
+                break;
+            }
+        }
+        true
+    }
+
+    pub fn guard_failed(&self) -> bool {
+        self.guard_failed
+    }
+
+    pub fn clear_guards(&mut self) {
+        let pages: Vec<u32> = self.guarded_physical_pages.iter().copied().collect();
+        for page in pages {
+            let aliases: Vec<VAddr> = self
+                .mappings
+                .values()
+                .filter_map(|mapping| {
+                    let offset = page.checked_sub(mapping.paddr)?;
+                    (offset < mapping.size).then_some(mapping.base + offset)
+                })
+                .collect();
+            #[cfg(any(target_os = "linux", target_os = "android"))]
+            for alias in aliases {
+                if self.view.as_ref().is_some_and(|view| !view.unprotect(alias, PAGE_SIZE)) {
+                    log::error!("fastmem could not clear guarded page at 0x{alias:08X}");
+                }
+            }
+        }
+        self.guarded_physical_pages.clear();
+        self.guard_failed = false;
+    }
+
+    fn sync_cpu_access(&self, vaddr: VAddr, len: u32) {
+        if !self.sync_guarded(vaddr, len) {
+            panic!("Vulkan guest-memory synchronization failed at 0x{vaddr:08X}");
+        }
     }
 
     /// maps size bytes of physical memory at vaddr.
@@ -184,6 +358,18 @@ impl Memory {
                 }
                 None => view.unmap(vaddr, size),
             }
+            for page in 0..size / PAGE_SIZE {
+                let page_vaddr = vaddr + page * PAGE_SIZE;
+                let page_paddr = paddr + page * PAGE_SIZE;
+                let canonical = self.gpu_address(page_paddr).unwrap_or(page_vaddr);
+                view.set_translation(page_vaddr, canonical);
+                if self.guarded_physical_pages.contains(&(page_paddr & !PAGE_MASK))
+                    && !view.protect(page_vaddr, PAGE_SIZE)
+                {
+                    log::error!("fastmem could not protect mapped alias at 0x{page_vaddr:08X}");
+                    self.guard_failed = true;
+                }
+            }
         }
 
         self.mappings.insert(
@@ -224,6 +410,9 @@ impl Memory {
     }
 
     pub fn unmap(&mut self, vaddr: VAddr, size: u32) {
+        if !self.sync_guarded(vaddr, size) {
+            panic!("Vulkan guest-memory synchronization failed before unmapping 0x{vaddr:08X}");
+        }
         #[cfg(any(target_os = "linux", target_os = "android"))]
         if let Some(view) = &self.view {
             view.unmap(vaddr, size);
@@ -333,6 +522,9 @@ impl Memory {
     /// copies a block of guest memory out, page by page so it can straddle
     /// mappings. Bytes from unmapped pages read as zero.
     pub fn read_bytes(&mut self, vaddr: VAddr, out: &mut [u8]) {
+        if !self.sync_guarded(vaddr, out.len() as u32) {
+            panic!("Vulkan guest-memory synchronization failed before CPU read at 0x{vaddr:08X}");
+        }
         if !self.read_bytes_quiet(vaddr, out) {
             self.note_fault(vaddr);
         }
@@ -361,6 +553,9 @@ impl Memory {
     }
 
     pub fn write_bytes(&mut self, vaddr: VAddr, data: &[u8]) {
+        if !self.sync_guarded(vaddr, data.len() as u32) {
+            panic!("Vulkan guest-memory synchronization failed before CPU write at 0x{vaddr:08X}");
+        }
         if !self.write_bytes_quiet(vaddr, data) {
             self.note_fault(vaddr);
         }
@@ -391,6 +586,9 @@ impl Memory {
     /// permissions.
     pub fn write_physical(&mut self, paddr: u32, data: &[u8]) -> bool {
         self.note_physical(paddr, data.len() as u32);
+        if !self.sync_physical_access(paddr, data.len() as u32) {
+            panic!("Vulkan guest-memory synchronization failed before physical write at 0x{paddr:08X}");
+        }
         match self.phys.host_slice_mut(paddr, data.len() as u32) {
             Some(slice) => {
                 slice.copy_from_slice(data);
@@ -408,6 +606,9 @@ impl Memory {
 
     /// reads straight from physical memory, zeroes where nothing backs it.
     pub fn read_physical(&mut self, paddr: u32, out: &mut [u8]) -> bool {
+        if !self.sync_physical_access(paddr, out.len() as u32) {
+            panic!("Vulkan guest-memory synchronization failed before physical read at 0x{paddr:08X}");
+        }
         match self.phys.host_slice_mut(paddr, out.len() as u32) {
             Some(slice) => {
                 out.copy_from_slice(slice);
@@ -423,6 +624,9 @@ impl Memory {
     /// zeroes a physical range, for BSS and freshly allocated pages.
     pub fn zero_physical(&mut self, paddr: u32, size: u32) -> bool {
         self.note_physical(paddr, size);
+        if !self.sync_physical_access(paddr, size) {
+            panic!("Vulkan guest-memory synchronization failed before physical clear at 0x{paddr:08X}");
+        }
         let zeroed = self.phys.zero(paddr, size);
         if !zeroed {
             log::error!("zeroing unbacked physical address 0x{paddr:08X}");
@@ -499,6 +703,7 @@ impl Bus for Memory {
         if !crate::dual::any_active() || base.is_null() || addr % [4, 8, 1, 2][size as usize & 3] != 0 {
             return zakuro_cpu::store_exclusive_plain(self, addr, size, expected, value);
         }
+
         // SAFETY: an aligned guest address in the host's view of it
         unsafe {
             let at = base.add(addr as usize);
@@ -513,6 +718,7 @@ impl Bus for Memory {
 
     #[inline(always)]
     fn read8(&mut self, addr: u32) -> u8 {
+        self.sync_cpu_access(addr, 1);
         match self.page_read(addr) {
             Some(page) => page[(addr & PAGE_MASK) as usize],
             None => {
@@ -524,6 +730,7 @@ impl Bus for Memory {
 
     #[inline(always)]
     fn read16(&mut self, addr: u32) -> u16 {
+        self.sync_cpu_access(addr, 2);
         let offset = (addr & PAGE_MASK) as usize;
         if offset <= PAGE_SIZE as usize - 2 {
             match self.page_read(addr) {
@@ -543,6 +750,7 @@ impl Bus for Memory {
 
     #[inline(always)]
     fn read32(&mut self, addr: u32) -> u32 {
+        self.sync_cpu_access(addr, 4);
         let offset = (addr & PAGE_MASK) as usize;
         if offset <= PAGE_SIZE as usize - 4 {
             match self.page_read(addr) {
@@ -566,6 +774,7 @@ impl Bus for Memory {
 
     #[inline(always)]
     fn write8(&mut self, addr: u32, value: u8) {
+        self.sync_cpu_access(addr, 1);
         match self.page_write(addr) {
             Some(page) => page[(addr & PAGE_MASK) as usize] = value,
             None => self.note_fault(addr),
@@ -574,6 +783,7 @@ impl Bus for Memory {
 
     #[inline(always)]
     fn write16(&mut self, addr: u32, value: u16) {
+        self.sync_cpu_access(addr, 2);
         let offset = (addr & PAGE_MASK) as usize;
         if offset <= PAGE_SIZE as usize - 2 {
             match self.page_write(addr) {
@@ -587,6 +797,7 @@ impl Bus for Memory {
 
     #[inline(always)]
     fn write32(&mut self, addr: u32, value: u32) {
+        self.sync_cpu_access(addr, 4);
         let offset = (addr & PAGE_MASK) as usize;
         if offset <= PAGE_SIZE as usize - 4 {
             match self.page_write(addr) {
@@ -596,5 +807,34 @@ impl Bus for Memory {
         } else {
             self.write_bytes(addr, &value.to_le_bytes());
         }
+    }
+
+}
+
+#[cfg(all(test, any(target_os = "linux", target_os = "android")))]
+mod fastmem_tests {
+    use super::*;
+
+    #[test]
+    fn gpu_guard_protects_every_mapped_physical_alias() {
+        let linear_base = zakuro_common::memory_map::linear_heap_base(false);
+        let mut memory = Memory::new(false, 0).with_linear_base(linear_base);
+        let block = memory.phys.allocate(MemoryRegion::Base, PAGE_SIZE).unwrap();
+        let canonical = linear_base + block.addr - FCRAM_PADDR;
+        let alias = 0x1000_0000;
+        memory.map(canonical, block.addr, PAGE_SIZE, Permission::RW, MemoryState::Alias);
+        memory.map(alias, block.addr, PAGE_SIZE, Permission::RW, MemoryState::Alias);
+
+        memory.guard_gpu_range(canonical, PAGE_SIZE);
+
+        let view = memory.view.as_ref().expect("fastmem view");
+        assert!(view.is_guarded(canonical));
+        assert!(view.is_guarded(alias));
+        assert!(!memory.guard_failed());
+
+        memory.clear_guards();
+        let view = memory.view.as_ref().expect("fastmem view");
+        assert!(!view.is_guarded(canonical));
+        assert!(!view.is_guarded(alias));
     }
 }

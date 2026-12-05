@@ -152,9 +152,7 @@ pub fn start(system: &mut System, mut config: Vec<u8>, memory: Option<ObjectId>)
         Some((paddr, size)) if initial < size => {
             let units = ((size - initial) as usize / 2).min(max_length + 1);
             let mut bytes = vec![0; units * 2];
-            if let Some(slice) = system.memory.phys.host_slice_mut(paddr + initial, bytes.len() as u32) {
-                bytes.copy_from_slice(slice);
-            }
+            system.memory.read_physical(paddr + initial, &mut bytes);
             utf16(&bytes, units)
         }
         _ => String::new(),

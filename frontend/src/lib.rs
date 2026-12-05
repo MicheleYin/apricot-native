@@ -461,12 +461,14 @@ pub fn run(mut args: Vec<String>) {
     if std::env::var_os("ZAKURO_SYNC_SOUND").is_none() {
         system.enable_async_sound();
     }
-    if system.gpu.draws_on_gpu() {
-        log::info!("switch: Vulkan PICA rendering uses synchronous guest-memory flushes");
-    } else if std::env::var_os("ZAKURO_SYNC_GPU").is_none() {
+    if std::env::var_os("ZAKURO_SYNC_GPU").is_none() {
         system.enable_async_gpu();
         system.realtime_gpu = std::env::var_os("ZAKURO_GPU_REALTIME").is_some();
-        if system.realtime_gpu {
+        if system.gpu.draws_on_gpu() && system.async_gpu_enabled() {
+            log::info!("switch: Vulkan PICA rendering uses protected, demand-driven guest-memory synchronization");
+        } else if system.gpu.draws_on_gpu() {
+            log::warn!("switch: Vulkan async memory synchronization unavailable; using synchronous guest-memory flushes");
+        } else if system.realtime_gpu {
             log::info!("switch: real-time GPU, ZAKURO_GPU_REALTIME");
         }
     } else {
