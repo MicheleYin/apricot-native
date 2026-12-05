@@ -889,7 +889,7 @@ impl Presenter for VulkanPresenter {
                 vk::Fence::null(),
             )
         };
-        let (image_index, suboptimal) = match acquired {
+        let (image_index, _) = match acquired {
             Ok(result) => result,
             Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => {
                 self.stale = true;
@@ -965,11 +965,10 @@ impl Presenter for VulkanPresenter {
         self.frame = (self.frame + 1) % FRAMES_IN_FLIGHT;
 
         match result {
-            Ok(false) if !suboptimal => Ok(()),
-            Ok(_) => {
-                self.stale = true;
-                Ok(())
-            }
+            // SUBOPTIMAL still presents successfully. Android can keep
+            // returning it for the same surface; rebuilding every frame
+            // would stall presentation indefinitely.
+            Ok(_) => Ok(()),
             Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => {
                 self.stale = true;
                 Err(PresentError::OutOfDate)

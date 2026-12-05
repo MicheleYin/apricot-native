@@ -325,9 +325,6 @@ pub fn run(mut args: Vec<String>) {
         } else {
             zakuro_core::graphics::deactivate_android_vulkan();
         }
-        if effective_backend == settings::GpuBackend::Vulkan && advanced.gpu_drawing {
-            log::warn!("Android Vulkan currently presents software-rendered frames; GPU PICA rendering remains disabled until guest-memory synchronization is implemented");
-        }
     }
     if driver != "system" && effective_backend != settings::GpuBackend::Vulkan {
         log::warn!("custom Vulkan driver {driver} is selected but the active backend is GLES");

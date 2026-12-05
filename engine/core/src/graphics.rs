@@ -178,7 +178,7 @@ fn present_android_vulkan(
     cursor: Option<(i32, i32)>,
     overlays: Vec<Arc<gles::Overlay>>,
     smooth: bool,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     let mut frames: [Option<PixelFrame>; 2] = [None, None];
     let mut areas = [None, None];
     for (index, item) in shown.into_iter().enumerate() {
@@ -249,7 +249,7 @@ fn present_android_vulkan(
         if smooth { vulkan::ScreenFilter::Smooth } else { vulkan::ScreenFilter::Pixels },
         false,
     );
-    primary.present_areas(
+    match primary.present_areas(
         top,
         bottom,
         &primary_overlay,
@@ -259,7 +259,11 @@ fn present_android_vulkan(
             width: width as f32,
             height: height as f32,
         })),
-    ).map_err(|error| error.to_string())?;
+    ) {
+        Ok(()) => {}
+        Err(vulkan::PresentError::OutOfDate) => return Ok(false),
+        Err(error) => return Err(error.to_string()),
+    }
 
     if let (Some(second), Some(second_size)) = (presenters.second.as_mut(), second_size) {
         let source = frames[secondary_index].as_ref();
@@ -284,14 +288,17 @@ fn present_android_vulkan(
             if smooth { vulkan::ScreenFilter::Smooth } else { vulkan::ScreenFilter::Pixels },
             false,
         );
-        second.present_areas(
+        match second.present_areas(
             image,
             pixel_image(None),
             &second_overlay,
             [Some(vulkan::Viewport { x: 0.0, y: 0.0, width: second_size.0 as f32, height: second_size.1 as f32 }), None],
-        ).map_err(|error| format!("companion display: {error}"))?;
+        ) {
+            Ok(()) | Err(vulkan::PresentError::OutOfDate) => {}
+            Err(error) => return Err(format!("companion display: {error}")),
+        }
     }
-    Ok(())
+    Ok(true)
 }
 
 #[cfg(target_os = "android")]
@@ -740,7 +747,14 @@ impl Gpu {
             InnerGpu::Vulkan(_) => {
                 #[cfg(target_os = "android")]
                 match present_android_vulkan(shown, cursor, overlays, smooth) {
-                    Ok(()) => self.shown = self.shown.wrapping_add(1),
+                    Ok(true) => self.shown = self.shown.wrapping_add(1),
+                    Ok(false) => {
+                        static OUT_OF_DATE_WARNING: std::sync::atomic::AtomicBool =
+                            std::sync::atomic::AtomicBool::new(false);
+                        if !OUT_OF_DATE_WARNING.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                            log::warn!("Vulkan skipped a presentation while recreating an out-of-date swapchain");
+                        }
+                    }
                     Err(error) => log::error!("could not present Vulkan screens: {error}"),
                 }
                 #[cfg(not(target_os = "android"))]
