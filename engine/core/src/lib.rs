@@ -406,8 +406,10 @@ impl System {
                     dual::release(self);
                     self.wait_gpu_idle();
                     dual::acquire(self);
+                    self.wait_gpu();
+                } else {
+                    self.wait_gpu_interrupt();
                 }
-                self.wait_gpu();
                 GPU_IDLE_WAITED.fetch_add(start.elapsed().as_micros() as u64, Ordering::Relaxed);
                 self.kernel.reschedule_pending = true;
                 return StepOutcome::Ran;
@@ -1023,12 +1025,10 @@ impl System {
                         if let Err(error) = result {
                             log::error!("Vulkan GPU completion failed: {error}");
                             failed.store(true, Ordering::Release);
+                            waiter.wake();
                         } else {
                             VULKAN_ASYNC_COMPLETIONS.fetch_add(1, Ordering::Relaxed);
-                            if !job.interrupts.is_empty() {
-                                done.lock().unwrap().extend(job.interrupts);
-                                finished.fetch_add(1, Ordering::AcqRel);
-                            }
+                            publish_gpu_interrupts(&done, &finished, &waiter, job.interrupts);
                         }
                         if pending.fetch_sub(1, Ordering::SeqCst) == 1 {
                             waiter.wake();
@@ -1296,17 +1296,17 @@ impl System {
                     if let Err(error) = result {
                         log::error!("Vulkan GPU fallback wait failed: {error}");
                         failed.store(true, Ordering::Release);
-                    } else if !interrupts.is_empty() {
-                        done.lock().unwrap().extend(interrupts);
-                        finished.fetch_add(1, Ordering::AcqRel);
+                    } else {
+                        publish_gpu_interrupts(&done, &finished, &waiter, interrupts);
                     }
                 } else if !interrupts.is_empty() {
-                    done.lock().unwrap().extend(interrupts);
-                    finished.fetch_add(1, Ordering::AcqRel);
+                    publish_gpu_interrupts(&done, &finished, &waiter, interrupts);
                 }
-            } else if success && !interrupts.is_empty() {
-                done.lock().unwrap().extend(interrupts);
-                finished.fetch_add(1, Ordering::AcqRel);
+            } else if success {
+                publish_gpu_interrupts(&done, &finished, &waiter, interrupts);
+            }
+            if failed.load(Ordering::Acquire) {
+                waiter.wake();
             }
             if !completion_queued && pending.fetch_sub(1, Ordering::SeqCst) == 1 {
                 waiter.wake();
@@ -1394,6 +1394,23 @@ impl System {
             queue.waiter.wait(|| queue.pending.load(Ordering::SeqCst) == 0);
             GPU_WAITED.fetch_add(start.elapsed().as_micros() as u64, Ordering::Relaxed);
         }
+    }
+
+    fn wait_gpu_interrupt(&mut self) {
+        let Some(queue) = &self.gpu_queue else { return };
+        if queue.finished.load(Ordering::Acquire) == 0 && queue.pending.load(Ordering::Acquire) > 0 {
+            let start = std::time::Instant::now();
+            queue.waiter.wait(|| {
+                queue.finished.load(Ordering::Acquire) > 0
+                    || queue.pending.load(Ordering::Acquire) == 0
+                    || queue.failed.load(Ordering::Acquire)
+            });
+            GPU_WAITED.fetch_add(start.elapsed().as_micros() as u64, Ordering::Relaxed);
+        }
+        if queue.failed.swap(false, Ordering::AcqRel) {
+            self.broke = true;
+        }
+        self.gpu_interrupts();
     }
 
     /// raises the interrupts of the GPU work that finished.
@@ -2029,6 +2046,20 @@ type GpuJob = Box<dyn FnOnce() + Send>;
 struct GpuCompletionJob {
     batch: u64,
     interrupts: Vec<services::gsp::InterruptId>,
+}
+
+fn publish_gpu_interrupts(
+    done: &std::sync::Mutex<Vec<services::gsp::InterruptId>>,
+    finished: &AtomicUsize,
+    waiter: &Waiter,
+    interrupts: Vec<services::gsp::InterruptId>,
+) {
+    if interrupts.is_empty() {
+        return;
+    }
+    done.lock().unwrap().extend(interrupts);
+    finished.fetch_add(1, Ordering::AcqRel);
+    waiter.wake();
 }
 
 /// microseconds the CPU's thread spent waiting on the GPU thread.
