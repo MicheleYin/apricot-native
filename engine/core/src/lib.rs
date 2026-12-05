@@ -1144,7 +1144,12 @@ impl System {
                 }
                 let guards_ok = !guest.memory.guard_failed();
                 if !guards_ok {
-                    log::error!("Vulkan fastmem protection failed; falling back to a full surface flush");
+                    let previous = VULKAN_GUARD_FLUSH_FALLBACKS.fetch_add(1, Ordering::Relaxed);
+                    if previous == 0 {
+                        log::error!(
+                            "Vulkan memory protection failed; falling back to full surface flushes"
+                        );
+                    }
                 }
                 let wait_started = std::time::Instant::now();
                 let submitted = if vulkan {
@@ -1920,6 +1925,8 @@ pub static VULKAN_DEMAND_SYNC_REQUESTS: AtomicU64 = AtomicU64::new(0);
 pub static VULKAN_DEMAND_SYNC_US: AtomicU64 = AtomicU64::new(0);
 /// requests that needed a full flush after targeted sync failed.
 pub static VULKAN_DEMAND_SYNC_FALLBACKS: AtomicU64 = AtomicU64::new(0);
+/// queued GPU jobs that needed a full flush because page protection failed.
+pub static VULKAN_GUARD_FLUSH_FALLBACKS: AtomicU64 = AtomicU64::new(0);
 
 /// how many times each thing asked for the GPU's drawings to be in memory,
 /// logged every few hundred, for telling what stalls the GPU in a game.

@@ -88,9 +88,10 @@ impl Busy {
         let demand_syncs = zakuro_core::VULKAN_DEMAND_SYNC_REQUESTS.swap(0, Ordering::Relaxed);
         let demand_time = zakuro_core::VULKAN_DEMAND_SYNC_US.swap(0, Ordering::Relaxed) as f64 / 1e3;
         let demand_fallbacks = zakuro_core::VULKAN_DEMAND_SYNC_FALLBACKS.swap(0, Ordering::Relaxed);
+        let guard_fallbacks = zakuro_core::VULKAN_GUARD_FLUSH_FALLBACKS.swap(0, Ordering::Relaxed);
         if async_jobs > 0 || demand_syncs > 0 {
             out.push(format!(
-                "Vulkan async {async_jobs} jobs: record {async_work:.1} ms, GPU wait {async_wait:.1} ms; demand sync {demand_syncs}: {demand_time:.1} ms, {demand_fallbacks} full-flush fallbacks",
+                "Vulkan async {async_jobs} jobs: record {async_work:.1} ms, GPU wait {async_wait:.1} ms; demand sync {demand_syncs}: {demand_time:.1} ms, {demand_fallbacks} targeted + {guard_fallbacks} guard-failure full-flush fallbacks",
             ));
         }
         if let Some((gpu, loads)) = &self.gpu {

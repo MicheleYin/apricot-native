@@ -179,9 +179,35 @@ impl Memory {
         None
     }
 
-    pub(crate) fn sync_physical_access(&self, paddr: u32, len: u32) -> bool {
-        self.gpu_address(paddr)
-            .is_none_or(|addr| self.sync_guarded(addr, len))
+    pub(crate) fn sync_physical_access(&mut self, paddr: u32, len: u32) -> bool {
+        let Some(addr) = self.gpu_address(paddr) else {
+            return true;
+        };
+        let end = paddr as u64 + len as u64;
+        let mut page = paddr & !PAGE_MASK;
+        while (page as u64) < end {
+            if self.guarded_physical_pages.contains(&page) {
+                #[cfg(any(target_os = "linux", target_os = "android"))]
+                {
+                    let Some(view) = &self.view else {
+                        return false;
+                    };
+                    let canonical = self.gpu_address(page).unwrap_or(addr);
+                    if !view.request_sync(canonical, PAGE_SIZE)
+                        || !self.unprotect_guarded(canonical, PAGE_SIZE)
+                    {
+                        return false;
+                    }
+                }
+                #[cfg(not(any(target_os = "linux", target_os = "android")))]
+                return false;
+            }
+            page = page.saturating_add(PAGE_SIZE);
+            if page == u32::MAX & !PAGE_MASK {
+                break;
+            }
+        }
+        true
     }
 
     fn protect_physical_page(&mut self, paddr: u32) {
@@ -195,12 +221,20 @@ impl Memory {
                 (offset < mapping.size).then_some(mapping.base + offset)
             })
             .collect();
+        // Pages without guest virtual aliases are synchronized by the
+        // physical-access hooks instead of being protected in the fastmem view.
+        #[cfg(not(any(target_os = "linux", target_os = "android")))]
         if aliases.is_empty() {
             self.guard_failed = true;
         }
         #[cfg(any(target_os = "linux", target_os = "android"))]
         if self.view.is_none() {
             self.guard_failed = true;
+            static VIEW_WARNING: std::sync::atomic::AtomicBool =
+                std::sync::atomic::AtomicBool::new(false);
+            if !VIEW_WARNING.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                log::error!("Vulkan protected memory sync unavailable: fastmem view was not created");
+            }
         }
         #[cfg(any(target_os = "linux", target_os = "android"))]
         for alias in aliases {
@@ -836,5 +870,30 @@ mod fastmem_tests {
         let view = memory.view.as_ref().expect("fastmem view");
         assert!(!view.is_guarded(canonical));
         assert!(!view.is_guarded(alias));
+    }
+
+    #[test]
+    fn unmapped_gpu_page_uses_targeted_sync_on_physical_access() {
+        let linear_base = zakuro_common::memory_map::linear_heap_base(false);
+        let mut memory = Memory::new(false, 0).with_linear_base(linear_base);
+        let block = memory.phys.allocate(MemoryRegion::Base, PAGE_SIZE).unwrap();
+        let canonical = linear_base + block.addr - FCRAM_PADDR;
+        let sync = std::sync::Arc::new(fastmem::FaultSync::new());
+        memory.set_fault_sync(Some(sync.clone()));
+
+        memory.guard_gpu_range(canonical, PAGE_SIZE);
+
+        assert!(!memory.guard_failed());
+        let worker_sync = sync.clone();
+        let worker = std::thread::spawn(move || {
+            let request = worker_sync.wait_request().expect("sync worker is running");
+            worker_sync.complete(true);
+            request
+        });
+        assert!(memory.sync_physical_access(block.addr, PAGE_SIZE));
+        assert_eq!(worker.join().unwrap(), (canonical, PAGE_SIZE));
+        assert!(!memory
+            .guarded_physical_pages
+            .contains(&(block.addr & !PAGE_MASK)));
     }
 }

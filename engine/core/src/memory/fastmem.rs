@@ -248,6 +248,12 @@ impl View {
             })
     }
 
+    pub fn request_sync(&self, vaddr: u32, len: u32) -> bool {
+        self.sync
+            .as_ref()
+            .is_some_and(|sync| sync.request(vaddr, len.max(PAGE_SIZE as u32)))
+    }
+
     fn protect_with(&self, vaddr: u32, size: u32, protect: bool) -> bool {
         if size == 0 {
             return true;
