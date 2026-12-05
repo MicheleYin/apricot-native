@@ -1565,6 +1565,8 @@ pub struct Hardware {
     shade_shader: vk::ShaderModule,
     /// do draws go to shade_shader
     shades: bool,
+    /// was GPU vertex shading explicitly requested
+    forced_gpu_shades: bool,
     /// do programs get translated instead of interpreted
     translates: bool,
     /// what a surface's memory was read into last, the next read's buffer
@@ -1813,11 +1815,12 @@ impl Hardware {
             let logic_op_state = dynamic.logic_op.then(|| ash::ext::extended_dynamic_state2::Device::new(&instance, &device));
             let completion = FenceCompletion::new(device.clone())?;
             // Integrated GPUs can lose to CPU shading because each vertex reads inputs and uniforms from storage buffers.
-            let (shades, vertex_mode) = match (std::env::var_os("ZAKURO_CPU_SHADERS"), std::env::var_os("ZAKURO_GPU_SHADERS")) {
-                (Some(_), _) => (false, "CPU (forced)"),
-                (None, Some(_)) => (true, "GPU (forced)"),
-                (None, None) if properties.device_type == vk::PhysicalDeviceType::INTEGRATED_GPU => (false, "CPU (automatic)"),
-                (None, None) => (true, "GPU (automatic)"),
+            let (shades, forced_gpu_shades, vertex_mode) =
+                match (std::env::var_os("ZAKURO_CPU_SHADERS"), std::env::var_os("ZAKURO_GPU_SHADERS")) {
+                    (Some(_), _) => (false, false, "CPU (forced)"),
+                    (None, Some(_)) => (true, true, "GPU (forced)"),
+                    (None, None) if properties.device_type == vk::PhysicalDeviceType::INTEGRATED_GPU => (false, false, "CPU (automatic)"),
+                    (None, None) => (true, false, "GPU (automatic)"),
             };
             log::info!("Vulkan vertex shading: {vertex_mode}");
             let mut hardware = Hardware {
@@ -1844,6 +1847,7 @@ impl Hardware {
                 depth_fragment_shader,
                 shade_shader,
                 shades,
+                forced_gpu_shades,
                 // interpreting them all instead, to tell the two apart
                 translates: std::env::var_os("ZAKURO_INTERPRET_SHADERS").is_none(),
                 scratch: Vec::new(),
@@ -3532,7 +3536,15 @@ impl Hardware {
             Made::Compiled(key, Err(error)) => match key.vertex {
                 // a translated program the driver turns down goes back to the interpreter
                 VertexStage::Translated(failed) => {
-                    log::warn!("a translated vertex shader could not be used, {error}, interpreting it");
+                    if self.forced_gpu_shades {
+                        self.shades = false;
+                        self.forced_gpu_shades = false;
+                        log::warn!(
+                            "forced GPU vertex shading disabled after translated pipeline creation failed ({error}); future draws will shade vertices on the CPU"
+                        );
+                    } else {
+                        log::warn!("a translated vertex shader could not be used, {error}, interpreting it");
+                    }
                     for translation in self.translated.values_mut() {
                         if *translation == Translation::Done(failed) {
                             *translation = Translation::Failed;
