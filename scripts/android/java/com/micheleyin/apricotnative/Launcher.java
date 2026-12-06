@@ -1199,6 +1199,7 @@ public final class Launcher extends Activity {
                 @Override
                 public void primary() {
                     // Keep label → action pairs in sync with secondDisplayState().
+                    String selectedBuild = selectedBuildId();
                     if (deviceSettingChoiceDialog != null && deviceSettingChoiceDialog.isShowing()) {
                         ListView choices = deviceSettingChoiceDialog.getListView();
                         int position = choices == null ? -1 : choices.getSelectedItemPosition();
@@ -1230,12 +1231,10 @@ public final class Launcher extends Activity {
                             && activeGamePageFolder != null) {
                         // "Play" / "Build"
                         playOrBuild(activeGamePageFolder);
-                    } else if (isBuildProgressVisible()) {
-                        // "Show library" — building filter so covers show progress
-                        libraryFilter = LibraryReadiness.FILTER_BUILDING;
-                        showLibrary();
                     } else if (devicePage.getVisibility() == View.VISIBLE) {
                         secondDisplaySettingsPrimary();
+                    } else if (selectedBuild != null) {
+                        showBuildsPage(selectedBuild);
                     } else if (selectedGame != null) {
                         // "Play" / "Build"
                         playOrBuild(selectedGame);
@@ -1262,10 +1261,8 @@ public final class Launcher extends Activity {
                     } else if (gameOverviewVisible && devicePage.getVisibility() == View.VISIBLE
                             && activeGamePageFolder != null) {
                         returnToGameLibrary();
-                    } else if (isBuildProgressVisible()) {
-                        // "Back to library" — all games, not game details
-                        libraryFilter = LibraryReadiness.FILTER_ALL;
-                        showLibrary();
+                    } else if (selectedBuildId() != null) {
+                        ScreensOff.show(Launcher.this);
                     } else if (selectedGame != null) {
                         // "Details"
                         showGameDetails(selectedGame);
@@ -1385,6 +1382,13 @@ public final class Launcher extends Activity {
                     new File(folder, "icon.png").getPath());
         }
         return launcherSecondDisplayIcon;
+    }
+
+    private String selectedBuildId() {
+        String selectedId = selectedGame != null ? selectedGame.getName()
+                : selectedDump != null ? dumpBuildKey(selectedDump) : null;
+        String activeId = activeBuildLibraryId();
+        return SecondDisplayChrome.isSelectedBuild(selectedId, activeId) ? activeId : null;
     }
 
     private LauncherSecondDisplay.State secondDisplayState() {
@@ -1509,7 +1513,10 @@ public final class Launcher extends Activity {
                     folder.getName(),
                     libraryPage.gamePosition(folder.getName()), libraryPage.gameColumns());
         }
-        if (isBuildProgressVisible()) {
+        String selectedBuildId = selectedBuildId();
+        if (selectedBuildId != null && devicePage.getVisibility() != View.VISIBLE) {
+            File folder = isDumpId(selectedBuildId) ? null : findGame(selectedBuildId);
+            String title = buildDisplayName(selectedBuildId);
             String status = buildCurrentStatus.isEmpty() ? "Building…" : buildCurrentStatus;
             String body = !buildProgressNote.isEmpty() ? buildProgressNote
                     : (!buildTotalStatus.isEmpty() ? buildTotalStatus : "Progress is on the cover.");
@@ -1519,7 +1526,7 @@ public final class Launcher extends Activity {
                 progress = Math.max(0, Math.min(100, buildCurrentProgress / 10));
             }
             return LauncherSecondDisplay.State.build(
-                    "Building", status, body, null, progress, indeterminate,
+                    title, status, body, secondDisplayIcon(folder), progress, indeterminate,
                     SecondDisplayChrome.buildPrimaryLabel(), "ic_build",
                     SecondDisplayChrome.buildSecondaryLabel(), dimmed);
         }
