@@ -425,6 +425,8 @@ final class LauncherSecondDisplay {
         private View[] pages;
         private Mode page = null;
         private State currentState;
+        private Mode contentTransitionMode;
+        private int contentTransitionGeneration;
 
         private TextView logoTitle;
         private TextView logoVersion;
@@ -540,6 +542,7 @@ final class LauncherSecondDisplay {
             if (state == null || stage == null) {
                 return;
             }
+            State previousState = currentState;
             currentState = state;
             dim(state.dimmed);
             Window window = getWindow();
@@ -556,11 +559,26 @@ final class LauncherSecondDisplay {
                     || state.mode == Mode.BUILD));
             switch (state.mode) {
                 case CARD:
-                    bindCard(state);
+                    if (contentTransitionMode == Mode.CARD
+                            || (page == Mode.CARD && previousState != null
+                            && !previousState.title.equals(state.title)
+                            && Motion.on() && stage.isShown())) {
+                        transitionContent(Mode.CARD);
+                    } else {
+                        bindCard(state);
+                    }
                     switchTo(Mode.CARD);
                     break;
                 case EXPLAIN:
-                    bindExplain(state);
+                    if (contentTransitionMode == Mode.EXPLAIN
+                            || (page == Mode.EXPLAIN && previousState != null
+                            && (!previousState.title.equals(state.title)
+                            || !previousState.subtitle.equals(state.subtitle))
+                            && Motion.on() && stage.isShown())) {
+                        transitionContent(Mode.EXPLAIN);
+                    } else {
+                        bindExplain(state);
+                    }
                     switchTo(Mode.EXPLAIN);
                     break;
                 case BUILD:
@@ -574,6 +592,43 @@ final class LauncherSecondDisplay {
                     break;
             }
             applyPadGlyphs();
+        }
+
+        private void transitionContent(Mode mode) {
+            if (contentTransitionMode == mode) return;
+            View content = pages[indexOf(mode)];
+            contentTransitionMode = mode;
+            int generation = ++contentTransitionGeneration;
+            content.animate().cancel();
+            content.animate().alpha(0f).setDuration(Motion.SNAP).setInterpolator(Motion.IN)
+                    .withLayer().withEndAction(() -> {
+                        if (generation != contentTransitionGeneration) return;
+                        if (page != mode || currentState == null || currentState.mode != mode) {
+                            contentTransitionMode = null;
+                            content.setAlpha(1f);
+                            return;
+                        }
+                        bindContent(mode, currentState);
+                        content.setAlpha(0f);
+                        content.animate().alpha(1f).setDuration(Motion.ENTER)
+                                .setInterpolator(Motion.OUT).withLayer().withEndAction(() -> {
+                                    if (generation != contentTransitionGeneration) return;
+                                    if (page == mode && currentState != null
+                                            && currentState.mode == mode) {
+                                        bindContent(mode, currentState);
+                                    }
+                                    contentTransitionMode = null;
+                                    content.setAlpha(1f);
+                                }).start();
+                    }).start();
+        }
+
+        private void bindContent(Mode mode, State state) {
+            if (mode == Mode.CARD) {
+                bindCard(state);
+            } else {
+                bindExplain(state);
+            }
         }
 
         private void build() {
@@ -1069,12 +1124,51 @@ final class LauncherSecondDisplay {
                 return;
             }
             int index = indexOf(mode);
-            for (int i = 0; i < pages.length; i++) {
-                pages[i].setVisibility(i == index ? View.VISIBLE : View.GONE);
-                pages[i].setAlpha(1f);
+            Mode previous = page;
+            View incoming = pages[index];
+            View outgoing = previous == null ? null : pages[indexOf(previous)];
+            boolean animate = Motion.on() && stage.isShown();
+
+            if (contentTransitionMode == previous) {
+                contentTransitionGeneration++;
+                outgoing.animate().cancel();
+                outgoing.setAlpha(1f);
+                contentTransitionMode = null;
+            }
+            incoming.animate().cancel();
+            incoming.setVisibility(View.VISIBLE);
+            if (outgoing != null) {
+                outgoing.animate().cancel();
             }
             page = mode;
-            PocketUi.enter(pages[index]);
+
+            if (outgoing != null) {
+                if (animate) {
+                    outgoing.animate().alpha(0f).setDuration(Motion.EXIT)
+                            .setInterpolator(Motion.IN).withLayer()
+                            .withEndAction(() -> {
+                                if (page != previous) {
+                                    outgoing.setVisibility(View.GONE);
+                                    outgoing.setAlpha(1f);
+                                    outgoing.setTranslationY(0f);
+                                }
+                            }).start();
+                } else {
+                    outgoing.setAlpha(1f);
+                    outgoing.setTranslationY(0f);
+                    outgoing.setVisibility(View.GONE);
+                }
+            }
+
+            if (animate) {
+                incoming.setAlpha(0f);
+                incoming.setTranslationY(PocketUi.dp(getContext(), 8));
+                incoming.animate().alpha(1f).translationY(0f).setDuration(Motion.ENTER)
+                        .setInterpolator(Motion.OUT).withLayer().start();
+            } else {
+                incoming.setAlpha(1f);
+                incoming.setTranslationY(0f);
+            }
         }
 
         private void setHint(boolean on) {

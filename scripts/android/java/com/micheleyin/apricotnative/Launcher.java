@@ -6070,6 +6070,7 @@ public final class Launcher extends Activity {
     }
 
     private void showLibrary() {
+        boolean returningToLibrary = gamesPage.getVisibility() != View.VISIBLE;
         activeGameAreaId = null;
         gameOverviewVisible = false;
         gameSettingsPageVisible = false;
@@ -6080,6 +6081,7 @@ public final class Launcher extends Activity {
         activeGamePageFolder = null;
         devicePage.setVisibility(View.GONE);
         gamesPage.setVisibility(View.VISIBLE);
+        if (returningToLibrary) PocketUi.enter(gamesPage);
         showLibraryChrome();
         if (libraryLayoutChanged()) updateGameList();
         updateLauncherSecondDisplay();
