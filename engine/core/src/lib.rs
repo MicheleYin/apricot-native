@@ -924,7 +924,9 @@ impl System {
             }
         }
 
-        self.gpu_work(&[], |_, renderer, _| renderer.end_frame());
+        self.gpu_work(&[], GpuSubmissionBoundary::Submit, |_, renderer, _| {
+            renderer.end_frame()
+        });
 
         // pick up any buffer swap the game queued directly in GSP shared
         // memory before the LCDs latch whatever is currently configured.
@@ -1001,6 +1003,7 @@ impl System {
             return;
         }
         let pending: Arc<AtomicUsize> = Arc::default();
+        let deferred_jobs: Arc<AtomicUsize> = Arc::default();
         let done: Arc<std::sync::Mutex<Vec<services::gsp::InterruptId>>> = Arc::default();
         let finished: Arc<AtomicUsize> = Arc::default();
         let waiter: Arc<Waiter> = Arc::default();
@@ -1032,7 +1035,7 @@ impl System {
                             VULKAN_ASYNC_COMPLETIONS.fetch_add(1, Ordering::Relaxed);
                             publish_gpu_interrupts(&done, &finished, &waiter, job.interrupts);
                         }
-                        if pending.fetch_sub(1, Ordering::SeqCst) == 1 {
+                        if pending.fetch_sub(job.pending_jobs, Ordering::SeqCst) == job.pending_jobs {
                             waiter.wake();
                         }
                     }
@@ -1138,6 +1141,8 @@ impl System {
             completion_jobs,
             completion_worker,
             pending,
+            deferred_jobs,
+            needs_flush: std::sync::atomic::AtomicBool::new(false),
             done,
             finished,
             presents: Arc::default(),
@@ -1154,11 +1159,12 @@ impl System {
         self.gpu_queue.is_some()
     }
 
-    /// does GPU work, on the GPU thread when there is one, then raises its
-    /// interrupts.
+    /// records GPU work on the GPU thread when there is one, keeping
+    /// interrupts behind the fence for their submission boundary.
     fn gpu_work(
         &mut self,
         interrupts: &[services::gsp::InterruptId],
+        boundary: GpuSubmissionBoundary,
         work: impl FnOnce(&mut Gpu, &mut Renderer, &mut GuestMemory) + 'static,
     ) {
         let linear_base = self.kernel.linear_base;
@@ -1208,8 +1214,9 @@ impl System {
         };
         let parts = Shared((&mut self.gpu as *mut Gpu, &mut self.renderer as *mut Renderer, &mut self.memory as *mut Memory));
         let interrupts = interrupts.to_vec();
-        let (pending, done, finished, waiter, failed, completion_jobs) = (
+        let (pending, deferred_jobs, done, finished, waiter, failed, completion_jobs) = (
             queue.pending.clone(),
+            queue.deferred_jobs.clone(),
             queue.done.clone(),
             queue.finished.clone(),
             queue.waiter.clone(),
@@ -1217,6 +1224,12 @@ impl System {
             queue.completion_jobs.clone(),
         );
         pending.fetch_add(1, Ordering::AcqRel);
+        if self.gpu.draws_on_gpu() {
+            queue.needs_flush.store(
+                boundary == GpuSubmissionBoundary::Defer && interrupts.is_empty(),
+                Ordering::Release,
+            );
+        }
         let work = Shared(work);
         let tracks_vulkan_queue = self.gpu.draws_on_gpu();
         let enqueued_at = tracks_vulkan_queue.then(std::time::Instant::now);
@@ -1236,7 +1249,7 @@ impl System {
             // SAFETY: the GPU and renderer are only touched here until the
             // queue is empty, wait_gpu sees to that, and the memory is the
             // console's, which the title shares with the GPU as on hardware
-            let (success, vulkan, guards_ok, batch) = unsafe {
+            let (success, vulkan, guards_ok, batch, new_submissions, flush_boundary) = unsafe {
                 let mut guest = GuestMemory { linear_base, memory: &mut *memory, writes: 0 };
                 let submissions_before = (*gpu).submission_count();
                 let work_started = std::time::Instant::now();
@@ -1262,7 +1275,14 @@ impl System {
                         );
                     }
                 }
-                let (submitted, batch) = if vulkan {
+                let internal_submission = vulkan && (*gpu).submission_count() != submissions_before;
+                let flush_boundary = should_submit_gpu_job(
+                    boundary,
+                    !interrupts.is_empty(),
+                    internal_submission,
+                    guards_ok,
+                );
+                let (submitted, batch) = if vulkan && flush_boundary {
                     let submit_started = std::time::Instant::now();
                     let submit_cpu_started = thread_cpu_time();
                     let result = (*gpu).submit_pending();
@@ -1315,42 +1335,50 @@ impl System {
                 if !guards_ok {
                     guest.memory.clear_guards();
                 }
+                let new_submissions = if vulkan {
+                    (*gpu).submission_count().saturating_sub(submissions_before)
+                } else {
+                    0
+                };
                 if vulkan {
-                    let submissions = (*gpu).submission_count().saturating_sub(submissions_before);
-                    VULKAN_ASYNC_SUBMITS.fetch_add(submissions, Ordering::Relaxed);
+                    VULKAN_ASYNC_SUBMITS.fetch_add(new_submissions, Ordering::Relaxed);
                 }
-                (submitted && flushed, vulkan, guards_ok, batch)
+                (submitted && flushed, vulkan, guards_ok, batch, new_submissions, flush_boundary)
             };
             let mut completion_queued = false;
+            let pending_jobs = jobs_to_retire(&deferred_jobs, vulkan, flush_boundary);
             if success && vulkan && guards_ok {
-                if let (Some(batch), Some(completion_jobs)) =
-                    (batch, completion_jobs.as_ref())
-                {
-                    if completion_jobs
-                        .send(GpuCompletionJob { batch, interrupts })
-                        .is_ok()
-                    {
-                        completion_queued = true;
-                    } else {
-                        log::error!("Vulkan completion worker stopped before accepting a batch");
-                        failed.store(true, Ordering::Release);
-                    }
-                } else if batch.is_some() {
-                    VULKAN_ASYNC_GPU_WAITS.fetch_add(1, Ordering::Relaxed);
-                    let wait_started = std::time::Instant::now();
-                    let result = unsafe { (*gpu).wait_idle() };
-                    VULKAN_ASYNC_DRAIN_US.fetch_add(
-                        wait_started.elapsed().as_micros() as u64,
-                        Ordering::Relaxed,
-                    );
-                    if let Err(error) = result {
-                        log::error!("Vulkan GPU fallback wait failed: {error}");
-                        failed.store(true, Ordering::Release);
-                    } else {
+                if new_submissions > 0 || !interrupts.is_empty() {
+                    if let (Some(batch), Some(completion_jobs)) = (batch, completion_jobs.as_ref()) {
+                        if completion_jobs
+                            .send(GpuCompletionJob { batch, interrupts, pending_jobs })
+                            .is_ok()
+                        {
+                            completion_queued = true;
+                        } else {
+                            log::error!("Vulkan completion worker stopped before accepting a batch");
+                            failed.store(true, Ordering::Release);
+                        }
+                    } else if let Some(batch) = batch {
+                        VULKAN_ASYNC_GPU_WAITS.fetch_add(1, Ordering::Relaxed);
+                        let wait_started = std::time::Instant::now();
+                        let result = unsafe { (*gpu).wait_idle() };
+                        VULKAN_ASYNC_DRAIN_US.fetch_add(
+                            wait_started.elapsed().as_micros() as u64,
+                            Ordering::Relaxed,
+                        );
+                        if let Err(error) = result {
+                            log::error!("Vulkan GPU fallback wait failed for batch {batch}: {error}");
+                            failed.store(true, Ordering::Release);
+                        } else {
+                            publish_gpu_interrupts(&done, &finished, &waiter, interrupts);
+                        }
+                    } else if new_submissions == 0 && !interrupts.is_empty() {
                         publish_gpu_interrupts(&done, &finished, &waiter, interrupts);
+                    } else {
+                        log::error!("Vulkan submission count advanced without a completed batch ID");
+                        failed.store(true, Ordering::Release);
                     }
-                } else if !interrupts.is_empty() {
-                    publish_gpu_interrupts(&done, &finished, &waiter, interrupts);
                 }
             } else if success {
                 publish_gpu_interrupts(&done, &finished, &waiter, interrupts);
@@ -1358,8 +1386,10 @@ impl System {
             if failed.load(Ordering::Acquire) {
                 waiter.wake();
             }
-            if !completion_queued && pending.fetch_sub(1, Ordering::SeqCst) == 1 {
-                waiter.wake();
+            if !completion_queued && pending_jobs > 0 {
+                if pending.fetch_sub(pending_jobs, Ordering::SeqCst) == pending_jobs {
+                    waiter.wake();
+                }
             }
         };
         if queue.jobs.send(Box::new(job)).is_err() {
@@ -1367,7 +1397,8 @@ impl System {
             if tracks_vulkan_queue {
                 VULKAN_ASYNC_QUEUE_DEPTH.fetch_sub(1, Ordering::Relaxed);
             }
-            if queue.pending.fetch_sub(1, Ordering::SeqCst) == 1 {
+            let pending_jobs = queue.deferred_jobs.swap(0, Ordering::SeqCst) + 1;
+            if queue.pending.fetch_sub(pending_jobs, Ordering::SeqCst) == pending_jobs {
                 queue.waiter.wake();
             }
             self.broke = true;
@@ -1377,7 +1408,7 @@ impl System {
     /// lets the GPU's threads finish, for the process to end.
     pub fn stop_gpu(&mut self) {
         if self.gpu.draws_on_gpu() && self.gpu_queue.is_some() {
-            self.gpu_work(&[], |gpu, _, memory| {
+            self.gpu_work(&[], GpuSubmissionBoundary::Submit, |gpu, _, memory| {
                 if let Err(error) = gpu.flush_memory(memory) {
                     log::error!(
                         "Vulkan could not synchronize rendered surfaces before shutdown: {error}"
@@ -1410,7 +1441,7 @@ impl System {
             return;
         }
         if self.gpu.draws_on_gpu() {
-            self.gpu_work(&[], |gpu, _, memory| {
+            self.gpu_work(&[], GpuSubmissionBoundary::Submit, |gpu, _, memory| {
                 if let Err(error) = gpu.flush_memory(memory) {
                     log::error!(
                         "Vulkan could not synchronize rendered surfaces before shutdown: {error}"
@@ -1422,7 +1453,7 @@ impl System {
             self.wait_gpu();
             return;
         }
-        self.gpu_work(&[], |gpu, _, _| gpu.stop_hardware());
+        self.gpu_work(&[], GpuSubmissionBoundary::Submit, |gpu, _, _| gpu.stop_hardware());
         self.wait_gpu();
     }
 
@@ -1440,7 +1471,18 @@ impl System {
         self.gpu_interrupts();
     }
 
-    fn wait_gpu_idle(&self) {
+    fn flush_deferred_gpu(&mut self) {
+        let needs_flush = self
+            .gpu_queue
+            .as_ref()
+            .is_some_and(|queue| queue.needs_flush.load(Ordering::Acquire));
+        if needs_flush {
+            self.gpu_work(&[], GpuSubmissionBoundary::Submit, |_, _, _| {});
+        }
+    }
+
+    fn wait_gpu_idle(&mut self) {
+        self.flush_deferred_gpu();
         let Some(queue) = &self.gpu_queue else { return };
         if queue.pending.load(Ordering::Acquire) > 0 {
             let start = std::time::Instant::now();
@@ -1450,6 +1492,13 @@ impl System {
     }
 
     fn wait_gpu_interrupt(&mut self) {
+        let needs_flush = self.gpu_queue.as_ref().is_some_and(|queue| {
+            queue.finished.load(Ordering::Acquire) == 0
+                && queue.needs_flush.load(Ordering::Acquire)
+        });
+        if needs_flush {
+            self.flush_deferred_gpu();
+        }
         let Some(queue) = &self.gpu_queue else { return };
         if queue.finished.load(Ordering::Acquire) == 0 && queue.pending.load(Ordering::Acquire) > 0 {
             let start = std::time::Instant::now();
@@ -1491,21 +1540,31 @@ impl System {
     /// it will not be shown and the title makes a picture every frame, never
     /// more than most of the title's pictures in a row.
     pub fn skip_frames(&mut self, behind: bool, unshown: bool, most: u32) {
-        self.gpu_work(&[], move |gpu, _, _| gpu.next_frame(behind, unshown, most));
+        self.gpu_work(
+            &[],
+            GpuSubmissionBoundary::Defer,
+            move |gpu, _, _| gpu.next_frame(behind, unshown, most),
+        );
     }
 
     /// draws the bottom screen with every picture while it changes, rather
     /// than every other one.
     pub fn set_bottom_full_rate(&mut self, full: bool) {
-        self.gpu_work(&[], move |gpu, _, _| gpu.set_bottom_full_rate(full));
+        self.gpu_work(&[], GpuSubmissionBoundary::Defer, move |gpu, _, _| {
+            gpu.set_bottom_full_rate(full)
+        });
     }
 
     pub fn set_skip_bottom(&mut self, skip: bool) {
-        self.gpu_work(&[], move |gpu, _, _| gpu.set_skip_bottom(skip));
+        self.gpu_work(&[], GpuSubmissionBoundary::Defer, move |gpu, _, _| {
+            gpu.set_skip_bottom(skip)
+        });
     }
 
     pub fn set_skip_right_eye(&mut self, skip: bool) {
-        self.gpu_work(&[], move |gpu, _, _| gpu.set_skip_right_eye(skip));
+        self.gpu_work(&[], GpuSubmissionBoundary::Defer, move |gpu, _, _| {
+            gpu.set_skip_right_eye(skip)
+        });
     }
 
     /// how many display transfers the GPU did, which grows with each new
@@ -1560,13 +1619,17 @@ impl System {
                 self.screen_buffers.push(buffer);
             }
         }
-        self.gpu_work(&[], move |gpu, _, _| gpu.set_framebuffer(screen, active, left, right, stride, format));
+        self.gpu_work(&[], GpuSubmissionBoundary::Defer, move |gpu, _, _| {
+            gpu.set_framebuffer(screen, active, left, right, stride, format)
+        });
     }
 
     pub fn submit_command_list(&mut self, paddr: u32, size: u32) {
-        self.gpu_work(&[services::gsp::InterruptId::P3d], move |gpu, renderer, guest| {
-            gpu.process_command_list(guest, renderer, paddr, size);
-        });
+        self.gpu_work(
+            &[services::gsp::InterruptId::P3d],
+            GpuSubmissionBoundary::Submit,
+            move |gpu, renderer, guest| gpu.process_command_list(guest, renderer, paddr, size),
+        );
     }
 
     /// makes guest memory hold what the host GPU drew over a range, before
@@ -1613,7 +1676,14 @@ impl System {
     }
 
     pub fn memory_fill(&mut self, start: u32, end: u32, value: u32, width: u32, interrupt: Option<services::gsp::InterruptId>) {
-        self.gpu_work(interrupt.as_slice(), move |gpu, _, guest| gpu.memory_fill(guest, start, end, value, width));
+        let boundary = if interrupt.is_some() {
+            GpuSubmissionBoundary::Submit
+        } else {
+            GpuSubmissionBoundary::Defer
+        };
+        self.gpu_work(interrupt.as_slice(), boundary, move |gpu, _, guest| {
+            gpu.memory_fill(guest, start, end, value, width)
+        });
     }
 
     pub fn display_transfer(
@@ -1633,9 +1703,13 @@ impl System {
             self.screen_buffers.iter().any(|&buffer| output.abs_diff(buffer) < 0x1000)
         };
         let interrupts: &[_] = if to_screen { &[] } else { &[services::gsp::InterruptId::Ppf] };
-        self.gpu_work(interrupts, move |gpu, _, guest| {
-            gpu.display_transfer(guest, input, output, input_dimensions, output_dimensions, flags);
-        });
+        self.gpu_work(
+            interrupts,
+            GpuSubmissionBoundary::Submit,
+            move |gpu, _, guest| {
+                gpu.display_transfer(guest, input, output, input_dimensions, output_dimensions, flags)
+            },
+        );
         if to_screen {
             services::gsp::signal_interrupt(self, services::gsp::InterruptId::Ppf);
         }
@@ -1649,9 +1723,11 @@ impl System {
         input_gap: u32,
         output_gap: u32,
     ) {
-        self.gpu_work(&[services::gsp::InterruptId::Ppf], move |gpu, _, guest| {
-            gpu.texture_copy(guest, input, output, size, input_gap, output_gap);
-        });
+        self.gpu_work(
+            &[services::gsp::InterruptId::Ppf],
+            GpuSubmissionBoundary::Submit,
+            move |gpu, _, guest| gpu.texture_copy(guest, input, output, size, input_gap, output_gap),
+        );
     }
 
     /// the nine words gsp::ImportDisplayCaptureInfo returns.
@@ -1739,7 +1815,7 @@ impl System {
             presents.fetch_add(1, Ordering::AcqRel);
         }
         let queued_at = std::time::Instant::now();
-        self.gpu_work(&[], move |gpu, _, guest| {
+        self.gpu_work(&[], GpuSubmissionBoundary::Submit, move |gpu, _, guest| {
             PRESENT_PANEL_JOBS.fetch_add(1, Ordering::Relaxed);
             PRESENT_GPU_QUEUE_DELAY_US.fetch_add(
                 queued_at.elapsed().as_micros() as u64,
@@ -2133,6 +2209,91 @@ type GpuJob = Box<dyn FnOnce() + Send>;
 struct GpuCompletionJob {
     batch: u64,
     interrupts: Vec<services::gsp::InterruptId>,
+    pending_jobs: usize,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum GpuSubmissionBoundary {
+    Defer,
+    Submit,
+}
+
+fn should_submit_gpu_job(
+    boundary: GpuSubmissionBoundary,
+    has_interrupts: bool,
+    internal_submission: bool,
+    guards_ok: bool,
+) -> bool {
+    boundary == GpuSubmissionBoundary::Submit || has_interrupts || internal_submission || !guards_ok
+}
+
+fn jobs_to_retire(deferred_jobs: &AtomicUsize, vulkan: bool, flush_boundary: bool) -> usize {
+    if vulkan && !flush_boundary {
+        deferred_jobs.fetch_add(1, Ordering::SeqCst);
+        0
+    } else {
+        deferred_jobs.swap(0, Ordering::SeqCst) + 1
+    }
+}
+
+#[cfg(test)]
+mod gpu_submission_boundary_tests {
+    use super::{jobs_to_retire, should_submit_gpu_job, GpuSubmissionBoundary};
+    use std::sync::atomic::AtomicUsize;
+
+    #[test]
+    fn defers_safe_non_interrupt_work() {
+        assert!(!should_submit_gpu_job(
+            GpuSubmissionBoundary::Defer,
+            false,
+            false,
+            true,
+        ));
+    }
+
+    #[test]
+    fn submits_for_interrupts_internal_submits_and_guard_failures() {
+        assert!(should_submit_gpu_job(
+            GpuSubmissionBoundary::Submit,
+            false,
+            false,
+            true,
+        ));
+        assert!(should_submit_gpu_job(
+            GpuSubmissionBoundary::Defer,
+            true,
+            false,
+            true,
+        ));
+        assert!(should_submit_gpu_job(
+            GpuSubmissionBoundary::Defer,
+            false,
+            true,
+            true,
+        ));
+        assert!(should_submit_gpu_job(
+            GpuSubmissionBoundary::Defer,
+            false,
+            false,
+            false,
+        ));
+    }
+
+    #[test]
+    fn retires_deferred_jobs_together_at_a_flush_boundary() {
+        let deferred = AtomicUsize::new(0);
+        assert_eq!(jobs_to_retire(&deferred, true, false), 0);
+        assert_eq!(jobs_to_retire(&deferred, true, false), 0);
+        assert_eq!(jobs_to_retire(&deferred, true, true), 3);
+        assert_eq!(deferred.load(std::sync::atomic::Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn retires_deferred_jobs_if_hardware_stops_before_flush() {
+        let deferred = AtomicUsize::new(2);
+        assert_eq!(jobs_to_retire(&deferred, false, true), 3);
+        assert_eq!(deferred.load(std::sync::atomic::Ordering::SeqCst), 0);
+    }
 }
 
 fn publish_gpu_interrupts(
@@ -2221,7 +2382,7 @@ pub static VULKAN_ASYNC_SUBMITS: AtomicU64 = AtomicU64::new(0);
 pub static VULKAN_ASYNC_WAIT_US: AtomicU64 = AtomicU64::new(0);
 /// time spent on synchronous GPU drains for protected-memory fallback.
 pub static VULKAN_ASYNC_DRAIN_US: AtomicU64 = AtomicU64::new(0);
-/// completion requests retired by the fence worker.
+/// submitted batches retired by the fence worker.
 pub static VULKAN_ASYNC_COMPLETIONS: AtomicU64 = AtomicU64::new(0);
 /// synchronous GPU drains used when protected-memory setup fails.
 pub static VULKAN_ASYNC_GPU_WAITS: AtomicU64 = AtomicU64::new(0);
@@ -2299,6 +2460,8 @@ struct GpuQueue {
     completion_jobs: Option<std::sync::mpsc::Sender<GpuCompletionJob>>,
     completion_worker: Option<std::thread::JoinHandle<()>>,
     pending: Arc<AtomicUsize>,
+    deferred_jobs: Arc<AtomicUsize>,
+    needs_flush: std::sync::atomic::AtomicBool,
     done: Arc<std::sync::Mutex<Vec<services::gsp::InterruptId>>>,
     finished: Arc<AtomicUsize>,
     presents: Arc<AtomicUsize>,

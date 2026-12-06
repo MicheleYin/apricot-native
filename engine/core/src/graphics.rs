@@ -812,6 +812,13 @@ impl Gpu {
         }
     }
 
+    pub fn submission_count(&self) -> u64 {
+        match &self.inner {
+            InnerGpu::Gles(_) => 0,
+            InnerGpu::Vulkan(gpu) => gpu.submission_count(),
+        }
+    }
+
     pub fn completion(&self) -> Option<vulkan::GpuCompletion> {
         match &self.inner {
             InnerGpu::Gles(_) => None,
