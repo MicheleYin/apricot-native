@@ -1184,6 +1184,7 @@ public final class Launcher extends Activity {
                 + "\n" + state.deflt + "\n" + state.progress + "\n" + state.indeterminate
                 + "\n" + state.primaryLabel + "\n" + state.secondaryLabel + "\n" + state.dimmed
                 + "\n" + state.totalPlayTime + "\n" + state.lastRun + "\n" + state.lastPlayed
+                + "\n" + state.cardPosition + "\n" + state.cardColumns
                 + "\n" + (selectedGame == null ? "" : selectedGame.getAbsolutePath())
                 + "\n" + (state.icon == null ? "" : Integer.toHexString(state.icon.hashCode()));
         if (!signature.equals(launcherSecondDisplaySignature)) {
@@ -1504,7 +1505,9 @@ public final class Launcher extends Activity {
                     SecondDisplayChrome.gamePrimaryLabel(ready), ready ? "ic_play" : "ic_build",
                     SecondDisplayChrome.gamePageSecondaryLabel(), "ic_back", true, dimmed, true,
                     stats == null ? 0 : stats.playTime, stats == null ? 0 : stats.lastRun,
-                    stats == null ? 0 : stats.lastPlayed);
+                    stats == null ? 0 : stats.lastPlayed,
+                    folder.getName(),
+                    libraryPage.gamePosition(folder.getName()), libraryPage.gameColumns());
         }
         if (isBuildProgressVisible()) {
             String status = buildCurrentStatus.isEmpty() ? "Building…" : buildCurrentStatus;
@@ -1611,7 +1614,9 @@ public final class Launcher extends Activity {
                 ready ? "Play" : "Build", ready ? "ic_play" : "ic_build",
                 "Details", null, true, dimmed, false,
                 stats == null ? 0 : stats.playTime, stats == null ? 0 : stats.lastRun,
-                stats == null ? 0 : stats.lastPlayed);
+                stats == null ? 0 : stats.lastPlayed,
+                selectedGame.getName(),
+                libraryPage.gamePosition(selectedGame.getName()), libraryPage.gameColumns());
     }
 
     private PlayLedger.Stats playStats(File folder) {

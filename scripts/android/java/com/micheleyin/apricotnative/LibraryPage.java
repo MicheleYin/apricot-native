@@ -1854,6 +1854,22 @@ final class LibraryPage {
         return 0;
     }
 
+    int gamePosition(String gameId) {
+        if (model == null || gameId == null) return -1;
+        for (int i = 0; i < model.games.size(); i++) {
+            if (gameId.equals(model.games.get(i).id)) return i;
+        }
+        return -1;
+    }
+
+    int gameColumns() {
+        if (model == null) return 1;
+        if (HomeViews.shelf(model.view)) return Math.max(1, model.games.size());
+        int width = pageWidthDp();
+        if (model.split) width = HomeViews.splitGridWidth(width);
+        return Math.max(1, HomeViews.columns(model.view, width, model.zoom));
+    }
+
     /**
      * Live-update the pinned build card and matching game card without rebuilding
      * the whole list (peanuts {@code updateBuildCard}). Rebuilding would re-run
