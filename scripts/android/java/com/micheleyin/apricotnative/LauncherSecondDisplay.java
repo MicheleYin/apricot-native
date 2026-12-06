@@ -1129,7 +1129,7 @@ final class LauncherSecondDisplay {
             View outgoing = previous == null ? null : pages[indexOf(previous)];
             boolean animate = Motion.on() && stage.isShown();
 
-            if (contentTransitionMode == previous) {
+            if (previous != null && contentTransitionMode == previous) {
                 contentTransitionGeneration++;
                 outgoing.animate().cancel();
                 outgoing.setAlpha(1f);
