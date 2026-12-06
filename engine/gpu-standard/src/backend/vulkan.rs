@@ -880,6 +880,9 @@ impl Presenter for VulkanPresenter {
         right: ScreenImage<'_>,
         overlay: &Overlay,
     ) -> Result<(), PresentError> {
+        if !self.surface_attached() {
+            return Err(fail("Vulkan presenter has no attached surface"));
+        }
         if self.stale {
             // the swapchain no longer matches the window
             // rebuilding it is what lets a minimized window come back, while minimized the surface has no size,
@@ -1044,6 +1047,100 @@ impl Presenter for VulkanPresenter {
 }
 
 impl VulkanPresenter {
+    /// Whether this presenter currently has a native surface to present to.
+    pub fn surface_attached(&self) -> bool {
+        self.surface != vk::SurfaceKHR::null()
+    }
+
+    /// Releases the window-specific resources while keeping the Vulkan
+    /// instance, device, renderer images, and presentation pipelines alive.
+    pub fn detach_surface(&mut self) -> Result<(), PresentError> {
+        if !self.surface_attached() {
+            self.stale = true;
+            return Ok(());
+        }
+        let idle = unsafe { self.device.device_wait_idle() };
+        unsafe {
+            self.destroy_swapchain_resources();
+            if self.swapchain != vk::SwapchainKHR::null() {
+                self.swapchain_device
+                    .destroy_swapchain(self.swapchain, None);
+                self.swapchain = vk::SwapchainKHR::null();
+            }
+            if self.surface != vk::SurfaceKHR::null() {
+                self.surface_instance.destroy_surface(self.surface, None);
+                self.surface = vk::SurfaceKHR::null();
+            }
+        }
+        self.stale = true;
+        idle.map_err(vk_fail("waiting for idle before detaching the surface"))
+    }
+
+    /// Attaches a replacement native window without changing the device used
+    /// by the renderer. The new surface must support the present queue and
+    /// the format used to create this presenter's render pass.
+    pub fn attach_surface(
+        &mut self,
+        window: &(impl HasDisplayHandle + HasWindowHandle),
+        size: (u32, u32),
+    ) -> Result<(), PresentError> {
+        if self.surface_attached() {
+            self.detach_surface()?;
+        }
+
+        let display = window
+            .display_handle()
+            .map_err(|e| fail(format!("no display handle: {e}")))?;
+        let handle = window
+            .window_handle()
+            .map_err(|e| fail(format!("no window handle: {e}")))?;
+        let surface = unsafe {
+            ash_window::create_surface(
+                &self._entry,
+                &self.instance,
+                display.as_raw(),
+                handle.as_raw(),
+                None,
+            )
+        }
+        .map_err(vk_fail("creating the replacement surface"))?;
+
+        let supported = match unsafe {
+            self.surface_instance.get_physical_device_surface_support(
+                self.physical_device,
+                self.queue_family,
+                surface,
+            )
+        } {
+            Ok(supported) => supported,
+            Err(error) => {
+                unsafe { self.surface_instance.destroy_surface(surface, None) };
+                return Err(vk_fail("checking replacement surface support")(error));
+            }
+        };
+        let format = match choose_format(&self.surface_instance, self.physical_device, surface) {
+            Ok(format) => format,
+            Err(error) => {
+                unsafe { self.surface_instance.destroy_surface(surface, None) };
+                return Err(error);
+            }
+        };
+        if !supported
+            || format.format != self.surface_format.format
+            || format.color_space != self.surface_format.color_space
+        {
+            unsafe { self.surface_instance.destroy_surface(surface, None) };
+            return Err(fail(
+                "the replacement window needs a different present queue or surface format",
+            ));
+        }
+
+        self.surface = surface;
+        self.window = (size.0.max(1), size.1.max(1));
+        self.stale = true;
+        Ok(())
+    }
+
     /// presents Apricot's already-laid-out screen rectangles rather than
     /// deriving a second layout from the presenter's generic settings.
     pub fn present_areas(
@@ -1100,7 +1197,9 @@ impl Drop for VulkanPresenter {
             if self.shared.is_none() {
                 self.device.destroy_device(None);
             }
-            self.surface_instance.destroy_surface(self.surface, None);
+            if self.surface != vk::SurfaceKHR::null() {
+                self.surface_instance.destroy_surface(self.surface, None);
+            }
             if self.shared.is_none() {
                 self.instance.destroy_instance(None);
             }

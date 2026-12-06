@@ -67,19 +67,57 @@ pub fn android_vulkan_companion_screen_index() -> Result<Option<usize>, String> 
 }
 
 #[cfg(target_os = "android")]
-fn create_android_presenter(window: (usize, (u32, u32))) -> Result<vulkan::backend::vulkan::VulkanPresenter, String> {
-    let pointer = std::ptr::NonNull::new(window.0 as *mut std::ffi::c_void)
-        .ok_or_else(|| "Android Vulkan surface has no native window".to_owned())?;
-    let native = AndroidWindow(pointer);
-    vulkan::backend::vulkan::VulkanPresenter::new(&native, window.1).map_err(|error| error.to_string())
+fn update_android_presenter(
+    presenter: &mut Option<vulkan::backend::vulkan::VulkanPresenter>,
+    window: Option<(usize, (u32, u32))>,
+    changed: bool,
+) -> Result<(), String> {
+    let Some((pointer, size)) = window else {
+        if let Some(presenter) = presenter {
+            presenter
+                .detach_surface()
+                .map_err(|error| error.to_string())?;
+        }
+        return Ok(());
+    };
+    let native = AndroidWindow(
+        std::ptr::NonNull::new(pointer as *mut std::ffi::c_void)
+            .ok_or_else(|| "Android Vulkan surface has no native window".to_owned())?,
+    );
+    if let Some(presenter) = presenter {
+        if changed || !presenter.surface_attached() {
+            presenter
+                .attach_surface(&native, size)
+                .map_err(|error| error.to_string())?;
+        } else {
+            vulkan::Presenter::resize(presenter, size.0, size.1);
+        }
+    } else {
+        *presenter = Some(
+            vulkan::backend::vulkan::VulkanPresenter::new(&native, size)
+                .map_err(|error| error.to_string())?,
+        );
+    }
+    Ok(())
 }
 
 /// Updates the native Android window used by Vulkan presentation. A surface
-/// is destroyed before its ANativeWindow reference is released by the caller.
+/// is detached before its ANativeWindow reference is released by the caller;
+/// the presenter keeps its device so renderer images remain shareable.
 #[cfg(target_os = "android")]
-pub fn set_android_window(second: bool, window: *mut std::ffi::c_void, size: (u32, u32)) -> Result<(), String> {
-    let mut presenters = android_presenters().lock().map_err(|_| "Android Vulkan presenter lock is poisoned".to_owned())?;
-    let slot = if second { &mut presenters.second_window } else { &mut presenters.primary_window };
+pub fn set_android_window(
+    second: bool,
+    window: *mut std::ffi::c_void,
+    size: (u32, u32),
+) -> Result<(), String> {
+    let mut presenters = android_presenters()
+        .lock()
+        .map_err(|_| "Android Vulkan presenter lock is poisoned".to_owned())?;
+    let slot = if second {
+        &mut presenters.second_window
+    } else {
+        &mut presenters.primary_window
+    };
     let value = (!window.is_null()).then_some((window as usize, (size.0.max(1), size.1.max(1))));
     let changed = slot.map(|old| old.0) != value.map(|new| new.0);
     *slot = value;
@@ -89,21 +127,9 @@ pub fn set_android_window(second: bool, window: *mut std::ffi::c_void, size: (u3
     }
 
     if second {
-        if value.is_none() {
-            presenters.second = None;
-        } else if changed || presenters.second.is_none() {
-            presenters.second = None;
-            presenters.second = Some(create_android_presenter(value.expect("checked above"))?);
-        } else if let (Some(presenter), Some((_, size))) = (&mut presenters.second, value) {
-            vulkan::Presenter::resize(presenter, size.0, size.1);
-        }
-    } else if value.is_none() {
-        presenters.primary = None;
-    } else if changed || presenters.primary.is_none() {
-        presenters.primary = None;
-        presenters.primary = Some(create_android_presenter(value.expect("checked above"))?);
-    } else if let (Some(presenter), Some((_, size))) = (&mut presenters.primary, value) {
-        vulkan::Presenter::resize(presenter, size.0, size.1);
+        update_android_presenter(&mut presenters.second, value, changed)?;
+    } else {
+        update_android_presenter(&mut presenters.primary, value, changed)?;
     }
     Ok(())
 }
@@ -112,16 +138,19 @@ pub fn set_android_window(second: bool, window: *mut std::ffi::c_void, size: (u3
 /// arrived. Failure is returned to the frontend so it can select GLES.
 #[cfg(target_os = "android")]
 pub fn activate_android_vulkan() -> Result<(), String> {
-    let mut presenters = android_presenters().lock().map_err(|_| "Android Vulkan presenter lock is poisoned".to_owned())?;
+    let mut presenters = android_presenters()
+        .lock()
+        .map_err(|_| "Android Vulkan presenter lock is poisoned".to_owned())?;
     presenters.active = true;
-    let primary_window = presenters.primary_window.ok_or_else(|| "Android Vulkan presenter has no primary window".to_owned())?;
-    presenters.primary = Some(create_android_presenter(primary_window)?);
+    let primary_window = presenters
+        .primary_window
+        .ok_or_else(|| "Android Vulkan presenter has no primary window".to_owned())?;
+    update_android_presenter(&mut presenters.primary, Some(primary_window), true)?;
     if let Some(window) = presenters.second_window {
-        match create_android_presenter(window) {
-            Ok(presenter) => presenters.second = Some(presenter),
+        match update_android_presenter(&mut presenters.second, Some(window), true) {
+            Ok(()) => {}
             Err(error) => {
                 log::warn!("the companion Vulkan presenter is unavailable: {error}");
-                presenters.second = None;
             }
         }
     }
@@ -225,14 +254,23 @@ fn present_android_vulkan(
         std::sync::atomic::Ordering::Relaxed,
     );
     let mut presenters = lock_result.map_err(|_| "Android Vulkan presenter lock is poisoned".to_owned())?;
-    if presenters.primary.is_none() {
+    let Some(primary) = presenters.primary.as_ref() else {
         return Err("Android Vulkan primary presenter is not initialized".into());
+    };
+    if !primary.surface_attached() {
+        return Ok(false);
     }
     let layout = gles::layout_size();
     let primary_size = presenters.primary_window.map(|(_, size)| size).unwrap_or((1, 1));
     let fit = LayoutFit::new(layout, primary_size);
-    let second_size = presenters.second_window.map(|(_, size)| size);
-    let has_second = presenters.second.is_some();
+    let second_size = presenters.second_window.and_then(|(_, size)| {
+        presenters
+            .second
+            .as_ref()
+            .filter(|presenter| presenter.surface_attached())
+            .map(|_| size)
+    });
+    let has_second = second_size.is_some();
     let shows_top = presenters.second_shows_top;
     let stretched = presenters.second_stretched;
     let secondary_index = if shows_top { 0 } else { 1 };
