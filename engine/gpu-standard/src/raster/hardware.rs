@@ -5227,6 +5227,10 @@ impl Hardware {
         Ok(self.batch.checked_sub(1))
     }
 
+    pub(crate) fn submission_count(&self) -> u64 {
+        self.batch
+    }
+
     pub(crate) fn completion(&self) -> crate::GpuCompletion {
         self.completion.completion.clone()
     }

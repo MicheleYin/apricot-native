@@ -1238,6 +1238,7 @@ impl System {
             // console's, which the title shares with the GPU as on hardware
             let (success, vulkan, guards_ok, batch) = unsafe {
                 let mut guest = GuestMemory { linear_base, memory: &mut *memory, writes: 0 };
+                let submissions_before = (*gpu).submission_count();
                 let work_started = std::time::Instant::now();
                 let work_cpu_started = thread_cpu_time();
                 (work.0)(&mut *gpu, &mut *renderer, &mut guest);
@@ -1313,6 +1314,10 @@ impl System {
                 };
                 if !guards_ok {
                     guest.memory.clear_guards();
+                }
+                if vulkan {
+                    let submissions = (*gpu).submission_count().saturating_sub(submissions_before);
+                    VULKAN_ASYNC_SUBMITS.fetch_add(submissions, Ordering::Relaxed);
                 }
                 (submitted && flushed, vulkan, guards_ok, batch)
             };
@@ -2210,6 +2215,8 @@ pub static VULKAN_ASYNC_WORK_CPU_US: AtomicU64 = AtomicU64::new(0);
 pub static VULKAN_ASYNC_SUBMIT_US: AtomicU64 = AtomicU64::new(0);
 /// CPU-thread time spent inside Vulkan submission calls on the GPU worker.
 pub static VULKAN_ASYNC_SUBMIT_CPU_US: AtomicU64 = AtomicU64::new(0);
+/// successful native Vulkan queue submissions made while executing async GPU jobs.
+pub static VULKAN_ASYNC_SUBMITS: AtomicU64 = AtomicU64::new(0);
 /// time the completion worker spent waiting for submitted GPU batches.
 pub static VULKAN_ASYNC_WAIT_US: AtomicU64 = AtomicU64::new(0);
 /// time spent on synchronous GPU drains for protected-memory fallback.

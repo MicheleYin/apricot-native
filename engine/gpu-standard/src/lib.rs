@@ -853,6 +853,15 @@ impl Gpu {
         Ok(None)
     }
 
+    /// number of successful Vulkan queue submissions made by the hardware renderer.
+    pub fn submission_count(&self) -> u64 {
+        #[cfg(feature = "vulkan")]
+        if let Some(hardware) = self.resources.hardware.as_ref() {
+            return hardware.submission_count();
+        }
+        0
+    }
+
     #[cfg(feature = "vulkan")]
     pub fn completion(&self) -> Option<GpuCompletion> {
         self.resources
