@@ -121,6 +121,9 @@ pub fn set_android_window(
     let value = (!window.is_null()).then_some((window as usize, (size.0.max(1), size.1.max(1))));
     let changed = slot.map(|old| old.0) != value.map(|new| new.0);
     *slot = value;
+    if !second && !window.is_null() && size.0 > 0 && size.1 > 0 {
+        gles::set_panel_size((size.0 as i32, size.1 as i32));
+    }
 
     if !presenters.active {
         return Ok(());
@@ -187,33 +190,61 @@ struct PixelFrame {
     height: u32,
 }
 
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", test))]
 #[derive(Clone, Copy)]
 struct LayoutFit {
-    scale: f32,
+    scale_x: f32,
+    scale_y: f32,
     left: f32,
     top: f32,
 }
 
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", test))]
 impl LayoutFit {
     fn new(layout: (u32, u32), output: (u32, u32)) -> Self {
         let scale = (output.0 as f32 / layout.0.max(1) as f32).min(output.1 as f32 / layout.1.max(1) as f32);
         Self {
-            scale,
+            scale_x: scale,
+            scale_y: scale,
             left: (output.0 as f32 - layout.0 as f32 * scale) / 2.0,
             top: (output.1 as f32 - layout.1 as f32 * scale) / 2.0,
         }
     }
 
+    fn fill(layout: (u32, u32), output: (u32, u32)) -> Self {
+        Self {
+            scale_x: output.0 as f32 / layout.0.max(1) as f32,
+            scale_y: output.1 as f32 / layout.1.max(1) as f32,
+            left: 0.0,
+            top: 0.0,
+        }
+    }
+
     fn point(self, x: f32, y: f32) -> (f32, f32) {
-        (self.left + x * self.scale, self.top + y * self.scale)
+        (self.left + x * self.scale_x, self.top + y * self.scale_y)
     }
 
     fn area(self, [x, y, width, height]: [i32; 4]) -> [i32; 4] {
         let (left, top) = self.point(x as f32, y as f32);
         let (right, bottom) = self.point((x + width) as f32, (y + height) as f32);
         [left.round() as i32, top.round() as i32, (right - left).round() as i32, (bottom - top).round() as i32]
+    }
+}
+
+#[cfg(test)]
+mod layout_fit_tests {
+    use super::LayoutFit;
+
+    #[test]
+    fn contain_preserves_screen_shape_and_centers_it() {
+        let fit = LayoutFit::new((400, 240), (640, 480));
+        assert_eq!(fit.area([0, 0, 400, 240]), [0, 48, 640, 384]);
+    }
+
+    #[test]
+    fn fill_stretches_both_axes_to_the_output() {
+        let fit = LayoutFit::fill((400, 240), (640, 480));
+        assert_eq!(fit.area([0, 0, 400, 240]), [0, 0, 640, 480]);
     }
 }
 
@@ -306,7 +337,12 @@ fn present_android_vulkan(
         append_overlay(&mut primary_overlay, overlay, |x, y| transform(x, y), primary_size);
     }
     if let Some((x, y)) = cursor.filter(|_| !has_second || shows_top) {
-        append_cursor(&mut primary_overlay, fit.point(x as f32, y as f32), fit.scale, primary_size);
+        append_cursor(
+            &mut primary_overlay,
+            fit.point(x as f32, y as f32),
+            (fit.scale_x, fit.scale_y),
+            primary_size,
+        );
     }
 
     let top = pixel_image(frames[0].as_ref(), gpu_images[0]);
@@ -343,11 +379,20 @@ fn present_android_vulkan(
     if let (Some(second), Some(second_size)) = (presenters.second.as_mut(), second_size) {
         let source = frames[secondary_index].as_ref();
         let image = pixel_image(source, None);
+        let source_size = source
+            .map(|frame| (frame.width, frame.height))
+            .unwrap_or(if secondary_index == 0 { (400, 240) } else { (320, 240) });
+        let screen_fit = if stretched {
+            LayoutFit::fill(source_size, second_size)
+        } else {
+            LayoutFit::new(source_size, second_size)
+        };
+        let screen_area = screen_fit.area([0, 0, source_size.0 as i32, source_size.1 as i32]);
         let mut second_overlay = vulkan::Overlay::default();
         if !shows_top {
             for overlay in overlays.iter().filter(|overlay| overlay.bottom) {
                 let fit = if stretched {
-                    LayoutFit { scale: second_size.0 as f32 / 640.0, left: 0.0, top: 0.0 }
+                    LayoutFit::fill((640, 480), second_size)
                 } else {
                     LayoutFit::new((640, 480), second_size)
                 };
@@ -355,7 +400,12 @@ fn present_android_vulkan(
             }
             if let Some((x, y)) = cursor {
                 let fit = LayoutFit::new((320, 240), second_size);
-                append_cursor(&mut second_overlay, fit.point(x as f32, y as f32), fit.scale, second_size);
+                append_cursor(
+                    &mut second_overlay,
+                    fit.point(x as f32, y as f32),
+                    (fit.scale_x, fit.scale_y),
+                    second_size,
+                );
             }
         }
         vulkan::Presenter::set_scaling(
@@ -368,7 +418,15 @@ fn present_android_vulkan(
             image,
             pixel_image(None, None),
             &second_overlay,
-            [Some(vulkan::Viewport { x: 0.0, y: 0.0, width: second_size.0 as f32, height: second_size.1 as f32 }), None],
+            [
+                Some(vulkan::Viewport {
+                    x: screen_area[0] as f32,
+                    y: screen_area[1] as f32,
+                    width: screen_area[2] as f32,
+                    height: screen_area[3] as f32,
+                }),
+                None,
+            ],
         );
         crate::PRESENT_VULKAN_COMPANION_US.fetch_add(
             companion_started.elapsed().as_micros() as u64,
@@ -439,7 +497,12 @@ fn append_overlay(
 }
 
 #[cfg(target_os = "android")]
-fn append_cursor(target: &mut vulkan::Overlay, (x, y): (f32, f32), scale: f32, output: (u32, u32)) {
+fn append_cursor(
+    target: &mut vulkan::Overlay,
+    (x, y): (f32, f32),
+    (scale_x, scale_y): (f32, f32),
+    output: (u32, u32),
+) {
     const CURSOR_TEXTURE: u64 = u64::MAX;
     target.textures.push(vulkan::OverlayTexture {
         id: CURSOR_TEXTURE,
@@ -449,14 +512,14 @@ fn append_cursor(target: &mut vulkan::Overlay, (x, y): (f32, f32), scale: f32, o
         linear: false,
     });
     for (size, color) in [(7.0, [0, 0, 0, 255]), (5.0, [255, 255, 255, 255])] {
-        let size = (size * scale).round().max(1.0);
-        let left = (x - size / 2.0).round();
-        let top = (y - size / 2.0).round();
+        let (width, height) = ((size * scale_x).round().max(1.0), (size * scale_y).round().max(1.0));
+        let left = (x - width / 2.0).round();
+        let top = (y - height / 2.0).round();
         let vertices = [
             [left, top],
-            [left + size, top],
-            [left + size, top + size],
-            [left, top + size],
+            [left + width, top],
+            [left + width, top + height],
+            [left, top + height],
         ].map(|position| vulkan::OverlayVertex { position, uv: [0.0, 0.0], color }).to_vec();
         target.meshes.push(vulkan::OverlayMesh {
             texture: CURSOR_TEXTURE,
