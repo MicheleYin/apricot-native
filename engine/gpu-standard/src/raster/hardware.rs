@@ -84,6 +84,8 @@ const HEAP_FLUSH: u64 = HEAP_SIZE - (8 << 20);
 /// how many arrays get looked out for, past that the ones seen once go (titles put what they write each frame
 /// somewhere else each time), and past half of it in the heap it starts over
 const MOST_ARRAYS: usize = 1 << 14;
+const POOL_BLOCK: u64 = 64 << 20;
+const UPLOAD_BYTES: u64 = 8 << 20;
 
 /// a vertex is six vectors, position, color, texture coords 0 and 1, coord 2 w/ the mapped depth, the quaternion and the view vector
 const VERTEX_SIZE: usize = 24 * 4;
@@ -417,6 +419,62 @@ struct Image {
     image: vk::Image,
     memory: vk::DeviceMemory,
     view: vk::ImageView,
+    pooled: Option<(u64, u64)>,
+}
+
+struct HeapBlock {
+    memory: vk::DeviceMemory,
+    kind: u32,
+    size: u64,
+    free: Vec<(u64, u64)>,
+}
+
+struct Copying {
+    staging: Buffer,
+    done: Arc<AtomicBool>,
+    picture: Arc<crate::pack::Picture>,
+    used: u64,
+}
+
+fn carve(free: &mut Vec<(u64, u64)>, size: u64, align: u64) -> Option<u64> {
+    let align = align.max(1);
+    for index in 0..free.len() {
+        let (at, len) = free[index];
+        let remainder = at % align;
+        let start = if remainder == 0 { at } else { at.checked_add(align - remainder)? };
+        let end = start.checked_add(size)?;
+        let range_end = at.checked_add(len)?;
+        if end > range_end {
+            continue;
+        }
+        free.remove(index);
+        let mut insert_at = index;
+        if at < start {
+            free.insert(insert_at, (at, start - at));
+            insert_at += 1;
+        }
+        if end < range_end {
+            free.insert(insert_at, (end, range_end - end));
+        }
+        return Some(start);
+    }
+    None
+}
+
+fn uncarve(free: &mut Vec<(u64, u64)>, at: u64, size: u64) {
+    let mut start = at;
+    let mut end = at + size;
+    let mut index = free.partition_point(|&(from, _)| from < start);
+    if index > 0 && free[index - 1].0 + free[index - 1].1 == start {
+        index -= 1;
+        start = free[index].0;
+        free.remove(index);
+    }
+    if index < free.len() && end == free[index].0 {
+        end = free[index].0 + free[index].1;
+        free.remove(index);
+    }
+    free.insert(index, (start, end - start));
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1271,6 +1329,14 @@ impl Filtering {
 const REPLACING_TIME: std::time::Duration = std::time::Duration::from_millis(2);
 const REPLACING_BYTES: u64 = 64 << 20;
 
+fn replacement_fits(spent: std::time::Duration, uploaded: u64, _bytes: u64) -> bool {
+    spent < REPLACING_TIME && uploaded < REPLACING_BYTES
+}
+
+fn upload_fits(spent: std::time::Duration, uploaded: u64, bytes: u64, deferred: bool) -> bool {
+    spent < REPLACING_TIME && (bytes <= UPLOAD_BYTES.saturating_sub(uploaded) || (uploaded == 0 && deferred))
+}
+
 /// pictures up to this size get staged in the ring instead of a buffer of their own, which takes a while to make
 const RING_PICTURE: u64 = 4 << 20;
 
@@ -1848,6 +1914,7 @@ pub struct Hardware {
     heap: Buffer,
     heap_used: u64,
     arrays: QuickMap<u64, Seen>,
+    kept_arrays: bool,
     /// what the command buffer was last set to draw with
     set: Set,
     /// what each binding of the draws' descriptor set was last pushed w/ in the command buffer,
@@ -1872,6 +1939,13 @@ pub struct Hardware {
     replacing: (std::time::Duration, u64),
     /// the buffers they were uploaded from, by batch, freed once it's done
     staged: Vec<(u64, Buffer)>,
+    pooled_uploads: bool,
+    upload_size_budget: bool,
+    threaded_picture_copy: bool,
+    picture_heap: std::cell::RefCell<Vec<HeapBlock>>,
+    spare: Vec<Buffer>,
+    copying: HashMap<u64, Copying>,
+    deferred: HashSet<u64>,
     /// pictures asked for and not uploaded yet, by hash, w/ the batch they were last asked for in
     waiting: HashMap<u64, (Arc<Material>, u64)>,
     /// the batch pictures are read and uploaded again from, after the GPU
@@ -2158,7 +2232,7 @@ impl Hardware {
                 ring: unmade(),
                 in_flight: VecDeque::with_capacity(IN_FLIGHT),
                 free: spares.into_iter().map(|(commands, fence)| Frame { commands, fence, ring: unmade(), pending: None }).collect(),
-                blank: Image { image: vk::Image::null(), memory: vk::DeviceMemory::null(), view: vk::ImageView::null() },
+                blank: Image { image: vk::Image::null(), memory: vk::DeviceMemory::null(), view: vk::ImageView::null(), pooled: None },
                 _shared: shared,
                 direct,
                 device,
@@ -2210,6 +2284,7 @@ impl Hardware {
                 heap: unmade(),
                 heap_used: 0,
                 arrays: QuickMap::default(),
+                kept_arrays: crate::raster::switch_enabled(std::env::var("ZAKURO_KEPT_ARRAYS").ok().as_deref(), true),
                 set: Set::default(),
                 pushed: [None; BINDINGS],
                 readback: None,
@@ -2231,6 +2306,13 @@ impl Hardware {
                 replaced_most: (properties.limits.max_memory_allocation_count / 2).min(4096) as usize,
                 replacing: (std::time::Duration::ZERO, 0),
                 staged: Vec::new(),
+                pooled_uploads: crate::raster::switch_enabled(std::env::var("ZAKURO_VK_POOLED_UPLOADS").ok().as_deref(), false),
+                upload_size_budget: crate::raster::switch_enabled(std::env::var("ZAKURO_VK_UPLOAD_SIZE_BUDGET").ok().as_deref(), false),
+                threaded_picture_copy: crate::raster::switch_enabled(std::env::var("ZAKURO_VK_THREADED_PICTURE_COPY").ok().as_deref(), false),
+                picture_heap: std::cell::RefCell::new(Vec::new()),
+                spare: Vec::new(),
+                copying: HashMap::new(),
+                deferred: HashSet::new(),
                 waiting: HashMap::new(),
                 replacing_from: 0,
                 max_image_size: properties.limits.max_image_dimension2_d,
@@ -2418,7 +2500,63 @@ impl Hardware {
         usage: vk::ImageUsageFlags,
         aspect: vk::ImageAspectFlags,
     ) -> Result<Image, String> {
-        // safe bc it's plain object creation on our device, plus a barrier into the command buffer being recorded
+        self.image_in(width, height, levels, format, usage, aspect, false)
+    }
+
+    fn image_memory(&self, requirements: vk::MemoryRequirements) -> Result<(vk::DeviceMemory, u64, bool), String> {
+        let flags = vk::MemoryPropertyFlags::DEVICE_LOCAL;
+        let types = &self.memory_types.memory_types[..self.memory_types.memory_type_count as usize];
+        let kind = types
+            .iter()
+            .enumerate()
+            .position(|(i, ty)| requirements.memory_type_bits & (1 << i) != 0 && ty.property_flags.contains(flags));
+        let (Some(kind), true) = (kind, requirements.size <= POOL_BLOCK) else {
+            return self.allocate(requirements, flags).map(|(memory, _)| (memory, 0, false));
+        };
+        let mut heap = self.picture_heap.borrow_mut();
+        for block in heap.iter_mut().filter(|block| block.kind == kind as u32) {
+            if let Some(at) = carve(&mut block.free, requirements.size, requirements.alignment) {
+                return Ok((block.memory, at, true));
+            }
+        }
+        let made = unsafe {
+            self.device.allocate_memory(&vk::MemoryAllocateInfo::default().allocation_size(POOL_BLOCK).memory_type_index(kind as u32), None)
+        };
+        let Ok(memory) = made else {
+            drop(heap);
+            return self.allocate(requirements, flags).map(|(memory, _)| (memory, 0, false));
+        };
+        let mut block = HeapBlock { memory, kind: kind as u32, size: POOL_BLOCK, free: vec![(0, POOL_BLOCK)] };
+        let Some(at) = carve(&mut block.free, requirements.size, requirements.alignment) else {
+            unsafe { self.device.free_memory(memory, None) };
+            drop(heap);
+            return self.allocate(requirements, flags).map(|(memory, _)| (memory, 0, false));
+        };
+        heap.push(block);
+        Ok((memory, at, true))
+    }
+
+    fn pool_free(&self, memory: vk::DeviceMemory, at: u64, size: u64) {
+        let mut heap = self.picture_heap.borrow_mut();
+        let Some(index) = heap.iter().position(|block| block.memory == memory) else { return };
+        uncarve(&mut heap[index].free, at, size);
+        if heap.len() > 1 && heap[index].free == [(0, heap[index].size)] {
+            unsafe { self.device.free_memory(memory, None) };
+            heap.remove(index);
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn image_in(
+        &self,
+        width: u32,
+        height: u32,
+        levels: u32,
+        format: vk::Format,
+        usage: vk::ImageUsageFlags,
+        aspect: vk::ImageAspectFlags,
+        pooled: bool,
+    ) -> Result<Image, String> {
         unsafe {
             let image = self
                 .device
@@ -2438,16 +2576,21 @@ impl Hardware {
                 )
                 .map_err(vk_error("create an image"))?;
             let requirements = self.device.get_image_memory_requirements(image);
-            // what was made goes again when a later step fails
-            let memory = match self.allocate(requirements, vk::MemoryPropertyFlags::DEVICE_LOCAL) {
-                Ok((memory, _)) => memory,
+            let made = if pooled {
+                self.image_memory(requirements)
+            } else {
+                self.allocate(requirements, vk::MemoryPropertyFlags::DEVICE_LOCAL).map(|(memory, _)| (memory, 0, false))
+            };
+            let (memory, at, carved) = match made {
+                Ok(made) => made,
                 Err(error) => {
                     self.device.destroy_image(image, None);
                     return Err(error);
                 }
             };
+            let pooled = carved.then_some((at, requirements.size));
             let range = vk::ImageSubresourceRange::default().aspect_mask(aspect).level_count(levels).layer_count(1);
-            let view = self.device.bind_image_memory(image, memory, 0).map_err(vk_error("bind image memory")).and_then(|()| {
+            let view = self.device.bind_image_memory(image, memory, at).map_err(vk_error("bind image memory")).and_then(|()| {
                 self.device
                     .create_image_view(
                         &vk::ImageViewCreateInfo::default()
@@ -2463,7 +2606,10 @@ impl Hardware {
                 Ok(view) => view,
                 Err(error) => {
                     self.device.destroy_image(image, None);
-                    self.device.free_memory(memory, None);
+                    match pooled {
+                        Some((at, size)) => self.pool_free(memory, at, size),
+                        None => self.device.free_memory(memory, None),
+                    }
                     return Err(error);
                 }
             };
@@ -2476,7 +2622,7 @@ impl Hardware {
                 .image(image)
                 .subresource_range(range)];
             self.device.cmd_pipeline_barrier2(self.commands, &vk::DependencyInfo::default().image_memory_barriers(&barrier));
-            Ok(Image { image, memory, view })
+            Ok(Image { image, memory, view, pooled })
         }
     }
 
@@ -2485,7 +2631,10 @@ impl Hardware {
         unsafe {
             self.device.destroy_image_view(image.view, None);
             self.device.destroy_image(image.image, None);
-            self.device.free_memory(image.memory, None);
+            match image.pooled {
+                Some((at, size)) => self.pool_free(image.memory, at, size),
+                None => self.device.free_memory(image.memory, None),
+            }
         }
     }
 
@@ -3305,12 +3454,49 @@ impl Hardware {
             return None;
         }
         let (spent, uploaded) = self.replacing;
-        if spent >= REPLACING_TIME || uploaded >= REPLACING_BYTES || self.replaced_bytes + bytes > self.replaced_budget {
-            return None;
+        let mut copied = None;
+        if let Some(copy) = self.copying.get_mut(&hash) {
+            copy.used = batch;
+            if !copy.done.load(Ordering::Acquire) {
+                return None;
+            }
+            copied = self.copying.remove(&hash);
         }
+        let picture = copied.as_ref().map_or(picture, |copy| copy.picture.clone());
+        if copied.is_none() {
+            let fits = if self.upload_size_budget {
+                upload_fits(spent, uploaded, bytes, self.deferred.contains(&hash))
+            } else {
+                replacement_fits(spent, uploaded, bytes)
+            };
+            if !fits {
+                if self.upload_size_budget && spent < REPLACING_TIME {
+                    self.deferred.insert(hash);
+                }
+                return None;
+            }
+            if self.replaced_bytes + bytes > self.replaced_budget {
+                return None;
+            }
+            if self.threaded_picture_copy && bytes > RING_PICTURE {
+                match self.start_copy(&picture) {
+                    Ok((staging, done)) => {
+                        self.copying.insert(hash, Copying { staging, done, picture: picture.clone(), used: batch });
+                        self.replacing = (spent, uploaded + bytes);
+                    }
+                    Err(error) => {
+                        log::warn!("a texture pack picture can't go on the GPU yet, {error}");
+                        self.replacing_from = batch + REPLACING_PAUSE;
+                    }
+                }
+                return None;
+            }
+        }
+        self.deferred.remove(&hash);
+        let charged = if copied.is_some() { 0 } else { bytes };
         let start = std::time::Instant::now();
-        let image = self.upload_picture(&picture);
-        self.replacing = (spent + start.elapsed(), uploaded + bytes);
+        let image = self.upload_picture(&picture, copied.map(|copy| copy.staging));
+        self.replacing = (spent + start.elapsed(), uploaded + charged);
         match image {
             Ok(image) => {
                 // the GPU's copy is the one kept, read again if it goes
@@ -3333,28 +3519,30 @@ impl Hardware {
 
     /// uploads a picture and its smaller sizes, thru the ring when there's room,
     /// otherwise thru a buffer of its own, since one can be bigger than the ring
-    fn upload_picture(&mut self, picture: &crate::pack::Picture) -> Result<Image, String> {
+    fn upload_picture(&mut self, picture: &crate::pack::Picture, copied: Option<Buffer>) -> Result<Image, String> {
         let (width, height) = (picture.width, picture.height);
         self.mark(Work::Upload, false);
         self.end_rendering();
         let size = picture.texels.len() as u64;
-        let (source, start, staging) = if size <= RING_PICTURE && self.used + size <= RING_FLUSH {
+        let (source, start, staging) = if let Some(copied) = copied {
+            (copied.buffer, 0, Some(copied))
+        } else if size <= RING_PICTURE && self.used + size <= RING_FLUSH {
             let offset = self.stage(size, 16)?;
             self.ring(offset, size).copy_from_slice(&picture.texels);
             (self.ring.buffer, offset, None)
         } else {
-            let staging = self.buffer(size, vk::BufferUsageFlags::TRANSFER_SRC, false)?;
+            let staging = self.staging(size)?;
             // safe bc the buffer is mapped for its whole size, the picture's
             unsafe { std::ptr::copy_nonoverlapping(picture.texels.as_ptr(), staging.mapped, picture.texels.len()) };
             (staging.buffer, 0, Some(staging))
         };
         let usage = vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST;
         let levels = picture.levels.len() as u32;
-        let image = match self.image_levels(width, height, levels, COLOR_FORMAT, usage, vk::ImageAspectFlags::COLOR) {
+        let image = match self.image_in(width, height, levels, COLOR_FORMAT, usage, vk::ImageAspectFlags::COLOR, self.pooled_uploads) {
             Ok(image) => image,
             Err(error) => {
                 if let Some(staging) = staging {
-                    self.destroy_buffer(&staging);
+                    self.keep_staging(staging);
                 }
                 return Err(error);
             }
@@ -3382,6 +3570,42 @@ impl Hardware {
             self.staged.push((self.batch, staging));
         }
         Ok(image)
+    }
+
+    fn staging(&mut self, size: u64) -> Result<Buffer, String> {
+        if !self.pooled_uploads {
+            return self.buffer(size, vk::BufferUsageFlags::TRANSFER_SRC, false);
+        }
+        let best = self
+            .spare
+            .iter()
+            .enumerate()
+            .filter(|(_, spare)| spare.size >= size)
+            .min_by_key(|(_, spare)| spare.size)
+            .map(|(index, _)| index);
+        if let Some(best) = best {
+            return Ok(self.spare.swap_remove(best));
+        }
+        self.buffer(size.next_power_of_two().max(8 << 20), vk::BufferUsageFlags::TRANSFER_SRC, false)
+    }
+
+    fn keep_staging(&mut self, buffer: Buffer) {
+        if self.pooled_uploads && buffer.size >= RING_PICTURE && self.spare.len() < 3 {
+            self.spare.push(buffer);
+        } else {
+            self.destroy_buffer(&buffer);
+        }
+    }
+
+    fn start_copy(&mut self, picture: &Arc<crate::pack::Picture>) -> Result<(Buffer, Arc<AtomicBool>), String> {
+        let staging = self.staging(picture.texels.len() as u64)?;
+        let done = Arc::new(AtomicBool::new(false));
+        let (picture, flag, to) = (picture.clone(), done.clone(), staging.mapped as usize);
+        rayon::spawn(move || {
+            unsafe { std::ptr::copy_nonoverlapping(picture.texels.as_ptr(), to as *mut u8, picture.texels.len()) };
+            flag.store(true, Ordering::Release);
+        });
+        Ok((staging, done))
     }
 
     fn destroy_buffer(&self, buffer: &Buffer) {
@@ -4349,6 +4573,9 @@ impl Hardware {
     /// which later batches read it from while memory has nothing written over it (like most of a title's models),
     /// and the ring takes the ones a title writes each frame
     fn kept<M: GpuMemory>(&mut self, memory: &mut M, raw: &RawInputs) -> Option<[u32; 12]> {
+        if !self.kept_arrays {
+            return None;
+        }
         let mut starts = [0u32; 12];
         let mut kept = true;
         for (start, &(addr, len)) in starts.iter_mut().zip(&raw.arrays) {
@@ -6111,6 +6338,18 @@ impl Hardware {
             }
             wanted
         });
+        let copying: Vec<u64> = self
+            .copying
+            .iter()
+            .filter(|(_, copy)| batch.saturating_sub(copy.used) > WAITING_IDLE && copy.done.load(Ordering::Acquire))
+            .map(|(&hash, _)| hash)
+            .collect();
+        for hash in copying {
+            if let Some(copy) = self.copying.remove(&hash) {
+                self.keep_staging(copy.staging);
+            }
+        }
+        self.deferred.retain(|hash| self.waiting.contains_key(hash));
         if !self.crowded() {
             return;
         }
@@ -6198,7 +6437,7 @@ impl Hardware {
             let (done, waiting) = std::mem::take(&mut self.staged).into_iter().partition(|&(staged, _)| staged <= batch);
             self.staged = waiting;
             for (_, buffer) in done {
-                self.destroy_buffer(&buffer);
+                self.keep_staging(buffer);
             }
         }
         // pictures for screens get read out b4 a later batch can draw over them
@@ -6479,6 +6718,11 @@ impl Drop for Hardware {
         for made in self.compiler.finish() {
             self.take(made);
         }
+        for copy in self.copying.values() {
+            while !copy.done.load(Ordering::Acquire) {
+                thread::yield_now();
+            }
+        }
         // safe bc this waits for the GPU b4 anything it uses goes
         unsafe {
             let _ = self.device.device_wait_idle();
@@ -6503,6 +6747,12 @@ impl Drop for Hardware {
             for (_, buffer) in &self.staged {
                 self.destroy_buffer(buffer);
             }
+            for buffer in &self.spare {
+                self.destroy_buffer(buffer);
+            }
+            for copy in self.copying.values() {
+                self.destroy_buffer(&copy.staging);
+            }
             for surface in &self.surfaces {
                 self.destroy_image(&surface.image);
                 let uprights = [&surface.upright, &surface.twin_upright].into_iter().flatten().map(|upright| &upright.image);
@@ -6517,6 +6767,9 @@ impl Drop for Hardware {
             for buffer in buffers.chain(captures) {
                 self.device.destroy_buffer(buffer.buffer, None);
                 self.device.free_memory(buffer.memory, None);
+            }
+            for block in self.picture_heap.get_mut().drain(..) {
+                self.device.free_memory(block.memory, None);
             }
             for compute in [&self.transfer, &self.depth, &self.upright, &self.upright_image].into_iter().flatten() {
                 self.device.destroy_pipeline(compute.pipeline, None);
@@ -6822,6 +7075,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn texture_pack_upload_budget_defers_oversized_pictures_once() {
+        let spent = std::time::Duration::from_millis(1);
+        assert!(upload_fits(spent, 0, UPLOAD_BYTES, false));
+        assert!(!upload_fits(spent, 1, UPLOAD_BYTES, true));
+        assert!(!upload_fits(spent, 0, UPLOAD_BYTES + 1, false));
+        assert!(upload_fits(spent, 0, UPLOAD_BYTES + 1, true));
+        assert!(!upload_fits(REPLACING_TIME, 0, 1, true));
+        assert!(replacement_fits(spent, REPLACING_BYTES - 16, 16));
+        assert!(replacement_fits(spent, REPLACING_BYTES - 16, 17));
+        assert!(!replacement_fits(spent, REPLACING_BYTES, 1));
+        assert!(!replacement_fits(REPLACING_TIME, 0, 1));
+    }
+
+    #[test]
+    fn image_pool_ranges_split_align_and_rejoin() {
+        let mut free = vec![(10, 90)];
+        assert_eq!(carve(&mut free, 20, 16), Some(16));
+        assert_eq!(free, [(10, 6), (36, 64)]);
+        uncarve(&mut free, 16, 20);
+        assert_eq!(free, [(10, 90)]);
+    }
+
+    #[test]
     fn pipeline_cache_file_is_scoped_to_driver_uuid() {
         let base = std::path::Path::new("/cache/pipelines/123.bin");
         let first = driver_pipeline_cache_path(base, &[1, 2]);
@@ -6953,7 +7229,7 @@ mod tests {
         let kinds = [Kind::Color(ColorFormat::Rgba8), Kind::Color(ColorFormat::Rgb8), Kind::Color(ColorFormat::Rgb565), Kind::Depth(2), Kind::Depth(3), Kind::Depth(4)];
         for kind in kinds {
             let (width, height) = (16, 24);
-            let nothing = Image { image: vk::Image::null(), memory: vk::DeviceMemory::null(), view: vk::ImageView::null() };
+            let nothing = Image { image: vk::Image::null(), memory: vk::DeviceMemory::null(), view: vk::ImageView::null(), pooled: None };
             let mut surface = Surface {
                 image: nothing,
                 addr: 0,

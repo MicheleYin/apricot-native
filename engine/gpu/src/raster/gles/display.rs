@@ -266,7 +266,7 @@ pub(super) unsafe fn follow_window(egl: &Egl, wanted: *mut c_void) -> bool {
         log::warn!("could not show the screens in the new window, 0x{:X}", egl.egl.GetError());
         return false;
     }
-    egl.egl.SwapInterval(egl.display, 1);
+    egl.egl.SwapInterval(egl.display, main_swap_interval());
     egl.surface.store(surface as *mut c_void, std::sync::atomic::Ordering::Release);
     WINDOW_IN_USE.store(wanted, std::sync::atomic::Ordering::Release);
     log::info!("the screens went to a new window");
@@ -1413,6 +1413,17 @@ thread_local! {
     pub(super) static PANEL: std::cell::RefCell<Option<Panel>> = const { std::cell::RefCell::new(None) };
 }
 
+fn main_swap_interval() -> i32 {
+    match std::env::var("ZAKURO_VSYNC").as_deref() {
+        Ok("off") => 0,
+        Ok("on" | "auto") | Err(_) => 1,
+        Ok(value) => {
+            log::warn!("unknown VSync mode {value:?}, using EGL interval 1");
+            1
+        }
+    }
+}
+
 pub(super) struct Egl {
     pub(super) libraries: (libloading::Library, Option<libloading::Library>),
     pub(super) egl: egl::Egl,
@@ -1691,7 +1702,14 @@ impl Egl {
             } else {
                 window.as_ptr() as glutin_egl_sys::EGLNativeWindowType
             };
-            let (egl, gl) = Egl::on_window((library, gles), loaded, display, config, native, 1)?;
+            let (egl, gl) = Egl::on_window(
+                (library, gles),
+                loaded,
+                display,
+                config,
+                native,
+                main_swap_interval(),
+            )?;
             Ok((egl, gl, window))
         }
     }

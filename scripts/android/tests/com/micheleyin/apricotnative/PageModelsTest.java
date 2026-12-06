@@ -47,6 +47,8 @@ public final class PageModelsTest {
         setting(sections, "advanced", "advanced:frame_skip", "2", "0", "1", "2", "3");
         setting(sections, "advanced", "advanced:skip_bottom", "true", "false", "true");
         setting(sections, "advanced", "advanced:fast", "false", "false", "true");
+        setting(sections, "advanced", "advanced:shade_ahead", "true", "false", "true");
+        setting(sections, "advanced", "advanced:kept_arrays", "true", "false", "true");
         check(item(sections, "advanced", "advanced:skip_bottom").description.toLowerCase()
                         .contains("flicker"),
                 "Advanced Bottom screen skipping has a concrete help blurb");
@@ -61,9 +63,13 @@ public final class PageModelsTest {
                 "Reset advanced defaults is enabled when a global override exists");
         check(itemIds(sections, "performance").equals(Arrays.asList(
                 "gpu_backend", "gpu_driver", "install-gpu-driver", "remove-gpu-driver",
-                "frame_cap", "power", "interpolate_to", "show_performance",
-                "show_building", "show_saving")),
-                "Performance exposes GPU backend/driver rows and supported serialized settings");
+                "vsync", "short_vsync_queue", "picture_effect", "effect_strength",
+                "import-picture-shader", "frame_cap", "power", "interpolate_to",
+                "show_performance", "show_building", "show_saving")),
+                "Performance exposes GPU/pacing/effect controls and serialized settings");
+        setting(sections, "performance", "vsync", "auto", "auto", "on", "off");
+        setting(sections, "performance", "picture_effect", "none", "none", "sharpen",
+                "vivid", "scanlines", "smooth", "custom");
         check(itemIds(sections, "controls").equals(Arrays.asList(
                 "touch_speed", "cursor", "buttons", "left_stick", "dpad", "right_stick",
                 "reverse_tilt_x", "reverse_tilt_y", "touch-controls", "panel-pad",

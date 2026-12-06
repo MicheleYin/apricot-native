@@ -92,7 +92,7 @@ const ON_OFF: [&str; 2] = ["Off", "On"];
 
 /// Advanced toggles: catalog key (see `settings_help`), label, setter, Off/On labels.
 #[allow(clippy::type_complexity)]
-const TOGGLES: [(&str, &str, fn(&mut Advanced) -> &mut bool, [&str; 2]); 35] = [
+const TOGGLES: [(&str, &str, fn(&mut Advanced) -> &mut bool, [&str; 2]); 40] = [
     ("skip_bottom", "Bottom screen skipping", |a| &mut a.skip_bottom, ON_OFF),
     ("fast", "Speed hacks", |a| &mut a.fast, ON_OFF),
     ("quick_checks", "Quick surface checks", |a| &mut a.quick_checks, ON_OFF),
@@ -119,6 +119,11 @@ const TOGGLES: [(&str, &str, fn(&mut Advanced) -> &mut bool, [&str; 2]); 35] = [
     ("recompiled", "CPU", |a| &mut a.recompiled, ["Interpreter", "Recompiled"]),
     ("exact_events", "Exact event timing", |a| &mut a.exact_events, ON_OFF),
     ("prewarm", "Shader prewarm", |a| &mut a.prewarm, ON_OFF),
+    ("pooled_uploads", "Pooled Vulkan uploads", |a| &mut a.pooled_uploads, ON_OFF),
+    ("upload_size_budget", "Picture upload budget", |a| &mut a.upload_size_budget, ON_OFF),
+    ("threaded_picture_copy", "Threaded picture copy", |a| &mut a.threaded_picture_copy, ON_OFF),
+    ("shade_ahead", "Shade draws ahead", |a| &mut a.shade_ahead, ON_OFF),
+    ("kept_arrays", "Keep vertex arrays", |a| &mut a.kept_arrays, ON_OFF),
     ("read_ahead", "ROM read-ahead", |a| &mut a.read_ahead, ON_OFF),
     ("background_shaders", "Shader compiling", |a| &mut a.background_shaders, ["When needed", "Background"]),
     ("skip_right_eye", "Skip the right eye", |a| &mut a.skip_right_eye, ON_OFF),

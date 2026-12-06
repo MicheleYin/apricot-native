@@ -23,11 +23,10 @@ const VERT_CONSTANTS_OFFSET: u32 = 0;
 /// byte offset of the fragment shader's push constants
 const FRAG_CONSTANTS_OFFSET: u32 = 16;
 
-/// the bytes of push constants the fragment shader reads
-/// where the screen lies in its image, the bounds its samples stay inside and the filter,
-/// and for 3D how the eyes show plus the right eye's place in its image
-const CONSTANTS: u32 = 36;
-const STEREO_CONSTANTS: u32 = 80;
+/// the bytes of push constants the fragment shader reads: crop, filter, stereo
+/// layout, effect and effect strength
+const CONSTANTS: u32 = 44;
+const STEREO_CONSTANTS: u32 = 88;
 
 /// how many frames may be recorded b4 waiting on the oldest
 const FRAMES_IN_FLIGHT: usize = 2;
@@ -39,6 +38,44 @@ pub struct PresentTimings {
     pub record_us: u64,
     pub submit_us: u64,
     pub queue_present_us: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum PictureEffect {
+    #[default]
+    None,
+    Sharpen,
+    Vivid,
+    Scanlines,
+    Smooth,
+    Custom,
+}
+
+impl PictureEffect {
+    fn from_environment() -> Self {
+        match std::env::var("ZAKURO_PICTURE_EFFECT").as_deref() {
+            Ok("sharpen") => Self::Sharpen,
+            Ok("vivid") => Self::Vivid,
+            Ok("scanlines") => Self::Scanlines,
+            Ok("smooth") => Self::Smooth,
+            Ok("custom") => Self::Custom,
+            Ok("none") | Err(_) => Self::None,
+            Ok(value) => {
+                log::warn!("unknown Vulkan picture effect {value:?}, using none");
+                Self::None
+            }
+        }
+    }
+
+    fn mode(self) -> i32 {
+        match self {
+            Self::None | Self::Custom => 0,
+            Self::Sharpen => 1,
+            Self::Vivid => 2,
+            Self::Scanlines => 3,
+            Self::Smooth => 4,
+        }
+    }
 }
 
 static PRESENT_FENCE_WAIT_US: AtomicU64 = AtomicU64::new(0);
@@ -145,6 +182,9 @@ pub struct VulkanPresenter {
     shared: Option<Arc<SharedDevice>>,
     /// does a present wait for the display, like FIFO does
     waits: bool,
+    /// None preserves the existing mailbox-first mode selection.
+    vsync: Option<bool>,
+    short_queue: bool,
 
     command_pool: vk::CommandPool,
     command_buffers: Vec<vk::CommandBuffer>,
@@ -167,6 +207,9 @@ pub struct VulkanPresenter {
     stereo: Stereo,
     /// exact panel rectangles supplied by Apricot's existing layout engine
     custom_areas: Option<[Option<Viewport>; 2]>,
+    effect: PictureEffect,
+    effect_strength: f32,
+    custom: Option<(vk::PipelineLayout, vk::Pipeline)>,
     /// set when the swapchain no longer matches the window
     stale: bool,
 }
@@ -436,6 +479,15 @@ impl VulkanPresenter {
             gpu_sets,
             shared: ManuallyDrop::into_inner(shared),
             waits: true,
+            vsync: match std::env::var("ZAKURO_VSYNC").as_deref() {
+                Ok("on") => Some(true),
+                Ok("off") => Some(false),
+                _ => None,
+            },
+            short_queue: matches!(
+                std::env::var("ZAKURO_VK_SHORT_QUEUE").as_deref(),
+                Ok("1" | "true")
+            ),
             command_pool,
             command_buffers,
             image_available,
@@ -452,10 +504,18 @@ impl VulkanPresenter {
             integer: false,
             stereo: Stereo::default(),
             custom_areas: None,
+            effect: PictureEffect::from_environment(),
+            effect_strength: std::env::var("ZAKURO_PICTURE_EFFECT_STRENGTH")
+                .ok()
+                .and_then(|strength| strength.parse::<f32>().ok())
+                .filter(|strength| strength.is_finite())
+                .map_or(0.5, |strength| strength.clamp(0.0, 100.0) / 100.0),
+            custom: None,
             stale: false,
         };
 
         presenter.build_swapchain()?;
+        presenter.load_custom_shader();
         Ok(presenter)
     }
 
@@ -488,7 +548,8 @@ impl VulkanPresenter {
             return Ok(());
         }
 
-        let mut image_count = capabilities.min_image_count + 1;
+        let mut image_count = capabilities.min_image_count
+            + u32::from(!(self.vsync == Some(true) && self.short_queue));
         if capabilities.max_image_count > 0 && image_count > capabilities.max_image_count {
             image_count = capabilities.max_image_count;
         }
@@ -498,14 +559,13 @@ impl VulkanPresenter {
                 .get_physical_device_surface_present_modes(self.physical_device, self.surface)
         }
         .map_err(vk_fail("querying present modes"))?;
-        // mailbox where there's one, the frontend keeps frames to the console's rate itself,
-        // and a present that waits for the display (like FIFO on Mesa under Wayland) holds the next frame back w/
-        // it
-        // FIFO is always there otherwise, ZAKURO_PRESENT_MODE=fifo, mailbox or immediate picks one
+        // Auto retains the existing mailbox-first mode. Explicit VSync uses
+        // FIFO; disabling it prefers mailbox and falls back to FIFO.
         let wanted = match std::env::var("ZAKURO_PRESENT_MODE").as_deref() {
             Ok("fifo") => vec![vk::PresentModeKHR::FIFO],
             Ok("immediate") => vec![vk::PresentModeKHR::IMMEDIATE],
             Ok("mailbox") => vec![vk::PresentModeKHR::MAILBOX],
+            _ if self.vsync == Some(true) => vec![vk::PresentModeKHR::FIFO],
             _ => vec![vk::PresentModeKHR::MAILBOX, vk::PresentModeKHR::FIFO],
         };
         let present_mode = wanted.into_iter().find(|mode| present_modes.contains(mode)).unwrap_or(vk::PresentModeKHR::FIFO);
@@ -849,9 +909,17 @@ impl VulkanPresenter {
                     }
                     constants.extend(right.iter().flat_map(|c| c.to_le_bytes()));
                     (self.stereo_pipeline, self.stereo_pipeline_layout, self.stereo_sets[self.frame])
+                } else if self.effect == PictureEffect::Custom {
+                    if let Some((layout, pipeline)) = self.custom {
+                        (pipeline, layout, descriptor)
+                    } else {
+                        (self.pipeline, self.pipeline_layout, descriptor)
+                    }
                 } else {
                     (self.pipeline, self.pipeline_layout, descriptor)
                 };
+                constants.extend_from_slice(&self.effect.mode().to_le_bytes());
+                constants.extend_from_slice(&self.effect_strength.to_le_bytes());
                 set_viewport(device, command_buffer, viewport, self.extent);
                 device.cmd_bind_pipeline(command_buffer, vk::PipelineBindPoint::GRAPHICS, pipeline);
                 device.cmd_bind_descriptor_sets(command_buffer, vk::PipelineBindPoint::GRAPHICS, layout, 0, &[set], &[]);
@@ -1156,6 +1224,52 @@ impl VulkanPresenter {
         self.custom_areas = None;
         result
     }
+
+    fn load_custom_shader(&mut self) {
+        let Some(path) = std::env::var_os("ZAKURO_CUSTOM_PICTURE_SHADER") else {
+            return;
+        };
+        let path = std::path::PathBuf::from(path);
+        let result = (|| {
+            let bytes = std::fs::read(&path).map_err(|error| {
+                fail(format!(
+                    "reading custom picture shader {}: {error}",
+                    path.display()
+                ))
+            })?;
+            if bytes.len() < 20 || bytes.len() % 4 != 0 || bytes.len() > 4 * 1024 * 1024 {
+                return Err(fail(
+                    "custom picture shader must be valid-sized SPIR-V (20 bytes to 4 MiB)",
+                ));
+            }
+            if bytes[..4] != [0x03, 0x02, 0x23, 0x07] {
+                return Err(fail(
+                    "custom picture shader has an invalid SPIR-V magic number",
+                ));
+            }
+            self.set_custom_shader(&bytes)
+        })();
+        if let Err(error) = result {
+            log::warn!("custom Vulkan picture shader not used: {error}");
+        }
+    }
+
+    fn set_custom_shader(&mut self, spirv: &[u8]) -> Result<(), PresentError> {
+        let custom = create_pipeline(
+            &self.device,
+            self.render_pass,
+            self.descriptor_layout,
+            spirv,
+            CONSTANTS,
+        )?;
+        if let Some((layout, pipeline)) = self.custom.replace(custom) {
+            unsafe {
+                self.device.destroy_pipeline(pipeline, None);
+                self.device.destroy_pipeline_layout(layout, None);
+            }
+        }
+        Ok(())
+    }
 }
 
 impl Drop for VulkanPresenter {
@@ -1185,6 +1299,10 @@ impl Drop for VulkanPresenter {
             self.device.destroy_sampler(self.sampler, None);
             self.device.destroy_pipeline(self.pipeline, None);
             self.device.destroy_pipeline_layout(self.pipeline_layout, None);
+            if let Some((layout, pipeline)) = self.custom.take() {
+                self.device.destroy_pipeline(pipeline, None);
+                self.device.destroy_pipeline_layout(layout, None);
+            }
             self.device.destroy_pipeline(self.stereo_pipeline, None);
             self.device.destroy_pipeline_layout(self.stereo_pipeline_layout, None);
             self.device.destroy_descriptor_set_layout(self.stereo_layout, None);

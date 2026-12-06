@@ -247,9 +247,52 @@ pub enum Rotation {
     Off,
 }
 
-/// Host GPU API the player asked for. Android still presents with OpenGL ES
-/// until the Vulkan Presenter path is wired; the preference is stored and
-/// logged so custom Turnip/Mesa drivers can follow.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum VsyncMode {
+    #[default]
+    Auto,
+    On,
+    Off,
+}
+
+impl VsyncMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            VsyncMode::Auto => "auto",
+            VsyncMode::On => "on",
+            VsyncMode::Off => "off",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PictureEffect {
+    #[default]
+    None,
+    Sharpen,
+    Vivid,
+    Scanlines,
+    Smooth,
+    Custom,
+}
+
+impl PictureEffect {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            PictureEffect::None => "none",
+            PictureEffect::Sharpen => "sharpen",
+            PictureEffect::Vivid => "vivid",
+            PictureEffect::Scanlines => "scanlines",
+            PictureEffect::Smooth => "smooth",
+            PictureEffect::Custom => "custom",
+        }
+    }
+}
+
+/// Host GPU API the player asked for. Android can present through either
+/// renderer, with custom Vulkan drivers available when Vulkan is selected.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum GpuBackend {
@@ -302,6 +345,14 @@ pub struct Settings {
     pub resolution: f32,
     /// OpenGL ES vs Vulkan (and Auto). See [`GpuBackend`].
     pub gpu_backend: GpuBackend,
+    /// Presentation pacing. Auto retains each backend's existing default.
+    pub vsync: VsyncMode,
+    /// Prefer the minimum Vulkan swapchain image count while vsync is enabled.
+    pub short_vsync_queue: bool,
+    /// Built-in Vulkan screen effect, or a user-imported SPIR-V shader.
+    pub picture_effect: PictureEffect,
+    /// Strength of the selected picture effect, from 0 to 100 percent.
+    pub effect_strength: u8,
     /// pictures a second the panel is filled up to with ones halfway
     /// between each two of the top screen's, 30 or 60, 0 for none.
     pub interpolate_to: u32,
@@ -365,6 +416,10 @@ impl Default for Settings {
             aspect: Aspect::Original,
             resolution: if strong() { 2.0 } else { 1.0 },
             gpu_backend: GpuBackend::Auto,
+            vsync: VsyncMode::Auto,
+            short_vsync_queue: false,
+            picture_effect: PictureEffect::None,
+            effect_strength: 50,
             interpolate_to: 0,
             show_fps: false,
             show_performance: false,
@@ -397,6 +452,41 @@ impl Default for Settings {
 impl Settings {
     pub fn hides_preparing_notice(&self) -> bool {
         self.smooth_experience && self.smooth_warm
+    }
+
+    pub fn export_presenter_options(&self) {
+        match self.vsync {
+            VsyncMode::Auto => std::env::remove_var("ZAKURO_VSYNC"),
+            VsyncMode::On => std::env::set_var("ZAKURO_VSYNC", "on"),
+            VsyncMode::Off => std::env::set_var("ZAKURO_VSYNC", "off"),
+        }
+        std::env::set_var(
+            "ZAKURO_VK_SHORT_QUEUE",
+            if self.short_vsync_queue { "1" } else { "0" },
+        );
+        std::env::set_var("ZAKURO_PICTURE_EFFECT", self.picture_effect.as_str());
+        std::env::set_var(
+            "ZAKURO_PICTURE_EFFECT_STRENGTH",
+            self.effect_strength.min(100).to_string(),
+        );
+
+        let config = config_dir();
+        #[cfg(target_os = "android")]
+        let shader = config
+            .parent()
+            .unwrap_or(&config)
+            .join("shaders")
+            .join("custom.spv");
+        #[cfg(not(target_os = "android"))]
+        let shader = config.join("shaders").join("custom.spv");
+        if self.picture_effect == PictureEffect::Custom && shader.is_file() {
+            std::env::set_var("ZAKURO_CUSTOM_PICTURE_SHADER", shader);
+        } else {
+            std::env::remove_var("ZAKURO_CUSTOM_PICTURE_SHADER");
+            if self.picture_effect == PictureEffect::Custom {
+                log::warn!("custom picture effect selected without an imported SPIR-V shader");
+            }
+        }
     }
 }
 
@@ -577,6 +667,16 @@ pub struct Advanced {
     pub exact_events: bool,
     /// the shaders the game used before compiled when it starts.
     pub prewarm: bool,
+    /// reuse staging allocations for Vulkan texture and picture uploads.
+    pub pooled_uploads: bool,
+    /// defer Vulkan picture uploads that exceed the per-frame byte budget.
+    pub upload_size_budget: bool,
+    /// copy large Vulkan pictures to staging memory on pack workers.
+    pub threaded_picture_copy: bool,
+    /// shade command-list draws ahead on helper threads.
+    pub shade_ahead: bool,
+    /// retain unchanged Vulkan vertex arrays across batches.
+    pub kept_arrays: bool,
     /// the ROM blocks earlier runs read read ahead of the game.
     pub read_ahead: bool,
     /// new shaders compiled on a thread of their own, draws going on with
@@ -637,6 +737,11 @@ impl Default for Advanced {
             recompiled: true,
             exact_events: false,
             prewarm: true,
+            pooled_uploads: false,
+            upload_size_budget: false,
+            threaded_picture_copy: false,
+            shade_ahead: true,
+            kept_arrays: true,
             read_ahead: true,
             background_shaders: true,
             stand_ins: !small,
@@ -730,6 +835,18 @@ impl Advanced {
                 std::env::remove_var(variable);
             }
         }
+        for (variable, on) in [
+            ("ZAKURO_VK_POOLED_UPLOADS", self.pooled_uploads),
+            ("ZAKURO_VK_UPLOAD_SIZE_BUDGET", self.upload_size_budget),
+            (
+                "ZAKURO_VK_THREADED_PICTURE_COPY",
+                self.threaded_picture_copy,
+            ),
+            ("ZAKURO_SHADE_AHEAD", self.shade_ahead),
+            ("ZAKURO_KEPT_ARRAYS", self.kept_arrays),
+        ] {
+            std::env::set_var(variable, if on { "1" } else { "0" });
+        }
         if !self.prewarm {
             log::info!("switch: shader prewarm off");
             std::env::remove_var("ZAKURO_SHADER_MANIFEST");
@@ -785,7 +902,23 @@ pub fn write_safely(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Advanced, Settings, VertexShading};
+    use super::{Advanced, PictureEffect, Settings, VertexShading, VsyncMode};
+
+    #[test]
+    fn presenter_defaults_preserve_existing_render_paths() {
+        let settings: Settings = toml::from_str("gpu_backend = \"vulkan\"").unwrap();
+        assert_eq!(settings.vsync, VsyncMode::Auto);
+        assert!(!settings.short_vsync_queue);
+        assert_eq!(settings.picture_effect, PictureEffect::None);
+        assert_eq!(settings.effect_strength, 50);
+
+        let advanced = Advanced::default();
+        assert!(!advanced.pooled_uploads);
+        assert!(!advanced.upload_size_budget);
+        assert!(!advanced.threaded_picture_copy);
+        assert!(advanced.shade_ahead);
+        assert!(advanced.kept_arrays);
+    }
 
     #[test]
     fn paused_menu_screen_defaults_to_main_and_loads_saved_choice() {

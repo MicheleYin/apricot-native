@@ -21,13 +21,13 @@ JAVA = ROOT / "scripts" / "android" / "java" / "com" / "micheleyin" / "apricotna
 
 def parse_entries(source: str) -> list[tuple[str, str]]:
     block = source.split("const ENTRIES", 1)[1].split("];", 1)[0]
-    pairs = re.findall(
+    raw_pairs = re.findall(
         r'\(\s*\n\s*"([^"]+)",\s*\n\s*"((?:\\.|[^"\\])*)",\s*\n\s*\)',
         block,
     )
-    if not pairs:
+    if not raw_pairs:
         raise SystemExit("failed to parse ENTRIES from copy.rs")
-    return pairs
+    return [(key, json.loads(f'"{value}"')) for key, value in raw_pairs]
 
 
 def main() -> int:

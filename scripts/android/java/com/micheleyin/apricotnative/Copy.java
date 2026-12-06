@@ -36,9 +36,14 @@ final class Copy {
   "show_performance": "Live FPS, frame bars, 1% low, temp, battery and clock while playing.",
   "show_building": "Top-left notice while new shaders build. Off hides it; they still build.",
   "show_saving": "Top-right Saving notice so you keep power on until writes finish.",
-  "gpu_backend": "How the 3D picture is drawn. Auto uses OpenGL ES on Android today. Vulkan is the upstream Zakuro path; OpenGL ES is the current Android renderer.",
+  "gpu_backend": "How the 3D picture is drawn. Auto uses OpenGL ES on Android; choose Vulkan to use the Vulkan renderer and its selected driver.",
   "gpu_driver": "Custom drivers (Turnip/Mesa) apply when GPU backend is Vulkan. OpenGL ES always uses the system GLES driver.",
   "gpu_driver.vulkan": "Vulkan driver games start with: the phone's own, or an installed Turnip/Mesa zip. Applies at the next start.",
+  "vsync": "Auto keeps each backend's current pacing. On uses display-synchronized pacing; Off removes the GLES swap wait and prefers Vulkan mailbox mode. Restart the game to apply.",
+  "short_vsync_queue": "Uses the minimum Vulkan swapchain image count when VSync is on, reducing queued frames where the driver allows it. May increase missed frames; restart to apply.",
+  "picture_effect": "A Vulkan presentation effect applied after rendering. Custom uses the imported SPIR-V fragment shader; GLES is unchanged.",
+  "effect_strength": "Strength of the selected Vulkan picture effect. Custom shaders receive this value as a push constant.",
+  "import-picture-shader": "Imports one SPIR-V fragment shader into app-private storage. It must use Apricot's documented presenter push-constant layout; incompatible shaders are logged and skipped in favor of the built-in shader.",
   "touch_speed": "Touch-cursor mode only: how fast the right stick moves the bottom-screen pointer. R2 touches.",
   "cursor": "Touch-cursor mode: show the pointer on the bottom screen. Auto hides on two screens until you move it.",
   "buttons": "Nintendo or Xbox face-button layout for the same physical pads.",
@@ -86,6 +91,11 @@ final class Copy {
   "recompiled": "Recompiled is for play. Interpreter is far too slow — use it to isolate recompiler crashes.",
   "exact_events": "Runs code up to each event's exact time. Try On for freezes or stuttery sound.",
   "prewarm": "Builds this game's known shaders at start. Try Off if it will not start.",
+  "pooled_uploads": "Reuses Vulkan staging allocations for picture uploads. Turn Off to compare or diagnose upload corruption.",
+  "upload_size_budget": "Spreads oversized Vulkan picture uploads across frames to reduce stalls. Turn Off if textures appear late or stay missing.",
+  "threaded_picture_copy": "Copies large Vulkan pictures on pack workers before upload. Turn Off to diagnose upload races or hitches.",
+  "shade_ahead": "Shades upcoming GPU draws on helper threads. Can reduce CPU stalls but increases background work; turn Off to compare.",
+  "kept_arrays": "Keeps unchanged vertex arrays in Vulkan memory between batches. Turn Off if geometry appears stale or incorrect.",
   "read_ahead": "Reads recently loaded ROM parts ahead. Try Off if loading stalls.",
   "background_shaders": "Background builds shaders with a stand-in. Try When needed for brief glitches.",
   "stand_ins": "Stand-in draws new things plainly while shaders build. Leave out keeps frames faster.",
@@ -214,9 +224,14 @@ final class Copy {
         map.put("show_performance", "Live FPS, frame bars, 1% low, temp, battery and clock while playing.");
         map.put("show_building", "Top-left notice while new shaders build. Off hides it; they still build.");
         map.put("show_saving", "Top-right Saving notice so you keep power on until writes finish.");
-        map.put("gpu_backend", "How the 3D picture is drawn. Auto uses OpenGL ES on Android today. Vulkan is the upstream Zakuro path; OpenGL ES is the current Android renderer.");
+        map.put("gpu_backend", "How the 3D picture is drawn. Auto uses OpenGL ES on Android; choose Vulkan to use the Vulkan renderer and its selected driver.");
         map.put("gpu_driver", "Custom drivers (Turnip/Mesa) apply when GPU backend is Vulkan. OpenGL ES always uses the system GLES driver.");
         map.put("gpu_driver.vulkan", "Vulkan driver games start with: the phone's own, or an installed Turnip/Mesa zip. Applies at the next start.");
+        map.put("vsync", "Auto keeps each backend's current pacing. On uses display-synchronized pacing; Off removes the GLES swap wait and prefers Vulkan mailbox mode. Restart the game to apply.");
+        map.put("short_vsync_queue", "Uses the minimum Vulkan swapchain image count when VSync is on, reducing queued frames where the driver allows it. May increase missed frames; restart to apply.");
+        map.put("picture_effect", "A Vulkan presentation effect applied after rendering. Custom uses the imported SPIR-V fragment shader; GLES is unchanged.");
+        map.put("effect_strength", "Strength of the selected Vulkan picture effect. Custom shaders receive this value as a push constant.");
+        map.put("import-picture-shader", "Imports one SPIR-V fragment shader into app-private storage. It must use Apricot's documented presenter push-constant layout; incompatible shaders are logged and skipped in favor of the built-in shader.");
         map.put("touch_speed", "Touch-cursor mode only: how fast the right stick moves the bottom-screen pointer. R2 touches.");
         map.put("cursor", "Touch-cursor mode: show the pointer on the bottom screen. Auto hides on two screens until you move it.");
         map.put("buttons", "Nintendo or Xbox face-button layout for the same physical pads.");
@@ -264,6 +279,11 @@ final class Copy {
         map.put("recompiled", "Recompiled is for play. Interpreter is far too slow — use it to isolate recompiler crashes.");
         map.put("exact_events", "Runs code up to each event's exact time. Try On for freezes or stuttery sound.");
         map.put("prewarm", "Builds this game's known shaders at start. Try Off if it will not start.");
+        map.put("pooled_uploads", "Reuses Vulkan staging allocations for picture uploads. Turn Off to compare or diagnose upload corruption.");
+        map.put("upload_size_budget", "Spreads oversized Vulkan picture uploads across frames to reduce stalls. Turn Off if textures appear late or stay missing.");
+        map.put("threaded_picture_copy", "Copies large Vulkan pictures on pack workers before upload. Turn Off to diagnose upload races or hitches.");
+        map.put("shade_ahead", "Shades upcoming GPU draws on helper threads. Can reduce CPU stalls but increases background work; turn Off to compare.");
+        map.put("kept_arrays", "Keeps unchanged vertex arrays in Vulkan memory between batches. Turn Off if geometry appears stale or incorrect.");
         map.put("read_ahead", "Reads recently loaded ROM parts ahead. Try Off if loading stalls.");
         map.put("background_shaders", "Background builds shaders with a stand-in. Try When needed for brief glitches.");
         map.put("stand_ins", "Stand-in draws new things plainly while shaders build. Leave out keeps frames faster.");

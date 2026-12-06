@@ -76,7 +76,7 @@ GPU options, save interop, and docs:
 | Controllers | Upstream pads | Peanuts-like **Select+Start** hold and QuickButton timing (no rumble); **unbuffered joystick** dispatch so sticks are not a frame late |
 | In-game pause | Rust GPU overlay menu | Android **PocketUi pause Settings sheet** (Orchard Mist cards, MenuFeel); Rust overlay kept for Linux / fallback; stick + D-pad nav; settings kept across Restart/Quit |
 | Performance HUD | Upstream overlay / second-display stats | One **Performance HUD** toggle: Peanuts-style dark **pill** (FPS, level bars, 1%L, temp, battery, clock) while playing |
-| GPU backends | Android GLES host path | Global and **per-game** **GPU backend** (Auto / GLES / Vulkan) plus **custom Turnip/Mesa driver zips**; Android still presents via GLES today — see [docs/gpu-backends.md](docs/gpu-backends.md) |
+| GPU backends | Android GLES and Vulkan host paths | Global and **per-game** **GPU backend** (Auto / GLES / Vulkan) plus **custom Turnip/Mesa driver zips**; Auto uses GLES on Android, while Vulkan selects Zakuro's Vulkan renderer and presenter — see [docs/gpu-backends.md](docs/gpu-backends.md) |
 | Advanced defaults | Per-game / profile only | **Global Advanced defaults** that each game inherits until overridden |
 | Zakuro GPU sources | Single Android-oriented GPU crate | **`zakuro-gpu-standard`** vendors fearkov/zakuro **v0.2.33** Vulkan / OpenGL / JIT beside Android `zakuro-gpu` + GLES |
 | Build UX | Upstream builder | Live cover progress (no flash), Building-only pin, **Builds** Now/History page, keep screen on while building, FGS opens Builds |

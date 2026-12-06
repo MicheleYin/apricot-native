@@ -6,8 +6,9 @@ use serde_json::{json, Value};
 
 use crate::profile::{self, Profile};
 use crate::settings::{
-    self, Advanced, Aspect, Buttons, Cursor, Dpad, GameSettings, GpuBackend, Key, Layout, Power,
-    RightStick, SecondaryDisplay, Settings, Speed, Stick, Stretch, TouchControls, FRAME_CAPS,
+    self, Advanced, Aspect, Buttons, Cursor, Dpad, GameSettings, GpuBackend, Key, Layout,
+    PictureEffect, Power, RightStick, SecondaryDisplay, Settings, Speed, Stick, Stretch,
+    TouchControls, VsyncMode, FRAME_CAPS,
 };
 
 #[derive(Clone)]
@@ -28,6 +29,8 @@ fn choice(label: impl Into<String>, value: impl Into<String>) -> Choice {
 fn requires_restart(id: &str) -> bool {
     match id {
         "language" | "region" | "gpu_backend" | "gpu_driver" | "global:resolution"
+        | "global:vsync" | "global:short_vsync_queue" | "global:picture_effect"
+        | "global:effect_strength"
         | "advanced-reset" | "global:advanced-reset" => true,
         _ if id.starts_with("advanced:") => advanced_key_needs_restart(&id["advanced:".len()..]),
         _ if id.starts_with("global:advanced:") => {
@@ -252,6 +255,11 @@ fn advanced_value(advanced: &Advanced, name: &str) -> Option<String> {
         "recompiled" => advanced.recompiled.to_string(),
         "exact_events" => advanced.exact_events.to_string(),
         "prewarm" => advanced.prewarm.to_string(),
+        "pooled_uploads" => advanced.pooled_uploads.to_string(),
+        "upload_size_budget" => advanced.upload_size_budget.to_string(),
+        "threaded_picture_copy" => advanced.threaded_picture_copy.to_string(),
+        "shade_ahead" => advanced.shade_ahead.to_string(),
+        "kept_arrays" => advanced.kept_arrays.to_string(),
         "read_ahead" => advanced.read_ahead.to_string(),
         "background_shaders" => advanced.background_shaders.to_string(),
         "stand_ins" => advanced.stand_ins.to_string(),
@@ -314,6 +322,11 @@ fn set_advanced(advanced: &mut Advanced, name: &str, value: &str) -> bool {
         "recompiled" => &mut advanced.recompiled,
         "exact_events" => &mut advanced.exact_events,
         "prewarm" => &mut advanced.prewarm,
+        "pooled_uploads" => &mut advanced.pooled_uploads,
+        "upload_size_budget" => &mut advanced.upload_size_budget,
+        "threaded_picture_copy" => &mut advanced.threaded_picture_copy,
+        "shade_ahead" => &mut advanced.shade_ahead,
+        "kept_arrays" => &mut advanced.kept_arrays,
         "read_ahead" => &mut advanced.read_ahead,
         "background_shaders" => &mut advanced.background_shaders,
         "stand_ins" => &mut advanced.stand_ins,
@@ -327,7 +340,7 @@ fn set_advanced(advanced: &mut Advanced, name: &str, value: &str) -> bool {
     true
 }
 
-const ADVANCED: [(&str, &str, bool); 38] = [
+const ADVANCED: [(&str, &str, bool); 43] = [
     ("skip_bottom", "Bottom screen skipping", true),
     ("skip_right_eye", "Skip the right eye", true),
     ("frame_skip", "Frame skip", false),
@@ -359,6 +372,11 @@ const ADVANCED: [(&str, &str, bool); 38] = [
     ("recompiled", "Recompiled CPU", true),
     ("exact_events", "Exact event timing", true),
     ("prewarm", "Shader prewarm", true),
+    ("pooled_uploads", "Pooled Vulkan uploads", true),
+    ("upload_size_budget", "Limit picture uploads per frame", true),
+    ("threaded_picture_copy", "Copy pictures on pack workers", true),
+    ("shade_ahead", "Shade draws ahead", true),
+    ("kept_arrays", "Keep vertex arrays on GPU", true),
     ("read_ahead", "ROM read-ahead", true),
     ("background_shaders", "Background shader compiling", true),
     ("stand_ins", "Shader stand-ins", true),
@@ -574,6 +592,52 @@ pub fn snapshot(folder: &Path, internal: &Path, global_gpu_driver: &str) -> Resu
                     .into_iter()
                     .map(|(id, label)| choice(label, id)),
             )
+            .collect(),
+    ));
+    rows.push(row(
+        "Speed",
+        "global:vsync",
+        "VSync",
+        global.vsync.as_str(),
+        false,
+        vec![
+            choice("Auto (backend default)", "auto"),
+            choice("On", "on"),
+            choice("Off", "off"),
+        ],
+    ));
+    rows.push(row(
+        "Speed",
+        "global:short_vsync_queue",
+        "Short Vulkan queue",
+        global.short_vsync_queue.to_string(),
+        false,
+        vec![choice("Off", "false"), choice("On", "true")],
+    ));
+    rows.push(row(
+        "Picture",
+        "global:picture_effect",
+        "Vulkan picture effect",
+        global.picture_effect.as_str(),
+        false,
+        vec![
+            choice("None", "none"),
+            choice("Sharpen", "sharpen"),
+            choice("Vivid", "vivid"),
+            choice("Scanlines", "scanlines"),
+            choice("Smooth edges", "smooth"),
+            choice("Custom SPIR-V", "custom"),
+        ],
+    ));
+    rows.push(row(
+        "Picture",
+        "global:effect_strength",
+        "Picture effect strength",
+        format!("{}%", global.effect_strength),
+        false,
+        [0, 25, 50, 75, 100]
+            .into_iter()
+            .map(|strength| choice(format!("{strength}%"), strength.to_string()))
             .collect(),
     ));
 
@@ -1041,6 +1105,39 @@ fn set_global(internal: &Path, id: &str, value: &str) -> Result<(), String> {
             sync_one_screen_flag(internal, secondary)?;
             settings::save(&path, &settings);
             return Ok(());
+        }
+        "vsync" => {
+            settings.vsync = match value {
+                "auto" => VsyncMode::Auto,
+                "on" => VsyncMode::On,
+                "off" => VsyncMode::Off,
+                _ => return Err("unknown vsync mode".into()),
+            };
+        }
+        "short_vsync_queue" => {
+            settings.short_vsync_queue = value
+                .parse::<bool>()
+                .map_err(|_| "invalid short_vsync_queue value")?;
+        }
+        "picture_effect" => {
+            settings.picture_effect = match value {
+                "none" => PictureEffect::None,
+                "sharpen" => PictureEffect::Sharpen,
+                "vivid" => PictureEffect::Vivid,
+                "scanlines" => PictureEffect::Scanlines,
+                "smooth" => PictureEffect::Smooth,
+                "custom" => PictureEffect::Custom,
+                _ => return Err("unknown picture effect".into()),
+            };
+        }
+        "effect_strength" => {
+            let strength = value
+                .parse::<u8>()
+                .map_err(|_| "invalid effect strength")?;
+            if strength > 100 {
+                return Err("effect strength must be between 0 and 100".into());
+            }
+            settings.effect_strength = strength;
         }
         "resolution" => {
             let scale = value.parse::<f32>().map_err(|_| "invalid resolution")?;

@@ -96,6 +96,7 @@ public final class Launcher extends Activity {
     private static final int PICK_STORAGE_FOLDER = 7;
     private static final int PICK_GPU_DRIVER = 8;
     private static final int SAVE_REPORT = 9;
+    private static final int PICK_PICTURE_SHADER = 10;
     private static final String[] DEVICE_SECTIONS = {
         "Library", "Storage", "Screen & display", "Performance", "Advanced", "Controls",
         "3DS system", "App", "Help", "About"
@@ -5735,6 +5736,22 @@ public final class Launcher extends Activity {
             });
             return;
         }
+        if (request == PICK_PICTURE_SHADER) {
+            inBackground("Importing picture shader", progress -> {
+                try (InputStream input = getContentResolver().openInputStream(uri)) {
+                    if (input == null) {
+                        throw new IOException("could not open the selected shader");
+                    }
+                    importPictureShader(input);
+                }
+                return "Imported custom SPIR-V picture shader";
+            }, () -> {
+                deviceSection = deviceSectionIndex("performance");
+                deviceFocusItemId = "import-picture-shader";
+                showDevice(true);
+            });
+            return;
+        }
         if (request == PICK_GPU_DRIVER) {
             inBackground("Installing GPU driver", progress -> {
                 InputStream in = getContentResolver().openInputStream(uri);
@@ -5798,6 +5815,54 @@ public final class Launcher extends Activity {
                 if (after != null) after.run();
             });
         }).start();
+    }
+
+    private void importPictureShader(InputStream input) throws IOException {
+        File directory = new File(getFilesDir(), "shaders");
+        if (!directory.isDirectory() && !directory.mkdirs()) {
+            throw new IOException("could not create the private shaders folder");
+        }
+        File destination = new File(directory, "custom.spv");
+        File temporary = new File(directory, "custom.spv.new");
+        try {
+            long size = 0;
+            byte[] buffer = new byte[16384];
+            try (OutputStream output = new FileOutputStream(temporary)) {
+                int read;
+                while ((read = input.read(buffer)) != -1) {
+                    size += read;
+                    if (size > 4L * 1024 * 1024) {
+                        throw new IOException("SPIR-V shader exceeds the 4 MiB limit");
+                    }
+                    output.write(buffer, 0, read);
+                }
+            }
+            if (size < 20 || size % 4 != 0) {
+                throw new IOException("SPIR-V shader must be at least 20 bytes and word-aligned");
+            }
+            byte[] magic = new byte[4];
+            try (java.io.DataInputStream check =
+                    new java.io.DataInputStream(new java.io.FileInputStream(temporary))) {
+                check.readFully(magic);
+            }
+            if (magic[0] != 0x03 || magic[1] != 0x02
+                    || magic[2] != 0x23 || magic[3] != 0x07) {
+                throw new IOException("selected file is not little-endian SPIR-V");
+            }
+            try {
+                java.nio.file.Files.move(temporary.toPath(), destination.toPath(),
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            } catch (java.nio.file.AtomicMoveNotSupportedException unsupported) {
+                java.nio.file.Files.move(temporary.toPath(), destination.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
+        } catch (IOException error) {
+            if (temporary.exists() && !temporary.delete()) {
+                android.util.Log.w("ApricotNative", "Could not remove incomplete shader import");
+            }
+            throw error;
+        }
     }
 
     private interface Adding {
@@ -6273,6 +6338,14 @@ public final class Launcher extends Activity {
                     } catch (android.content.ActivityNotFoundException missing) {
                         Popups.warning(Launcher.this, "No file picker for driver zips", "no-driver-picker");
                     }
+                } else if ("import-picture-shader".equals(actionId)) {
+                    Intent pick = openable();
+                    pick.setType("*/*");
+                    try {
+                        startActivityForResult(pick, PICK_PICTURE_SHADER);
+                    } catch (android.content.ActivityNotFoundException missing) {
+                        Popups.warning(Launcher.this, "No file picker for SPIR-V shaders", "no-shader-picker");
+                    }
                 } else if ("remove-gpu-driver".equals(actionId)) {
                     String id = GpuDriver.selectedId(Launcher.this);
                     if (GpuDriver.SYSTEM.equals(id)) {
@@ -6544,6 +6617,12 @@ public final class Launcher extends Activity {
         values.put("resolution", serializedSetting("resolution", strong ? "2.0" : "1.0"));
         values.put("gpu_backend", serializedSetting("gpu_backend", "\"auto\""));
         values.put("gpu_driver", GpuDriver.selectedId(this));
+        values.put("vsync", serializedSetting("vsync", "\"auto\""));
+        values.put("short_vsync_queue", serializedSetting("short_vsync_queue", "false"));
+        values.put("picture_effect", serializedSetting("picture_effect", "\"none\""));
+        values.put("effect_strength", serializedSetting("effect_strength", "50"));
+        values.put("custom_picture_shader",
+                new File(getFilesDir(), "shaders/custom.spv").isFile() ? "true" : "false");
         values.put("frame_cap", serializedSetting("frame_cap", strong ? "60" : "30"));
         values.put("power", serializedSetting("power", "\"Performance\""));
         values.put("interpolate_to", serializedSetting("interpolate_to", "0"));
@@ -6649,13 +6728,12 @@ public final class Launcher extends Activity {
             putSetting("aspect", "\"" + value + "\"");
         } else if ("gpu_backend".equals(id)) {
             putSetting("gpu_backend", "\"" + value + "\"");
-            if ("vulkan".equals(value)) {
-                Popups.info(this,
-                        "Vulkan is prepared in Settings; Android still presents with OpenGL ES until the Presenter path lands.",
-                        "gpu-backend-vulkan");
-            }
         } else if ("gpu_driver".equals(id)) {
             GpuDriver.select(this, value);
+        } else if ("vsync".equals(id) || "picture_effect".equals(id)) {
+            putSetting(id, JSONObject.quote(value));
+        } else if ("short_vsync_queue".equals(id) || "effect_strength".equals(id)) {
+            putSetting(id, value);
         } else if ("smooth".equals(id) || "resolution".equals(id)
                 || "frame_cap".equals(id) || "interpolate_to".equals(id)
                 || "show_fps".equals(id) || "show_performance".equals(id)

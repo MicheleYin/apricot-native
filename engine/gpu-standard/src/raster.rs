@@ -824,7 +824,12 @@ pub(crate) fn same_bits(a: &[Vec4], b: &[Vec4]) -> bool {
 #[cfg(feature = "vulkan")]
 fn shading_ahead() -> bool {
     static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ENABLED.get_or_init(|| std::env::var("ZAKURO_SHADE_AHEAD").map_or(true, |value| value != "0"))
+    *ENABLED.get_or_init(|| switch_enabled(std::env::var("ZAKURO_SHADE_AHEAD").ok().as_deref(), true))
+}
+
+#[cfg(any(feature = "vulkan", test))]
+pub(crate) fn switch_enabled(value: Option<&str>, default: bool) -> bool {
+    value.map_or(default, |value| !matches!(value.trim().to_ascii_lowercase().as_str(), "0" | "false" | "off" | "no" | "disabled"))
 }
 
 /// the walk ahead's half of a command list's draw
@@ -3237,6 +3242,17 @@ fn rasterize<M: GpuMemory>(registers: &[u32], memory: &mut M, resources: &mut Re
 mod tests {
     use super::*;
     use std::collections::HashMap;
+
+    #[test]
+    fn renderer_switches_keep_defaults_and_accept_common_false_values() {
+        assert!(switch_enabled(None, true));
+        assert!(!switch_enabled(None, false));
+        for value in ["0", "false", "off", "no", "disabled"] {
+            assert!(!switch_enabled(Some(value), true), "{value}");
+        }
+        assert!(switch_enabled(Some("1"), false));
+        assert!(switch_enabled(Some("true"), false));
+    }
 
     /// the varyings picked out of packed attributes one by one, like b4 VertexPlan
     fn picked_vertex(map: &OutputMap, attributes: &[Vec4; 16]) -> Vertex {

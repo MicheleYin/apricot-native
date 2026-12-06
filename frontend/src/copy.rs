@@ -107,7 +107,7 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "gpu_backend",
-        "How the 3D picture is drawn. Auto uses OpenGL ES on Android today. Vulkan is the upstream Zakuro path; OpenGL ES is the current Android renderer.",
+        "How the 3D picture is drawn. Auto uses OpenGL ES on Android; choose Vulkan to use the Vulkan renderer and its selected driver.",
     ),
     (
         "gpu_driver",
@@ -116,6 +116,26 @@ const ENTRIES: &[(&str, &str)] = &[
     (
         "gpu_driver.vulkan",
         "Vulkan driver games start with: the phone's own, or an installed Turnip/Mesa zip. Applies at the next start.",
+    ),
+    (
+        "vsync",
+        "Auto keeps each backend's current pacing. On uses display-synchronized pacing; Off removes the GLES swap wait and prefers Vulkan mailbox mode. Restart the game to apply.",
+    ),
+    (
+        "short_vsync_queue",
+        "Uses the minimum Vulkan swapchain image count when VSync is on, reducing queued frames where the driver allows it. May increase missed frames; restart to apply.",
+    ),
+    (
+        "picture_effect",
+        "A Vulkan presentation effect applied after rendering. Custom uses the imported SPIR-V fragment shader; GLES is unchanged.",
+    ),
+    (
+        "effect_strength",
+        "Strength of the selected Vulkan picture effect. Custom shaders receive this value as a push constant.",
+    ),
+    (
+        "import-picture-shader",
+        "Imports one SPIR-V fragment shader into app-private storage. It must use Apricot's documented presenter push-constant layout; incompatible shaders are logged and skipped in favor of the built-in shader.",
     ),
     // Controls
     (
@@ -307,6 +327,26 @@ const ENTRIES: &[(&str, &str)] = &[
     (
         "prewarm",
         "Builds this game's known shaders at start. Try Off if it will not start.",
+    ),
+    (
+        "pooled_uploads",
+        "Reuses Vulkan staging allocations for picture uploads. Turn Off to compare or diagnose upload corruption.",
+    ),
+    (
+        "upload_size_budget",
+        "Spreads oversized Vulkan picture uploads across frames to reduce stalls. Turn Off if textures appear late or stay missing.",
+    ),
+    (
+        "threaded_picture_copy",
+        "Copies large Vulkan pictures on pack workers before upload. Turn Off to diagnose upload races or hitches.",
+    ),
+    (
+        "shade_ahead",
+        "Shades upcoming GPU draws on helper threads. Can reduce CPU stalls but increases background work; turn Off to compare.",
+    ),
+    (
+        "kept_arrays",
+        "Keeps unchanged vertex arrays in Vulkan memory between batches. Turn Off if geometry appears stale or incorrect.",
     ),
     (
         "read_ahead",
@@ -725,6 +765,11 @@ const ADVANCED_KEYS: &[&str] = &[
     "recompiled",
     "exact_events",
     "prewarm",
+    "pooled_uploads",
+    "upload_size_budget",
+    "threaded_picture_copy",
+    "shade_ahead",
+    "kept_arrays",
     "read_ahead",
     "background_shaders",
     "stand_ins",

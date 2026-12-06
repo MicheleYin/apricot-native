@@ -50,9 +50,10 @@ final class PageModels {
             "trust_meshes", "trust_textures", "small_cache", "cull", "gpu_drawing",
             "gpu_vertices", "gpu_transfers", "gpu_texture_copies", "in_place", "past_drawing",
             "etc1", "etc1a4", "generic_shaders", "generic_lighting", "draw_ranges", "gpu_thread",
-            "realtime_gpu", "recompiled", "exact_events", "prewarm", "read_ahead",
-            "background_shaders", "stand_ins", "separable_shaders", "new3ds", "third_core",
-            "second_core"));
+            "realtime_gpu", "recompiled", "exact_events", "prewarm", "pooled_uploads",
+            "upload_size_budget", "threaded_picture_copy", "shade_ahead", "kept_arrays",
+            "read_ahead", "background_shaders", "stand_ins", "separable_shaders", "new3ds",
+            "third_core", "second_core"));
 
     abstract static class Item {
         final String id;
@@ -405,6 +406,16 @@ final class PageModels {
         String gpuDriver = values.settingValue("gpu_driver");
         if (gpuDriver.isEmpty()) gpuDriver = "system";
         boolean vulkanPicked = "vulkan".equalsIgnoreCase(gpuBackend);
+        String vsync = values.settingValue("vsync");
+        if (vsync.isEmpty()) vsync = "auto";
+        String pictureEffect = values.settingValue("picture_effect");
+        if (pictureEffect.isEmpty()) pictureEffect = "none";
+        String effectStrength = values.settingValue("effect_strength");
+        if (effectStrength.isEmpty()) effectStrength = "50";
+        String customShaderHelp = "true".equalsIgnoreCase(
+                values.settingValue("custom_picture_shader"))
+                        ? "A custom SPIR-V shader is installed. Importing another replaces it."
+                        : "Import a fragment SPIR-V shader to use with the Custom effect.";
         sections.add(section("performance", "Performance", "gauge",
                 Copy.get("performance.section_summary"),
                 shared("gpu_backend", "GPU backend", gpuBackend,
@@ -425,6 +436,27 @@ final class PageModels {
                                 : Copy.get("gpu.remove_driver.picked"),
                         "remove gpu driver uninstall turnip",
                         !"system".equals(gpuDriver)),
+                shared("vsync", "VSync", vsync,
+                        choices("Auto", "auto", "On", "on", "Off", "off"),
+                        "vsync refresh pacing egl fifo", true),
+                shared("short_vsync_queue", "Short Vulkan queue",
+                        values.settingValue("short_vsync_queue").isEmpty()
+                                ? "false" : values.settingValue("short_vsync_queue"),
+                        choices("Off", "false", "On", "true"),
+                        "low latency swapchain short queue", vulkanPicked),
+                shared("picture_effect", "Vulkan picture effect", pictureEffect,
+                        choices("None", "none", "Sharpen", "sharpen", "Vivid", "vivid",
+                                "Scanlines", "scanlines", "Smooth edges", "smooth",
+                                "Custom SPIR-V", "custom"),
+                        "vulkan display effect sharpen vivid scanlines shader", vulkanPicked),
+                shared("effect_strength", "Picture effect strength", effectStrength,
+                        choices("0%", "0", "25%", "25", "50%", "50", "75%", "75",
+                                "100%", "100"),
+                        "vulkan display effect intensity strength",
+                        vulkanPicked && !"none".equals(pictureEffect)),
+                new Action("import-picture-shader", "Import picture shader…",
+                        customShaderHelp, "vulkan custom picture fragment shader SPIR-V",
+                        vulkanPicked),
                 shared("frame_cap", "Frame cap", values.settingValue("frame_cap"),
                         choices("15 fps", "15", "20 fps", "20", "30 fps", "30",
                                 "40 fps", "40", "45 fps", "45", "60 fps", "60"),
@@ -694,6 +726,11 @@ final class PageModels {
         labels.put("new3ds", "New 3DS mode");
         labels.put("third_core", "New 3DS third core");
         labels.put("second_core", "3DS second core");
+        labels.put("pooled_uploads", "Pooled Vulkan uploads");
+        labels.put("upload_size_budget", "Limit picture uploads per frame");
+        labels.put("threaded_picture_copy", "Copy pictures on pack workers");
+        labels.put("shade_ahead", "Shade draws ahead");
+        labels.put("kept_arrays", "Keep vertex arrays on GPU");
         return Collections.unmodifiableMap(labels);
     }
 
@@ -711,8 +748,10 @@ final class PageModels {
                 choices = choices("Off", "0", "Up to 1", "1", "Up to 2", "2", "Up to 3", "3");
             } else {
                 if (value.isEmpty()) {
-                    // Match Advanced::default — New 3DS mode / third core on.
-                    value = ("new3ds".equals(key) || "third_core".equals(key)) ? "true" : "false";
+                    // Match Advanced::default.
+                    value = ("new3ds".equals(key) || "third_core".equals(key)
+                            || "shade_ahead".equals(key) || "kept_arrays".equals(key))
+                                    ? "true" : "false";
                 }
                 choices = choices("Off", "false", "On", "true");
             }

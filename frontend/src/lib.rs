@@ -277,6 +277,7 @@ pub fn run(mut args: Vec<String>) {
     let mut settings: Settings = settings::load(&settings_path);
     let advanced = Advanced::of(&game, &profile, &settings.advanced);
     advanced.export();
+    settings.export_presenter_options();
     let global_controls = (settings.layout, settings.swapped, settings.frame_cap);
     // the old default, which games put in every name field
     if settings.name == "Zakuro" {

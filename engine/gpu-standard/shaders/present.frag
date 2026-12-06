@@ -24,6 +24,9 @@ layout(push_constant) uniform Crop {
     vec4 right_area;
     vec4 right_bounds;
 #endif
+    // built-in picture effect and its normalized strength
+    int effect;
+    float strength;
 } crop;
 
 // a screen drawn bigger than the window shows it gets averaged over every texel a window pixel covers,
@@ -60,10 +63,37 @@ vec3 shown(sampler2D image, vec4 area, vec4 bounds) {
     return sum / float(taps.x * taps.y);
 }
 
+vec3 effected(sampler2D image, vec4 area, vec4 bounds, vec3 colour_in) {
+    if (crop.effect == 0 || crop.strength <= 0.0) return colour_in;
+    vec2 at = area.xy + uv * area.zw;
+    vec2 texel = 1.0 / vec2(textureSize(image, 0));
+    vec3 north = texture(image, clamp(at + vec2(0.0, -texel.y), bounds.xy, bounds.zw)).rgb;
+    vec3 south = texture(image, clamp(at + vec2(0.0, texel.y), bounds.xy, bounds.zw)).rgb;
+    vec3 east = texture(image, clamp(at + vec2(texel.x, 0.0), bounds.xy, bounds.zw)).rgb;
+    vec3 west = texture(image, clamp(at + vec2(-texel.x, 0.0), bounds.xy, bounds.zw)).rgb;
+    vec3 neighbours = (north + south + east + west) * 0.25;
+    if (crop.effect == 1) {
+        return clamp(colour_in + (colour_in - neighbours) * (0.65 * crop.strength), 0.0, 1.0);
+    }
+    if (crop.effect == 2) {
+        float luma = dot(colour_in, vec3(0.2126, 0.7152, 0.0722));
+        vec3 saturated = mix(vec3(luma), colour_in, 1.0 + 0.35 * crop.strength);
+        return clamp((saturated - 0.5) * (1.0 + 0.12 * crop.strength) + 0.5, 0.0, 1.0);
+    }
+    if (crop.effect == 3) {
+        float dark_line = mod(floor(gl_FragCoord.y), 2.0);
+        return colour_in * (1.0 - 0.32 * crop.strength * dark_line);
+    }
+    if (crop.effect == 4) {
+        return mix(colour_in, neighbours, 0.18 * crop.strength);
+    }
+    return colour_in;
+}
+
 void main() {
 #ifdef STEREO
-    vec3 left = shown(screen, crop.area, crop.bounds);
-    vec3 right = shown(right_eye, crop.right_area, crop.right_bounds);
+    vec3 left = effected(screen, crop.area, crop.bounds, shown(screen, crop.area, crop.bounds));
+    vec3 right = effected(right_eye, crop.right_area, crop.right_bounds, shown(right_eye, crop.right_area, crop.right_bounds));
     if (crop.swap != 0) {
         vec3 other = left;
         left = right;
@@ -79,6 +109,6 @@ void main() {
         colour = vec4((int(gl_FragCoord.y) & 1) == 0 ? left : right, 1.0);
     }
 #else
-    colour = vec4(shown(screen, crop.area, crop.bounds), 1.0);
+    colour = vec4(effected(screen, crop.area, crop.bounds, shown(screen, crop.area, crop.bounds)), 1.0);
 #endif
 }

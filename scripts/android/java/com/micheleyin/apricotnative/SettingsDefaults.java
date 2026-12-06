@@ -22,6 +22,10 @@ final class SettingsDefaults {
             case "paused-menu-screen": return "Main screen";
             case "gpu_backend": return "Auto";
             case "gpu_driver": return "System";
+            case "vsync": return "Auto";
+            case "short_vsync_queue": return "Off";
+            case "picture_effect": return "None";
+            case "effect_strength": return "50%";
             case "frame_cap": return "30 fps on standard devices; 60 fps on strong devices";
             case "power": return "Performance";
             case "interpolate_to": return "Off";
@@ -85,6 +89,8 @@ final class SettingsDefaults {
             case "recompiled":
             case "prewarm":
             case "read_ahead":
+            case "shade_ahead":
+            case "kept_arrays":
             case "background_shaders":
             case "new3ds":
             case "third_core":
@@ -98,6 +104,9 @@ final class SettingsDefaults {
             case "exact_events":
             case "separable_shaders":
             case "second_core":
+            case "pooled_uploads":
+            case "upload_size_budget":
+            case "threaded_picture_copy":
                 return "Off";
             default:
                 return "";
