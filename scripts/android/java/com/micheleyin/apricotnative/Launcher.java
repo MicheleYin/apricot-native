@@ -1261,11 +1261,18 @@ public final class Launcher extends Activity {
                     } else if (gameOverviewVisible && devicePage.getVisibility() == View.VISIBLE
                             && activeGamePageFolder != null) {
                         returnToGameLibrary();
-                    } else if (selectedBuildId() != null) {
-                        ScreensOff.show(Launcher.this);
+                    } else if (selectedBuildId() != null && selectedDump != null) {
+                        showDumpManageSheet(selectedDump);
                     } else if (selectedGame != null) {
                         // "Details"
                         showGameDetails(selectedGame);
+                    }
+                }
+
+                @Override
+                public void screensOff() {
+                    if (selectedBuildId() != null) {
+                        ScreensOff.show(Launcher.this);
                     }
                 }
 
@@ -7937,12 +7944,6 @@ public final class Launcher extends Activity {
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         int keyCode = event.getKeyCode();
-        if (keyCode == KeyEvent.KEYCODE_BUTTON_THUMBR && selectedBuildId() != null) {
-            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
-                ScreensOff.show(this);
-            }
-            return true;
-        }
         if (keyCode == KeyEvent.KEYCODE_BUTTON_X && isHomeScreen()) {
             if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0
                     && settingsAction != null) {

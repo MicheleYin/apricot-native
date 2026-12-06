@@ -11,7 +11,6 @@ final class SecondDisplayChrome {
     static final String BACK_TO_GAME = "Back to game";
     static final String OPEN_BUILDS = "Open Builds";
     static final String SCREENS_OFF = "Screens off";
-    static final String SCREENS_OFF_KEY = "R3";
     static final String PLAY = "Play";
     static final String BUILD = "Build";
     static final String SETTINGS = "Settings";
@@ -40,7 +39,7 @@ final class SecondDisplayChrome {
     }
 
     static String buildSecondaryLabel() {
-        return SCREENS_OFF;
+        return DETAILS;
     }
 
     static Action buildPrimaryAction() {
@@ -48,11 +47,19 @@ final class SecondDisplayChrome {
     }
 
     static Action buildSecondaryAction() {
-        return Action.SCREENS_OFF;
+        return Action.SHOW_DETAILS;
     }
 
     static String buildSecondaryKey() {
-        return SCREENS_OFF_KEY;
+        return "Y";
+    }
+
+    static String buildTouchActionLabel() {
+        return SCREENS_OFF;
+    }
+
+    static Action buildTouchAction() {
+        return Action.SCREENS_OFF;
     }
 
     static boolean isSelectedBuild(String selectedId, String activeBuildId) {
