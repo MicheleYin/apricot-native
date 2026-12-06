@@ -67,6 +67,9 @@ final class LauncherSecondDisplay {
         final long totalPlayTime;
         final long lastRun;
         final long lastPlayed;
+        final String cardId;
+        final int cardPosition;
+        final int cardColumns;
 
         State(Mode mode, String title, String subtitle, String status, String detail,
                 String body, String value, String deflt, Bitmap icon, boolean ready,
@@ -75,7 +78,7 @@ final class LauncherSecondDisplay {
                 boolean dimmed, boolean gameControls) {
             this(mode, title, subtitle, status, detail, body, value, deflt, icon, ready,
                     progress, indeterminate, primaryLabel, primaryIcon, secondaryLabel,
-                    secondaryIcon, settingsHint, dimmed, gameControls, 0, 0, 0);
+                    secondaryIcon, settingsHint, dimmed, gameControls, 0, 0, 0, "", -1, 1);
         }
 
         State(Mode mode, String title, String subtitle, String status, String detail,
@@ -84,6 +87,18 @@ final class LauncherSecondDisplay {
                 String secondaryLabel, String secondaryIcon, boolean settingsHint,
                 boolean dimmed, boolean gameControls, long totalPlayTime, long lastRun,
                 long lastPlayed) {
+            this(mode, title, subtitle, status, detail, body, value, deflt, icon, ready,
+                    progress, indeterminate, primaryLabel, primaryIcon, secondaryLabel,
+                    secondaryIcon, settingsHint, dimmed, gameControls, totalPlayTime,
+                    lastRun, lastPlayed, "", -1, 1);
+        }
+
+        State(Mode mode, String title, String subtitle, String status, String detail,
+                String body, String value, String deflt, Bitmap icon, boolean ready,
+                int progress, boolean indeterminate, String primaryLabel, String primaryIcon,
+                String secondaryLabel, String secondaryIcon, boolean settingsHint,
+                boolean dimmed, boolean gameControls, long totalPlayTime, long lastRun,
+                long lastPlayed, String cardId, int cardPosition, int cardColumns) {
             this.mode = mode == null ? Mode.LOGO : mode;
             this.title = textOrEmpty(title);
             this.subtitle = textOrEmpty(subtitle);
@@ -106,6 +121,9 @@ final class LauncherSecondDisplay {
             this.totalPlayTime = Math.max(0, totalPlayTime);
             this.lastRun = Math.max(0, lastRun);
             this.lastPlayed = Math.max(0, lastPlayed);
+            this.cardId = textOrEmpty(cardId);
+            this.cardPosition = Math.max(-1, cardPosition);
+            this.cardColumns = Math.max(1, cardColumns);
         }
 
         static State logo(String version, boolean settingsHint, boolean dimmed) {
@@ -131,9 +149,20 @@ final class LauncherSecondDisplay {
                 boolean ready, String primaryLabel, String primaryIcon, String secondaryLabel,
                 String secondaryIcon, boolean settingsHint, boolean dimmed, boolean gameControls,
                 long totalPlayTime, long lastRun, long lastPlayed) {
+            return card(title, status, detail, body, icon, ready, primaryLabel, primaryIcon,
+                    secondaryLabel, secondaryIcon, settingsHint, dimmed, gameControls,
+                    totalPlayTime, lastRun, lastPlayed, "", -1, 1);
+        }
+
+        static State card(String title, String status, String detail, String body, Bitmap icon,
+                boolean ready, String primaryLabel, String primaryIcon, String secondaryLabel,
+                String secondaryIcon, boolean settingsHint, boolean dimmed, boolean gameControls,
+                long totalPlayTime, long lastRun, long lastPlayed, String cardId,
+                int cardPosition, int cardColumns) {
             return new State(Mode.CARD, title, "", status, detail, body, "", "", icon, ready,
                     -1, false, primaryLabel, primaryIcon, secondaryLabel, secondaryIcon,
-                    settingsHint, dimmed, gameControls, totalPlayTime, lastRun, lastPlayed);
+                    settingsHint, dimmed, gameControls, totalPlayTime, lastRun, lastPlayed,
+                    cardId, cardPosition, cardColumns);
         }
 
         static State explain(String title, String place, String text, String value, String deflt,
@@ -425,8 +454,12 @@ final class LauncherSecondDisplay {
         private View[] pages;
         private Mode page = null;
         private State currentState;
-        private Mode contentTransitionMode;
-        private int contentTransitionGeneration;
+        private boolean slidingCard;
+        private State pendingCardState;
+        private String shownCardId;
+        private int shownCardPosition = -1;
+        private boolean transitioningExplain;
+        private int explainTransitionGeneration;
 
         private TextView logoTitle;
         private TextView logoVersion;
@@ -445,6 +478,7 @@ final class LauncherSecondDisplay {
         private TextView exTitle;
         private TextView exPlace;
         private TextView exText;
+        private LinearLayout exCard;
         private LinearLayout exSectionOptionsBox;
         private TextView exSectionOptions;
         private LinearLayout exNowBox;
@@ -559,23 +593,25 @@ final class LauncherSecondDisplay {
                     || state.mode == Mode.BUILD));
             switch (state.mode) {
                 case CARD:
-                    if (contentTransitionMode == Mode.CARD
-                            || (page == Mode.CARD && previousState != null
-                            && !previousState.title.equals(state.title)
-                            && Motion.on() && stage.isShown())) {
-                        transitionContent(Mode.CARD);
+                    if (slidingCard) {
+                        pendingCardState = state;
+                    } else if (page == Mode.CARD && previousState != null
+                            && !cardKey(previousState).equals(cardKey(state))
+                            && Motion.on() && stage.isShown()) {
+                        slideCard(state);
                     } else {
                         bindCard(state);
                     }
                     switchTo(Mode.CARD);
                     break;
                 case EXPLAIN:
-                    if (contentTransitionMode == Mode.EXPLAIN
-                            || (page == Mode.EXPLAIN && previousState != null
+                    if (transitioningExplain) {
+                        // The running crossfade binds the latest state at its end.
+                    } else if (page == Mode.EXPLAIN && previousState != null
                             && (!previousState.title.equals(state.title)
                             || !previousState.subtitle.equals(state.subtitle))
-                            && Motion.on() && stage.isShown())) {
-                        transitionContent(Mode.EXPLAIN);
+                            && Motion.on() && stage.isShown()) {
+                        transitionExplain();
                     } else {
                         bindExplain(state);
                     }
@@ -594,41 +630,93 @@ final class LauncherSecondDisplay {
             applyPadGlyphs();
         }
 
-        private void transitionContent(Mode mode) {
-            if (contentTransitionMode == mode) return;
-            View content = pages[indexOf(mode)];
-            contentTransitionMode = mode;
-            int generation = ++contentTransitionGeneration;
-            content.animate().cancel();
-            content.animate().alpha(0f).setDuration(Motion.SNAP).setInterpolator(Motion.IN)
-                    .withLayer().withEndAction(() -> {
-                        if (generation != contentTransitionGeneration) return;
-                        if (page != mode || currentState == null || currentState.mode != mode) {
-                            contentTransitionMode = null;
-                            content.setAlpha(1f);
+        private void transitionExplain() {
+            if (transitioningExplain) return;
+            transitioningExplain = true;
+            int generation = ++explainTransitionGeneration;
+            exCard.animate().cancel();
+            exCard.animate().alpha(0f).setDuration(Motion.SNAP).withEndAction(() -> {
+                if (generation != explainTransitionGeneration) return;
+                if (page != Mode.EXPLAIN || currentState == null
+                        || currentState.mode != Mode.EXPLAIN) {
+                    transitioningExplain = false;
+                    exCard.setAlpha(1f);
+                    return;
+                }
+                bindExplain(currentState);
+                exCard.setAlpha(0f);
+                exCard.animate().alpha(1f).setDuration(Motion.FOCUS)
+                        .setInterpolator(Motion.OUT).withEndAction(() -> {
+                            if (generation != explainTransitionGeneration) return;
+                            if (page == Mode.EXPLAIN && currentState != null
+                                    && currentState.mode == Mode.EXPLAIN) {
+                                bindExplain(currentState);
+                            }
+                            transitioningExplain = false;
+                            exCard.setAlpha(1f);
+                        }).start();
+            }).start();
+        }
+
+        private void slideCard(State target) {
+            if (slidingCard) {
+                pendingCardState = target;
+                return;
+            }
+            slidingCard = true;
+            pendingCardState = target;
+            int dx = 0;
+            int dy = 1;
+            if (shownCardPosition >= 0 && target.cardPosition >= 0
+                    && shownCardPosition != target.cardPosition) {
+                int columns = Math.max(1, target.cardColumns);
+                if (shownCardPosition / columns != target.cardPosition / columns) {
+                    dy = target.cardPosition > shownCardPosition ? 1 : -1;
+                } else {
+                    dy = 0;
+                    dx = target.cardPosition > shownCardPosition ? 1 : -1;
+                }
+            }
+            float distance = PocketUi.dp(getContext(), 18);
+            float offsetX = dx * distance;
+            float offsetY = dy * distance;
+            cardBox.animate().cancel();
+            cardBox.animate().alpha(0f).translationX(-offsetX).translationY(-offsetY)
+                    .setDuration(Motion.SNAP).setInterpolator(Motion.IN).withLayer()
+                    .withEndAction(() -> {
+                        State next = pendingCardState;
+                        pendingCardState = null;
+                        if (next == null || page != Mode.CARD || currentState == null
+                                || currentState.mode != Mode.CARD) {
+                            finishCardSlide();
                             return;
                         }
-                        bindContent(mode, currentState);
-                        content.setAlpha(0f);
-                        content.animate().alpha(1f).setDuration(Motion.ENTER)
-                                .setInterpolator(Motion.OUT).withLayer().withEndAction(() -> {
-                                    if (generation != contentTransitionGeneration) return;
-                                    if (page == mode && currentState != null
-                                            && currentState.mode == mode) {
-                                        bindContent(mode, currentState);
-                                    }
-                                    contentTransitionMode = null;
-                                    content.setAlpha(1f);
-                                }).start();
+                        bindCard(next);
+                        cardBox.setTranslationX(offsetX);
+                        cardBox.setTranslationY(offsetY);
+                        cardBox.animate().alpha(1f).translationX(0f).translationY(0f)
+                                .setDuration(Motion.ENTER).setInterpolator(Motion.OUT).withLayer()
+                                .withEndAction(this::finishCardSlide).start();
                     }).start();
         }
 
-        private void bindContent(Mode mode, State state) {
-            if (mode == Mode.CARD) {
-                bindCard(state);
+        private void finishCardSlide() {
+            slidingCard = false;
+            cardBox.setAlpha(1f);
+            cardBox.setTranslationX(0f);
+            cardBox.setTranslationY(0f);
+            State next = pendingCardState;
+            pendingCardState = null;
+            if (next == null || page != Mode.CARD) return;
+            if (cardKey(next).equals(shownCardId)) {
+                bindCard(next);
             } else {
-                bindExplain(state);
+                slideCard(next);
             }
+        }
+
+        private static String cardKey(State state) {
+            return state.cardId.isEmpty() ? state.title : state.cardId;
         }
 
         private void build() {
@@ -840,25 +928,25 @@ final class LauncherSecondDisplay {
         private View explainPage() {
             Context context = getContext();
             LinearLayout column = column(context);
-            LinearLayout card = PocketUi.card(context);
+            exCard = PocketUi.card(context);
             int pad = PocketUi.dp(context, 16);
-            card.setPadding(pad, pad, pad, pad);
+            exCard.setPadding(pad, pad, pad, pad);
             exTitle = PocketUi.text(context, "", wide ? 24 : 22,
                     PocketUi.textColor(context), 800);
             exTitle.setMaxLines(2);
             exTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            card.addView(exTitle);
+            exCard.addView(exTitle);
             exPlace = PocketUi.text(context, "", wide ? 16 : 15,
                     PocketUi.accentColor(context), 600);
             LinearLayout.LayoutParams placeParams = PocketUi.fill();
             placeParams.topMargin = PocketUi.dp(context, 4);
-            card.addView(exPlace, placeParams);
+            exCard.addView(exPlace, placeParams);
             exText = PocketUi.text(context, "", wide ? 18 : 17,
                     PocketUi.textColor(context), 400);
             exText.setLineSpacing(PocketUi.dp(context, 1), 1.3f);
             LinearLayout.LayoutParams textParams = PocketUi.fill();
             textParams.topMargin = PocketUi.dp(context, 12);
-            card.addView(exText, textParams);
+            exCard.addView(exText, textParams);
             exSectionOptionsBox = PocketUi.inner(context);
             exSectionOptionsBox.addView(PocketUi.section(context, "In this section"));
             exSectionOptions = PocketUi.text(context, "", wide ? 17 : 16,
@@ -869,7 +957,7 @@ final class LauncherSecondDisplay {
             exSectionOptionsBox.addView(exSectionOptions, optionsTextParams);
             LinearLayout.LayoutParams optionsBoxParams = PocketUi.fill();
             optionsBoxParams.topMargin = PocketUi.dp(context, 12);
-            card.addView(exSectionOptionsBox, optionsBoxParams);
+            exCard.addView(exSectionOptionsBox, optionsBoxParams);
             exNowBox = PocketUi.inner(context);
             int innerPad = PocketUi.dp(context, 12);
             exNowBox.setPadding(innerPad, PocketUi.dp(context, 10), innerPad,
@@ -886,11 +974,11 @@ final class LauncherSecondDisplay {
             exNowBox.addView(exNow, nowParams);
             LinearLayout.LayoutParams nowBoxParams = PocketUi.fill();
             nowBoxParams.topMargin = PocketUi.dp(context, 12);
-            card.addView(exNowBox, nowBoxParams);
+            exCard.addView(exNowBox, nowBoxParams);
             exDefault = PocketUi.chip(context, "");
             LinearLayout.LayoutParams chipParams = PocketUi.wrap();
             chipParams.topMargin = PocketUi.dp(context, 12);
-            card.addView(exDefault, chipParams);
+            exCard.addView(exDefault, chipParams);
             exControls = new LinearLayout(context);
             exControls.setOrientation(LinearLayout.VERTICAL);
             LinearLayout firstControlRow = PocketUi.row(context);
@@ -909,13 +997,13 @@ final class LauncherSecondDisplay {
             exControls.addView(secondControlRow);
             LinearLayout.LayoutParams controlParams = PocketUi.fill();
             controlParams.topMargin = PocketUi.dp(context, 12);
-            card.addView(exControls, controlParams);
+            exCard.addView(exControls, controlParams);
             exPrimary = PocketUi.action(context, "ic_back", "Back to library", PocketUi.Kind.TONAL,
                     view -> actions.primary());
             LinearLayout.LayoutParams actionParams = PocketUi.fill();
             actionParams.topMargin = PocketUi.dp(context, 16);
-            card.addView(exPrimary, actionParams);
-            column.addView(card);
+            exCard.addView(exPrimary, actionParams);
+            column.addView(exCard);
             return column;
         }
 
@@ -1004,6 +1092,8 @@ final class LauncherSecondDisplay {
                 cardSecond.setText(state.secondaryLabel);
                 cardSecond.setIcon(state.secondaryIcon);
             }
+            shownCardId = cardKey(state);
+            shownCardPosition = state.cardPosition;
         }
 
         private void bindExplain(State state) {
@@ -1129,11 +1219,19 @@ final class LauncherSecondDisplay {
             View outgoing = previous == null ? null : pages[indexOf(previous)];
             boolean animate = Motion.on() && stage.isShown();
 
-            if (previous != null && contentTransitionMode == previous) {
-                contentTransitionGeneration++;
-                outgoing.animate().cancel();
-                outgoing.setAlpha(1f);
-                contentTransitionMode = null;
+            if (previous == Mode.CARD && slidingCard) {
+                cardBox.animate().cancel();
+                cardBox.setAlpha(1f);
+                cardBox.setTranslationX(0f);
+                cardBox.setTranslationY(0f);
+                slidingCard = false;
+                pendingCardState = null;
+            }
+            if (previous == Mode.EXPLAIN && transitioningExplain) {
+                explainTransitionGeneration++;
+                exCard.animate().cancel();
+                exCard.setAlpha(1f);
+                transitioningExplain = false;
             }
             incoming.animate().cancel();
             incoming.setVisibility(View.VISIBLE);
@@ -1145,8 +1243,7 @@ final class LauncherSecondDisplay {
             if (outgoing != null) {
                 if (animate) {
                     outgoing.animate().alpha(0f).setDuration(Motion.EXIT)
-                            .setInterpolator(Motion.IN).withLayer()
-                            .withEndAction(() -> {
+                            .withLayer().withEndAction(() -> {
                                 if (page != previous) {
                                     outgoing.setVisibility(View.GONE);
                                     outgoing.setAlpha(1f);
@@ -1162,7 +1259,7 @@ final class LauncherSecondDisplay {
 
             if (animate) {
                 incoming.setAlpha(0f);
-                incoming.setTranslationY(PocketUi.dp(getContext(), 8));
+                incoming.setTranslationY(PocketUi.dp(getContext(), 10));
                 incoming.animate().alpha(1f).translationY(0f).setDuration(Motion.ENTER)
                         .setInterpolator(Motion.OUT).withLayer().start();
             } else {
