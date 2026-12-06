@@ -9,6 +9,8 @@ final class SecondDisplayChrome {
     static final String BACK_TO_LIBRARY = "Back to library";
     static final String BACK_TO_HUB = "Back to hub";
     static final String BACK_TO_GAME = "Back to game";
+    static final String OPEN_BUILDS = "Open Builds";
+    static final String SCREENS_OFF = "Screens off";
     static final String PLAY = "Play";
     static final String BUILD = "Build";
     static final String SETTINGS = "Settings";
@@ -17,8 +19,8 @@ final class SecondDisplayChrome {
     static final String DONE = "Done";
 
     enum Action {
-        SHOW_BUILDING_LIBRARY,
-        SHOW_ALL_LIBRARY,
+        OPEN_BUILDS,
+        SCREENS_OFF,
         PLAY_OR_BUILD,
         OPEN_GAME_SETTINGS,
         BACK_TO_GAME,
@@ -31,21 +33,26 @@ final class SecondDisplayChrome {
 
     private SecondDisplayChrome() {}
 
-    /** Labels while a library build is in progress. */
+    /** Labels while the focused library game is building. */
     static String buildPrimaryLabel() {
-        return SHOW_LIBRARY;
+        return OPEN_BUILDS;
     }
 
     static String buildSecondaryLabel() {
-        return BACK_TO_LIBRARY;
+        return SCREENS_OFF;
     }
 
     static Action buildPrimaryAction() {
-        return Action.SHOW_BUILDING_LIBRARY;
+        return Action.OPEN_BUILDS;
     }
 
     static Action buildSecondaryAction() {
-        return Action.SHOW_ALL_LIBRARY;
+        return Action.SCREENS_OFF;
+    }
+
+    static boolean isSelectedBuild(String selectedId, String activeBuildId) {
+        return selectedId != null && !selectedId.isEmpty()
+                && selectedId.equals(activeBuildId);
     }
 
     /** Game overview card on the companion display. */

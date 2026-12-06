@@ -3,16 +3,22 @@ package com.micheleyin.apricotnative;
 /** JDK-only checks that second-display labels stay paired with actions (#34). */
 public final class SecondDisplayChromeTest {
     public static void main(String[] args) {
-        check(SecondDisplayChrome.buildPrimaryLabel().equals("Show library"),
+        check(SecondDisplayChrome.buildPrimaryLabel().equals("Open Builds"),
                 "build primary label");
-        check(SecondDisplayChrome.buildSecondaryLabel().equals("Back to library"),
+        check(SecondDisplayChrome.buildSecondaryLabel().equals("Screens off"),
                 "build secondary label");
         check(SecondDisplayChrome.buildPrimaryAction()
-                        == SecondDisplayChrome.Action.SHOW_BUILDING_LIBRARY,
-                "Show library opens Building filter, not game details");
+                        == SecondDisplayChrome.Action.OPEN_BUILDS,
+                "build primary opens Builds");
         check(SecondDisplayChrome.buildSecondaryAction()
-                        == SecondDisplayChrome.Action.SHOW_ALL_LIBRARY,
-                "Back to library opens All games, not game details");
+                        == SecondDisplayChrome.Action.SCREENS_OFF,
+                "build secondary turns screens off");
+        check(SecondDisplayChrome.isSelectedBuild("game-a", "game-a"),
+                "focused active build shows build progress");
+        check(!SecondDisplayChrome.isSelectedBuild("game-b", "game-a"),
+                "another focused game keeps its own card");
+        check(!SecondDisplayChrome.isSelectedBuild(null, "game-a"),
+                "no focused game does not show build progress");
 
         check(SecondDisplayChrome.gamePrimaryLabel(true).equals("Play"), "ready → Play");
         check(SecondDisplayChrome.gamePrimaryLabel(false).equals("Build"), "unbuilt → Build");
