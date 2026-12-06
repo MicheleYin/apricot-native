@@ -13,6 +13,8 @@ public final class SecondDisplayChromeTest {
         check(SecondDisplayChrome.buildSecondaryAction()
                         == SecondDisplayChrome.Action.SCREENS_OFF,
                 "build secondary turns screens off");
+        check(SecondDisplayChrome.buildSecondaryKey().equals("R3"),
+                "Screens off does not reuse the game-page Y shortcut");
         check(SecondDisplayChrome.isSelectedBuild("game-a", "game-a"),
                 "focused active build shows build progress");
         check(!SecondDisplayChrome.isSelectedBuild("game-b", "game-a"),
