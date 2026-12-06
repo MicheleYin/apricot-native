@@ -5,16 +5,20 @@ public final class SecondDisplayChromeTest {
     public static void main(String[] args) {
         check(SecondDisplayChrome.buildPrimaryLabel().equals("Open Builds"),
                 "build primary label");
-        check(SecondDisplayChrome.buildSecondaryLabel().equals("Screens off"),
+        check(SecondDisplayChrome.buildSecondaryLabel().equals("Details"),
                 "build secondary label");
         check(SecondDisplayChrome.buildPrimaryAction()
                         == SecondDisplayChrome.Action.OPEN_BUILDS,
                 "build primary opens Builds");
         check(SecondDisplayChrome.buildSecondaryAction()
-                        == SecondDisplayChrome.Action.SCREENS_OFF,
-                "build secondary turns screens off");
-        check(SecondDisplayChrome.buildSecondaryKey().equals("R3"),
-                "Screens off does not reuse the game-page Y shortcut");
+                        == SecondDisplayChrome.Action.SHOW_DETAILS,
+                "build secondary opens game details");
+        check(SecondDisplayChrome.buildSecondaryKey().equals("Y"),
+                "build details keeps the Y shortcut");
+        check(SecondDisplayChrome.buildTouchActionLabel().equals("Screens off"),
+                "build screens-off is a touch-only action");
+        check(SecondDisplayChrome.buildTouchAction() == SecondDisplayChrome.Action.SCREENS_OFF,
+                "build touch action turns screens off");
         check(SecondDisplayChrome.isSelectedBuild("game-a", "game-a"),
                 "focused active build shows build progress");
         check(!SecondDisplayChrome.isSelectedBuild("game-b", "game-a"),

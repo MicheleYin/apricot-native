@@ -41,6 +41,7 @@ final class LauncherSecondDisplay {
     interface Actions {
         void primary();
         void secondary();
+        void screensOff();
         void openSettings();
     }
 
@@ -187,7 +188,7 @@ final class LauncherSecondDisplay {
                 String secondaryLabel, boolean dimmed, String cardId, int cardPosition,
                 int cardColumns) {
             return new State(Mode.BUILD, title, status, "", "", body, "", "", icon, false,
-                    progress, indeterminate, primaryLabel, primaryIcon, secondaryLabel, "ic_back",
+                    progress, indeterminate, primaryLabel, primaryIcon, secondaryLabel, null,
                     true, dimmed, false, 0, 0, 0, cardId, cardPosition, cardColumns);
         }
     }
@@ -362,6 +363,7 @@ final class LauncherSecondDisplay {
             next = new Panel(activity, target, new Actions() {
                 @Override public void primary() { invokePrimary(); }
                 @Override public void secondary() { invokeSecondary(); }
+                @Override public void screensOff() { invokeScreensOff(); }
                 @Override public void openSettings() { invokeSettings(); }
             });
             next.setCancelable(false);
@@ -422,6 +424,13 @@ final class LauncherSecondDisplay {
         Actions current = actions;
         if (resumed && !destroyed && current != null) {
             current.secondary();
+        }
+    }
+
+    private void invokeScreensOff() {
+        Actions current = actions;
+        if (resumed && !destroyed && current != null) {
+            current.screensOff();
         }
     }
 
@@ -500,6 +509,7 @@ final class LauncherSecondDisplay {
         private TextView buildPct;
         private PocketUi.Action buildPrimary;
         private PocketUi.Action buildSecond;
+        private PocketUi.Action buildOff;
 
         @SuppressWarnings("deprecation")
         Panel(Activity owner, Display display, Actions actions) {
@@ -1111,6 +1121,12 @@ final class LauncherSecondDisplay {
             LinearLayout.LayoutParams pairParams = PocketUi.fill();
             pairParams.topMargin = PocketUi.dp(context, 14);
             card.addView(PocketUi.pair(context, buildPrimary, buildSecond), pairParams);
+            buildOff = PocketUi.action(context, null,
+                    SecondDisplayChrome.buildTouchActionLabel(), PocketUi.Kind.QUIET,
+                    view -> actions.screensOff());
+            LinearLayout.LayoutParams offParams = PocketUi.fill();
+            offParams.topMargin = PocketUi.dp(context, 10);
+            card.addView(buildOff, offParams);
             column.addView(card);
             return column;
         }
