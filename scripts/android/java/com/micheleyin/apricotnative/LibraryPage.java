@@ -35,6 +35,8 @@ import java.util.Map;
 
 /** Apricot Native library view. Filtering, launching, and navigation remain host-owned. */
 final class LibraryPage {
+    private static final int GRID_ENTER_ROWS = 3;
+
     interface Callbacks {
         void onSearchChanged(String query);
         void onFilterChanged(int filter);
@@ -1268,7 +1270,7 @@ final class LibraryPage {
                 estimatedHeight, selected, index -> {
                     View tile = coverTile(next.games.get(index), cellDp,
                             index == selected, showMeta);
-                    PocketUi.enter(tile, (index % columns) * 18L);
+                    enterGridTile(tile, index, columns);
                     return tile;
                 });
         list.addView(grid, PocketUi.fill());
@@ -1287,10 +1289,15 @@ final class LibraryPage {
                 PocketUi.dp(context, PocketUi.GAP), PocketUi.dp(context, 10),
                 estimatedHeight, selected, index -> {
                     View tile = compactTile(next.games.get(index), index == selected, next.dock);
-                    PocketUi.enter(tile, (index % columns) * 18L);
+                    enterGridTile(tile, index, columns);
                     return tile;
                 });
         list.addView(grid, PocketUi.fill());
+    }
+
+    private static void enterGridTile(View tile, int index, int columns) {
+        int row = index / Math.max(1, columns);
+        if (row < GRID_ENTER_ROWS) PocketUi.enter(tile, (long) row * Motion.STAGGER);
     }
 
     private void renderShelf(Model next, int widthDp, int heightDp) {

@@ -17,7 +17,7 @@ import android.view.animation.PathInterpolator;
  * Prefs: {@code pocket_ui} → {@code motion_reduced}.
  */
 final class Motion {
-    static final int SNAP = 90, FOCUS = 130, ENTER = 180, STAGGER = 24;
+    static final int SNAP = 90, FOCUS = 130, ENTER = 180, EXIT = 120, STAGGER = 24;
     static final Interpolator OUT = new PathInterpolator(0.2f, 0f, 0f, 1f);
     /** Ease-in for BuildPill finish (Peanuts {@code Motion.IN}). */
     static final Interpolator IN = new PathInterpolator(0.3f, 0f, 1f, 1f);
