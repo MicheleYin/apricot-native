@@ -184,10 +184,11 @@ final class LauncherSecondDisplay {
 
         static State build(String title, String status, String body, Bitmap icon, int progress,
                 boolean indeterminate, String primaryLabel, String primaryIcon,
-                String secondaryLabel, boolean dimmed) {
+                String secondaryLabel, boolean dimmed, String cardId, int cardPosition,
+                int cardColumns) {
             return new State(Mode.BUILD, title, status, "", "", body, "", "", icon, false,
                     progress, indeterminate, primaryLabel, primaryIcon, secondaryLabel, "ic_back",
-                    true, dimmed, false);
+                    true, dimmed, false, 0, 0, 0, cardId, cardPosition, cardColumns);
         }
     }
 
@@ -458,6 +459,10 @@ final class LauncherSecondDisplay {
         private State pendingCardState;
         private String shownCardId;
         private int shownCardPosition = -1;
+        private boolean slidingBuild;
+        private State pendingBuildState;
+        private String shownBuildId;
+        private int shownBuildPosition = -1;
         private boolean transitioningExplain;
         private int explainTransitionGeneration;
 
@@ -618,7 +623,15 @@ final class LauncherSecondDisplay {
                     switchTo(Mode.EXPLAIN);
                     break;
                 case BUILD:
-                    bindBuild(state);
+                    if (slidingBuild) {
+                        pendingBuildState = state;
+                    } else if (page == Mode.BUILD && previousState != null
+                            && !cardKey(previousState).equals(cardKey(state))
+                            && Motion.on() && stage.isShown()) {
+                        slideBuild(state);
+                    } else {
+                        bindBuild(state);
+                    }
                     switchTo(Mode.BUILD);
                     break;
                 case LOGO:
@@ -665,21 +678,10 @@ final class LauncherSecondDisplay {
             }
             slidingCard = true;
             pendingCardState = target;
-            int dx = 0;
-            int dy = 1;
-            if (shownCardPosition >= 0 && target.cardPosition >= 0
-                    && shownCardPosition != target.cardPosition) {
-                int columns = Math.max(1, target.cardColumns);
-                if (shownCardPosition / columns != target.cardPosition / columns) {
-                    dy = target.cardPosition > shownCardPosition ? 1 : -1;
-                } else {
-                    dy = 0;
-                    dx = target.cardPosition > shownCardPosition ? 1 : -1;
-                }
-            }
-            float distance = PocketUi.dp(getContext(), 18);
-            float offsetX = dx * distance;
-            float offsetY = dy * distance;
+            float[] offset = positionOffset(shownCardPosition, target.cardPosition,
+                    target.cardColumns);
+            float offsetX = offset[0];
+            float offsetY = offset[1];
             cardBox.animate().cancel();
             cardBox.animate().alpha(0f).translationX(-offsetX).translationY(-offsetY)
                     .setDuration(Motion.SNAP).setInterpolator(Motion.IN).withLayer()
@@ -698,6 +700,69 @@ final class LauncherSecondDisplay {
                                 .setDuration(Motion.ENTER).setInterpolator(Motion.OUT).withLayer()
                                 .withEndAction(this::finishCardSlide).start();
                     }).start();
+        }
+
+        private void slideBuild(State target) {
+            if (slidingBuild) {
+                pendingBuildState = target;
+                return;
+            }
+            slidingBuild = true;
+            pendingBuildState = target;
+            float[] offset = positionOffset(shownBuildPosition, target.cardPosition,
+                    target.cardColumns);
+            View buildPage = pages[indexOf(Mode.BUILD)];
+            buildPage.animate().cancel();
+            buildPage.animate().alpha(0f).translationX(-offset[0]).translationY(-offset[1])
+                    .setDuration(Motion.SNAP).setInterpolator(Motion.IN).withLayer()
+                    .withEndAction(() -> {
+                        State next = pendingBuildState;
+                        pendingBuildState = null;
+                        if (next == null || page != Mode.BUILD || currentState == null
+                                || currentState.mode != Mode.BUILD) {
+                            finishBuildSlide();
+                            return;
+                        }
+                        bindBuild(next);
+                        buildPage.setAlpha(0f);
+                        buildPage.setTranslationX(offset[0]);
+                        buildPage.setTranslationY(offset[1]);
+                        buildPage.animate().alpha(1f).translationX(0f).translationY(0f)
+                                .setDuration(Motion.ENTER).setInterpolator(Motion.OUT)
+                                .withLayer().withEndAction(this::finishBuildSlide).start();
+                    }).start();
+        }
+
+        private void finishBuildSlide() {
+            slidingBuild = false;
+            View buildPage = pages[indexOf(Mode.BUILD)];
+            buildPage.setAlpha(1f);
+            buildPage.setTranslationX(0f);
+            buildPage.setTranslationY(0f);
+            State next = pendingBuildState;
+            pendingBuildState = null;
+            if (next == null || page != Mode.BUILD) return;
+            if (cardKey(next).equals(shownBuildId)) {
+                bindBuild(next);
+            } else {
+                slideBuild(next);
+            }
+        }
+
+        private float[] positionOffset(int fromPosition, int toPosition, int columns) {
+            int dx = 0;
+            int dy = 1;
+            if (fromPosition >= 0 && toPosition >= 0 && fromPosition != toPosition) {
+                int safeColumns = Math.max(1, columns);
+                if (fromPosition / safeColumns != toPosition / safeColumns) {
+                    dy = toPosition > fromPosition ? 1 : -1;
+                } else {
+                    dy = 0;
+                    dx = toPosition > fromPosition ? 1 : -1;
+                }
+            }
+            float distance = PocketUi.dp(getContext(), 18);
+            return new float[] {dx * distance, dy * distance};
         }
 
         private void finishCardSlide() {
@@ -1094,6 +1159,7 @@ final class LauncherSecondDisplay {
             }
             shownCardId = cardKey(state);
             shownCardPosition = state.cardPosition;
+            applyPadGlyphs();
         }
 
         private void bindExplain(State state) {
@@ -1166,6 +1232,9 @@ final class LauncherSecondDisplay {
             } else {
                 buildSecond.setVisibility(View.GONE);
             }
+            shownBuildId = cardKey(state);
+            shownBuildPosition = state.cardPosition;
+            applyPadGlyphs();
         }
 
         void refreshPadGlyphs() {
@@ -1183,7 +1252,9 @@ final class LauncherSecondDisplay {
                         ? currentState.gameControls ? "B" : "Y" : null, currentState.secondaryIcon);
             } else if (currentState.mode == Mode.BUILD) {
                 setActionGlyph(buildPrimary, pad ? "A" : null, currentState.primaryIcon);
-                setActionGlyph(buildSecond, pad ? "Y" : null, currentState.secondaryIcon);
+                setActionGlyph(buildSecond,
+                        pad ? SecondDisplayChrome.buildSecondaryKey() : null,
+                        currentState.secondaryIcon);
             }
         }
 
@@ -1227,6 +1298,15 @@ final class LauncherSecondDisplay {
                 slidingCard = false;
                 pendingCardState = null;
             }
+            if (previous == Mode.BUILD && slidingBuild) {
+                View buildPage = pages[indexOf(Mode.BUILD)];
+                buildPage.animate().cancel();
+                buildPage.setAlpha(1f);
+                buildPage.setTranslationX(0f);
+                buildPage.setTranslationY(0f);
+                slidingBuild = false;
+                pendingBuildState = null;
+            }
             if (previous == Mode.EXPLAIN && transitioningExplain) {
                 explainTransitionGeneration++;
                 exCard.animate().cancel();
@@ -1237,8 +1317,36 @@ final class LauncherSecondDisplay {
             incoming.setVisibility(View.VISIBLE);
             if (outgoing != null) {
                 outgoing.animate().cancel();
+                outgoing.setAlpha(1f);
+                outgoing.setTranslationX(0f);
+                outgoing.setTranslationY(0f);
             }
             page = mode;
+
+            if (animate && (previous == Mode.CARD || previous == Mode.BUILD)
+                    && (mode == Mode.CARD || mode == Mode.BUILD)) {
+                int fromPosition = previous == Mode.CARD
+                        ? shownCardPosition : shownBuildPosition;
+                float[] offset = positionOffset(fromPosition, currentState.cardPosition,
+                        currentState.cardColumns);
+                incoming.setAlpha(0f);
+                incoming.setTranslationX(offset[0]);
+                incoming.setTranslationY(offset[1]);
+                outgoing.animate().alpha(0f).translationX(-offset[0])
+                        .translationY(-offset[1]).setDuration(Motion.SNAP)
+                        .setInterpolator(Motion.IN).withLayer().withEndAction(() -> {
+                            if (page == mode) {
+                                outgoing.setVisibility(View.GONE);
+                                outgoing.setAlpha(1f);
+                                outgoing.setTranslationX(0f);
+                                outgoing.setTranslationY(0f);
+                            }
+                        }).start();
+                incoming.animate().alpha(1f).translationX(0f).translationY(0f)
+                        .setDuration(Motion.ENTER).setInterpolator(Motion.OUT)
+                        .withLayer().start();
+                return;
+            }
 
             if (outgoing != null) {
                 if (animate) {
@@ -1247,11 +1355,13 @@ final class LauncherSecondDisplay {
                                 if (page != previous) {
                                     outgoing.setVisibility(View.GONE);
                                     outgoing.setAlpha(1f);
+                                    outgoing.setTranslationX(0f);
                                     outgoing.setTranslationY(0f);
                                 }
                             }).start();
                 } else {
                     outgoing.setAlpha(1f);
+                    outgoing.setTranslationX(0f);
                     outgoing.setTranslationY(0f);
                     outgoing.setVisibility(View.GONE);
                 }
@@ -1259,11 +1369,13 @@ final class LauncherSecondDisplay {
 
             if (animate) {
                 incoming.setAlpha(0f);
+                incoming.setTranslationX(0f);
                 incoming.setTranslationY(PocketUi.dp(getContext(), 10));
                 incoming.animate().alpha(1f).translationY(0f).setDuration(Motion.ENTER)
                         .setInterpolator(Motion.OUT).withLayer().start();
             } else {
                 incoming.setAlpha(1f);
+                incoming.setTranslationX(0f);
                 incoming.setTranslationY(0f);
             }
         }

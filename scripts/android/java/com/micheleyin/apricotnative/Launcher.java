@@ -1184,7 +1184,7 @@ public final class Launcher extends Activity {
                 + "\n" + state.deflt + "\n" + state.progress + "\n" + state.indeterminate
                 + "\n" + state.primaryLabel + "\n" + state.secondaryLabel + "\n" + state.dimmed
                 + "\n" + state.totalPlayTime + "\n" + state.lastRun + "\n" + state.lastPlayed
-                + "\n" + state.cardPosition + "\n" + state.cardColumns
+                + "\n" + state.cardId + "\n" + state.cardPosition + "\n" + state.cardColumns
                 + "\n" + (selectedGame == null ? "" : selectedGame.getAbsolutePath())
                 + "\n" + (state.icon == null ? "" : Integer.toHexString(state.icon.hashCode()));
         if (!signature.equals(launcherSecondDisplaySignature)) {
@@ -1385,6 +1385,10 @@ public final class Launcher extends Activity {
     }
 
     private String selectedBuildId() {
+        if (gamesPage == null || gamesPage.getVisibility() != View.VISIBLE
+                || devicePage.getVisibility() == View.VISIBLE) {
+            return null;
+        }
         String selectedId = selectedGame != null ? selectedGame.getName()
                 : selectedDump != null ? dumpBuildKey(selectedDump) : null;
         String activeId = activeBuildLibraryId();
@@ -1528,7 +1532,8 @@ public final class Launcher extends Activity {
             return LauncherSecondDisplay.State.build(
                     title, status, body, secondDisplayIcon(folder), progress, indeterminate,
                     SecondDisplayChrome.buildPrimaryLabel(), "ic_build",
-                    SecondDisplayChrome.buildSecondaryLabel(), dimmed);
+                    SecondDisplayChrome.buildSecondaryLabel(), dimmed, selectedBuildId,
+                    libraryPage.gamePosition(selectedBuildId), libraryPage.gameColumns());
         }
         if (devicePage.getVisibility() == View.VISIBLE) {
             if (deviceSettingsPage != null && deviceSettingsPage.atHub()) {
@@ -7932,6 +7937,12 @@ public final class Launcher extends Activity {
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         int keyCode = event.getKeyCode();
+        if (keyCode == KeyEvent.KEYCODE_BUTTON_THUMBR && selectedBuildId() != null) {
+            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                ScreensOff.show(this);
+            }
+            return true;
+        }
         if (keyCode == KeyEvent.KEYCODE_BUTTON_X && isHomeScreen()) {
             if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0
                     && settingsAction != null) {
