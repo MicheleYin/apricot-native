@@ -434,6 +434,7 @@ pub fn run(mut args: Vec<String>) {
     let mut menu = Menu::default();
     let mut overlay: Option<Arc<Overlay>> = None;
     let mut performance_overlay: Option<Arc<Overlay>> = None;
+    let mut diagnostics_overlay: Option<Arc<Overlay>> = None;
     let mut frame_history = FrameHistory::default();
     let mut last_present_at = None;
     let mut last_performance_draw = Instant::now();
@@ -973,6 +974,7 @@ pub fn run(mut args: Vec<String>) {
             let speed = 300.0 / 60.0 / since.elapsed().as_secs_f64() * 100.0;
             let (transfers, top, bottom, shown) = (system.transfers(), system.top_pictures(), system.bottom_pictures(), system.shown());
             let (read_us, read_bytes) = zakuro_core::services::fs::rom_reads();
+            let diagnostics = busy.report();
             log::info!(
                 "speed {speed:.0}%, rendered {rendered} of 300 frames, {} transfers, {} top pictures, {} bottom, rom {}ms/{}KiB, {} shown, {}",
                 transfers - counted_transfers,
@@ -981,8 +983,17 @@ pub fn run(mut args: Vec<String>) {
                 read_us / 1000,
                 read_bytes / 1024,
                 shown - counted_shown,
-                busy.report()
+                diagnostics.join(", ")
             );
+            diagnostics_overlay = if settings.show_gpu_diagnostics {
+                let mut canvas = Canvas::new(&font, PANEL);
+                performance::draw_diagnostics(&mut canvas, PANEL, &diagnostics);
+                let mut drawn = canvas.finish();
+                drawn.bottom = zakuro_gpu::second_window() || zakuro_gpu::stacked();
+                Some(Arc::new(drawn))
+            } else {
+                None
+            };
             (counted_transfers, counted_top, counted_bottom, counted_shown) = (transfers, top, bottom, shown);
             (counted, rendered, since) = (0, 0, Instant::now());
             logs += 1;
@@ -1062,6 +1073,9 @@ pub fn run(mut args: Vec<String>) {
             let mut shown_overlays = overlays(&overlay, &None);
             if let Some(performance) = &performance_overlay {
                 shown_overlays.push(performance.clone());
+            }
+            if let Some(diagnostics) = &diagnostics_overlay {
+                shown_overlays.push(diagnostics.clone());
             }
             if let Some(controls) = &controls_overlay {
                 shown_overlays.push(controls.clone());

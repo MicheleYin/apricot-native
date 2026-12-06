@@ -44,13 +44,13 @@ impl Busy {
             (samples, loads)
         });
         let mut busy = Busy { ticks: HashMap::new(), since: Instant::now(), gpu };
-        busy.report();
+        let _ = busy.report();
         busy
     }
 
     /// the busiest threads' share of a core and the GPU's load since the
     /// last report.
-    pub fn report(&mut self) -> String {
+    pub fn report(&mut self) -> Vec<String> {
         let seconds = std::mem::replace(&mut self.since, Instant::now()).elapsed().as_secs_f64().max(0.001);
         let mut used = Vec::new();
         for task in std::fs::read_dir("/proc/self/task").into_iter().flatten().flatten() {
@@ -147,8 +147,59 @@ impl Busy {
         if let (Some(pages), Some(kib)) = (resident, available) {
             // SAFETY: a plain query
             let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) }.max(4096) as u64;
-            out.push(format!("memory {} MiB, {} MiB free", (pages * page) >> 20, kib >> 10));
+            let swap_kib = std::fs::read_to_string("/proc/self/status")
+                .ok()
+                .and_then(|status| {
+                    status.lines().find_map(|line| {
+                        line.strip_prefix("VmSwap:")?
+                            .split_whitespace()
+                            .next()?
+                            .parse::<u64>()
+                            .ok()
+                    })
+                })
+                .unwrap_or(0);
+            out.push(format!(
+                "memory process {} MiB, swap {} MiB, system {} MiB available",
+                (pages * page) >> 20,
+                swap_kib >> 10,
+                kib >> 10
+            ));
         }
-        out.join(", ")
+        if let Some((some, full)) = memory_pressure_psi() {
+            out.push(format!("memory pressure PSI some {some:.2}% full {full:.2}%"));
+        }
+        out
+    }
+}
+
+fn memory_pressure_psi() -> Option<(f64, f64)> {
+    let pressure = std::fs::read_to_string("/proc/pressure/memory").ok()?;
+    parse_memory_pressure_psi(&pressure)
+}
+
+fn parse_memory_pressure_psi(pressure: &str) -> Option<(f64, f64)> {
+    let avg10 = |kind: &str| {
+        pressure
+            .lines()
+            .find(|line| line.starts_with(kind))
+            .and_then(|line| {
+                line.split_whitespace()
+                    .find_map(|field| field.strip_prefix("avg10=")?.parse::<f64>().ok())
+            })
+    };
+    Some((avg10("some")?, avg10("full")?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_memory_pressure_psi;
+
+    #[test]
+    fn memory_pressure_parser_handles_proc_psi_rows() {
+        let pressure = "some avg10=1.23 avg60=0.50 avg300=0.10 total=42\n\
+                        full avg10=0.25 avg60=0.10 avg300=0.00 total=8";
+        assert_eq!(parse_memory_pressure_psi(pressure), Some((1.23, 0.25)));
+        assert_eq!(parse_memory_pressure_psi(""), None);
     }
 }

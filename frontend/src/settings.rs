@@ -359,6 +359,8 @@ pub struct Settings {
     pub show_fps: bool,
     /// the live performance HUD on a second display, when one is available.
     pub show_performance: bool,
+    /// detailed CPU, Vulkan queue, synchronization and memory diagnostics.
+    pub show_gpu_diagnostics: bool,
     /// the battery and the time under the screens.
     pub show_clock: bool,
     /// the box while new shaders build.
@@ -423,6 +425,7 @@ impl Default for Settings {
             interpolate_to: 0,
             show_fps: false,
             show_performance: false,
+            show_gpu_diagnostics: false,
             show_clock: true,
             show_building: true,
             show_saving: true,
@@ -455,6 +458,9 @@ impl Settings {
     }
 
     pub fn export_presenter_options(&self) {
+        if self.show_gpu_diagnostics {
+            std::env::set_var("ZAKURO_GPU_TIMES", "1");
+        }
         match self.vsync {
             VsyncMode::Auto => std::env::remove_var("ZAKURO_VSYNC"),
             VsyncMode::On => std::env::set_var("ZAKURO_VSYNC", "on"),

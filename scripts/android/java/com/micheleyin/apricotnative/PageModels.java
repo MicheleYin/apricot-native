@@ -473,6 +473,11 @@ final class PageModels {
                         values.settingValue("show_performance"),
                         choices("Off", "false", "On", "true"),
                         "performance hud fps battery clock temperature", true),
+                shared("show_gpu_diagnostics", "Detailed performance HUD",
+                        values.settingValue("show_gpu_diagnostics").isEmpty()
+                                ? "false" : values.settingValue("show_gpu_diagnostics"),
+                        choices("Off", "false", "On", "true"),
+                        "detailed cpu gpu timings queues memory pressure synchronization", true),
                 shared("show_building", "Shader popup",
                         values.settingValue("show_building"),
                         choices("Off", "false", "On", "true"), "shader building popup", true),

@@ -26,6 +26,7 @@ final class SettingsDefaults {
             case "short_vsync_queue": return "Off";
             case "picture_effect": return "None";
             case "effect_strength": return "50%";
+            case "show_gpu_diagnostics": return "Off";
             case "frame_cap": return "30 fps on standard devices; 60 fps on strong devices";
             case "power": return "Performance";
             case "interpolate_to": return "Off";

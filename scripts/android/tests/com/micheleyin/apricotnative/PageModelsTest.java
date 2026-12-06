@@ -65,8 +65,9 @@ public final class PageModelsTest {
                 "gpu_backend", "gpu_driver", "install-gpu-driver", "remove-gpu-driver",
                 "vsync", "short_vsync_queue", "picture_effect", "effect_strength",
                 "import-picture-shader", "frame_cap", "power", "interpolate_to",
-                "show_performance", "show_building", "show_saving")),
+                "show_performance", "show_gpu_diagnostics", "show_building", "show_saving")),
                 "Performance exposes GPU/pacing/effect controls and serialized settings");
+        setting(sections, "performance", "show_gpu_diagnostics", "false", "false", "true");
         setting(sections, "performance", "vsync", "auto", "auto", "on", "off");
         setting(sections, "performance", "picture_effect", "none", "none", "sharpen",
                 "vivid", "scanlines", "smooth", "custom");

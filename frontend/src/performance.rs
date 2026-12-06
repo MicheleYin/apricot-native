@@ -30,6 +30,7 @@ const FILL_TOP: [u8; 3] = [64, 44, 24];
 const FILL_BODY: [u8; 3] = [20, 13, 7];
 const PILL_ALPHA: u8 = 184;
 const RIM: [u8; 3] = [217, 160, 102];
+const DIAGNOSTIC_LINE_LIMIT: usize = 24;
 
 #[derive(Default)]
 pub struct FrameHistory {
@@ -235,6 +236,79 @@ impl FrameHistory {
         let value = sorted[lower] as f64 + (sorted[upper] as f64 - sorted[lower] as f64) * fraction;
         Some(value as f32)
     }
+}
+
+/// Compact live snapshot of CPU, GPU queue, synchronization and memory data.
+pub fn draw_diagnostics(canvas: &mut Canvas, size: (u32, u32), rows: &[String]) {
+    let (screen_w, screen_h) = size;
+    if screen_w < 120 || screen_h < 100 {
+        return;
+    }
+
+    let left = 8.0;
+    let top = 52.0;
+    let width = (screen_w as f32 * 0.92).min(680.0);
+    let text_width = width - 20.0;
+    let line_height = (canvas.ascent(SMALL) + 3.0).max(13.0);
+    let title_height = line_height + 5.0;
+    let max_lines = ((screen_h as f32 * 0.72 - title_height - 12.0) / line_height)
+        .floor()
+        .max(1.0) as usize;
+    let mut lines = Vec::new();
+    for row in rows {
+        lines.extend(wrap_diagnostic(canvas, row, text_width));
+    }
+    let truncated = lines.len() > max_lines;
+    if truncated {
+        lines.truncate(max_lines.saturating_sub(1));
+        lines.push("More details in Android log".to_owned());
+    }
+    if lines.len() > DIAGNOSTIC_LINE_LIMIT {
+        lines.truncate(DIAGNOSTIC_LINE_LIMIT);
+    }
+
+    let height = title_height + lines.len() as f32 * line_height + 12.0;
+    let right = left + width;
+    let bottom = (top + height).min(screen_h as f32 - 4.0);
+    canvas.fill([left, top, right, bottom], rgba(FILL_BODY, 232));
+    canvas.outline([left, top, right, bottom], 1.0, rgba(RIM, 210));
+    canvas.text(
+        SMALL,
+        "LIVE DIAGNOSTICS (300-frame window)",
+        left + 8.0,
+        top + 5.0,
+        rgba(SEP, 255),
+        false,
+    );
+    for (index, line) in lines.iter().enumerate() {
+        let y = top + title_height + index as f32 * line_height;
+        if y + line_height > bottom {
+            break;
+        }
+        canvas.text(SMALL, line, left + 8.0, y, rgba(WHITE, 255), false);
+    }
+}
+
+fn wrap_diagnostic(canvas: &Canvas, text: &str, max_width: f32) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut line = String::new();
+    for word in text.split_whitespace() {
+        let candidate = if line.is_empty() {
+            word.to_owned()
+        } else {
+            format!("{line} {word}")
+        };
+        if !line.is_empty() && canvas.measure(SMALL, &candidate) > max_width {
+            lines.push(std::mem::take(&mut line));
+            line.push_str(word);
+        } else {
+            line = candidate;
+        }
+    }
+    if !line.is_empty() {
+        lines.push(line);
+    }
+    lines
 }
 
 /// Present FPS is on pace when it meets the target (half-FPS rounding slack).

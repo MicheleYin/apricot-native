@@ -34,6 +34,7 @@ final class Copy {
   "frame_cap": "The most pictures shown a second. Lower lasts longer and runs cooler.",
   "power": "How fast the CPU and GPU run. Performance is fastest and warmest; Saver lasts longest.",
   "show_performance": "Live FPS, frame bars, 1% low, temp, battery and clock while playing.",
+  "show_gpu_diagnostics": "Shows per-thread CPU use, GPU load/clock, Vulkan queue and present waits, CPU/GPU synchronization fallbacks, process/system memory and memory-pressure PSI. Also enables Vulkan hardware timing queries when supported; that can add profiling overhead. The snapshot refreshes every 300 frames.",
   "show_building": "Top-left notice while new shaders build. Off hides it; they still build.",
   "show_saving": "Top-right Saving notice so you keep power on until writes finish.",
   "gpu_backend": "How the 3D picture is drawn. Auto uses OpenGL ES on Android; choose Vulkan to use the Vulkan renderer and its selected driver.",
@@ -222,6 +223,7 @@ final class Copy {
         map.put("frame_cap", "The most pictures shown a second. Lower lasts longer and runs cooler.");
         map.put("power", "How fast the CPU and GPU run. Performance is fastest and warmest; Saver lasts longest.");
         map.put("show_performance", "Live FPS, frame bars, 1% low, temp, battery and clock while playing.");
+        map.put("show_gpu_diagnostics", "Shows per-thread CPU use, GPU load/clock, Vulkan queue and present waits, CPU/GPU synchronization fallbacks, process/system memory and memory-pressure PSI. Also enables Vulkan hardware timing queries when supported; that can add profiling overhead. The snapshot refreshes every 300 frames.");
         map.put("show_building", "Top-left notice while new shaders build. Off hides it; they still build.");
         map.put("show_saving", "Top-right Saving notice so you keep power on until writes finish.");
         map.put("gpu_backend", "How the 3D picture is drawn. Auto uses OpenGL ES on Android; choose Vulkan to use the Vulkan renderer and its selected driver.");

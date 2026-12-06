@@ -680,6 +680,14 @@ pub fn snapshot(folder: &Path, internal: &Path, global_gpu_driver: &str) -> Resu
         false,
         vec![choice("Off", "false"), choice("On", "true")],
     )); // FPS, battery and clock are drawn on this pill — no separate toggles.
+    rows.push(row(
+        "Speed",
+        "global:show_gpu_diagnostics",
+        "Detailed performance HUD",
+        if global.show_gpu_diagnostics { "true" } else { "false" },
+        false,
+        vec![choice("Off", "false"), choice("On", "true")],
+    ));
 
     rows.push(row(
         "Controls",
@@ -1165,6 +1173,11 @@ fn set_global(internal: &Path, id: &str, value: &str) -> Result<(), String> {
             settings.show_performance = value
                 .parse::<bool>()
                 .map_err(|_| "invalid show_performance")?;
+        }
+        "show_gpu_diagnostics" => {
+            settings.show_gpu_diagnostics = value
+                .parse::<bool>()
+                .map_err(|_| "invalid show_gpu_diagnostics")?;
         }
         "show_clock" => {
             settings.show_clock = value

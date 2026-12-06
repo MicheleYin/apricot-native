@@ -35,6 +35,7 @@ final class SettingsHelp {
         defaults.put("power", "Performance");
         defaults.put("interpolate_to", "Off");
         defaults.put("show_performance", "Off");
+        defaults.put("show_gpu_diagnostics", "Off");
         defaults.put("show_building", "On");
         defaults.put("show_saving", "On");
         defaults.put("build_precache", "On");

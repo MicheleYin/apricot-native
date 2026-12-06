@@ -98,6 +98,10 @@ const ENTRIES: &[(&str, &str)] = &[
         "Live FPS, frame bars, 1% low, temp, battery and clock while playing.",
     ),
     (
+        "show_gpu_diagnostics",
+        "Shows per-thread CPU use, GPU load/clock, Vulkan queue and present waits, CPU/GPU synchronization fallbacks, process/system memory and memory-pressure PSI. Also enables Vulkan hardware timing queries when supported; that can add profiling overhead. The snapshot refreshes every 300 frames.",
+    ),
+    (
         "show_building",
         "Top-left notice while new shaders build. Off hides it; they still build.",
     ),

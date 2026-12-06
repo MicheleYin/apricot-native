@@ -6628,6 +6628,8 @@ public final class Launcher extends Activity {
         values.put("interpolate_to", serializedSetting("interpolate_to", "0"));
         values.put("show_fps", serializedSetting("show_fps", "false"));
         values.put("show_performance", serializedSetting("show_performance", "false"));
+        values.put("show_gpu_diagnostics",
+                serializedSetting("show_gpu_diagnostics", "false"));
         values.put("show_clock", serializedSetting("show_clock", "true"));
         values.put("show_building", serializedSetting("show_building", "true"));
         values.put("show_saving", serializedSetting("show_saving", "true"));
@@ -6737,6 +6739,7 @@ public final class Launcher extends Activity {
         } else if ("smooth".equals(id) || "resolution".equals(id)
                 || "frame_cap".equals(id) || "interpolate_to".equals(id)
                 || "show_fps".equals(id) || "show_performance".equals(id)
+                || "show_gpu_diagnostics".equals(id)
                 || "show_clock".equals(id) || "show_building".equals(id)
                 || "show_saving".equals(id) || "smooth_experience".equals(id)
                 || "smooth_start_log".equals(id) || "smooth_warm".equals(id)
