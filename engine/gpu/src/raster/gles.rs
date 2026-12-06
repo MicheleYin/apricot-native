@@ -117,7 +117,7 @@ struct Surface {
     shadow: Vec<u8>,
     checked: bool,
     dirty: Option<(u32, u32)>,
-    screen_batch: u64,
+    screen: ScreenCapture,
     picture: Option<(u64, Arc<Vec<u8>>)>,
     upright: Option<(glow::Texture, glow::Framebuffer)>,
     packed: Option<(glow::Texture, glow::Framebuffer)>,
@@ -132,6 +132,43 @@ struct Surface {
     /// another surface has: a texture padded to a wider row whose last
     /// row's padding runs into the picture copied into it.
     tail_gap: u32,
+}
+
+#[derive(Default)]
+struct ScreenCapture {
+    batch: u64,
+    current: bool,
+}
+
+impl ScreenCapture {
+    fn invalidate(&mut self) {
+        self.current = false;
+    }
+
+    fn transferred(&mut self) {
+        self.batch += 1;
+        self.current = true;
+    }
+}
+
+#[cfg(test)]
+mod screen_capture_tests {
+    use super::ScreenCapture;
+
+    #[test]
+    fn a_later_draw_invalidates_the_previously_transferred_screen() {
+        let mut screen = ScreenCapture::default();
+        screen.transferred();
+        let batch = screen.batch;
+        assert!(screen.current);
+
+        screen.invalidate();
+        assert!(!screen.current);
+
+        screen.transferred();
+        assert!(screen.current);
+        assert_eq!(screen.batch, batch + 1);
+    }
 }
 
 static VERSIONS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -190,6 +227,7 @@ impl Surface {
             Some((from, to)) => (from.min(rows.0), to.max(rows.1)),
             None => rows,
         });
+        self.screen.invalidate();
         self.picture = None;
         self.version = next_version();
     }
@@ -2985,7 +3023,7 @@ impl Gles {
         });
         let target = &mut self.surfaces[target];
         target.drew((0, target.height));
-        target.screen_batch += 1;
+        target.screen.transferred();
         self.end_batch();
         Ok(true)
     }
@@ -3093,7 +3131,7 @@ impl Gles {
         });
         let target = &mut self.surfaces[target];
         target.drew((0, target.height));
-        target.screen_batch += 1;
+        target.screen.transferred();
         self.end_batch();
         Ok(true)
     }
@@ -3138,7 +3176,7 @@ impl Gles {
                 && addr >= s.addr
                 && (addr - s.addr).is_multiple_of(row_bytes)
                 && (addr - s.addr) / row_bytes + height <= s.height
-                && s.screen_batch > 0
+                && s.screen.current
         })?;
         let s = &self.surfaces[found];
         let first = (addr - s.addr) / row_bytes;
@@ -3146,7 +3184,7 @@ impl Gles {
         if s.dirty.is_none() && !shown.is_some_and(|shown| same(guest, shown)) {
             return None;
         }
-        Some(ScreenRef { addr: s.addr, size: (s.width, s.height), format, batch: s.screen_batch, rows: (first, height), columns: width })
+        Some(ScreenRef { addr: s.addr, size: (s.width, s.height), format, batch: s.screen.batch, rows: (first, height), columns: width })
     }
 
     pub(crate) fn picture(&mut self, screen: ScreenRef) -> Result<Option<Picture>, String> {
@@ -3167,7 +3205,7 @@ impl Gles {
                 return Ok(Some((crop(image.clone(), screen), 1)));
             }
         }
-        if self.surfaces[index].screen_batch != screen.batch {
+        if !self.surfaces[index].screen.current || self.surfaces[index].screen.batch != screen.batch {
             return Ok(None);
         }
         // the screen's clear only, the others wait for their draws
@@ -3582,7 +3620,7 @@ impl Gles {
                     shadow: Vec::new(),
                     checked: false,
                     dirty: None,
-                    screen_batch: 0,
+                    screen: ScreenCapture::default(),
                     picture: None,
                     upright: None,
                     packed: None,
@@ -3747,6 +3785,7 @@ impl Gles {
             }
         });
         let o = &mut self.surfaces[other];
+        o.screen.invalidate();
         o.dirty = left;
         o.checked = false;
         o.stale = true;
@@ -3835,12 +3874,14 @@ impl Gles {
         let o = &mut self.surfaces[other];
         (o.dirty, o.checked, o.stale, o.shadow, o.picture) = (left, false, true, Vec::new(), None);
         let s = &mut self.surfaces[index];
+        s.screen.invalidate();
         (s.dirty, s.picture, s.version) = (Some(merged), None, next_version());
         Ok(true)
     }
 
     fn upload(&mut self, index: usize, bytes: &[u8]) {
         let _timed = timed(2);
+        self.surfaces[index].screen.invalidate();
         self.surfaces[index].version = next_version();
         let s = &self.surfaces[index];
         let (width, height, kind, tiled, mut texture) = (s.width, s.height, s.kind, s.tiled, s.texture);
@@ -3968,10 +4009,11 @@ impl Gles {
         self.current()?;
         let end = addr as u64 + bytes.len() as u64;
         for index in 0..self.surfaces.len() {
-            let surface = &self.surfaces[index];
-            if !surface.overlaps(addr, bytes.len() as u32) {
+            if !self.surfaces[index].overlaps(addr, bytes.len() as u32) {
                 continue;
             }
+            self.surfaces[index].screen.invalidate();
+            let surface = &self.surfaces[index];
             let size = surface.size() as usize;
             if surface.addr < addr || surface.addr as u64 + size as u64 > end {
                 self.surfaces[index].checked = false;
@@ -3990,6 +4032,7 @@ impl Gles {
             let pixel = filled[..bpp].to_vec();
             self.clear(index, &pixel)?;
             let surface = &mut self.surfaces[index];
+            surface.screen.invalidate();
             surface.shadow.clear();
             surface.shadow.extend_from_slice(&bytes[offset..offset + size]);
             surface.dirty = None;
@@ -4014,6 +4057,7 @@ impl Gles {
         self.current()?;
         self.clear(index, &pixel)?;
         let surface = &mut self.surfaces[index];
+        surface.screen.invalidate();
         surface.dirty = Some((0, surface.height));
         surface.checked = false;
         surface.picture = None;
@@ -4021,6 +4065,7 @@ impl Gles {
         let end = addr as u64 + len as u64;
         for (other, s) in self.surfaces.iter_mut().enumerate() {
             if other != index && s.dirty.is_some() && s.addr >= addr && s.addr as u64 + s.size() as u64 <= end {
+                s.screen.invalidate();
                 (s.dirty, s.picture) = (None, None);
             }
         }
@@ -4042,6 +4087,11 @@ impl Gles {
 
     pub(crate) fn before_fill<M: GpuMemory>(&mut self, memory: &mut M, addr: u32, len: u32, _width: u32) -> Result<(), String> {
         let end = addr as u64 + len as u64;
+        for surface in &mut self.surfaces {
+            if surface.overlaps(addr, len) {
+                surface.screen.invalidate();
+            }
+        }
         let (dropped, partial): (Vec<usize>, Vec<usize>) = (0..self.surfaces.len())
             .filter(|&i| {
                 let s = &self.surfaces[i];
@@ -4055,6 +4105,7 @@ impl Gles {
             let s = &mut self.surfaces[index];
             s.shadow.resize(s.size() as usize, 0);
             memory.read(s.addr, &mut s.shadow);
+            s.screen.invalidate();
             (s.dirty, s.checked, s.picture) = (None, false, None);
         }
         if !partial.is_empty() {
@@ -4066,6 +4117,9 @@ impl Gles {
     pub(crate) fn before_overwrite<M: GpuMemory>(&mut self, memory: &mut M, addr: u32, len: u32) -> Result<(), String> {
         let end = addr as u64 + len as u64;
         for s in &mut self.surfaces {
+            if s.overlaps(addr, len) {
+                s.screen.invalidate();
+            }
             let Some((start, stop)) = s.dirty else { continue };
             let (from, to) = (s.addr as u64 + (start * s.row_bytes()) as u64, s.addr as u64 + (stop * s.row_bytes()) as u64);
             if addr as u64 <= from && to <= end {
