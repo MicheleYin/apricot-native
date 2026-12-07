@@ -22,10 +22,10 @@ else
     git -C "$angle_src" apply "$patch"
 fi
 
-out="${ANGLE_OUT:-$angle_src/out/Apricot}"
+out="${ANGLE_OUT:-$angle_src/src/out/Apricot}"
 libs="${ANGLE_LIB_DIR:-$repo/build/angle/arm64-v8a}"
 mkdir -p "$libs"
-cd "$angle_src"
+cd "$angle_src/src"
 gn gen "$out" --args='target_os="android" target_cpu="arm64" arm_control_flow_integrity="none" is_component_build=false is_debug=false angle_enable_vulkan=true angle_libs_suffix="_apricot"'
 autoninja -C "$out" libEGL libGLESv2
 
