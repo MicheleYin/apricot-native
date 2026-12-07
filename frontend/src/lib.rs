@@ -273,31 +273,6 @@ pub fn run(mut args: Vec<String>) {
     if settings.name == "Zakuro" {
         settings.name = "Player".into();
     }
-    // ZAKURO_GPU_BACKEND from the launcher wins over settings.toml
-    if let Ok(raw) = std::env::var("ZAKURO_GPU_BACKEND") {
-        settings.gpu_backend = match raw.to_ascii_lowercase().as_str() {
-            "gles" | "opengl" | "opengles" => settings::GpuBackend::Gles,
-            "vulkan" | "vk" => settings::GpuBackend::Vulkan,
-            "auto" => settings::GpuBackend::Auto,
-            _ => settings.gpu_backend,
-        };
-    }
-    let effective_backend = settings.gpu_backend.effective();
-    let driver = std::env::var("ZAKURO_VK_DRIVER").unwrap_or_else(|_| "system".into());
-    log::info!(
-        "GPU backend: {} (effective {}), driver: {}",
-        settings.gpu_backend.as_str(),
-        effective_backend.as_str(),
-        driver
-    );
-    if cfg!(target_os = "android") && matches!(settings.gpu_backend, settings::GpuBackend::Vulkan) {
-        log::warn!(
-            "Vulkan was requested; Android still presents with OpenGL ES until the Presenter path lands"
-        );
-    }
-    if driver != "system" {
-        log::info!("custom Vulkan driver path noted for a future ICD load: {driver}");
-    }
     // the layout this game was left in, over the one used last
     (settings.layout, settings.swapped) = (game.layout.unwrap_or(settings.layout), game.swapped.unwrap_or(settings.swapped));
     // Azahar-style secondary display: when dual is on and this game has no

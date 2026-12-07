@@ -4,11 +4,17 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.Context;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
+import android.text.Spannable;
+import android.text.SpannableStringBuilder;
 import android.text.Editable;
 import android.text.TextWatcher;
+import android.text.style.ReplacementSpan;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -37,6 +43,18 @@ import java.util.Map;
  * narrow phone section page + drawer. Per-game settings can use a flat, inline list.
  */
 final class SettingsPage {
+    private static final class SearchHit {
+        final PageModels.Section section;
+        final PageModels.Item item;
+        final int rank;
+
+        SearchHit(PageModels.Section section, PageModels.Item item, int rank) {
+            this.section = section;
+            this.item = item;
+            this.rank = rank;
+        }
+    }
+
     interface Callbacks {
         void onAction(String actionId);
         void onSettingChanged(String sectionId, String settingId, String value);
@@ -893,7 +911,10 @@ final class SettingsPage {
         AlertDialog.Builder builder = PocketUi.sheet(activity, "Search settings", box)
                 .setNegativeButton("Close", null);
         if (!query.isEmpty()) {
-            builder.setNeutralButton("Clear", (dialog, which) -> applySearch(""));
+            builder.setNeutralButton("Clear", (dialog, which) -> {
+                applySearch("");
+                field.setText("");
+            });
         }
         AlertDialog dialog = builder.create();
         field.addTextChangedListener(new TextWatcher() {
@@ -901,7 +922,6 @@ final class SettingsPage {
             @Override public void onTextChanged(CharSequence value, int start, int before, int count) {}
             @Override public void afterTextChanged(Editable value) {
                 String next = value == null ? "" : value.toString();
-                applySearch(next);
                 fillSearchResults(dialog, results, next);
             }
         });
@@ -931,40 +951,57 @@ final class SettingsPage {
             return;
         }
         String lower = trimmed.toLowerCase(Locale.ROOT);
-        LinearLayout card = null;
-        int hits = 0;
+        List<SearchHit> hits = new ArrayList<>();
         for (PageModels.Section section : model.sections) {
             for (PageModels.Item item : section.items) {
-                if (!matches(item, lower)) continue;
-                if (card == null) {
-                    out.addView(PocketUi.section(context, "Settings"),
-                            PocketUi.gapTop(context, PocketUi.SPACE_3));
-                    card = PocketUi.listCard(context);
-                    out.addView(card, PocketUi.gapTop(context, PocketUi.SPACE_2));
+                if (matches(item, lower)) {
+                    hits.add(new SearchHit(section, item, searchRank(item, lower)));
                 }
-                String where = section.title;
-                String rowIcon = item instanceof PageModels.Setting
-                        ? rowIcon(section.id, item.id, ((PageModels.Setting) item).value)
-                        : emojiFor(section.id, item.id);
-                PocketUi.Setting row = PocketUi.setting(context, rowIcon,
-                        item.title, view -> {
-                            dialog.dismiss();
-                            jumpTo(section.id, item.id);
-                        }).chevron(context).value(where);
-                card.addView(row.view);
-                hits++;
             }
         }
-        if (hits == 0) {
+        hits.sort((left, right) -> Integer.compare(left.rank, right.rank));
+        LinearLayout card = null;
+        if (!hits.isEmpty()) {
+            out.addView(PocketUi.section(context, "Settings"),
+                    PocketUi.gapTop(context, PocketUi.SPACE_3));
+            card = PocketUi.listCard(context);
+            out.addView(card, PocketUi.gapTop(context, PocketUi.SPACE_2));
+        }
+        for (SearchHit hit : hits) {
+            PageModels.Section section = hit.section;
+            PageModels.Item item = hit.item;
+            String rowIcon = item instanceof PageModels.Setting
+                    ? rowIcon(section.id, item.id, ((PageModels.Setting) item).value)
+                    : emojiFor(section.id, item.id);
+            PocketUi.Setting row = PocketUi.setting(context, rowIcon,
+                    item.title, view -> {
+                        dialog.dismiss();
+                        jumpTo(section.id, item.id);
+                    }).chevron(context).value(section.title);
+            card.addView(row.view);
+        }
+        if (hits.isEmpty()) {
             out.addView(PocketUi.small(context, "Nothing matches. Try another word."),
                     PocketUi.gapTop(context, PocketUi.SPACE_2));
         }
     }
 
-    private void jumpTo(String sectionId, String itemId) {
-        if (!visibleSectionIds.contains(sectionId) && !query.trim().isEmpty()) {
-            applySearch("");
+    private int searchRank(PageModels.Item item, String query) {
+        String title = item.title.toLowerCase(Locale.ROOT);
+        if (title.equals(query)) return 0;
+        if (title.startsWith(query)) return 1;
+        boolean allTermsInTitle = true;
+        for (String term : query.split("\\s+")) {
+            if (!title.contains(term)) {
+                allTermsInTitle = false;
+                break;
+            }
         }
+        return allTermsInTitle ? 2 : 3;
+    }
+
+    private void jumpTo(String sectionId, String itemId) {
+        if (!query.trim().isEmpty()) applySearch("");
         if (visibleSectionIds.contains(sectionId)) {
             selectSection(sectionId, true, true);
             if (shell == SettingsShell.Mode.HUB && atHub) showSectionDetail(true);
@@ -1037,16 +1074,20 @@ final class SettingsPage {
             // take D-pad / keyboard focus inside the list card. Disabling focus
             // left the section with nothing to land on after the hub or sidebar.
             PocketUi.Setting row = PocketUi.setting(context, icon, info.title, view -> { });
+            String description = info.description;
             if (!info.description.isEmpty()) {
-                row.value(info.description);
-                if ("help".equals(section.id)) styleHelpDescription(row);
+                if ("help".equals(section.id)) {
+                    description = styleHelpDescription(row, info.description);
+                } else {
+                    row.value(info.description);
+                }
                 indentSubmenuDescription(row);
             }
             row.view.setClickable(false);
             row.view.setFocusable(true);
             row.view.setFocusableInTouchMode(false);
             row.view.setContentDescription(info.title
-                    + (info.description.isEmpty() ? "" : ". " + info.description));
+                    + (description.isEmpty() ? "" : ". " + description));
             settingRows.put(key(section.id, item.id), row);
             rowView = row.view;
         }
@@ -1059,11 +1100,102 @@ final class SettingsPage {
         row.value.setPadding(PocketUi.dp(context, PocketUi.SPACE_2), 0, 0, 0);
     }
 
-    private void styleHelpDescription(PocketUi.Setting row) {
+    private String styleHelpDescription(PocketUi.Setting row, String description) {
+        SpannableStringBuilder styled = new SpannableStringBuilder();
+        StringBuilder plain = new StringBuilder();
+        int cursor = 0;
+        while (cursor < description.length()) {
+            int start = description.indexOf("{pill:", cursor);
+            if (start < 0) {
+                String remaining = description.substring(cursor);
+                styled.append(remaining);
+                plain.append(remaining);
+                break;
+            }
+            String before = description.substring(cursor, start);
+            styled.append(before);
+            plain.append(before);
+            int end = description.indexOf('}', start + 6);
+            if (end < 0) {
+                String remaining = description.substring(start);
+                styled.append(remaining);
+                plain.append(remaining);
+                break;
+            }
+            String label = description.substring(start + 6, end);
+            int spanStart = styled.length();
+            styled.append(label);
+            plain.append(label);
+            styled.setSpan(new HelpPillSpan(context), spanStart, styled.length(),
+                    Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+            cursor = end + 1;
+        }
+        row.value.setText(styled);
         row.value.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14.5f);
         row.value.setTextColor(PocketUi.textColor(context));
         row.value.setLineSpacing(PocketUi.dp(context, 2), 1.2f);
         row.value.setMaxLines(6);
+        return plain.toString();
+    }
+
+    private static final class HelpPillSpan extends ReplacementSpan {
+        private final Context context;
+
+        HelpPillSpan(Context context) {
+            this.context = context;
+        }
+
+        private Paint pillPaint(Paint base) {
+            Paint paint = new Paint(base);
+            paint.setTypeface(Typeface.create(base.getTypeface(), Typeface.BOLD));
+            paint.setTextSize(base.getTextSize() * 0.82f);
+            paint.setAntiAlias(true);
+            return paint;
+        }
+
+        @Override public int getSize(Paint paint, CharSequence text, int start, int end,
+                Paint.FontMetricsInt metrics) {
+            Paint label = pillPaint(paint);
+            float padX = PocketUi.dp(context, 5);
+            float padY = PocketUi.dp(context, 2);
+            if (metrics != null) {
+                Paint.FontMetrics labelMetrics = label.getFontMetrics();
+                metrics.ascent = Math.min(metrics.ascent,
+                        (int) Math.floor(labelMetrics.ascent - padY));
+                metrics.top = Math.min(metrics.top,
+                        (int) Math.floor(labelMetrics.top - padY));
+                metrics.descent = Math.max(metrics.descent,
+                        (int) Math.ceil(labelMetrics.descent + padY));
+                metrics.bottom = Math.max(metrics.bottom,
+                        (int) Math.ceil(labelMetrics.bottom + padY));
+            }
+            return (int) Math.ceil(label.measureText(text, start, end) + padX * 2);
+        }
+
+        @Override public void draw(Canvas canvas, CharSequence text, int start, int end,
+                float x, int top, int baseline, int bottom, Paint paint) {
+            Paint label = pillPaint(paint);
+            Paint.FontMetrics metrics = label.getFontMetrics();
+            float padX = PocketUi.dp(context, 5);
+            float padY = PocketUi.dp(context, 2);
+            float width = label.measureText(text, start, end);
+            float pillTop = baseline + metrics.ascent - padY;
+            float pillBottom = baseline + metrics.descent + padY;
+            float radius = (pillBottom - pillTop) / 2f;
+
+            Paint background = new Paint(Paint.ANTI_ALIAS_FLAG);
+            background.setColor(PocketUi.tonalSurfaceColor(context));
+            canvas.drawRoundRect(x, pillTop, x + width + padX * 2, pillBottom,
+                    radius, radius, background);
+            Paint outline = new Paint(Paint.ANTI_ALIAS_FLAG);
+            outline.setStyle(Paint.Style.STROKE);
+            outline.setStrokeWidth(PocketUi.dp(context, 0.75f));
+            outline.setColor(PocketUi.outlineColor(context));
+            canvas.drawRoundRect(x, pillTop, x + width + padX * 2, pillBottom,
+                    radius, radius, outline);
+            label.setColor(PocketUi.accentColor(context));
+            canvas.drawText(text, start, end, x + padX, baseline, label);
+        }
     }
 
     /**
@@ -1303,9 +1435,7 @@ final class SettingsPage {
         if (key.contains("bottom-screen") || key.contains("companion")) return "companion";
         if (key.contains("display") || key.contains("screen") || key.contains("layout")
                 || key.contains("orientation") || key.contains("aspect")
-                || key.contains("resolution") || key.contains("smooth")
-                || key.contains("gpu_backend") || key.contains("gpu_driver")
-                || key.contains("gpu-driver")) {
+                || key.contains("resolution") || key.contains("smooth")) {
             return "display";
         }
         if (key.contains("control") || key.contains("input") || key.contains("touch")

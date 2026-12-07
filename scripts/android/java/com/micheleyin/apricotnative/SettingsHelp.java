@@ -30,8 +30,6 @@ final class SettingsHelp {
         defaults.put("smooth", "On");
         defaults.put("screens", "Off (both on main)");
         defaults.put("paused-menu-screen", "Main screen");
-        defaults.put("gpu_backend", "Auto");
-        defaults.put("gpu_driver", "System");
         defaults.put("power", "Performance");
         defaults.put("interpolate_to", "Off");
         defaults.put("show_performance", "Off");
