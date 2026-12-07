@@ -1,5 +1,5 @@
 #!/bin/bash
-# make_apk.sh <package> <label> <libapricotnative.so> <assets dir> <out.apk> <keystore> [extra native libs]
+# make_apk.sh <package> <label> <libapricotnative.so> <assets dir> <out.apk> <keystore> [extra native libs] [ANGLE libs]
 #
 # Packages Apricot Native's app with the SDK's build tools, no Gradle: the
 # manifest linked against the platform with the profiles as assets, the
@@ -10,7 +10,7 @@
 # all. KEYSTORE_PASS is its password, "android" for a test key.
 set -euo pipefail
 
-package="$1" label="$2" engine="$3" assets="$4" out="$5" keystore="$6" extra_libs="${7:-}"
+package="$1" label="$2" engine="$3" assets="$4" out="$5" keystore="$6" extra_libs="${7:-}" angle_libs="${8:-}"
 pass="${KEYSTORE_PASS:-android}"
 here="$(cd "$(dirname "$0")" && pwd)"
 version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$here/../../Cargo.toml" | head -1)
@@ -40,9 +40,15 @@ mapfile -t classes < <(find "$work/classes" -name '*.class')
 mkdir -p "$work/lib/arm64-v8a"
 cp "$engine" "$work/lib/arm64-v8a/libapricotnative.so"
 if [ -n "$extra_libs" ]; then
-    for library in libnxadreno.so libhook_impl.so libmain_hook.so; do
+    for library in libnxadreno.so libhook_impl.so libmain_hook.so libapricot_angle_vulkan.so; do
         [ -f "$extra_libs/$library" ] || { echo "missing Android Vulkan helper $extra_libs/$library"; exit 1; }
         cp "$extra_libs/$library" "$work/lib/arm64-v8a/$library"
+    done
+fi
+if [ -n "$angle_libs" ]; then
+    for library in libEGL_apricot.so libGLESv2_apricot.so; do
+        [ -f "$angle_libs/$library" ] || { echo "missing bundled ANGLE library $angle_libs/$library"; exit 1; }
+        cp "$angle_libs/$library" "$work/lib/arm64-v8a/$library"
     done
 fi
 # stored, not compressed, and page-aligned by zipalign -p. Android extracts

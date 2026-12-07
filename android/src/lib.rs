@@ -371,6 +371,7 @@ fn android_main(app: AndroidApp) {
     let shader_data = activity_extra(&app, "shader_data").ok().flatten().map(PathBuf::from);
     let gpu_backend = activity_extra(&app, "gpu_backend").ok().flatten();
     let gpu_driver = activity_extra(&app, "gpu_driver").ok().flatten();
+    let gpu_driver_library = activity_extra(&app, "gpu_driver_library").ok().flatten();
     let gpu_driver_label = activity_extra(&app, "gpu_driver_label").ok().flatten();
     let _ = std::fs::create_dir_all(&data);
     let _ = std::fs::create_dir_all(own.join("config"));
@@ -382,6 +383,7 @@ fn android_main(app: AndroidApp) {
         shader_data.as_deref(),
         gpu_backend.as_deref(),
         gpu_driver.as_deref(),
+        gpu_driver_library.as_deref(),
         gpu_driver_label.as_deref(),
     );
     std::panic::set_hook(Box::new(|info| {
@@ -501,6 +503,7 @@ fn set_up(
     shader_data: Option<&Path>,
     gpu_backend: Option<&str>,
     gpu_driver: Option<&str>,
+    gpu_driver_library: Option<&str>,
     gpu_driver_label: Option<&str>,
 ) {
     let _ = std::env::set_current_dir(folder);
@@ -515,9 +518,13 @@ fn set_up(
             std::env::set_var("ZAKURO_VK_DRIVER", path);
             // Peanuts-compatible name for the same installed Vulkan driver.
             std::env::set_var("DM_VK_DRIVER", path);
+            if let Some(library) = gpu_driver_library.filter(|value| !value.is_empty()) {
+                std::env::set_var("ZAKURO_VK_DRIVER_LIBRARY", library);
+            }
         }
         None => {
             std::env::set_var("ZAKURO_VK_DRIVER", "system");
+            std::env::set_var("ZAKURO_VK_DRIVER_LIBRARY", "system");
         }
     }
     if let Some(label) = gpu_driver_label.filter(|value| !value.is_empty()) {

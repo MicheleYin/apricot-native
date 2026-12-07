@@ -299,6 +299,7 @@ pub enum GpuBackend {
     #[default]
     Auto,
     Gles,
+    Angle,
     Vulkan,
 }
 
@@ -313,6 +314,7 @@ impl GpuBackend {
                     GpuBackend::Vulkan
                 }
             }
+            GpuBackend::Angle => GpuBackend::Angle,
             other => other,
         }
     }
@@ -321,6 +323,7 @@ impl GpuBackend {
         match self {
             GpuBackend::Auto => "auto",
             GpuBackend::Gles => "gles",
+            GpuBackend::Angle => "angle",
             GpuBackend::Vulkan => "vulkan",
         }
     }
@@ -908,7 +911,7 @@ pub fn write_safely(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Advanced, PictureEffect, Settings, VertexShading, VsyncMode};
+    use super::{Advanced, GpuBackend, PictureEffect, Settings, VertexShading, VsyncMode};
 
     #[test]
     fn presenter_defaults_preserve_existing_render_paths() {
@@ -924,6 +927,13 @@ mod tests {
         assert!(!advanced.threaded_picture_copy);
         assert!(advanced.shade_ahead);
         assert!(advanced.kept_arrays);
+    }
+
+    #[test]
+    fn angle_backend_round_trips_as_a_distinct_gles_provider() {
+        let settings: Settings = toml::from_str("gpu_backend = \"angle\"").unwrap();
+        assert_eq!(settings.gpu_backend, GpuBackend::Angle);
+        assert_eq!(settings.gpu_backend.as_str(), "angle");
     }
 
     #[test]

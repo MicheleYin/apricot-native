@@ -406,6 +406,10 @@ final class PageModels {
         String gpuDriver = values.settingValue("gpu_driver");
         if (gpuDriver.isEmpty()) gpuDriver = "system";
         boolean vulkanPicked = "vulkan".equalsIgnoreCase(gpuBackend);
+        boolean anglePicked = "angle".equalsIgnoreCase(gpuBackend);
+        boolean customVulkanPath = vulkanPicked || anglePicked;
+        boolean angleAvailable = "true".equalsIgnoreCase(
+                values.settingValue("angle_available"));
         String vsync = values.settingValue("vsync");
         if (vsync.isEmpty()) vsync = "auto";
         String pictureEffect = values.settingValue("picture_effect");
@@ -419,10 +423,14 @@ final class PageModels {
         sections.add(section("performance", "Performance", "gauge",
                 Copy.get("performance.section_summary"),
                 shared("gpu_backend", "GPU backend", gpuBackend,
-                        choices("Auto", "auto", "OpenGL ES", "gles", "Vulkan", "vulkan"),
-                        "gpu backend vulkan opengl gles renderer ash", true),
+                        angleAvailable
+                                ? choices("Auto", "auto", "OpenGL ES", "gles",
+                                        "ANGLE (Vulkan)", "angle", "Vulkan", "vulkan")
+                                : choices("Auto", "auto", "OpenGL ES", "gles",
+                                        "Vulkan", "vulkan"),
+                        "gpu backend vulkan angle opengl gles renderer ash", true),
                 setting("gpu_driver", "GPU driver",
-                        vulkanPicked
+                        customVulkanPath
                                 ? Copy.get("gpu_driver.vulkan")
                                 : Copy.get("gpu_driver"),
                         gpuDriver, values.gpuDriverChoices,

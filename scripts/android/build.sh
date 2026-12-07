@@ -6,6 +6,7 @@
 # signed with the keystore in KEYSTORE (its password in KEYSTORE_PASS), kept
 # by whoever releases it. LLVM_ZIP names the compiler the app builds games
 # with, llvm-<version>-android.zip from kit/build-llvm.sh, packed in it.
+# ANGLE_LIB_DIR optionally names the output of scripts/android/build_angle.sh.
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -42,6 +43,17 @@ cp "$LLVM_ZIP" "$out/.work-android/llvm-$llvm-android.zip"
 user=(--user "$(id -u):$(id -g)")
 [ "$(basename "$engine")" = podman ] && user=(--userns=keep-id)
 mounts=(-v "$repo:/src:ro" -v "$out/.work-android:/work" -v "$out:/out")
+angle_lib_dir="${ANGLE_LIB_DIR:-}"
+if [ -n "$angle_lib_dir" ]; then
+    angle_lib_dir="$(realpath "$angle_lib_dir")"
+    for library in libEGL_apricot.so libGLESv2_apricot.so ANGLE_LICENSE.txt; do
+        [ -f "$angle_lib_dir/$library" ] || {
+            echo "ANGLE_LIB_DIR is missing $library"
+            exit 2
+        }
+    done
+    mounts+=(-v "$angle_lib_dir:/angle:ro")
+fi
 if [ $test = 1 ]; then
     args=(/out/apricot-native-test.apk /work/test.keystore com.micheleyin.apricotnative.test)
 else
@@ -50,5 +62,6 @@ else
     args=(/out/apricot-native.apk "/keys/$(basename "$KEYSTORE")")
 fi
 "$engine" run --rm "${user[@]}" "${mounts[@]}" -e CARGO_HOME=/work/cargo -e CARGO_TARGET_DIR=/work/target -e HOME=/work \
-    -e KEYSTORE_PASS="${KEYSTORE_PASS:-android}" "$image" bash /src/scripts/android/inside.sh "${args[@]}"
+    -e KEYSTORE_PASS="${KEYSTORE_PASS:-android}" "$image" bash /src/scripts/android/inside.sh "${args[@]}" \
+    "${angle_lib_dir:+/angle}"
 echo "== $out/$(basename "${args[0]}")"

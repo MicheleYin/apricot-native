@@ -20,7 +20,7 @@ import java.util.zip.ZipInputStream;
 import org.json.JSONObject;
 
 /**
- * Custom Vulkan GPU drivers for when the Zakuro Vulkan backend is selected.
+ * Custom Vulkan GPU drivers for the Zakuro Vulkan and bundled ANGLE/Vulkan paths.
  * Same zip layout Eden / Peanuts use: a {@code meta.json} with {@code libraryName}
  * naming the driver {@code .so}, unpacked under {@code files/gpu_drivers/<id>/}.
  * Loading through libadrenotools / Turnip happens only once the Android host

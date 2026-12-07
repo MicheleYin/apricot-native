@@ -1,0 +1,41 @@
+diff --git a/src/common/vulkan/libvulkan_loader.cpp b/src/common/vulkan/libvulkan_loader.cpp
+index 5db00d49..7c90bbd1 100644
+--- a/src/common/vulkan/libvulkan_loader.cpp
++++ b/src/common/vulkan/libvulkan_loader.cpp
+@@ -8,6 +8,11 @@
+ #include "common/vulkan/libvulkan_loader.h"
+
+ #include "common/system_utils.h"
++#if defined(ANGLE_PLATFORM_ANDROID)
++#    include <cstdlib>
++#    include <cstring>
++#    include <dlfcn.h>
++#endif
+
+ namespace angle
+ {
+@@ -15,5 +20,24 @@ namespace vk
+ void *OpenLibVulkan()
+ {
++#if defined(ANGLE_PLATFORM_ANDROID)
++    const char *driver = std::getenv("ZAKURO_VK_DRIVER");
++    if (driver != nullptr && driver[0] != '\0' && std::strcmp(driver, "system") != 0)
++    {
++        void *bridge = OpenSystemLibraryWithExtension("libapricot_angle_vulkan.so",
++                                                      SearchType::SystemDir);
++        if (bridge == nullptr)
++        {
++            return nullptr;
++        }
++        using OpenCustomVulkan = void *(*)();
++        auto openCustom = reinterpret_cast<OpenCustomVulkan>(
++            dlsym(bridge, "apricot_angle_open_libvulkan"));
++        void *customVulkan = openCustom != nullptr ? openCustom() : nullptr;
++        CloseSystemLibrary(bridge);
++        return customVulkan;
++    }
++#endif
++
+     constexpr const char *kLibVulkanNames[] = {
+ #if defined(ANGLE_PLATFORM_WINDOWS)
+         "vulkan-1.dll",

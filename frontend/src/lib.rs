@@ -287,12 +287,25 @@ pub fn run(mut args: Vec<String>) {
     if let Ok(raw) = std::env::var("ZAKURO_GPU_BACKEND") {
         settings.gpu_backend = match raw.to_ascii_lowercase().as_str() {
             "gles" | "opengl" | "opengles" => settings::GpuBackend::Gles,
+            "angle" | "angle-vulkan" => settings::GpuBackend::Angle,
             "vulkan" | "vk" => settings::GpuBackend::Vulkan,
             "auto" => settings::GpuBackend::Auto,
             _ => settings.gpu_backend,
         };
     }
     let mut effective_backend = settings.gpu_backend.effective();
+    if effective_backend == settings::GpuBackend::Angle {
+        #[cfg(target_os = "android")]
+        std::env::set_var("ZAKURO_GLES_IMPLEMENTATION", "angle");
+        #[cfg(not(target_os = "android"))]
+        {
+            log::error!("ANGLE/Vulkan is only available in the Android build");
+            return;
+        }
+    } else {
+        #[cfg(target_os = "android")]
+        std::env::remove_var("ZAKURO_GLES_IMPLEMENTATION");
+    }
     let driver = std::env::var("ZAKURO_VK_DRIVER").unwrap_or_else(|_| "system".into());
     log::info!(
         "GPU backend: {} (effective {}), driver: {}",
@@ -327,8 +340,10 @@ pub fn run(mut args: Vec<String>) {
             zakuro_core::graphics::deactivate_android_vulkan();
         }
     }
-    if driver != "system" && effective_backend != settings::GpuBackend::Vulkan {
-        log::warn!("custom Vulkan driver {driver} is selected but the active backend is GLES");
+    if driver != "system"
+        && !matches!(effective_backend, settings::GpuBackend::Vulkan | settings::GpuBackend::Angle)
+    {
+        log::warn!("custom Vulkan driver {driver} is selected but the active backend does not use Vulkan");
     }
     settings.frame_cap = game.frame_cap.unwrap_or(settings.frame_cap);
     let initial_game_controls = (settings.layout, settings.swapped, settings.frame_cap);
@@ -365,7 +380,9 @@ pub fn run(mut args: Vec<String>) {
         hardware_renderer: true,
         gpu_backend: match effective_backend {
             settings::GpuBackend::Vulkan => zakuro_core::graphics::Backend::Vulkan,
-            _ => zakuro_core::graphics::Backend::Gles,
+            settings::GpuBackend::Auto | settings::GpuBackend::Gles | settings::GpuBackend::Angle => {
+                zakuro_core::graphics::Backend::Gles
+            }
         },
         vulkan_device,
         software_draws: !advanced.gpu_drawing,

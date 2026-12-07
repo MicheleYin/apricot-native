@@ -4599,9 +4599,12 @@ public final class Launcher extends Activity {
         GpuDriver.Info gpuDriver = GpuDriver.byId(this, gpuDriverId);
         if (gpuDriver != null) {
             intent.putExtra("gpu_driver", gpuDriver.dir.getAbsolutePath());
+            intent.putExtra("gpu_driver_library",
+                    new File(gpuDriver.dir, gpuDriver.library).getAbsolutePath());
             intent.putExtra("gpu_driver_label", gpuDriver.label());
         } else {
             intent.putExtra("gpu_driver", GpuDriver.SYSTEM);
+            intent.putExtra("gpu_driver_library", GpuDriver.SYSTEM);
             intent.putExtra("gpu_driver_label", "System");
         }
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | (fresh ? Intent.FLAG_ACTIVITY_CLEAR_TASK : 0));
@@ -6617,6 +6620,10 @@ public final class Launcher extends Activity {
         values.put("resolution", serializedSetting("resolution", strong ? "2.0" : "1.0"));
         values.put("gpu_backend", serializedSetting("gpu_backend", "\"auto\""));
         values.put("gpu_driver", GpuDriver.selectedId(this));
+        File nativeLibraries = new File(getApplicationInfo().nativeLibraryDir);
+        values.put("angle_available", Boolean.toString(
+                new File(nativeLibraries, "libEGL_apricot.so").isFile()
+                        && new File(nativeLibraries, "libGLESv2_apricot.so").isFile()));
         values.put("vsync", serializedSetting("vsync", "\"auto\""));
         values.put("short_vsync_queue", serializedSetting("short_vsync_queue", "false"));
         values.put("picture_effect", serializedSetting("picture_effect", "\"none\""));
