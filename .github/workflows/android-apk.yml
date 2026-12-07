@@ -79,7 +79,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/angle-libs
-          key: angle-android-arm64-vulkan-${{ steps.angle.outputs.revision }}-${{ hashFiles('scripts/android/angle/angle-custom-vulkan-loader.patch', 'scripts/android/build_angle.sh') }}
+          key: angle-android-arm64-vulkan-${{ steps.angle.outputs.revision }}-${{ hashFiles('.github/workflows/android-apk.yml', 'scripts/android/angle/angle-custom-vulkan-loader.patch', 'scripts/android/build_angle.sh') }}
 
       - name: Install ANGLE build prerequisites
         if: steps.angle-cache.outputs.cache-hit != 'true'
@@ -100,9 +100,19 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/angle"
           cd "$RUNNER_TEMP/angle"
-          fetch --no-history angle
+          fetch --no-history --nohooks angle
+          python3 - <<'PY'
+          from pathlib import Path
+
+          config = Path(".gclient")
+          config.write_text(
+              config.read_text()
+              + "\nsolutions[0].setdefault('custom_vars', {})['checkout_android'] = True\n"
+          )
+          PY
           git -C src checkout --detach "${{ steps.angle.outputs.revision }}"
           gclient sync --no-history --revision "src@${{ steps.angle.outputs.revision }}"
+          test -f third_party/android_sdk/BUILD.gn
 
       - name: Build ANGLE for Android arm64
         if: steps.angle-cache.outputs.cache-hit != 'true'
