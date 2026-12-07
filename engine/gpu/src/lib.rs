@@ -1645,6 +1645,38 @@ impl Gpu {
         }
     }
 
+    /// the GLES fallback must not scan out a bottom buffer that overlaps the
+    /// primary buffer; offset addresses can refer to the same allocation.
+    pub fn shown_address_for_gles(&self, screen: usize) -> u32 {
+        let shown = self.shown_address(screen);
+        if screen != 1 || shown == 0 {
+            return shown;
+        }
+        let primary = self.shown_address(0);
+        if primary == 0 {
+            return shown;
+        }
+        let range = |index: usize, address: u32| {
+            let config = &self.framebuffers[index];
+            let bytes_per_pixel = config.color_format().bytes_per_pixel() as u64;
+            let stride = if config.stride == 0 {
+                240 * bytes_per_pixel
+            } else {
+                config.stride as u64
+            };
+            let width = if index == 0 { 400 } else { 320 };
+            let start = address as u64;
+            (start, start + stride * width)
+        };
+        let (top_start, top_end) = range(0, primary);
+        let (bottom_start, bottom_end) = range(1, shown);
+        if top_start < bottom_end && bottom_start < top_end {
+            0
+        } else {
+            shown
+        }
+    }
+
     /// a draw the command list asked for, kept out of the register write
     /// path that runs for every word.
     #[inline(never)]
@@ -1969,6 +2001,17 @@ mod tests {
 
         assert_eq!(gpu.shown_address(0), 0x1000);
         assert_eq!(gpu.shown_address(1), 0);
+    }
+
+    #[test]
+    fn a_screen_does_not_show_an_offset_into_the_primary_framebuffer() {
+        let mut gpu = Gpu::new();
+        gpu.set_framebuffer(0, 0, 0x1000, 0xA0000, 1600, 0);
+        gpu.set_framebuffer(1, 0, 0x2000, 0xB0000, 1280, 0);
+
+        assert_eq!(gpu.shown_address(0), 0x1000);
+        assert_eq!(gpu.shown_address(1), 0x2000);
+        assert_eq!(gpu.shown_address_for_gles(1), 0);
     }
 
     /// the inverse of [shader::isa::decode_float24], for normal values.

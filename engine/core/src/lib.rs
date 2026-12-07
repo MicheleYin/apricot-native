@@ -1821,7 +1821,7 @@ impl System {
                 queued_at.elapsed().as_micros() as u64,
                 Ordering::Relaxed,
             );
-            let state = Some((gpu.pictures, gpu.shown_address(0), gpu.shown_address(1)));
+            let state = Some((gpu.pictures, screen_address(gpu, 0), screen_address(gpu, 1)));
             // a halfway picture went up for something new, which goes up next
             let new = gpu.presented != state;
             let again = interpolate && std::mem::replace(&mut gpu.presented_new, new);
@@ -2091,6 +2091,14 @@ fn grow(pixels: &[u8], width: u32, scale: u32) -> Vec<u8> {
 
 /// the picture the host's GPU drew for a screen, when it is still what the
 /// screen shows.
+fn screen_address(gpu: &Gpu, index: usize) -> u32 {
+    if gpu.backend() == GraphicsBackend::Gles {
+        gpu.shown_address_for_gles(index)
+    } else {
+        gpu.shown_address(index)
+    }
+}
+
 fn screen_ref(gpu: &mut Gpu, guest: &mut GuestMemory, screen: zakuro_common::Screen, black: bool) -> Option<graphics::ScreenRef> {
     let (width, height) = (screen.width(), screen.height());
     let index = match screen {
@@ -2098,7 +2106,7 @@ fn screen_ref(gpu: &mut Gpu, guest: &mut GuestMemory, screen: zakuro_common::Scr
         zakuro_common::Screen::Bottom => 1,
     };
     let config = gpu.framebuffer(index);
-    let address = gpu.shown_address(index);
+    let address = screen_address(gpu, index);
     let format = config.color_format();
     let bpp = format.bytes_per_pixel() as u32;
     // plain buffers a row per screen column, as display transfers leave
@@ -2134,7 +2142,7 @@ fn screen_pixels(gpu: &mut Gpu, guest: &mut GuestMemory, screen: zakuro_common::
     let height = screen.height();
     let mut out = vec![0u8; (width * height * 4) as usize];
 
-    let address = gpu.shown_address(index);
+    let address = screen_address(gpu, index);
     if black || address == 0 {
         return out;
     }

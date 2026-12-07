@@ -1049,6 +1049,13 @@ impl Gpu {
         self.framebuffer(screen).address_left()
     }
 
+    pub fn shown_address_for_gles(&self, screen: usize) -> u32 {
+        match &self.inner {
+            InnerGpu::Gles(gpu) => gpu.shown_address_for_gles(screen),
+            InnerGpu::Vulkan(_) => self.shown_address(screen),
+        }
+    }
+
     pub fn note_picture(&mut self) {
         self.pictures = self.pictures.wrapping_add(1);
     }
