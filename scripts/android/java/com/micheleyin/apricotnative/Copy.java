@@ -115,7 +115,7 @@ final class Copy {
   "smooth_start_log": "Hide a startup log cover when Apricot Native provides one. No separate log cover is shown yet.",
   "smooth_warm": "Hide the shader-preparation notice. Shader work still runs before play.",
   "smooth_skip": "Hide a graphics-driver notice when one is shown. Apricot Native has no separate in-game driver notice yet.",
-  "help.section_summary": "Shortcuts, builds, and reports",
+  "help.section_summary": "Controls, game builds, and logs",
   "about.section_summary": "Versions, credits, and what this app is built on",
   "advanced.section_summary": "Speed hacks for every game unless overridden",
   "about.github": "Open the Apricot Native project on GitHub.",
@@ -128,8 +128,9 @@ final class Copy {
   "popups_time": "How long each pop-up stays before it slides away.",
   "popups_size": "Text size of pop-up cards.",
   "popups_at_once": "How many pop-ups can show together before the rest wait.",
-  "help.shortcuts": "Pause: {pill:BACK} or {pill:SELECT+START}.\nC-stick mode: {pill:R3} cursor; {pill:L2/R2}=ZL/ZR.\n{pill:FN/L3}+{pill:L1} swaps; {pill:R1} enlarges; {pill:SELECT} changes D-pad.\nTouch mode: {pill:R2} taps; {pill:L2} swaps; hold {pill:L2}+right stick to tilt.\nQuit: pause › {pill:QUIT}.",
-  "help.ready": "{pill:READY}: starts from a built pack. {pill:BUILD}: original dump needs building. After build, free the original in Settings › Library › Free up space.",
+  "help.shortcuts": "Pause: Back/Menu or Select+Start.\nC-stick: R3 toggles cursor; L2/R2 act as ZL/ZR.\nFN/L3 + L1 swaps screens; R1 enlarges; Select changes D-pad.\nTouch: R2 taps; L2 swaps screens; hold L2 + right stick to tilt.\nQuit from pause › Quit.",
+  "help.ready": "Ready games have built packs; Build needed games still need building. After a build, only the pack remains listed. Free originals in Settings › Library › Free up space.",
+  "help.back": "Back/B returns one page. Quit games from pause › Quit.",
   "help.save_report": "Choose where to save the latest diagnostic report.",
   "help.share_report": "Open Android's share sheet with the latest diagnostic report.",
   "about.app": "AOT 3DS recompiler for Android handhelds. Packs, originals, and keys stay on this device.",
@@ -287,7 +288,7 @@ final class Copy {
         map.put("smooth_start_log", "Hide a startup log cover when Apricot Native provides one. No separate log cover is shown yet.");
         map.put("smooth_warm", "Hide the shader-preparation notice. Shader work still runs before play.");
         map.put("smooth_skip", "Hide a graphics-driver notice when one is shown. Apricot Native has no separate in-game driver notice yet.");
-        map.put("help.section_summary", "Shortcuts, builds, and reports");
+        map.put("help.section_summary", "Controls, game builds, and logs");
         map.put("about.section_summary", "Versions, credits, and what this app is built on");
         map.put("advanced.section_summary", "Speed hacks for every game unless overridden");
         map.put("about.github", "Open the Apricot Native project on GitHub.");
@@ -300,8 +301,9 @@ final class Copy {
         map.put("popups_time", "How long each pop-up stays before it slides away.");
         map.put("popups_size", "Text size of pop-up cards.");
         map.put("popups_at_once", "How many pop-ups can show together before the rest wait.");
-        map.put("help.shortcuts", "Pause: {pill:BACK} or {pill:SELECT+START}.\nC-stick mode: {pill:R3} cursor; {pill:L2/R2}=ZL/ZR.\n{pill:FN/L3}+{pill:L1} swaps; {pill:R1} enlarges; {pill:SELECT} changes D-pad.\nTouch mode: {pill:R2} taps; {pill:L2} swaps; hold {pill:L2}+right stick to tilt.\nQuit: pause › {pill:QUIT}.");
-        map.put("help.ready", "{pill:READY}: starts from a built pack. {pill:BUILD}: original dump needs building. After build, free the original in Settings › Library › Free up space.");
+        map.put("help.shortcuts", "Pause: Back/Menu or Select+Start.\nC-stick: R3 toggles cursor; L2/R2 act as ZL/ZR.\nFN/L3 + L1 swaps screens; R1 enlarges; Select changes D-pad.\nTouch: R2 taps; L2 swaps screens; hold L2 + right stick to tilt.\nQuit from pause › Quit.");
+        map.put("help.ready", "Ready games have built packs; Build needed games still need building. After a build, only the pack remains listed. Free originals in Settings › Library › Free up space.");
+        map.put("help.back", "Back/B returns one page. Quit games from pause › Quit.");
         map.put("help.save_report", "Choose where to save the latest diagnostic report.");
         map.put("help.share_report", "Open Android's share sheet with the latest diagnostic report.");
         map.put("about.app", "AOT 3DS recompiler for Android handhelds. Packs, originals, and keys stay on this device.");

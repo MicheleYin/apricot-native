@@ -429,7 +429,7 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "help.section_summary",
-        "Shortcuts, builds, and reports",
+        "Controls, game builds, and logs",
     ),
     (
         "about.section_summary",
@@ -481,11 +481,15 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "help.shortcuts",
-        "Pause: {pill:BACK} or {pill:SELECT+START}.\nC-stick mode: {pill:R3} cursor; {pill:L2/R2}=ZL/ZR.\n{pill:FN/L3}+{pill:L1} swaps; {pill:R1} enlarges; {pill:SELECT} changes D-pad.\nTouch mode: {pill:R2} taps; {pill:L2} swaps; hold {pill:L2}+right stick to tilt.\nQuit: pause › {pill:QUIT}.",
+        "Pause: Back/Menu or Select+Start.\nC-stick: R3 toggles cursor; L2/R2 act as ZL/ZR.\nFN/L3 + L1 swaps screens; R1 enlarges; Select changes D-pad.\nTouch: R2 taps; L2 swaps screens; hold L2 + right stick to tilt.\nQuit from pause › Quit.",
     ),
     (
         "help.ready",
-        "{pill:READY}: starts from a built pack. {pill:BUILD}: original dump needs building. After build, free the original in Settings › Library › Free up space.",
+        "Ready games have built packs; Build needed games still need building. After a build, only the pack remains listed. Free originals in Settings › Library › Free up space.",
+    ),
+    (
+        "help.back",
+        "Back/B returns one page. Quit games from pause › Quit.",
     ),
     (
         "help.save_report",

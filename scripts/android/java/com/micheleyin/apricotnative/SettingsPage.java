@@ -4,17 +4,11 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.Context;
-import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Paint;
-import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
-import android.text.Spannable;
-import android.text.SpannableStringBuilder;
 import android.text.Editable;
 import android.text.TextWatcher;
-import android.text.style.ReplacementSpan;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -22,7 +16,6 @@ import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.ArrayAdapter;
-import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -972,7 +965,7 @@ final class SettingsPage {
             PageModels.Item item = hit.item;
             String rowIcon = item instanceof PageModels.Setting
                     ? rowIcon(section.id, item.id, ((PageModels.Setting) item).value)
-                    : emojiFor(section.id, item.id);
+                    : PageModels.itemIcon(section.id, item.id);
             PocketUi.Setting row = PocketUi.setting(context, rowIcon,
                     item.title, view -> {
                         dialog.dismiss();
@@ -1039,55 +1032,31 @@ final class SettingsPage {
             rowView = row.view;
         } else if (item instanceof PageModels.Action) {
             PageModels.Action action = (PageModels.Action) item;
-            if ("help".equals(section.id)) {
-                Button button = PocketUi.button(context, action.title,
-                        PocketUi.Kind.TONAL, view -> callbacks.onAction(action.id));
-                button.setMinimumHeight(PocketUi.dp(context, PocketUi.CONTROL_MIN));
-                button.setContentDescription(action.title
-                        + (action.description.isEmpty() ? "" : ". " + action.description));
-                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                int horizontal = PocketUi.dp(context, PocketUi.SPACE_2);
-                int top = PocketUi.dp(context,
-                        "save-report".equals(action.id) ? PocketUi.SPACE_2 : PocketUi.SPACE_1);
-                params.setMargins(horizontal, top, horizontal,
-                        PocketUi.dp(context, PocketUi.SPACE_1));
-                button.setLayoutParams(params);
-                button.setEnabled(action.enabled);
-                button.setAlpha(action.enabled ? 1f : 0.55f);
-                rowView = button;
-            } else {
-                PocketUi.Setting row = PocketUi.setting(context, icon, action.title, view ->
-                        callbacks.onAction(action.id)).chevron(context);
-                if (!action.description.isEmpty()) {
-                    row.value(action.description);
-                    indentSubmenuDescription(row);
-                }
-                row.view.setEnabled(action.enabled);
-                row.view.setAlpha(action.enabled ? 1f : 0.55f);
-                settingRows.put(key(section.id, item.id), row);
-                rowView = row.view;
+            PocketUi.Setting row = PocketUi.setting(context, icon, action.title, view ->
+                    callbacks.onAction(action.id)).chevron(context);
+            if (!action.description.isEmpty()) {
+                row.value(action.description);
+                indentSubmenuDescription(row);
             }
+            row.view.setEnabled(action.enabled);
+            row.view.setAlpha(action.enabled ? 1f : 0.55f);
+            settingRows.put(key(section.id, item.id), row);
+            rowView = row.view;
         } else {
             PageModels.Info info = (PageModels.Info) item;
             // Read-only, but focusable: Help / About (and other Info rows) must
             // take D-pad / keyboard focus inside the list card. Disabling focus
             // left the section with nothing to land on after the hub or sidebar.
             PocketUi.Setting row = PocketUi.setting(context, icon, info.title, view -> { });
-            String description = info.description;
             if (!info.description.isEmpty()) {
-                if ("help".equals(section.id)) {
-                    description = styleHelpDescription(row, info.description);
-                } else {
-                    row.value(info.description);
-                }
+                row.value(info.description);
                 indentSubmenuDescription(row);
             }
             row.view.setClickable(false);
             row.view.setFocusable(true);
             row.view.setFocusableInTouchMode(false);
             row.view.setContentDescription(info.title
-                    + (description.isEmpty() ? "" : ". " + description));
+                    + (info.description.isEmpty() ? "" : ". " + info.description));
             settingRows.put(key(section.id, item.id), row);
             rowView = row.view;
         }
@@ -1098,104 +1067,6 @@ final class SettingsPage {
     private void indentSubmenuDescription(PocketUi.Setting row) {
         if (!model.inlineSections) return;
         row.value.setPadding(PocketUi.dp(context, PocketUi.SPACE_2), 0, 0, 0);
-    }
-
-    private String styleHelpDescription(PocketUi.Setting row, String description) {
-        SpannableStringBuilder styled = new SpannableStringBuilder();
-        StringBuilder plain = new StringBuilder();
-        int cursor = 0;
-        while (cursor < description.length()) {
-            int start = description.indexOf("{pill:", cursor);
-            if (start < 0) {
-                String remaining = description.substring(cursor);
-                styled.append(remaining);
-                plain.append(remaining);
-                break;
-            }
-            String before = description.substring(cursor, start);
-            styled.append(before);
-            plain.append(before);
-            int end = description.indexOf('}', start + 6);
-            if (end < 0) {
-                String remaining = description.substring(start);
-                styled.append(remaining);
-                plain.append(remaining);
-                break;
-            }
-            String label = description.substring(start + 6, end);
-            int spanStart = styled.length();
-            styled.append(label);
-            plain.append(label);
-            styled.setSpan(new HelpPillSpan(context), spanStart, styled.length(),
-                    Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-            cursor = end + 1;
-        }
-        row.value.setText(styled);
-        row.value.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14.5f);
-        row.value.setTextColor(PocketUi.textColor(context));
-        row.value.setLineSpacing(PocketUi.dp(context, 2), 1.2f);
-        row.value.setMaxLines(6);
-        return plain.toString();
-    }
-
-    private static final class HelpPillSpan extends ReplacementSpan {
-        private final Context context;
-
-        HelpPillSpan(Context context) {
-            this.context = context;
-        }
-
-        private Paint pillPaint(Paint base) {
-            Paint paint = new Paint(base);
-            paint.setTypeface(Typeface.create(base.getTypeface(), Typeface.BOLD));
-            paint.setTextSize(base.getTextSize() * 0.82f);
-            paint.setAntiAlias(true);
-            return paint;
-        }
-
-        @Override public int getSize(Paint paint, CharSequence text, int start, int end,
-                Paint.FontMetricsInt metrics) {
-            Paint label = pillPaint(paint);
-            float padX = PocketUi.dp(context, 5);
-            float padY = PocketUi.dp(context, 2);
-            if (metrics != null) {
-                Paint.FontMetrics labelMetrics = label.getFontMetrics();
-                metrics.ascent = Math.min(metrics.ascent,
-                        (int) Math.floor(labelMetrics.ascent - padY));
-                metrics.top = Math.min(metrics.top,
-                        (int) Math.floor(labelMetrics.top - padY));
-                metrics.descent = Math.max(metrics.descent,
-                        (int) Math.ceil(labelMetrics.descent + padY));
-                metrics.bottom = Math.max(metrics.bottom,
-                        (int) Math.ceil(labelMetrics.bottom + padY));
-            }
-            return (int) Math.ceil(label.measureText(text, start, end) + padX * 2);
-        }
-
-        @Override public void draw(Canvas canvas, CharSequence text, int start, int end,
-                float x, int top, int baseline, int bottom, Paint paint) {
-            Paint label = pillPaint(paint);
-            Paint.FontMetrics metrics = label.getFontMetrics();
-            float padX = PocketUi.dp(context, 5);
-            float padY = PocketUi.dp(context, 2);
-            float width = label.measureText(text, start, end);
-            float pillTop = baseline + metrics.ascent - padY;
-            float pillBottom = baseline + metrics.descent + padY;
-            float radius = (pillBottom - pillTop) / 2f;
-
-            Paint background = new Paint(Paint.ANTI_ALIAS_FLAG);
-            background.setColor(PocketUi.tonalSurfaceColor(context));
-            canvas.drawRoundRect(x, pillTop, x + width + padX * 2, pillBottom,
-                    radius, radius, background);
-            Paint outline = new Paint(Paint.ANTI_ALIAS_FLAG);
-            outline.setStyle(Paint.Style.STROKE);
-            outline.setStrokeWidth(PocketUi.dp(context, 0.75f));
-            outline.setColor(PocketUi.outlineColor(context));
-            canvas.drawRoundRect(x, pillTop, x + width + padX * 2, pillBottom,
-                    radius, radius, outline);
-            label.setColor(PocketUi.accentColor(context));
-            canvas.drawText(text, start, end, x + padX, baseline, label);
-        }
     }
 
     /**
@@ -1419,59 +1290,6 @@ final class SettingsPage {
 
     private static String rowIcon(String sectionId, String itemId, String value) {
         String byValue = PageModels.valueIcon(sectionId, itemId, value);
-        return byValue == null ? emojiFor(sectionId, itemId) : byValue;
-    }
-
-    private static String emojiFor(String sectionId, String itemId) {
-        String key = (sectionId + "/" + itemId).toLowerCase(Locale.ROOT);
-        if (key.contains("haptic")) return "controller";
-        if (key.contains("theme") || key.contains("look")) return "contrast";
-        if (key.contains("motion")) return "play";
-        if (key.contains("storage") || key.contains("folder") || key.contains("files")
-                || key.contains("packs") || key.contains("originals")) return "folder";
-        if (key.contains("build") || key.contains("shader") || key.contains("precache")) {
-            return "build";
-        }
-        if (key.contains("bottom-screen") || key.contains("companion")) return "companion";
-        if (key.contains("display") || key.contains("screen") || key.contains("layout")
-                || key.contains("orientation") || key.contains("aspect")
-                || key.contains("resolution") || key.contains("smooth")) {
-            return "display";
-        }
-        if (key.contains("control") || key.contains("input") || key.contains("touch")
-                || key.contains("stick") || key.contains("dpad") || key.contains("buttons")
-                || key.contains("tilt") || key.contains("cursor")) {
-            return "controller";
-        }
-        if (key.contains("save")) return "saves";
-        if (key.contains("performance") || key.contains("frame") || key.contains("speed")
-                || key.contains("power") || key.contains("fps") || key.contains("interpolat")
-                || key.contains("clock") || key.contains("building") || key.contains("saving")) {
-            return "gauge";
-        }
-        if (key.contains("update") || key.contains("download")) return "download";
-        if (key.contains("help") || key.contains("about") || key.contains("log")
-                || key.contains("diagnos")) {
-            return "info";
-        }
-        if (key.contains("key") || key.contains("aes")) return "key";
-        if (key.contains("system") || key.contains("3ds") || key.contains("console")
-                || key.contains("name")) {
-            return "console";
-        }
-        if (key.contains("library") || key.contains("game") || key.contains("rescan")) {
-            return "library";
-        }
-        if (key.contains("advanced") || key.contains("settings")) return "settings";
-        if ("library".equals(sectionId)) return "library";
-        if ("storage".equals(sectionId)) return "storage";
-        if ("display".equals(sectionId)) return "display";
-        if ("performance".equals(sectionId)) return "gauge";
-        if ("advanced".equals(sectionId)) return "settings";
-        if ("controls".equals(sectionId)) return "controller";
-        if ("app".equals(sectionId)) return "settings";
-        if ("system".equals(sectionId)) return "console";
-        if ("diagnostics".equals(sectionId)) return "info";
-        return "settings";
+        return byValue == null ? PageModels.itemIcon(sectionId, itemId) : byValue;
     }
 }
