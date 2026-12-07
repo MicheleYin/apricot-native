@@ -8,29 +8,14 @@ final class GameSettingsBridge {
 
     private GameSettingsBridge() {}
 
-    private static native String snapshotNative(
-            String folder, String internalPath, String globalGpuDriverId);
-    private static native String resolveGpuNative(
-            String folder, String internalPath, String globalGpuDriverId);
+    private static native String snapshotNative(String folder, String internalPath);
     private static native boolean setNative(String folder, String internalPath, String id, String value);
     private static native boolean resetNative(String folder);
     private static native boolean resetCategoryNative(String folder, String category);
     private static native String globalAdvancedSnapshotNative(String internalPath);
 
-    static String snapshot(String folder, String internalPath, String globalGpuDriverId) {
-        String driver = globalGpuDriverId == null || globalGpuDriverId.isEmpty()
-                ? GpuDriver.SYSTEM : globalGpuDriverId;
-        return snapshotNative(folder, internalPath, driver);
-    }
-
-    /**
-     * Effective GPU backend and driver id for the next start:
-     * {@code {"backend":"auto","driver":"system"}}.
-     */
-    static String resolveGpu(String folder, String internalPath, String globalGpuDriverId) {
-        String driver = globalGpuDriverId == null || globalGpuDriverId.isEmpty()
-                ? GpuDriver.SYSTEM : globalGpuDriverId;
-        return resolveGpuNative(folder, internalPath, driver);
+    static String snapshot(String folder, String internalPath) {
+        return snapshotNative(folder, internalPath);
     }
 
     static boolean set(String folder, String internalPath, String id, String value) {

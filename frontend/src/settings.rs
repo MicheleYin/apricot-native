@@ -190,42 +190,6 @@ pub enum Rotation {
     Off,
 }
 
-/// Host GPU API the player asked for. Android still presents with OpenGL ES
-/// until the Vulkan Presenter path is wired; the preference is stored and
-/// logged so custom Turnip/Mesa drivers can follow.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum GpuBackend {
-    #[default]
-    Auto,
-    Gles,
-    Vulkan,
-}
-
-impl GpuBackend {
-    /// Effective backend for this build: Auto resolves to GLES on Android.
-    pub fn effective(self) -> Self {
-        match self {
-            GpuBackend::Auto => {
-                if cfg!(target_os = "android") {
-                    GpuBackend::Gles
-                } else {
-                    GpuBackend::Vulkan
-                }
-            }
-            other => other,
-        }
-    }
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            GpuBackend::Auto => "auto",
-            GpuBackend::Gles => "gles",
-            GpuBackend::Vulkan => "vulkan",
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -243,8 +207,6 @@ pub struct Settings {
     /// how many times the console's resolution the GPU draws at, in
     /// quarters from 1 to 4, from the next start.
     pub resolution: f32,
-    /// OpenGL ES vs Vulkan (and Auto). See [`GpuBackend`].
-    pub gpu_backend: GpuBackend,
     /// pictures a second the panel is filled up to with ones halfway
     /// between each two of the top screen's, 30 or 60, 0 for none.
     pub interpolate_to: u32,
@@ -307,7 +269,6 @@ impl Default for Settings {
             secondary_display: SecondaryDisplay::Bottom,
             aspect: Aspect::Original,
             resolution: if strong() { 2.0 } else { 1.0 },
-            gpu_backend: GpuBackend::Auto,
             interpolate_to: 0,
             show_fps: false,
             show_performance: false,
@@ -420,11 +381,6 @@ pub struct GameSettings {
     pub layout: Option<Layout>,
     pub swapped: Option<bool>,
     pub frame_cap: Option<u32>,
-    /// GPU backend for this title only. Unset follows Settings › Performance.
-    pub gpu_backend: Option<GpuBackend>,
-    /// Vulkan driver folder id under `gpu_drivers/`, or `"system"` to force the
-    /// phone driver. Unset follows Settings › Performance. Install stays global.
-    pub gpu_driver: Option<String>,
     /// the game's own buttons: a 3DS button, by name, to the handheld's that
     /// presses it, the others as the controls set them.
     pub buttons: BTreeMap<String, Key>,
@@ -454,8 +410,6 @@ impl Default for GameSettings {
             layout: None,
             swapped: None,
             frame_cap: None,
-            gpu_backend: None,
-            gpu_driver: None,
             buttons: BTreeMap::new(),
         }
     }

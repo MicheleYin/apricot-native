@@ -5,6 +5,7 @@ import android.app.ActivityManager;
 import android.app.ActivityOptions;
 import android.app.AlertDialog;
 import android.app.PendingIntent;
+import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -94,7 +95,6 @@ public final class Launcher extends Activity {
     private static final int SAVE_EXPORT = 5;
     private static final int SAVE_IMPORT = 6;
     private static final int PICK_STORAGE_FOLDER = 7;
-    private static final int PICK_GPU_DRIVER = 8;
     private static final int SAVE_REPORT = 9;
     private static final String[] DEVICE_SECTIONS = {
         "Library", "Storage", "Screen & display", "Performance", "Advanced", "Controls",
@@ -2011,8 +2011,8 @@ public final class Launcher extends Activity {
         gameAreaSummaryId = id;
         Map<String, String> summaries = new LinkedHashMap<>();
         Map<String, Integer> counts = new LinkedHashMap<>();
-        String encoded = GameSettingsBridge.snapshot(folder.getAbsolutePath(),
-                getFilesDir().getAbsolutePath(), GpuDriver.selectedId(this));
+        String encoded = GameSettingsBridge.snapshot(
+                folder.getAbsolutePath(), getFilesDir().getAbsolutePath());
         if (encoded != null) {
             try {
                 JSONArray rows = new JSONObject(encoded).getJSONArray("rows");
@@ -2288,8 +2288,8 @@ public final class Launcher extends Activity {
             gameSettingsFocusId = "";
             gameSettingsNavFocused = false;
         }
-        String encoded = GameSettingsBridge.snapshot(folder.getAbsolutePath(),
-                getFilesDir().getAbsolutePath(), GpuDriver.selectedId(this));
+        String encoded = GameSettingsBridge.snapshot(
+                folder.getAbsolutePath(), getFilesDir().getAbsolutePath());
         if (encoded == null) {
             Popups.warning(this, "Could not read this game's settings", null);
             showLegacyGameSettingsFallback(folder, areaId);
@@ -3010,8 +3010,8 @@ public final class Launcher extends Activity {
             Popups.warning(this, "Close this game before changing its settings", "close-game-settings");
             return;
         }
-        String encoded = GameSettingsBridge.snapshot(folder.getAbsolutePath(),
-                getFilesDir().getAbsolutePath(), GpuDriver.selectedId(this));
+        String encoded = GameSettingsBridge.snapshot(
+                folder.getAbsolutePath(), getFilesDir().getAbsolutePath());
         if (encoded == null) {
             Popups.warning(this, "Could not read this game's settings", null);
             return;
@@ -3404,8 +3404,8 @@ public final class Launcher extends Activity {
         if (gameSettingsPage == null || folder == null) return;
         gameAreaSummaryId = "";
         gameAreaSummaryCache = Collections.emptyMap();
-        String encoded = GameSettingsBridge.snapshot(folder.getAbsolutePath(),
-                getFilesDir().getAbsolutePath(), GpuDriver.selectedId(this));
+        String encoded = GameSettingsBridge.snapshot(
+                folder.getAbsolutePath(), getFilesDir().getAbsolutePath());
         if (encoded == null) return;
         try {
             JSONObject snapshot = new JSONObject(encoded);
@@ -3489,8 +3489,7 @@ public final class Launcher extends Activity {
             JSONObject row = rows.getJSONObject(i);
             String id = row.getString("id");
             boolean categorySetting = GamePage.AREA_GRAPHICS.equals(areaId)
-                    ? ("layout".equals(id) || "frame_cap".equals(id)
-                            || "gpu_backend".equals(id) || "gpu_driver".equals(id))
+                    ? ("layout".equals(id) || "frame_cap".equals(id))
                     : GamePage.AREA_PROFILE_OPTIONS.equals(areaId)
                             ? ("language".equals(id) || "region".equals(id)
                                     || id.startsWith("option:"))
@@ -4604,29 +4603,6 @@ public final class Launcher extends Activity {
             intent.putExtra("shader_data", shaderData.getPath());
         }
         intent.putExtra("orientation", prefs().getString("orientation", "auto"));
-        String gpuBackend = serializedSetting("gpu_backend", "\"auto\"");
-        String gpuDriverId = GpuDriver.selectedId(this);
-        try {
-            Builder.ensureNative();
-            String resolved = GameSettingsBridge.resolveGpu(folder.getAbsolutePath(),
-                    getFilesDir().getAbsolutePath(), gpuDriverId);
-            if (resolved != null) {
-                JSONObject gpu = new JSONObject(resolved);
-                gpuBackend = gpu.optString("backend", gpuBackend);
-                gpuDriverId = gpu.optString("driver", gpuDriverId);
-            }
-        } catch (Exception | LinkageError ignored) {
-            // Fall back to global Settings when the bridge is unavailable.
-        }
-        intent.putExtra("gpu_backend", gpuBackend);
-        GpuDriver.Info gpuDriver = GpuDriver.byId(this, gpuDriverId);
-        if (gpuDriver != null) {
-            intent.putExtra("gpu_driver", gpuDriver.dir.getAbsolutePath());
-            intent.putExtra("gpu_driver_label", gpuDriver.label());
-        } else {
-            intent.putExtra("gpu_driver", GpuDriver.SYSTEM);
-            intent.putExtra("gpu_driver_label", "System");
-        }
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | (fresh ? Intent.FLAG_ACTIVITY_CLEAR_TASK : 0));
         ActivityOptions options = ActivityOptions.makeBasic();
         options.setLaunchDisplayId(Display.DEFAULT_DISPLAY);
@@ -5759,22 +5735,6 @@ public final class Launcher extends Activity {
             });
             return;
         }
-        if (request == PICK_GPU_DRIVER) {
-            inBackground("Installing GPU driver", progress -> {
-                InputStream in = getContentResolver().openInputStream(uri);
-                if (in == null) {
-                    throw new IOException("could not open the driver zip");
-                }
-                GpuDriver.Info installed = GpuDriver.install(Launcher.this, in);
-                GpuDriver.select(Launcher.this, installed.id());
-                putSetting("gpu_backend", "\"vulkan\"");
-                return "Installed and picked " + installed.label();
-            }, () -> {
-                deviceSection = deviceSectionIndex("performance");
-                deviceFocusItemId = "gpu_driver";
-                showDevice(true);
-            });
-        }
     }
 
     private interface Progress {
@@ -6254,7 +6214,6 @@ public final class Launcher extends Activity {
                         : "Not added — needed for .cia files and encrypted games. Tap to add aes_keys.txt.",
                 LibraryExclusionIds.summary(hiddenCount),
                 serializedSettings,
-                GpuDriver.choices(this),
                 prefs().getString("library_view", HomeViews.KEYS[0]));
         SettingsPage.Model model = SettingsPage.Model.device(values,
                 deviceSectionId(), deviceSearchText, version(), deviceAtHub);
@@ -6287,28 +6246,19 @@ public final class Launcher extends Activity {
                     startActivityForResult(openable(), PICK_KEYS);
                 } else if ("check-app-update".equals(actionId)) {
                     update();
+                } else if ("about-github".equals(actionId)) {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW,
+                                Uri.parse("https://github.com/" + BuildInfo.RELEASES_REPO)));
+                    } catch (ActivityNotFoundException unavailable) {
+                        Popups.warning(Launcher.this,
+                                "No browser is available to open the Apricot Native GitHub page.",
+                                "about-github");
+                    }
                 } else if ("theme".equals(actionId)) {
                     ThemePage.open(Launcher.this);
                 } else if ("quick-menu-button".equals(actionId)) {
                     QuickButton.row(Launcher.this, () -> showDevice(true));
-                } else if ("install-gpu-driver".equals(actionId)) {
-                    Intent pick = openable();
-                    pick.setType("application/zip");
-                    try {
-                        startActivityForResult(pick, PICK_GPU_DRIVER);
-                    } catch (android.content.ActivityNotFoundException missing) {
-                        Popups.warning(Launcher.this, "No file picker for driver zips", "no-driver-picker");
-                    }
-                } else if ("remove-gpu-driver".equals(actionId)) {
-                    String id = GpuDriver.selectedId(Launcher.this);
-                    if (GpuDriver.SYSTEM.equals(id)) {
-                        Popups.warning(Launcher.this, "No custom GPU driver is picked", "no-gpu-driver");
-                        return;
-                    }
-                    inBackground("Removing GPU driver", progress -> {
-                        GpuDriver.remove(Launcher.this, id);
-                        return "Removed custom GPU driver";
-                    }, () -> showDevice(true));
                 } else if ("advanced-reset".equals(actionId)) {
                     deviceSection = deviceSectionIndex("advanced");
                     deviceNavFocused = false;
@@ -6568,8 +6518,6 @@ public final class Launcher extends Activity {
         Map<String, String> values = new LinkedHashMap<>();
         boolean strong = strongSettingsDefaults();
         values.put("resolution", serializedSetting("resolution", strong ? "2.0" : "1.0"));
-        values.put("gpu_backend", serializedSetting("gpu_backend", "\"auto\""));
-        values.put("gpu_driver", GpuDriver.selectedId(this));
         values.put("frame_cap", serializedSetting("frame_cap", strong ? "60" : "30"));
         values.put("power", serializedSetting("power", "\"Performance\""));
         values.put("interpolate_to", serializedSetting("interpolate_to", "0"));
@@ -6673,15 +6621,6 @@ public final class Launcher extends Activity {
             prefs().edit().putBoolean("build_precache", "true".equals(value)).apply();
         } else if ("aspect".equals(id)) {
             putSetting("aspect", "\"" + value + "\"");
-        } else if ("gpu_backend".equals(id)) {
-            putSetting("gpu_backend", "\"" + value + "\"");
-            if ("vulkan".equals(value)) {
-                Popups.info(this,
-                        "Vulkan is prepared in Settings; Android still presents with OpenGL ES until the Presenter path lands.",
-                        "gpu-backend-vulkan");
-            }
-        } else if ("gpu_driver".equals(id)) {
-            GpuDriver.select(this, value);
         } else if ("smooth".equals(id) || "resolution".equals(id)
                 || "frame_cap".equals(id) || "interpolate_to".equals(id)
                 || "show_fps".equals(id) || "show_performance".equals(id)
