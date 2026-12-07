@@ -1,9 +1,11 @@
 package com.micheleyin.apricotnative;
 
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** JDK-only checks for the settings catalog used by Android page components. */
 public final class PageModelsTest {
@@ -97,6 +99,8 @@ public final class PageModelsTest {
                 && item(sections, "help", "help-shortcuts").description.toLowerCase()
                         .contains("c-stick"),
                 "Help explains in-game C-stick / pause shortcuts");
+        check(item(sections, "help", "help-back") instanceof PageModels.Info,
+                "Help explains Back and B navigation");
         PageModels.Item saveReport = item(sections, "help", "save-report");
         PageModels.Item shareReport = item(sections, "help", "share-report");
         check(saveReport instanceof PageModels.Action && shareReport instanceof PageModels.Action,
@@ -218,6 +222,26 @@ public final class PageModelsTest {
                 "every settings section has a hub icon");
         check(sections.stream().allMatch(s -> s.summary != null && !s.summary.isEmpty()),
                 "every settings section has a second-display summary");
+        check("search".equals(PageModels.itemIcon("library", "rescan-games"))
+                        && "trash".equals(PageModels.itemIcon("library", "free-up-space"))
+                        && "storage".equals(PageModels.itemIcon("storage", "storage-usage"))
+                        && "gauge".equals(PageModels.itemIcon("performance", "frame_cap"))
+                        && "check".equals(PageModels.itemIcon("help", "help-ready"))
+                        && "share".equals(PageModels.itemIcon("help", "share-report"))
+                        && uniqueIcons("library", "game-discovery", "rescan-games",
+                                "free-up-space", "hidden-games-summary", "manage-hidden-games",
+                                "build_precache")
+                        && uniqueIcons("storage", "packs-summary", "originals-summary",
+                                "storage-usage", "choose-packs-folder", "choose-originals-folder",
+                                "show-storage-usage")
+                        && uniqueIcons("performance", "frame_cap", "power", "interpolate_to",
+                                "show_performance", "show_building", "show_saving")
+                        && uniqueIcons("help", "help-shortcuts", "help-ready", "help-back",
+                                "save-report", "share-report")
+                        && uniqueIcons("about", "about-app", "about-zakuro", "about-recompiler",
+                                "about-base", "about-origins", "about-ui", "about-font",
+                                "about-crates", "about-credits", "about-github"),
+                "settings rows use specific, distinct icons within each section");
         for (PageModels.Section section : sections) {
             for (PageModels.Item row : section.items) {
                 check(row.description != null && !row.description.trim().isEmpty(),
@@ -365,6 +389,14 @@ public final class PageModelsTest {
             }
         }
         throw new AssertionError("missing section " + sectionId);
+    }
+
+    private static boolean uniqueIcons(String sectionId, String... itemIds) {
+        Set<String> icons = new HashSet<>();
+        for (String itemId : itemIds) {
+            if (!icons.add(PageModels.itemIcon(sectionId, itemId))) return false;
+        }
+        return true;
     }
 
     private static void check(boolean condition, String message) {

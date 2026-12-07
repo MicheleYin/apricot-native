@@ -40,6 +40,95 @@ final class PageModels {
         return null;
     }
 
+    static String itemIcon(String sectionId, String itemId) {
+        String key = (sectionId + "/" + itemId).toLowerCase(Locale.ROOT);
+        switch (key) {
+            case "library/game-discovery": return "library";
+            case "library/rescan-games": return "search";
+            case "library/free-up-space": return "trash";
+            case "library/hidden-games-summary": return "labels";
+            case "library/manage-hidden-games": return "list";
+            case "library/build_precache": return "build";
+            case "storage/packs-summary": return "pack-in";
+            case "storage/originals-summary": return "cartridge";
+            case "storage/storage-usage": return "storage";
+            case "storage/choose-packs-folder": return "folder";
+            case "storage/choose-originals-folder": return "external";
+            case "storage/show-storage-usage": return "pie";
+            case "performance/frame_cap": return "gauge";
+            case "performance/power": return "cpu";
+            case "performance/interpolate_to": return "frame";
+            case "performance/show_performance": return "list";
+            case "performance/show_building": return "build";
+            case "performance/show_saving": return "saves";
+            case "help/help-shortcuts": return "shortcut";
+            case "help/help-ready": return "check";
+            case "help/help-back": return "undo";
+            case "help/save-report": return "save_up";
+            case "help/share-report": return "share";
+            case "about/about-app": return "apricot";
+            case "about/about-zakuro": return "pipeline";
+            case "about/about-recompiler": return "build";
+            case "about/about-base": return "history";
+            case "about/about-origins": return "link";
+            case "about/about-ui": return "contrast";
+            case "about/about-font": return "language";
+            case "about/about-crates": return "layers";
+            case "about/about-credits": return "users";
+            case "about/about-github": return "external";
+            default: break;
+        }
+        if (key.contains("haptic")) return "controller";
+        if (key.contains("theme") || key.contains("look")) return "contrast";
+        if (key.contains("motion")) return "play";
+        if (key.contains("storage") || key.contains("folder") || key.contains("files")
+                || key.contains("packs") || key.contains("originals")) return "folder";
+        if (key.contains("build") || key.contains("shader") || key.contains("precache")) {
+            return "build";
+        }
+        if (key.contains("bottom-screen") || key.contains("companion")) return "companion";
+        if (key.contains("display") || key.contains("screen") || key.contains("layout")
+                || key.contains("orientation") || key.contains("aspect")
+                || key.contains("resolution") || key.contains("smooth")) {
+            return "display";
+        }
+        if (key.contains("control") || key.contains("input") || key.contains("touch")
+                || key.contains("stick") || key.contains("dpad") || key.contains("buttons")
+                || key.contains("tilt") || key.contains("cursor")) {
+            return "controller";
+        }
+        if (key.contains("save")) return "saves";
+        if (key.contains("performance") || key.contains("frame") || key.contains("speed")
+                || key.contains("power") || key.contains("fps") || key.contains("interpolat")
+                || key.contains("clock") || key.contains("building") || key.contains("saving")) {
+            return "gauge";
+        }
+        if (key.contains("update") || key.contains("download")) return "download";
+        if (key.contains("help") || key.contains("about") || key.contains("log")
+                || key.contains("diagnos")) {
+            return "info";
+        }
+        if (key.contains("key") || key.contains("aes")) return "key";
+        if (key.contains("system") || key.contains("3ds") || key.contains("console")
+                || key.contains("name")) {
+            return "console";
+        }
+        if (key.contains("library") || key.contains("game") || key.contains("rescan")) {
+            return "library";
+        }
+        if (key.contains("advanced") || key.contains("settings")) return "settings";
+        if ("library".equals(sectionId)) return "library";
+        if ("storage".equals(sectionId)) return "storage";
+        if ("display".equals(sectionId)) return "display";
+        if ("performance".equals(sectionId)) return "gauge";
+        if ("advanced".equals(sectionId)) return "settings";
+        if ("controls".equals(sectionId)) return "controller";
+        if ("app".equals(sectionId)) return "settings";
+        if ("system".equals(sectionId)) return "console";
+        if ("diagnostics".equals(sectionId)) return "info";
+        return "settings";
+    }
+
     /**
      * Keys under Settings › Advanced / per-game Advanced, matching
      * {@code frontend::game_settings::ADVANCED}.
@@ -550,6 +639,9 @@ final class PageModels {
                 new Info("help-ready", "Ready vs build needed",
                         Copy.get("help.ready"),
                         "ready build needed packs originals free up space duplicate dump help"),
+                new Info("help-back", "Back and B",
+                        Copy.get("help.back"),
+                        "back button b navigate up quit help"),
                 new Action("save-report", "Save report",
                         Copy.get("help.save_report"),
                         "save report logs diagnostics choose location help", true),
