@@ -100,8 +100,8 @@ final class InGameStats {
     }
 
     private static void showGameSettings(Game activity, File folder, AtomicBoolean changed) {
-        String encoded = GameSettingsBridge.snapshot(folder.getAbsolutePath(),
-                activity.getFilesDir().getAbsolutePath(), GpuDriver.selectedId(activity));
+        String encoded = GameSettingsBridge.snapshot(
+                folder.getAbsolutePath(), activity.getFilesDir().getAbsolutePath());
         if (encoded == null) {
             Popups.warning(activity, "Could not read this game's settings", null);
             return;

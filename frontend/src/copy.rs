@@ -105,18 +105,6 @@ const ENTRIES: &[(&str, &str)] = &[
         "show_saving",
         "Top-right Saving notice so you keep power on until writes finish.",
     ),
-    (
-        "gpu_backend",
-        "How the 3D picture is drawn. Auto uses OpenGL ES on Android today. Vulkan is the upstream Zakuro path; OpenGL ES is the current Android renderer.",
-    ),
-    (
-        "gpu_driver",
-        "Custom drivers (Turnip/Mesa) apply when GPU backend is Vulkan. OpenGL ES always uses the system GLES driver.",
-    ),
-    (
-        "gpu_driver.vulkan",
-        "Vulkan driver games start with: the phone's own, or an installed Turnip/Mesa zip. Applies at the next start.",
-    ),
     // Controls
     (
         "touch_speed",
@@ -405,7 +393,7 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "performance.section_summary",
-        "GPU backend, frame cap, power, and meters",
+        "Frame cap, power, and performance meters",
     ),
     (
         "controls.section_summary",
@@ -452,16 +440,8 @@ const ENTRIES: &[(&str, &str)] = &[
         "Speed hacks for every game unless overridden",
     ),
     (
-        "gpu.install_driver",
-        "Install a Vulkan driver zip (meta.json + libraryName .so), as Eden and other Android emulators use. Needed for Turnip and similar custom drivers when the backend is Vulkan.",
-    ),
-    (
-        "gpu.remove_driver.none",
-        "No custom driver is picked. Install one first, or pick System.",
-    ),
-    (
-        "gpu.remove_driver.picked",
-        "Deletes the app's copy of the picked custom driver. Games then use the system Vulkan driver.",
+        "about.github",
+        "Open the Apricot Native project on GitHub.",
     ),
     (
         "app.check_update",
@@ -501,15 +481,15 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "help.shortcuts",
-        "Pause: Back/Menu, or hold Select+Start.\nC-stick mode: R3 toggles the cursor; L2/R2 act as ZL/ZR.\nFN (or L3) + L1 swaps screens; +R1 enlarges one; +Select changes the D-pad action.\nTouch mode: R2 taps; L2 swaps screens; hold L2 + right stick to tilt.\nQuit from pause › Quit.",
+        "Pause: Back/Menu or Select+Start.\nC-stick: R3 toggles cursor; L2/R2 act as ZL/ZR.\nFN/L3 + L1 swaps screens; R1 enlarges; Select changes D-pad.\nTouch: R2 taps; L2 swaps screens; hold L2 + right stick to tilt.\nQuit from pause › Quit.",
     ),
     (
         "help.ready",
-        "Ready means the game has a built pack. Build needed means it still needs a build. After a successful build, only the pack is listed; Settings › Library › Free up space removes the original dump.",
+        "Ready games have built packs; Build needed games still need building. After a build, only the pack remains listed. Free originals in Settings › Library › Free up space.",
     ),
     (
         "help.back",
-        "Back / B returns one page. Quit a running game from pause › Quit.",
+        "Back/B returns one page. Quit games from pause › Quit.",
     ),
     (
         "help.save_report",

@@ -1,9 +1,11 @@
 package com.micheleyin.apricotnative;
 
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** JDK-only checks for the settings catalog used by Android page components. */
 public final class PageModelsTest {
@@ -26,8 +28,6 @@ public final class PageModelsTest {
         serializedSettings.put("reverse_tilt_x", "false");
         serializedSettings.put("reverse_tilt_y", "true");
         serializedSettings.put("name", "Player");
-        serializedSettings.put("gpu_backend", "auto");
-        serializedSettings.put("gpu_driver", "system");
         serializedSettings.put("advanced_override", "true");
         serializedSettings.put("advanced:frame_skip", "2");
         serializedSettings.put("advanced:skip_bottom", "true");
@@ -60,7 +60,6 @@ public final class PageModelsTest {
                 && item(sections, "advanced", "advanced-reset").enabled,
                 "Reset advanced defaults is enabled when a global override exists");
         check(itemIds(sections, "performance").equals(Arrays.asList(
-                "gpu_backend", "gpu_driver", "install-gpu-driver", "remove-gpu-driver",
                 "frame_cap", "power", "interpolate_to", "show_performance",
                 "show_building", "show_saving")),
                 "Performance exposes GPU backend/driver rows and supported serialized settings");
@@ -100,6 +99,8 @@ public final class PageModelsTest {
                 && item(sections, "help", "help-shortcuts").description.toLowerCase()
                         .contains("c-stick"),
                 "Help explains in-game C-stick / pause shortcuts");
+        check(item(sections, "help", "help-back") instanceof PageModels.Info,
+                "Help explains Back and B navigation");
         PageModels.Item saveReport = item(sections, "help", "save-report");
         PageModels.Item shareReport = item(sections, "help", "share-report");
         check(saveReport instanceof PageModels.Action && shareReport instanceof PageModels.Action,
@@ -122,9 +123,6 @@ public final class PageModelsTest {
         check(item(sections, "library", "build_precache").description
                         .equals(Copy.get("library.build_precache")),
                 "Precache shaders copy comes from the shared catalog");
-        check(item(sections, "performance", "install-gpu-driver").description
-                        .equals(Copy.get("gpu.install_driver")),
-                "GPU install-driver copy comes from the shared catalog");
         check(item(sections, "app", "check-app-update") instanceof PageModels.Action
                 && item(sections, "app", "check-app-update").description.toLowerCase()
                         .contains("github"),
@@ -160,7 +158,7 @@ public final class PageModelsTest {
                 "auto", "Original", "1.0", "true", "off", "main", "true",
                 "Chosen folder", "Chosen folder discovery", "Selected game folder", "",
                 true, true, true, "No console keys", "No hidden games", serializedSettings,
-                null, HomeViews.key(HomeViews.COUNT - 1));
+                HomeViews.key(HomeViews.COUNT - 1));
         List<PageModels.Section> selectedHomeSections =
                 PageModels.deviceSettings(selectedHomeView);
         check(((PageModels.Setting) item(selectedHomeSections, "app", "library_view")).value
@@ -201,8 +199,13 @@ public final class PageModelsTest {
                 "About names the 3dsrecomp / recompiler version");
         check(itemIds(sections, "about").containsAll(Arrays.asList(
                 "about-app", "about-zakuro", "about-recompiler", "about-base",
-                "about-origins", "about-ui", "about-font", "about-crates", "about-credits")),
-                "About lists versions and credits rows");
+                "about-origins", "about-ui", "about-font", "about-crates", "about-credits",
+                "about-github")),
+                "About lists versions, credits, and the project link");
+        check(item(sections, "about", "about-github") instanceof PageModels.Action
+                && item(sections, "about", "about-github").description.toLowerCase()
+                        .contains("github"),
+                "About exposes a GitHub repository action");
         check(item(sections, "about", "about-base").title.contains(BuildInfo.POCKET_NATIVE_BASE)
                 && item(sections, "about", "about-base").description.toLowerCase()
                         .contains("pocket native")
@@ -219,6 +222,26 @@ public final class PageModelsTest {
                 "every settings section has a hub icon");
         check(sections.stream().allMatch(s -> s.summary != null && !s.summary.isEmpty()),
                 "every settings section has a second-display summary");
+        check("search".equals(PageModels.itemIcon("library", "rescan-games"))
+                        && "trash".equals(PageModels.itemIcon("library", "free-up-space"))
+                        && "storage".equals(PageModels.itemIcon("storage", "storage-usage"))
+                        && "gauge".equals(PageModels.itemIcon("performance", "frame_cap"))
+                        && "check".equals(PageModels.itemIcon("help", "help-ready"))
+                        && "share".equals(PageModels.itemIcon("help", "share-report"))
+                        && uniqueIcons("library", "game-discovery", "rescan-games",
+                                "free-up-space", "hidden-games-summary", "manage-hidden-games",
+                                "build_precache")
+                        && uniqueIcons("storage", "packs-summary", "originals-summary",
+                                "storage-usage", "choose-packs-folder", "choose-originals-folder",
+                                "show-storage-usage")
+                        && uniqueIcons("performance", "frame_cap", "power", "interpolate_to",
+                                "show_performance", "show_building", "show_saving")
+                        && uniqueIcons("help", "help-shortcuts", "help-ready", "help-back",
+                                "save-report", "share-report")
+                        && uniqueIcons("about", "about-app", "about-zakuro", "about-recompiler",
+                                "about-base", "about-origins", "about-ui", "about-font",
+                                "about-crates", "about-credits", "about-github"),
+                "settings rows use specific, distinct icons within each section");
         for (PageModels.Section section : sections) {
             for (PageModels.Item row : section.items) {
                 check(row.description != null && !row.description.trim().isEmpty(),
@@ -283,14 +306,6 @@ public final class PageModelsTest {
         setting(sections, "controls", "panel-pad", "0", "0", "1", "2", "3");
         check(item(sections, "controls", "quick-menu-button") instanceof PageModels.Action,
                 "Controls has a Quick menu button action");
-        setting(sections, "performance", "gpu_backend", "auto",
-                "auto", "gles", "vulkan");
-        setting(sections, "performance", "gpu_driver", "system", "system");
-        check(item(sections, "performance", "install-gpu-driver") instanceof PageModels.Action,
-                "Performance can install a custom GPU driver zip");
-        check(item(sections, "performance", "remove-gpu-driver") instanceof PageModels.Action
-                && !item(sections, "performance", "remove-gpu-driver").enabled,
-                "Remove GPU driver stays off when System is picked");
         setting(sections, "performance", "frame_cap", "60",
                 "15", "20", "30", "40", "45", "60");
         setting(sections, "performance", "power", "Performance",
@@ -374,6 +389,14 @@ public final class PageModelsTest {
             }
         }
         throw new AssertionError("missing section " + sectionId);
+    }
+
+    private static boolean uniqueIcons(String sectionId, String... itemIds) {
+        Set<String> icons = new HashSet<>();
+        for (String itemId : itemIds) {
+            if (!icons.add(PageModels.itemIcon(sectionId, itemId))) return false;
+        }
+        return true;
     }
 
     private static void check(boolean condition, String message) {

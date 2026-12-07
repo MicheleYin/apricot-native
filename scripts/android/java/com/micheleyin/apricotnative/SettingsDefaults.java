@@ -20,8 +20,6 @@ final class SettingsDefaults {
             case "bottom-screen": return "On when a second screen is available";
             case "screens": return "Bottom screen";
             case "paused-menu-screen": return "Main screen";
-            case "gpu_backend": return "Auto";
-            case "gpu_driver": return "System";
             case "frame_cap": return "30 fps on standard devices; 60 fps on strong devices";
             case "power": return "Performance";
             case "interpolate_to": return "Off";

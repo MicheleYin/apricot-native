@@ -167,8 +167,8 @@ final class PauseMenu {
             AtomicBoolean changed, Runnable requestRestart,
             AtomicReference<String> action, CountDownLatch done,
             boolean secondAvailable, boolean dualActive) {
-        String encoded = GameSettingsBridge.snapshot(folder.getAbsolutePath(),
-                activity.getFilesDir().getAbsolutePath(), GpuDriver.selectedId(activity));
+        String encoded = GameSettingsBridge.snapshot(
+                folder.getAbsolutePath(), activity.getFilesDir().getAbsolutePath());
         if (encoded == null) {
             page.addView(PocketUi.small(activity, "Could not read settings for this game."),
                     PocketUi.gapTop(activity, PocketUi.SPACE_2));
@@ -319,8 +319,8 @@ final class PauseMenu {
 
     private static void showAdvanced(Game activity, File folder, AtomicBoolean changed,
             Runnable requestRestart) {
-        String encoded = GameSettingsBridge.snapshot(folder.getAbsolutePath(),
-                activity.getFilesDir().getAbsolutePath(), GpuDriver.selectedId(activity));
+        String encoded = GameSettingsBridge.snapshot(
+                folder.getAbsolutePath(), activity.getFilesDir().getAbsolutePath());
         if (encoded == null) {
             Popups.warning(activity, "Could not read advanced settings", "read-advanced");
             return;
