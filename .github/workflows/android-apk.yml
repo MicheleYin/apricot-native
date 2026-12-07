@@ -110,7 +110,7 @@ jobs:
         run: |
           export ANDROID_NDK_ROOT="$ANDROID_NDK_LATEST_HOME"
           export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
-          ANGLE_SOURCE="$RUNNER_TEMP/angle/src" \
+          ANGLE_SOURCE="$RUNNER_TEMP/angle" \
             ANGLE_LIB_DIR="$RUNNER_TEMP/angle-libs" \
             bash scripts/android/build_angle.sh
 
