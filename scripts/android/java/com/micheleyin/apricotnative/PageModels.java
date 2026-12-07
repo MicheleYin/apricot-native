@@ -40,6 +40,95 @@ final class PageModels {
         return null;
     }
 
+    static String itemIcon(String sectionId, String itemId) {
+        String key = (sectionId + "/" + itemId).toLowerCase(Locale.ROOT);
+        switch (key) {
+            case "library/game-discovery": return "library";
+            case "library/rescan-games": return "search";
+            case "library/free-up-space": return "trash";
+            case "library/hidden-games-summary": return "labels";
+            case "library/manage-hidden-games": return "list";
+            case "library/build_precache": return "build";
+            case "storage/packs-summary": return "pack-in";
+            case "storage/originals-summary": return "cartridge";
+            case "storage/storage-usage": return "storage";
+            case "storage/choose-packs-folder": return "folder";
+            case "storage/choose-originals-folder": return "external";
+            case "storage/show-storage-usage": return "pie";
+            case "performance/frame_cap": return "gauge";
+            case "performance/power": return "cpu";
+            case "performance/interpolate_to": return "frame";
+            case "performance/show_performance": return "list";
+            case "performance/show_building": return "build";
+            case "performance/show_saving": return "saves";
+            case "help/help-shortcuts": return "shortcut";
+            case "help/help-ready": return "check";
+            case "help/help-back": return "undo";
+            case "help/save-report": return "save_up";
+            case "help/share-report": return "share";
+            case "about/about-app": return "apricot";
+            case "about/about-zakuro": return "pipeline";
+            case "about/about-recompiler": return "build";
+            case "about/about-base": return "history";
+            case "about/about-origins": return "link";
+            case "about/about-ui": return "contrast";
+            case "about/about-font": return "language";
+            case "about/about-crates": return "layers";
+            case "about/about-credits": return "users";
+            case "about/about-github": return "external";
+            default: break;
+        }
+        if (key.contains("haptic")) return "controller";
+        if (key.contains("theme") || key.contains("look")) return "contrast";
+        if (key.contains("motion")) return "play";
+        if (key.contains("storage") || key.contains("folder") || key.contains("files")
+                || key.contains("packs") || key.contains("originals")) return "folder";
+        if (key.contains("build") || key.contains("shader") || key.contains("precache")) {
+            return "build";
+        }
+        if (key.contains("bottom-screen") || key.contains("companion")) return "companion";
+        if (key.contains("display") || key.contains("screen") || key.contains("layout")
+                || key.contains("orientation") || key.contains("aspect")
+                || key.contains("resolution") || key.contains("smooth")) {
+            return "display";
+        }
+        if (key.contains("control") || key.contains("input") || key.contains("touch")
+                || key.contains("stick") || key.contains("dpad") || key.contains("buttons")
+                || key.contains("tilt") || key.contains("cursor")) {
+            return "controller";
+        }
+        if (key.contains("save")) return "saves";
+        if (key.contains("performance") || key.contains("frame") || key.contains("speed")
+                || key.contains("power") || key.contains("fps") || key.contains("interpolat")
+                || key.contains("clock") || key.contains("building") || key.contains("saving")) {
+            return "gauge";
+        }
+        if (key.contains("update") || key.contains("download")) return "download";
+        if (key.contains("help") || key.contains("about") || key.contains("log")
+                || key.contains("diagnos")) {
+            return "info";
+        }
+        if (key.contains("key") || key.contains("aes")) return "key";
+        if (key.contains("system") || key.contains("3ds") || key.contains("console")
+                || key.contains("name")) {
+            return "console";
+        }
+        if (key.contains("library") || key.contains("game") || key.contains("rescan")) {
+            return "library";
+        }
+        if (key.contains("advanced") || key.contains("settings")) return "settings";
+        if ("library".equals(sectionId)) return "library";
+        if ("storage".equals(sectionId)) return "storage";
+        if ("display".equals(sectionId)) return "display";
+        if ("performance".equals(sectionId)) return "gauge";
+        if ("advanced".equals(sectionId)) return "settings";
+        if ("controls".equals(sectionId)) return "controller";
+        if ("app".equals(sectionId)) return "settings";
+        if ("system".equals(sectionId)) return "console";
+        if ("diagnostics".equals(sectionId)) return "info";
+        return "settings";
+    }
+
     /**
      * Keys under Settings › Advanced / per-game Advanced, matching
      * {@code frontend::game_settings::ADVANCED}.
@@ -155,8 +244,6 @@ final class PageModels {
         final String hiddenGamesSummary;
         /** Current values keyed by the serialized fields in frontend::settings::Settings. */
         final Map<String, String> serializedSettings;
-        /** System + installed custom Vulkan drivers (Turnip/Mesa zips). */
-        final List<Choice> gpuDriverChoices;
         final String homeView;
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
@@ -164,7 +251,7 @@ final class PageModels {
                 String storageSummary, String gameRootSummary, boolean secondDisplayAvailable) {
             this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
                     storageSummary, "No game data measured yet", gameRootSummary, "",
-                    secondDisplayAvailable, true, true, null, null, Collections.emptyMap(), null);
+                    secondDisplayAvailable, true, true, null, null, Collections.emptyMap());
         }
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
@@ -173,8 +260,7 @@ final class PageModels {
                 boolean bottomScreen) {
             this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
                     storageSummary, "No game data measured yet", gameRootSummary, "",
-                    secondDisplayAvailable, bottomScreen, true, null, null, Collections.emptyMap(),
-                    null);
+                    secondDisplayAvailable, bottomScreen, true, null, null, Collections.emptyMap());
         }
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
@@ -183,7 +269,7 @@ final class PageModels {
                 boolean secondDisplayAvailable, Map<String, String> serializedSettings) {
             this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
                     storageSummary, storageUsageSummary, gameRootSummary, "",
-                    secondDisplayAvailable, true, true, null, null, serializedSettings, null);
+                    secondDisplayAvailable, true, true, null, null, serializedSettings);
         }
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
@@ -193,8 +279,7 @@ final class PageModels {
                 Map<String, String> serializedSettings) {
             this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
                     storageSummary, storageUsageSummary, gameRootSummary, "",
-                    secondDisplayAvailable, bottomScreen, true, null, null, serializedSettings,
-                    null);
+                    secondDisplayAvailable, bottomScreen, true, null, null, serializedSettings);
         }
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
@@ -204,8 +289,7 @@ final class PageModels {
                 Map<String, String> serializedSettings) {
             this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
                     storageSummary, storageUsageSummary, gameRootSummary, originalsSummary,
-                    secondDisplayAvailable, bottomScreen, true, null, null, serializedSettings,
-                    null);
+                    secondDisplayAvailable, bottomScreen, true, null, null, serializedSettings);
         }
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
@@ -217,7 +301,7 @@ final class PageModels {
             this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
                     storageSummary, storageUsageSummary, gameRootSummary, originalsSummary,
                     secondDisplayAvailable, bottomScreen, buildPrecache, consoleKeysStatus, null,
-                    serializedSettings, null);
+                    serializedSettings);
         }
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
@@ -229,7 +313,7 @@ final class PageModels {
             this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
                     storageSummary, storageUsageSummary, gameRootSummary, originalsSummary,
                     secondDisplayAvailable, bottomScreen, buildPrecache, consoleKeysStatus,
-                    hiddenGamesSummary, serializedSettings, null);
+                    hiddenGamesSummary, serializedSettings, HomeViews.KEYS[HomeViews.GRID]);
         }
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
@@ -237,21 +321,7 @@ final class PageModels {
                 String storageSummary, String storageUsageSummary, String gameRootSummary,
                 String originalsSummary, boolean secondDisplayAvailable, boolean bottomScreen,
                 boolean buildPrecache, String consoleKeysStatus, String hiddenGamesSummary,
-                Map<String, String> serializedSettings, List<Choice> gpuDriverChoices) {
-            this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen,
-                    touchControls, storageSummary, storageUsageSummary, gameRootSummary,
-                    originalsSummary, secondDisplayAvailable, bottomScreen, buildPrecache,
-                    consoleKeysStatus, hiddenGamesSummary, serializedSettings, gpuDriverChoices,
-                    HomeViews.KEYS[HomeViews.GRID]);
-        }
-
-        DeviceValues(String orientation, String aspect, String resolution, String smooth,
-                String screens, String pausedMenuScreen, String touchControls,
-                String storageSummary, String storageUsageSummary, String gameRootSummary,
-                String originalsSummary, boolean secondDisplayAvailable, boolean bottomScreen,
-                boolean buildPrecache, String consoleKeysStatus, String hiddenGamesSummary,
-                Map<String, String> serializedSettings, List<Choice> gpuDriverChoices,
-                String homeView) {
+                Map<String, String> serializedSettings, String homeView) {
             this.orientation = or(orientation, "auto");
             this.aspect = or(aspect, "Original");
             this.resolution = or(resolution, "1.0");
@@ -274,11 +344,6 @@ final class PageModels {
                     "No games are hidden from the list.");
             this.serializedSettings = Collections.unmodifiableMap(new LinkedHashMap<>(
                     serializedSettings == null ? Collections.emptyMap() : serializedSettings));
-            List<Choice> drivers = gpuDriverChoices == null || gpuDriverChoices.isEmpty()
-                    ? Collections.singletonList(new Choice(
-                            "System (the phone's own driver)", "system"))
-                    : gpuDriverChoices;
-            this.gpuDriverChoices = Collections.unmodifiableList(new ArrayList<>(drivers));
             this.homeView = HomeViews.key(HomeViews.fromKey(homeView));
         }
 
@@ -400,31 +465,8 @@ final class PageModels {
                 : Copy.get("display.section_summary.single");
         sections.add(new Section("display", "Screen & display", screensIcon, screensSummary, display));
 
-        String gpuBackend = values.settingValue("gpu_backend");
-        if (gpuBackend.isEmpty()) gpuBackend = "auto";
-        String gpuDriver = values.settingValue("gpu_driver");
-        if (gpuDriver.isEmpty()) gpuDriver = "system";
-        boolean vulkanPicked = "vulkan".equalsIgnoreCase(gpuBackend);
         sections.add(section("performance", "Performance", "gauge",
                 Copy.get("performance.section_summary"),
-                shared("gpu_backend", "GPU backend", gpuBackend,
-                        choices("Auto", "auto", "OpenGL ES", "gles", "Vulkan", "vulkan"),
-                        "gpu backend vulkan opengl gles renderer ash", true),
-                setting("gpu_driver", "GPU driver",
-                        vulkanPicked
-                                ? Copy.get("gpu_driver.vulkan")
-                                : Copy.get("gpu_driver"),
-                        gpuDriver, values.gpuDriverChoices,
-                        "gpu driver turnip mesa vulkan system custom adrenotools", true),
-                new Action("install-gpu-driver", "Install GPU driver…",
-                        Copy.get("gpu.install_driver"),
-                        "install gpu driver zip turnip mesa meta.json", true),
-                new Action("remove-gpu-driver", "Remove picked GPU driver",
-                        "system".equals(gpuDriver)
-                                ? Copy.get("gpu.remove_driver.none")
-                                : Copy.get("gpu.remove_driver.picked"),
-                        "remove gpu driver uninstall turnip",
-                        !"system".equals(gpuDriver)),
                 shared("frame_cap", "Frame cap", values.settingValue("frame_cap"),
                         choices("15 fps", "15", "20 fps", "20", "30 fps", "30",
                                 "40 fps", "40", "45 fps", "45", "60 fps", "60"),
@@ -636,7 +678,10 @@ final class PageModels {
                         "about rust crates symphonia licenses third party credits"),
                 new Info("about-credits", "Full credits",
                         Copy.get("about.credits"),
-                        "about credits contributors license")));
+                        "about credits contributors license"),
+                new Action("about-github", "Apricot Native on GitHub",
+                        Copy.get("about.github"),
+                        "about apricot native github source repository", true)));
         return Collections.unmodifiableList(sections);
     }
 

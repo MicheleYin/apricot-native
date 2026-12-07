@@ -36,9 +36,6 @@ final class Copy {
   "show_performance": "Live FPS, frame bars, 1% low, temp, battery and clock while playing.",
   "show_building": "Top-left notice while new shaders build. Off hides it; they still build.",
   "show_saving": "Top-right Saving notice so you keep power on until writes finish.",
-  "gpu_backend": "How the 3D picture is drawn. Auto uses OpenGL ES on Android today. Vulkan is the upstream Zakuro path; OpenGL ES is the current Android renderer.",
-  "gpu_driver": "Custom drivers (Turnip/Mesa) apply when GPU backend is Vulkan. OpenGL ES always uses the system GLES driver.",
-  "gpu_driver.vulkan": "Vulkan driver games start with: the phone's own, or an installed Turnip/Mesa zip. Applies at the next start.",
   "touch_speed": "Touch-cursor mode only: how fast the right stick moves the bottom-screen pointer. R2 touches.",
   "cursor": "Touch-cursor mode: show the pointer on the bottom screen. Auto hides on two screens until you move it.",
   "buttons": "Nintendo or Xbox face-button layout for the same physical pads.",
@@ -109,7 +106,7 @@ final class Copy {
   "storage.section_summary": "Packs, originals, and space used",
   "display.section_summary.dual": "Both screens, orientation, and the companion",
   "display.section_summary.single": "Orientation, shape, and sharpness",
-  "performance.section_summary": "GPU backend, frame cap, power, and meters",
+  "performance.section_summary": "Frame cap, power, and performance meters",
   "controls.section_summary": "C-stick / ZL / ZR, sticks, touch, and how to open pause",
   "system.section_summary": "Console name and aes_keys for .cia",
   "app.section_summary": "Theme, updates, haptics, motion, pop-ups, Smooth Experience, menu tones, and how the launcher feels",
@@ -121,9 +118,7 @@ final class Copy {
   "help.section_summary": "Controls, game builds, and logs",
   "about.section_summary": "Versions, credits, and what this app is built on",
   "advanced.section_summary": "Speed hacks for every game unless overridden",
-  "gpu.install_driver": "Install a Vulkan driver zip (meta.json + libraryName .so), as Eden and other Android emulators use. Needed for Turnip and similar custom drivers when the backend is Vulkan.",
-  "gpu.remove_driver.none": "No custom driver is picked. Install one first, or pick System.",
-  "gpu.remove_driver.picked": "Deletes the app's copy of the picked custom driver. Games then use the system Vulkan driver.",
+  "about.github": "Open the Apricot Native project on GitHub.",
   "app.check_update": "Look on GitHub for a newer Apricot Native APK and install it. Games and saves stay.",
   "haptics": "A light tap when you move or choose in the launcher.",
   "motion": "Soft motion when pages open and when focus moves.",
@@ -133,9 +128,9 @@ final class Copy {
   "popups_time": "How long each pop-up stays before it slides away.",
   "popups_size": "Text size of pop-up cards.",
   "popups_at_once": "How many pop-ups can show together before the rest wait.",
-  "help.shortcuts": "Pause: Back/Menu, or hold Select+Start.\nC-stick mode: R3 toggles the cursor; L2/R2 act as ZL/ZR.\nFN (or L3) + L1 swaps screens; +R1 enlarges one; +Select changes the D-pad action.\nTouch mode: R2 taps; L2 swaps screens; hold L2 + right stick to tilt.\nQuit from pause › Quit.",
-  "help.ready": "Ready means the game has a built pack. Build needed means it still needs a build. After a successful build, only the pack is listed; Settings › Library › Free up space removes the original dump.",
-  "help.back": "Back / B returns one page. Quit a running game from pause › Quit.",
+  "help.shortcuts": "Pause: Back/Menu or Select+Start.\nC-stick: R3 toggles cursor; L2/R2 act as ZL/ZR.\nFN/L3 + L1 swaps screens; R1 enlarges; Select changes D-pad.\nTouch: R2 taps; L2 swaps screens; hold L2 + right stick to tilt.\nQuit from pause › Quit.",
+  "help.ready": "Ready games have built packs; Build needed games still need building. After a build, only the pack remains listed. Free originals in Settings › Library › Free up space.",
+  "help.back": "Back/B returns one page. Quit games from pause › Quit.",
   "help.save_report": "Choose where to save the latest diagnostic report.",
   "help.share_report": "Open Android's share sheet with the latest diagnostic report.",
   "about.app": "AOT 3DS recompiler for Android handhelds. Packs, originals, and keys stay on this device.",
@@ -214,9 +209,6 @@ final class Copy {
         map.put("show_performance", "Live FPS, frame bars, 1% low, temp, battery and clock while playing.");
         map.put("show_building", "Top-left notice while new shaders build. Off hides it; they still build.");
         map.put("show_saving", "Top-right Saving notice so you keep power on until writes finish.");
-        map.put("gpu_backend", "How the 3D picture is drawn. Auto uses OpenGL ES on Android today. Vulkan is the upstream Zakuro path; OpenGL ES is the current Android renderer.");
-        map.put("gpu_driver", "Custom drivers (Turnip/Mesa) apply when GPU backend is Vulkan. OpenGL ES always uses the system GLES driver.");
-        map.put("gpu_driver.vulkan", "Vulkan driver games start with: the phone's own, or an installed Turnip/Mesa zip. Applies at the next start.");
         map.put("touch_speed", "Touch-cursor mode only: how fast the right stick moves the bottom-screen pointer. R2 touches.");
         map.put("cursor", "Touch-cursor mode: show the pointer on the bottom screen. Auto hides on two screens until you move it.");
         map.put("buttons", "Nintendo or Xbox face-button layout for the same physical pads.");
@@ -287,7 +279,7 @@ final class Copy {
         map.put("storage.section_summary", "Packs, originals, and space used");
         map.put("display.section_summary.dual", "Both screens, orientation, and the companion");
         map.put("display.section_summary.single", "Orientation, shape, and sharpness");
-        map.put("performance.section_summary", "GPU backend, frame cap, power, and meters");
+        map.put("performance.section_summary", "Frame cap, power, and performance meters");
         map.put("controls.section_summary", "C-stick / ZL / ZR, sticks, touch, and how to open pause");
         map.put("system.section_summary", "Console name and aes_keys for .cia");
         map.put("app.section_summary", "Theme, updates, haptics, motion, pop-ups, Smooth Experience, menu tones, and how the launcher feels");
@@ -299,9 +291,7 @@ final class Copy {
         map.put("help.section_summary", "Controls, game builds, and logs");
         map.put("about.section_summary", "Versions, credits, and what this app is built on");
         map.put("advanced.section_summary", "Speed hacks for every game unless overridden");
-        map.put("gpu.install_driver", "Install a Vulkan driver zip (meta.json + libraryName .so), as Eden and other Android emulators use. Needed for Turnip and similar custom drivers when the backend is Vulkan.");
-        map.put("gpu.remove_driver.none", "No custom driver is picked. Install one first, or pick System.");
-        map.put("gpu.remove_driver.picked", "Deletes the app's copy of the picked custom driver. Games then use the system Vulkan driver.");
+        map.put("about.github", "Open the Apricot Native project on GitHub.");
         map.put("app.check_update", "Look on GitHub for a newer Apricot Native APK and install it. Games and saves stay.");
         map.put("haptics", "A light tap when you move or choose in the launcher.");
         map.put("motion", "Soft motion when pages open and when focus moves.");
@@ -311,9 +301,9 @@ final class Copy {
         map.put("popups_time", "How long each pop-up stays before it slides away.");
         map.put("popups_size", "Text size of pop-up cards.");
         map.put("popups_at_once", "How many pop-ups can show together before the rest wait.");
-        map.put("help.shortcuts", "Pause: Back/Menu, or hold Select+Start.\nC-stick mode: R3 toggles the cursor; L2/R2 act as ZL/ZR.\nFN (or L3) + L1 swaps screens; +R1 enlarges one; +Select changes the D-pad action.\nTouch mode: R2 taps; L2 swaps screens; hold L2 + right stick to tilt.\nQuit from pause › Quit.");
-        map.put("help.ready", "Ready means the game has a built pack. Build needed means it still needs a build. After a successful build, only the pack is listed; Settings › Library › Free up space removes the original dump.");
-        map.put("help.back", "Back / B returns one page. Quit a running game from pause › Quit.");
+        map.put("help.shortcuts", "Pause: Back/Menu or Select+Start.\nC-stick: R3 toggles cursor; L2/R2 act as ZL/ZR.\nFN/L3 + L1 swaps screens; R1 enlarges; Select changes D-pad.\nTouch: R2 taps; L2 swaps screens; hold L2 + right stick to tilt.\nQuit from pause › Quit.");
+        map.put("help.ready", "Ready games have built packs; Build needed games still need building. After a build, only the pack remains listed. Free originals in Settings › Library › Free up space.");
+        map.put("help.back", "Back/B returns one page. Quit games from pause › Quit.");
         map.put("help.save_report", "Choose where to save the latest diagnostic report.");
         map.put("help.share_report", "Open Android's share sheet with the latest diagnostic report.");
         map.put("about.app", "AOT 3DS recompiler for Android handhelds. Packs, originals, and keys stay on this device.");

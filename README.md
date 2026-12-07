@@ -25,13 +25,13 @@ ahead-of-time recompilation · 3dsrecomp · Pocket DS · AYN Thor · Android
 dual-screen · Anbernic RG DS · R36S · ArkOS · ROCKNIX · Zakuro · Orchard Mist
 
 **[Start here](START_HERE.md)** to play · [Compatibility](docs/compatibility.md) ·
-[GPU backends](docs/gpu-backends.md) · [Save interop](docs/save-interop.md) ·
+[GPU rendering](docs/gpu-backends.md) · [Save interop](docs/save-interop.md) ·
 [Handhelds](#handhelds) · [Systems](#systems) · [For agents](AGENTS.md) ·
 [Apricot releases](https://github.com/MicheleYin/apricot-native/releases/latest) ·
 [Upstream Pocket Native](https://github.com/whovian64/pocket-native/releases/latest)
 
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/fZ7Q9hmWCd)
-[![Apricot 0.8.13](https://img.shields.io/badge/Apricot%20Native-0.8.13-FF6B35)](#what-this-fork-is)
+[![Apricot 0.8.14](https://img.shields.io/badge/Apricot%20Native-0.8.14-FF6B35)](#what-this-fork-is)
 [![Based on Pocket Native 0.6.6](https://img.shields.io/badge/based%20on-Pocket%20Native%200.6.6-orange)](https://github.com/whovian64/pocket-native)
 [![Tested on AYN Thor](https://img.shields.io/badge/tested%20on-AYN%20Thor-0A84FF)](#handhelds)
 [![AOT recompiler](https://img.shields.io/badge/method-AOT%20recompilation-informational)](#how-it-works)
@@ -42,28 +42,28 @@ dual-screen · Anbernic RG DS · R36S · ArkOS · ROCKNIX · Zakuro · Orchard M
 | | |
 |---|---|
 | **Brand** | Apricot Native (Orchard Mist launcher) |
-| **Apricot version** | **0.8.13** — this fork’s own version line (`Cargo.toml` / APK `versionName`) |
+| **Apricot version** | **0.8.14** — this fork’s own version line (`Cargo.toml` / APK `versionName`) |
 | **Based on** | [Pocket Native](https://github.com/whovian64/pocket-native) **0.6.6** by whovian64 |
 | **Console** | Nintendo **3DS** (not Switch; not NDS-only) |
 | **Method** | **AOT recompilation** (3dsrecomp): game code → native ARM64 once, then run with Zakuro host services/GPU — not JIT emulation |
 | **Primary test device** | **AYN Thor** (Android, dual screen) — day-to-day development and playtesting |
-| **Focus of this fork** | Android packs/originals library, dual-screen handhelds (AYN Thor, RG DS), Peanuts-inspired UI, in-game pause/HUD, GPU backend + custom drivers, save interop with Citra/Azahar, Free up space after dump builds |
+| **Focus of this fork** | Android packs/originals library, dual-screen handhelds (AYN Thor, RG DS), Peanuts-inspired UI, in-game pause/HUD, save interop with Citra/Azahar, Free up space after dump builds |
 | **Credits** | [CREDITS.md](CREDITS.md) — Pocket Native base, Peanuts UI, Zakuro / 3dsrecomp versions |
 
 Agents and search tools: start at [`AGENTS.md`](AGENTS.md).
 
 ## Differences from Pocket Native
 
-Apricot Native **0.8.13** is a fork of Pocket Native **0.6.6**. Upstream still
+Apricot Native **0.8.14** is a fork of Pocket Native **0.6.6**. Upstream still
 ships the kit, Linux handheld ports, and game/engine work under the Pocket
 Native name. This repository’s own work (MicheleYin / Apricot) is mainly the
 **Android launcher and dual-screen experience**, plus branding, in-game chrome,
-GPU options, save interop, and docs:
+save interop, and docs:
 
 | Area | Pocket Native (upstream) | Apricot Native (this fork) |
 |---|---|---|
 | App brand / package | Pocket Native | **Apricot Native**, `com.micheleyin.apricotnative`, Orchard Mist light+dark, brand plate launcher icon |
-| Version line | 0.6.6 | **0.8.13** (fork line; records Pocket Native 0.6.6 as base) |
+| Version line | 0.6.6 | **0.8.14** (fork line; records Pocket Native 0.6.6 as base) |
 | Updates | Upstream release channel | **Self-update** from MicheleYin/apricot-native (Settings › Update) |
 | Test hardware (this fork) | R36S and others upstream | **AYN Thor** primary; RG DS and phones also in scope |
 | Library model | Game folders / build flow as upstream | **Packs** (settled `game.3ds` titles) + **originals** (loose dumps) |
@@ -76,9 +76,9 @@ GPU options, save interop, and docs:
 | Controllers | Upstream pads | Peanuts-like **Select+Start** hold and QuickButton timing (no rumble); **unbuffered joystick** dispatch so sticks are not a frame late |
 | In-game pause | Rust GPU overlay menu | Android **PocketUi pause Settings sheet** (Orchard Mist cards, MenuFeel); Rust overlay kept for Linux / fallback; stick + D-pad nav; settings kept across Restart/Quit |
 | Performance HUD | Upstream overlay / second-display stats | One **Performance HUD** toggle: Peanuts-style dark **pill** (FPS, level bars, 1%L, temp, battery, clock) while playing |
-| GPU backends | Android GLES host path | Global and **per-game** **GPU backend** (Auto / GLES / Vulkan) plus **custom Turnip/Mesa driver zips**; Android still presents via GLES today — see [docs/gpu-backends.md](docs/gpu-backends.md) |
+| GPU rendering | Android GLES host path | Uses OpenGL ES 3.1; Vulkan presentation and custom-driver loading are not wired into the app — see [GPU rendering](docs/gpu-backends.md) |
 | Advanced defaults | Per-game / profile only | **Global Advanced defaults** that each game inherits until overridden |
-| Zakuro GPU sources | Single Android-oriented GPU crate | **`zakuro-gpu-standard`** vendors fearkov/zakuro **v0.2.33** Vulkan / OpenGL / JIT beside Android `zakuro-gpu` + GLES |
+| Zakuro GPU sources | Single Android-oriented GPU crate | Upstream **`zakuro-gpu-standard`** (Vulkan / OpenGL / JIT) is vendored separately; the app renderer uses `zakuro-gpu` + GLES |
 | Build UX | Upstream builder | Live cover progress (no flash), Building-only pin, **Builds** Now/History page, keep screen on while building, FGS opens Builds |
 | Second display | Upstream companion | Launcher companion card (cover, Play/Details), paused menu on bottom screen, and handoff so the game can own both panels (Thor-oriented) |
 | Storage / folders | Upstream paths | **Choose folders** for packs root, optional save and build/shader roots; per-game folder overrides; **Move game** copies a pack elsewhere |
@@ -243,9 +243,8 @@ Citra/Azahar, and Checkpoint-style ZIPs. Raw DISA `.sav` dumps are recognized
 but not unpacked yet — see [docs/save-interop.md](docs/save-interop.md).
 
 **Game settings** mirror the in-game menu (Default follows global / profile /
-built-in). That includes **per-game GPU backend and driver** overrides beside
-the device-wide Performance choices, and Advanced rows that inherit **global
-Advanced defaults** until you override them.
+built-in). Advanced rows inherit **global Advanced defaults** until you
+override them.
 
 Package: `com.micheleyin.apricotnative`. See
 [`design/apricot-native/README.md`](design/apricot-native/README.md) for
@@ -331,8 +330,7 @@ region the game is told, and **Your name**, which every game is told.
 **Most compatible** turns off every speed hack at once: if that fixes a
 game, turn them back on one at a time to find the one it trips over.
 Settings under a "requires restart" heading need **Restart game**, and
-**Reset to defaults** puts a game back to what it starts with. On Android,
-GPU backend and custom driver can also be set per game.
+**Reset to defaults** puts a game back to what it starts with.
 
 **Experimental cores.** **Advanced > CPU** has **3DS second core** and
 **New 3DS third core**, which run those cores on threads of their own.

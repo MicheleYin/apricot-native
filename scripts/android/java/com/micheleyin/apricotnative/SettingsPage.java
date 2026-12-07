@@ -16,7 +16,6 @@ import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.ArrayAdapter;
-import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -37,6 +36,18 @@ import java.util.Map;
  * narrow phone section page + drawer. Per-game settings can use a flat, inline list.
  */
 final class SettingsPage {
+    private static final class SearchHit {
+        final PageModels.Section section;
+        final PageModels.Item item;
+        final int rank;
+
+        SearchHit(PageModels.Section section, PageModels.Item item, int rank) {
+            this.section = section;
+            this.item = item;
+            this.rank = rank;
+        }
+    }
+
     interface Callbacks {
         void onAction(String actionId);
         void onSettingChanged(String sectionId, String settingId, String value);
@@ -893,7 +904,10 @@ final class SettingsPage {
         AlertDialog.Builder builder = PocketUi.sheet(activity, "Search settings", box)
                 .setNegativeButton("Close", null);
         if (!query.isEmpty()) {
-            builder.setNeutralButton("Clear", (dialog, which) -> applySearch(""));
+            builder.setNeutralButton("Clear", (dialog, which) -> {
+                applySearch("");
+                field.setText("");
+            });
         }
         AlertDialog dialog = builder.create();
         field.addTextChangedListener(new TextWatcher() {
@@ -901,7 +915,6 @@ final class SettingsPage {
             @Override public void onTextChanged(CharSequence value, int start, int before, int count) {}
             @Override public void afterTextChanged(Editable value) {
                 String next = value == null ? "" : value.toString();
-                applySearch(next);
                 fillSearchResults(dialog, results, next);
             }
         });
@@ -931,40 +944,57 @@ final class SettingsPage {
             return;
         }
         String lower = trimmed.toLowerCase(Locale.ROOT);
-        LinearLayout card = null;
-        int hits = 0;
+        List<SearchHit> hits = new ArrayList<>();
         for (PageModels.Section section : model.sections) {
             for (PageModels.Item item : section.items) {
-                if (!matches(item, lower)) continue;
-                if (card == null) {
-                    out.addView(PocketUi.section(context, "Settings"),
-                            PocketUi.gapTop(context, PocketUi.SPACE_3));
-                    card = PocketUi.listCard(context);
-                    out.addView(card, PocketUi.gapTop(context, PocketUi.SPACE_2));
+                if (matches(item, lower)) {
+                    hits.add(new SearchHit(section, item, searchRank(item, lower)));
                 }
-                String where = section.title;
-                String rowIcon = item instanceof PageModels.Setting
-                        ? rowIcon(section.id, item.id, ((PageModels.Setting) item).value)
-                        : emojiFor(section.id, item.id);
-                PocketUi.Setting row = PocketUi.setting(context, rowIcon,
-                        item.title, view -> {
-                            dialog.dismiss();
-                            jumpTo(section.id, item.id);
-                        }).chevron(context).value(where);
-                card.addView(row.view);
-                hits++;
             }
         }
-        if (hits == 0) {
+        hits.sort((left, right) -> Integer.compare(left.rank, right.rank));
+        LinearLayout card = null;
+        if (!hits.isEmpty()) {
+            out.addView(PocketUi.section(context, "Settings"),
+                    PocketUi.gapTop(context, PocketUi.SPACE_3));
+            card = PocketUi.listCard(context);
+            out.addView(card, PocketUi.gapTop(context, PocketUi.SPACE_2));
+        }
+        for (SearchHit hit : hits) {
+            PageModels.Section section = hit.section;
+            PageModels.Item item = hit.item;
+            String rowIcon = item instanceof PageModels.Setting
+                    ? rowIcon(section.id, item.id, ((PageModels.Setting) item).value)
+                    : PageModels.itemIcon(section.id, item.id);
+            PocketUi.Setting row = PocketUi.setting(context, rowIcon,
+                    item.title, view -> {
+                        dialog.dismiss();
+                        jumpTo(section.id, item.id);
+                    }).chevron(context).value(section.title);
+            card.addView(row.view);
+        }
+        if (hits.isEmpty()) {
             out.addView(PocketUi.small(context, "Nothing matches. Try another word."),
                     PocketUi.gapTop(context, PocketUi.SPACE_2));
         }
     }
 
-    private void jumpTo(String sectionId, String itemId) {
-        if (!visibleSectionIds.contains(sectionId) && !query.trim().isEmpty()) {
-            applySearch("");
+    private int searchRank(PageModels.Item item, String query) {
+        String title = item.title.toLowerCase(Locale.ROOT);
+        if (title.equals(query)) return 0;
+        if (title.startsWith(query)) return 1;
+        boolean allTermsInTitle = true;
+        for (String term : query.split("\\s+")) {
+            if (!title.contains(term)) {
+                allTermsInTitle = false;
+                break;
+            }
         }
+        return allTermsInTitle ? 2 : 3;
+    }
+
+    private void jumpTo(String sectionId, String itemId) {
+        if (!query.trim().isEmpty()) applySearch("");
         if (visibleSectionIds.contains(sectionId)) {
             selectSection(sectionId, true, true);
             if (shell == SettingsShell.Mode.HUB && atHub) showSectionDetail(true);
@@ -1002,35 +1032,16 @@ final class SettingsPage {
             rowView = row.view;
         } else if (item instanceof PageModels.Action) {
             PageModels.Action action = (PageModels.Action) item;
-            if ("help".equals(section.id)) {
-                Button button = PocketUi.button(context, action.title,
-                        PocketUi.Kind.TONAL, view -> callbacks.onAction(action.id));
-                button.setMinimumHeight(PocketUi.dp(context, PocketUi.CONTROL_MIN));
-                button.setContentDescription(action.title
-                        + (action.description.isEmpty() ? "" : ". " + action.description));
-                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                int horizontal = PocketUi.dp(context, PocketUi.SPACE_2);
-                int top = PocketUi.dp(context,
-                        "save-report".equals(action.id) ? PocketUi.SPACE_2 : PocketUi.SPACE_1);
-                params.setMargins(horizontal, top, horizontal,
-                        PocketUi.dp(context, PocketUi.SPACE_1));
-                button.setLayoutParams(params);
-                button.setEnabled(action.enabled);
-                button.setAlpha(action.enabled ? 1f : 0.55f);
-                rowView = button;
-            } else {
-                PocketUi.Setting row = PocketUi.setting(context, icon, action.title, view ->
-                        callbacks.onAction(action.id)).chevron(context);
-                if (!action.description.isEmpty()) {
-                    row.value(action.description);
-                    indentSubmenuDescription(row);
-                }
-                row.view.setEnabled(action.enabled);
-                row.view.setAlpha(action.enabled ? 1f : 0.55f);
-                settingRows.put(key(section.id, item.id), row);
-                rowView = row.view;
+            PocketUi.Setting row = PocketUi.setting(context, icon, action.title, view ->
+                    callbacks.onAction(action.id)).chevron(context);
+            if (!action.description.isEmpty()) {
+                row.value(action.description);
+                indentSubmenuDescription(row);
             }
+            row.view.setEnabled(action.enabled);
+            row.view.setAlpha(action.enabled ? 1f : 0.55f);
+            settingRows.put(key(section.id, item.id), row);
+            rowView = row.view;
         } else {
             PageModels.Info info = (PageModels.Info) item;
             // Read-only, but focusable: Help / About (and other Info rows) must
@@ -1039,7 +1050,6 @@ final class SettingsPage {
             PocketUi.Setting row = PocketUi.setting(context, icon, info.title, view -> { });
             if (!info.description.isEmpty()) {
                 row.value(info.description);
-                if ("help".equals(section.id)) styleHelpDescription(row);
                 indentSubmenuDescription(row);
             }
             row.view.setClickable(false);
@@ -1057,13 +1067,6 @@ final class SettingsPage {
     private void indentSubmenuDescription(PocketUi.Setting row) {
         if (!model.inlineSections) return;
         row.value.setPadding(PocketUi.dp(context, PocketUi.SPACE_2), 0, 0, 0);
-    }
-
-    private void styleHelpDescription(PocketUi.Setting row) {
-        row.value.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14.5f);
-        row.value.setTextColor(PocketUi.textColor(context));
-        row.value.setLineSpacing(PocketUi.dp(context, 2), 1.2f);
-        row.value.setMaxLines(6);
     }
 
     /**
@@ -1287,61 +1290,6 @@ final class SettingsPage {
 
     private static String rowIcon(String sectionId, String itemId, String value) {
         String byValue = PageModels.valueIcon(sectionId, itemId, value);
-        return byValue == null ? emojiFor(sectionId, itemId) : byValue;
-    }
-
-    private static String emojiFor(String sectionId, String itemId) {
-        String key = (sectionId + "/" + itemId).toLowerCase(Locale.ROOT);
-        if (key.contains("haptic")) return "controller";
-        if (key.contains("theme") || key.contains("look")) return "contrast";
-        if (key.contains("motion")) return "play";
-        if (key.contains("storage") || key.contains("folder") || key.contains("files")
-                || key.contains("packs") || key.contains("originals")) return "folder";
-        if (key.contains("build") || key.contains("shader") || key.contains("precache")) {
-            return "build";
-        }
-        if (key.contains("bottom-screen") || key.contains("companion")) return "companion";
-        if (key.contains("display") || key.contains("screen") || key.contains("layout")
-                || key.contains("orientation") || key.contains("aspect")
-                || key.contains("resolution") || key.contains("smooth")
-                || key.contains("gpu_backend") || key.contains("gpu_driver")
-                || key.contains("gpu-driver")) {
-            return "display";
-        }
-        if (key.contains("control") || key.contains("input") || key.contains("touch")
-                || key.contains("stick") || key.contains("dpad") || key.contains("buttons")
-                || key.contains("tilt") || key.contains("cursor")) {
-            return "controller";
-        }
-        if (key.contains("save")) return "saves";
-        if (key.contains("performance") || key.contains("frame") || key.contains("speed")
-                || key.contains("power") || key.contains("fps") || key.contains("interpolat")
-                || key.contains("clock") || key.contains("building") || key.contains("saving")) {
-            return "gauge";
-        }
-        if (key.contains("update") || key.contains("download")) return "download";
-        if (key.contains("help") || key.contains("about") || key.contains("log")
-                || key.contains("diagnos")) {
-            return "info";
-        }
-        if (key.contains("key") || key.contains("aes")) return "key";
-        if (key.contains("system") || key.contains("3ds") || key.contains("console")
-                || key.contains("name")) {
-            return "console";
-        }
-        if (key.contains("library") || key.contains("game") || key.contains("rescan")) {
-            return "library";
-        }
-        if (key.contains("advanced") || key.contains("settings")) return "settings";
-        if ("library".equals(sectionId)) return "library";
-        if ("storage".equals(sectionId)) return "storage";
-        if ("display".equals(sectionId)) return "display";
-        if ("performance".equals(sectionId)) return "gauge";
-        if ("advanced".equals(sectionId)) return "settings";
-        if ("controls".equals(sectionId)) return "controller";
-        if ("app".equals(sectionId)) return "settings";
-        if ("system".equals(sectionId)) return "console";
-        if ("diagnostics".equals(sectionId)) return "info";
-        return "settings";
+        return byValue == null ? PageModels.itemIcon(sectionId, itemId) : byValue;
     }
 }
