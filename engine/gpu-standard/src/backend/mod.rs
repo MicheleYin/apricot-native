@@ -1,5 +1,97 @@
 //! presentation backends.
 
+/// Startup overrides for the renderer's environment switches.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RendererOptions {
+    pub gpu_shaders: Option<bool>,
+    pub translate_shaders: bool,
+    pub cpu_shader_jit: bool,
+    pub wait_for_shaders: bool,
+    pub generic_shaders: bool,
+    pub depth_blits: bool,
+    pub float_depth: bool,
+    pub static_blend: bool,
+    pub pooled_uploads: bool,
+    pub upload_size_budget: bool,
+    pub threaded_picture_copy: bool,
+    pub fast_texture_decode: bool,
+    pub async_pack_lookup: bool,
+    pub warm_vertex_programs: bool,
+    pub warm_pipelines: bool,
+    pub shade_ahead: bool,
+    pub frame_generation: bool,
+    pub kept_arrays: bool,
+}
+
+impl RendererOptions {
+    fn encode(self) -> u32 {
+        let placement = match self.gpu_shaders {
+            None => 0,
+            Some(false) => 1,
+            Some(true) => 2,
+        };
+        (1 << 31)
+            | placement
+            | ((self.translate_shaders as u32) << 2)
+            | ((self.cpu_shader_jit as u32) << 3)
+            | ((self.wait_for_shaders as u32) << 4)
+            | ((self.generic_shaders as u32) << 5)
+            | ((self.depth_blits as u32) << 6)
+            | ((self.float_depth as u32) << 7)
+            | ((self.static_blend as u32) << 8)
+            | ((self.pooled_uploads as u32) << 9)
+            | ((self.upload_size_budget as u32) << 10)
+            | ((self.threaded_picture_copy as u32) << 11)
+            | ((self.fast_texture_decode as u32) << 12)
+            | ((self.async_pack_lookup as u32) << 13)
+            | ((self.warm_vertex_programs as u32) << 14)
+            | ((self.warm_pipelines as u32) << 15)
+            | ((self.shade_ahead as u32) << 16)
+            | ((self.frame_generation as u32) << 17)
+            | ((self.kept_arrays as u32) << 18)
+    }
+
+    fn decode(bits: u32) -> Option<Self> {
+        if bits & (1 << 31) == 0 {
+            return None;
+        }
+        Some(Self {
+            gpu_shaders: match bits & 3 {
+                1 => Some(false),
+                2 => Some(true),
+                _ => None,
+            },
+            translate_shaders: bits & (1 << 2) != 0,
+            cpu_shader_jit: bits & (1 << 3) != 0,
+            wait_for_shaders: bits & (1 << 4) != 0,
+            generic_shaders: bits & (1 << 5) != 0,
+            depth_blits: bits & (1 << 6) != 0,
+            float_depth: bits & (1 << 7) != 0,
+            static_blend: bits & (1 << 8) != 0,
+            pooled_uploads: bits & (1 << 9) != 0,
+            upload_size_budget: bits & (1 << 10) != 0,
+            threaded_picture_copy: bits & (1 << 11) != 0,
+            fast_texture_decode: bits & (1 << 12) != 0,
+            async_pack_lookup: bits & (1 << 13) != 0,
+            warm_vertex_programs: bits & (1 << 14) != 0,
+            warm_pipelines: bits & (1 << 15) != 0,
+            shade_ahead: bits & (1 << 16) != 0,
+            frame_generation: bits & (1 << 17) != 0,
+            kept_arrays: bits & (1 << 18) != 0,
+        })
+    }
+}
+
+static RENDERER_OPTIONS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+pub fn set_renderer_options(options: RendererOptions) {
+    RENDERER_OPTIONS.store(options.encode(), std::sync::atomic::Ordering::Release);
+}
+
+pub(crate) fn renderer_options() -> Option<RendererOptions> {
+    RendererOptions::decode(RENDERER_OPTIONS.load(std::sync::atomic::Ordering::Acquire))
+}
+
 #[cfg(feature = "vulkan")]
 pub mod framegen;
 #[cfg(feature = "opengl")]

@@ -24,10 +24,39 @@ pub mod texture;
 use format::ColorFormat;
 pub use interpolation::Matches;
 use registers::*;
-pub use backend::{layout, place, GpuScreen, Overlay, OverlayMesh, OverlayTexture, OverlayVertex, PresentError, Presenter, ScreenFilter, ScreenImage, ScreenLayout, ScreenOrientation, Shown, Stereo, StereoMode, Viewport};
+pub use backend::{
+    layout, place, GpuScreen, Overlay, OverlayMesh, OverlayTexture, OverlayVertex, PresentError,
+    Presenter, RendererOptions, ScreenFilter, ScreenImage, ScreenLayout, ScreenOrientation, Shown,
+    Stereo, StereoMode, Viewport,
+};
 pub use renderer::{DrawCall, Renderer, RendererKind, SoftwareRenderer};
 #[cfg(feature = "vulkan")]
 pub use device::SharedDevice;
+#[cfg(feature = "vulkan")]
+pub use raster::hardware::{take_caller_stats, take_wait_stats};
+
+pub static PIPELINES_COMPILED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+pub static WARM_LEFT: [std::sync::atomic::AtomicUsize; 2] =
+    [std::sync::atomic::AtomicUsize::new(0), std::sync::atomic::AtomicUsize::new(0)];
+pub static WARM_QUEUED: [std::sync::atomic::AtomicUsize; 2] =
+    [std::sync::atomic::AtomicUsize::new(0), std::sync::atomic::AtomicUsize::new(0)];
+static FRAME_NS: [std::sync::atomic::AtomicU64; 7] =
+    [const { std::sync::atomic::AtomicU64::new(0) }; 7];
+
+pub struct Timed(usize, std::time::Instant);
+
+pub fn timed(slot: usize) -> Timed {
+    Timed(slot, std::time::Instant::now())
+}
+
+impl Drop for Timed {
+    fn drop(&mut self) {
+        FRAME_NS[self.0].fetch_add(
+            self.1.elapsed().as_nanos() as u64,
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+}
 
 #[cfg(feature = "vulkan")]
 pub fn preparing() -> (usize, usize) {
@@ -929,6 +958,14 @@ impl Gpu {
         let _ = twins;
     }
 
+    /// an emulated refresh ended, independently of frame interpolation.
+    pub fn refresh_done(&mut self) {
+        #[cfg(feature = "vulkan")]
+        if let Some(hardware) = self.resources.hardware.as_mut() {
+            hardware.refresh_done();
+        }
+    }
+
     /// the title's frame is done, its draws are the ones the next frame's match, plus how they matched the frame b4's
     pub fn frame_done(&mut self) -> Option<Matches> {
         self.interpolation.as_mut().map(interpolation::Interpolation::frame_done)
@@ -967,6 +1004,15 @@ impl Gpu {
             return hardware.scale();
         }
         1
+    }
+
+    /// twice the scale at which Vulkan renders, or 2 for software rendering.
+    pub fn scale2(&self) -> u32 {
+        #[cfg(feature = "vulkan")]
+        if let Some(hardware) = self.resources.hardware.as_ref() {
+            return hardware.scale2();
+        }
+        2
     }
 
     /// the newest picture the host's GPU drew for a screen's buffer, at the scale it draws at,
