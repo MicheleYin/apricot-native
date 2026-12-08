@@ -6030,7 +6030,7 @@ impl Hardware {
         let Some(upright) = upright.filter(|upright| upright.batch == screen.batch) else {
             return Ok(None);
         };
-        let view = upright.image.view;
+        let (view, image, batch) = (upright.image.view, upright.image.image, upright.batch);
         if screen.batch >= self.batch {
             self.submit()?;
         }
@@ -6043,6 +6043,9 @@ impl Hardware {
         let (top, bottom) = (((row_pixels - screen.columns) * scale) as f32, (row_pixels * scale) as f32);
         Ok(Some(crate::GpuScreen {
             view,
+            image,
+            rect: [left as u32, top as u32, (right - left) as u32, (bottom - top) as u32],
+            batch,
             area: [left / width, top / height, (right - left) / width, (bottom - top) / height],
             bounds: [(left + 0.5) / width, (top + 0.5) / height, (right - 0.5) / width, (bottom - 0.5) / height],
         }))

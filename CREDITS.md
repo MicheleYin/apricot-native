@@ -43,6 +43,13 @@ This fork changed and added to them, but the CPU, the OS services, the file
 systems, the PICA200 emulation and the recompiler itself all come from
 upstream.
 
+## Zakuroishi Vulkan presenter
+
+The native Vulkan presenter and screen-layout code are adapted from
+[Zakuroishi](https://github.com/Sekyleky/Zakuroishi), by **Sekyleky** and
+**fearkov**, under the MIT license. Apricot retains its own Vulkan renderer,
+asynchronous submission, and Android integration around that presenter.
+
 This fork started from the repository that put the two together,
 [WINDROID-EMU/3dsrecomp](https://github.com/WINDROID-EMU/3dsrecomp), by
 **genrogamer**.

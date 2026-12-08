@@ -6620,10 +6620,6 @@ public final class Launcher extends Activity {
         values.put("resolution", serializedSetting("resolution", strong ? "2.0" : "1.0"));
         values.put("gpu_backend", serializedSetting("gpu_backend", "\"auto\""));
         values.put("gpu_driver", GpuDriver.selectedId(this));
-        File nativeLibraries = new File(getApplicationInfo().nativeLibraryDir);
-        values.put("angle_available", Boolean.toString(
-                new File(nativeLibraries, "libEGL_apricot.so").isFile()
-                        && new File(nativeLibraries, "libGLESv2_apricot.so").isFile()));
         values.put("vsync", serializedSetting("vsync", "\"auto\""));
         values.put("short_vsync_queue", serializedSetting("short_vsync_queue", "false"));
         values.put("picture_effect", serializedSetting("picture_effect", "\"none\""));

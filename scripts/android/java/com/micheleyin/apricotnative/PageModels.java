@@ -403,13 +403,12 @@ final class PageModels {
 
         String gpuBackend = values.settingValue("gpu_backend");
         if (gpuBackend.isEmpty()) gpuBackend = "auto";
+        if ("angle".equalsIgnoreCase(gpuBackend) || "angle-vulkan".equalsIgnoreCase(gpuBackend)) {
+            gpuBackend = "gles";
+        }
         String gpuDriver = values.settingValue("gpu_driver");
         if (gpuDriver.isEmpty()) gpuDriver = "system";
         boolean vulkanPicked = "vulkan".equalsIgnoreCase(gpuBackend);
-        boolean anglePicked = "angle".equalsIgnoreCase(gpuBackend);
-        boolean customVulkanPath = vulkanPicked || anglePicked;
-        boolean angleAvailable = "true".equalsIgnoreCase(
-                values.settingValue("angle_available"));
         String vsync = values.settingValue("vsync");
         if (vsync.isEmpty()) vsync = "auto";
         String pictureEffect = values.settingValue("picture_effect");
@@ -423,14 +422,10 @@ final class PageModels {
         sections.add(section("performance", "Performance", "gauge",
                 Copy.get("performance.section_summary"),
                 shared("gpu_backend", "GPU backend", gpuBackend,
-                        angleAvailable
-                                ? choices("Auto", "auto", "OpenGL ES", "gles",
-                                        "ANGLE (Vulkan)", "angle", "Vulkan", "vulkan")
-                                : choices("Auto", "auto", "OpenGL ES", "gles",
-                                        "Vulkan", "vulkan"),
-                        "gpu backend vulkan angle opengl gles renderer ash", true),
+                        choices("Auto", "auto", "OpenGL ES", "gles", "Vulkan", "vulkan"),
+                        "gpu backend vulkan opengl gles renderer ash", true),
                 setting("gpu_driver", "GPU driver",
-                        customVulkanPath
+                        vulkanPicked
                                 ? Copy.get("gpu_driver.vulkan")
                                 : Copy.get("gpu_driver"),
                         gpuDriver, values.gpuDriverChoices,

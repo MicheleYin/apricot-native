@@ -1530,49 +1530,15 @@ impl Egl {
     }
 
     pub(super) fn new() -> Result<(Egl, glow::Context), String> {
-        let angle = std::env::var("ZAKURO_GLES_IMPLEMENTATION").is_ok_and(|implementation| implementation == "angle");
-        #[cfg(not(target_os = "android"))]
-        if angle {
-            return Err("bundled ANGLE/Vulkan is only available on Android".into());
-        }
-        let library = if angle {
-            open(&["libEGL_apricot.so"]).map_err(|why| format!("could not load bundled ANGLE EGL, {why}"))?
-        } else {
-            open(&["libEGL.so.1", "libEGL.so"]).map_err(|why| format!("could not load libEGL, {why}"))?
-        };
-        let gles = if angle {
-            Some(open(&["libGLESv2_apricot.so"]).map_err(|why| format!("could not load bundled ANGLE GLES, {why}"))?)
-        } else {
-            open(&["libGLESv2.so.2", "libGLESv2.so"]).ok()
-        };
+        let library = open(&["libEGL.so.1", "libEGL.so"]).map_err(|why| format!("could not load libEGL, {why}"))?;
+        let gles = open(&["libGLESv2.so.2", "libGLESv2.so"]).ok();
         let loaded = egl::Egl::load_with(|name| symbol(&library, name));
         // SAFETY: plain EGL calls with attribute lists that end in NONE and
         // live as long as each call
         unsafe {
-            let mut display = if angle {
-                let address = loaded.GetProcAddress(c"eglGetPlatformDisplayEXT".as_ptr());
-                if address.is_null() {
-                    return Err("bundled ANGLE does not expose eglGetPlatformDisplayEXT".into());
-                }
-                type GetPlatformDisplayExt = unsafe extern "system" fn(
-                    u32,
-                    glutin_egl_sys::EGLNativeDisplayType,
-                    *const i32,
-                ) -> egl::types::EGLDisplay;
-                let get_platform_display: GetPlatformDisplayExt = std::mem::transmute(address);
-                let attributes = [0x3203, 0x3450, egl::NONE as i32];
-                get_platform_display(0x3202, egl::DEFAULT_DISPLAY, attributes.as_ptr())
-            } else {
-                loaded.GetDisplay(egl::DEFAULT_DISPLAY)
-            };
-            if angle && display.is_null() {
-                return Err(format!(
-                    "could not create ANGLE Vulkan display, 0x{:X}",
-                    loaded.GetError()
-                ));
-            }
+            let mut display = loaded.GetDisplay(egl::DEFAULT_DISPLAY);
             let (mut major, mut minor) = (0, 0);
-            if !angle && (display.is_null() || loaded.Initialize(display, &mut major, &mut minor) == 0) {
+            if display.is_null() || loaded.Initialize(display, &mut major, &mut minor) == 0 {
                 display = gbm_display(&loaded).ok_or("no EGL display")?;
             }
             if loaded.Initialize(display, &mut major, &mut minor) == 0 {
@@ -1620,12 +1586,6 @@ impl Egl {
                 let Ok(c_name) = CString::new(name) else { return std::ptr::null() };
                 remember(name, loaded.GetProcAddress(c_name.as_ptr()) as *const c_void)
             });
-            if angle {
-                log::info!(
-                    "ANGLE Vulkan renderer: {}",
-                    gl.get_parameter_string(glow::RENDERER)
-                );
-            }
             Ok((Egl { libraries: (library, gles), egl: loaded, display, config, context, surface: std::sync::atomic::AtomicPtr::new(surface as *mut c_void) }, gl))
         }
     }

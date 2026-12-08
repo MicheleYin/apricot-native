@@ -286,26 +286,13 @@ pub fn run(mut args: Vec<String>) {
     // ZAKURO_GPU_BACKEND from the launcher wins over settings.toml
     if let Ok(raw) = std::env::var("ZAKURO_GPU_BACKEND") {
         settings.gpu_backend = match raw.to_ascii_lowercase().as_str() {
-            "gles" | "opengl" | "opengles" => settings::GpuBackend::Gles,
-            "angle" | "angle-vulkan" => settings::GpuBackend::Angle,
+            "gles" | "opengl" | "opengles" | "angle" | "angle-vulkan" => settings::GpuBackend::Gles,
             "vulkan" | "vk" => settings::GpuBackend::Vulkan,
             "auto" => settings::GpuBackend::Auto,
             _ => settings.gpu_backend,
         };
     }
     let mut effective_backend = settings.gpu_backend.effective();
-    if effective_backend == settings::GpuBackend::Angle {
-        #[cfg(target_os = "android")]
-        std::env::set_var("ZAKURO_GLES_IMPLEMENTATION", "angle");
-        #[cfg(not(target_os = "android"))]
-        {
-            log::error!("ANGLE/Vulkan is only available in the Android build");
-            return;
-        }
-    } else {
-        #[cfg(target_os = "android")]
-        std::env::remove_var("ZAKURO_GLES_IMPLEMENTATION");
-    }
     let driver = std::env::var("ZAKURO_VK_DRIVER").unwrap_or_else(|_| "system".into());
     log::info!(
         "GPU backend: {} (effective {}), driver: {}",
@@ -341,7 +328,7 @@ pub fn run(mut args: Vec<String>) {
         }
     }
     if driver != "system"
-        && !matches!(effective_backend, settings::GpuBackend::Vulkan | settings::GpuBackend::Angle)
+        && effective_backend != settings::GpuBackend::Vulkan
     {
         log::warn!("custom Vulkan driver {driver} is selected but the active backend does not use Vulkan");
     }
@@ -380,7 +367,7 @@ pub fn run(mut args: Vec<String>) {
         hardware_renderer: true,
         gpu_backend: match effective_backend {
             settings::GpuBackend::Vulkan => zakuro_core::graphics::Backend::Vulkan,
-            settings::GpuBackend::Auto | settings::GpuBackend::Gles | settings::GpuBackend::Angle => {
+            settings::GpuBackend::Auto | settings::GpuBackend::Gles => {
                 zakuro_core::graphics::Backend::Gles
             }
         },

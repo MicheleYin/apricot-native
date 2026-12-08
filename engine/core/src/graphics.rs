@@ -74,9 +74,7 @@ fn update_android_presenter(
 ) -> Result<(), String> {
     let Some((pointer, size)) = window else {
         if let Some(presenter) = presenter {
-            presenter
-                .detach_surface()
-                .map_err(|error| error.to_string())?;
+            presenter.detach_surface();
         }
         return Ok(());
     };

@@ -36,11 +36,3 @@ target_compile_options(main_hook PRIVATE -O2 -w)
 target_link_options(main_hook PRIVATE -Wl,-z,global)
 set_target_properties(main_hook PROPERTIES OUTPUT_NAME main_hook LIBRARY_OUTPUT_DIRECTORY "${OUT}")
 target_link_libraries(main_hook PRIVATE hook_impl)
-
-add_library(apricot_angle_vulkan SHARED "angle_vulkan_loader.c")
-target_include_directories(apricot_angle_vulkan PRIVATE "${ADT}/include")
-target_compile_options(apricot_angle_vulkan PRIVATE -O2 -Wall -Wextra)
-set_target_properties(apricot_angle_vulkan PROPERTIES
-  OUTPUT_NAME apricot_angle_vulkan
-  LIBRARY_OUTPUT_DIRECTORY "${OUT}")
-target_link_libraries(apricot_angle_vulkan PRIVATE android log dl)

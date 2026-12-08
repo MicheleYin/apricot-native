@@ -298,8 +298,8 @@ impl PictureEffect {
 pub enum GpuBackend {
     #[default]
     Auto,
+    #[serde(alias = "angle", alias = "angle-vulkan")]
     Gles,
-    Angle,
     Vulkan,
 }
 
@@ -314,7 +314,6 @@ impl GpuBackend {
                     GpuBackend::Vulkan
                 }
             }
-            GpuBackend::Angle => GpuBackend::Angle,
             other => other,
         }
     }
@@ -323,7 +322,6 @@ impl GpuBackend {
         match self {
             GpuBackend::Auto => "auto",
             GpuBackend::Gles => "gles",
-            GpuBackend::Angle => "angle",
             GpuBackend::Vulkan => "vulkan",
         }
     }
@@ -930,10 +928,10 @@ mod tests {
     }
 
     #[test]
-    fn angle_backend_round_trips_as_a_distinct_gles_provider() {
+    fn legacy_angle_backend_migrates_to_system_gles() {
         let settings: Settings = toml::from_str("gpu_backend = \"angle\"").unwrap();
-        assert_eq!(settings.gpu_backend, GpuBackend::Angle);
-        assert_eq!(settings.gpu_backend.as_str(), "angle");
+        assert_eq!(settings.gpu_backend, GpuBackend::Gles);
+        assert_eq!(settings.gpu_backend.as_str(), "gles");
     }
 
     #[test]

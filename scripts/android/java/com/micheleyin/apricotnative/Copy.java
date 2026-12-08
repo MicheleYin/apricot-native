@@ -37,9 +37,9 @@ final class Copy {
   "show_gpu_diagnostics": "Shows per-thread CPU use, GPU load/clock, Vulkan queue and present waits, CPU/GPU synchronization fallbacks, process/system memory and memory-pressure PSI. Also enables Vulkan hardware timing queries when supported; that can add profiling overhead. The snapshot refreshes every 300 frames.",
   "show_building": "Top-left notice while new shaders build. Off hides it; they still build.",
   "show_saving": "Top-right Saving notice so you keep power on until writes finish.",
-  "gpu_backend": "How the 3D picture is drawn. Auto uses OpenGL ES on Android. ANGLE translates OpenGL ES to Vulkan; Vulkan uses Apricot's native Vulkan renderer.",
-  "gpu_driver": "Custom drivers (Turnip/Mesa) apply to native Vulkan and ANGLE/Vulkan. OpenGL ES uses the system GLES driver.",
-  "gpu_driver.vulkan": "Vulkan driver used by ANGLE or Apricot's Vulkan renderer: the phone's own or an installed Turnip/Mesa zip. Applies at the next start.",
+  "gpu_backend": "How the 3D picture is drawn. Auto uses OpenGL ES on Android and Vulkan on desktop. Vulkan uses the native presenter.",
+  "gpu_driver": "Custom drivers (Turnip/Mesa) apply to Vulkan. OpenGL ES uses the system GLES driver.",
+  "gpu_driver.vulkan": "Vulkan driver used by the native presenter: the phone's own or an installed Turnip/Mesa zip. Applies at the next start.",
   "vsync": "Auto keeps each backend's current pacing. On uses display-synchronized pacing; Off removes the GLES swap wait and prefers Vulkan mailbox mode. Restart the game to apply.",
   "short_vsync_queue": "Uses the minimum Vulkan swapchain image count when VSync is on, reducing queued frames where the driver allows it. May increase missed frames; restart to apply.",
   "picture_effect": "A Vulkan presentation effect applied after rendering. Custom uses the imported SPIR-V fragment shader; GLES is unchanged.",
@@ -226,9 +226,9 @@ final class Copy {
         map.put("show_gpu_diagnostics", "Shows per-thread CPU use, GPU load/clock, Vulkan queue and present waits, CPU/GPU synchronization fallbacks, process/system memory and memory-pressure PSI. Also enables Vulkan hardware timing queries when supported; that can add profiling overhead. The snapshot refreshes every 300 frames.");
         map.put("show_building", "Top-left notice while new shaders build. Off hides it; they still build.");
         map.put("show_saving", "Top-right Saving notice so you keep power on until writes finish.");
-        map.put("gpu_backend", "How the 3D picture is drawn. Auto uses OpenGL ES on Android. ANGLE translates OpenGL ES to Vulkan; Vulkan uses Apricot's native Vulkan renderer.");
-        map.put("gpu_driver", "Custom drivers (Turnip/Mesa) apply to native Vulkan and ANGLE/Vulkan. OpenGL ES uses the system GLES driver.");
-        map.put("gpu_driver.vulkan", "Vulkan driver used by ANGLE or Apricot's Vulkan renderer: the phone's own or an installed Turnip/Mesa zip. Applies at the next start.");
+        map.put("gpu_backend", "How the 3D picture is drawn. Auto uses OpenGL ES on Android and Vulkan on desktop. Vulkan uses the native presenter.");
+        map.put("gpu_driver", "Custom drivers (Turnip/Mesa) apply to Vulkan. OpenGL ES uses the system GLES driver.");
+        map.put("gpu_driver.vulkan", "Vulkan driver used by the native presenter: the phone's own or an installed Turnip/Mesa zip. Applies at the next start.");
         map.put("vsync", "Auto keeps each backend's current pacing. On uses display-synchronized pacing; Off removes the GLES swap wait and prefers Vulkan mailbox mode. Restart the game to apply.");
         map.put("short_vsync_queue", "Uses the minimum Vulkan swapchain image count when VSync is on, reducing queued frames where the driver allows it. May increase missed frames; restart to apply.");
         map.put("picture_effect", "A Vulkan presentation effect applied after rendering. Custom uses the imported SPIR-V fragment shader; GLES is unchanged.");

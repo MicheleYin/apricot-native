@@ -954,8 +954,7 @@ pub fn set(folder: &Path, internal: &Path, id: &str, value: &str) -> Result<(), 
             } else {
                 Some(match value {
                     "auto" => GpuBackend::Auto,
-                    "gles" => GpuBackend::Gles,
-                    "angle" => GpuBackend::Angle,
+                    "gles" | "angle" => GpuBackend::Gles,
                     "vulkan" => GpuBackend::Vulkan,
                     _ => return Err("unknown gpu backend".into()),
                 })

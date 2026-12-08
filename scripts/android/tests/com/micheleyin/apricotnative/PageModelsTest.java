@@ -26,9 +26,8 @@ public final class PageModelsTest {
         serializedSettings.put("reverse_tilt_x", "false");
         serializedSettings.put("reverse_tilt_y", "true");
         serializedSettings.put("name", "Player");
-        serializedSettings.put("gpu_backend", "auto");
+        serializedSettings.put("gpu_backend", "angle");
         serializedSettings.put("gpu_driver", "system");
-        serializedSettings.put("angle_available", "true");
         serializedSettings.put("advanced_override", "true");
         serializedSettings.put("advanced:frame_skip", "2");
         serializedSettings.put("advanced:skip_bottom", "true");
@@ -291,8 +290,8 @@ public final class PageModelsTest {
         setting(sections, "controls", "panel-pad", "0", "0", "1", "2", "3");
         check(item(sections, "controls", "quick-menu-button") instanceof PageModels.Action,
                 "Controls has a Quick menu button action");
-        setting(sections, "performance", "gpu_backend", "auto",
-                "auto", "gles", "angle", "vulkan");
+        setting(sections, "performance", "gpu_backend", "gles",
+                "auto", "gles", "vulkan");
         setting(sections, "performance", "gpu_driver", "system", "system");
         check(item(sections, "performance", "install-gpu-driver") instanceof PageModels.Action,
                 "Performance can install a custom GPU driver zip");

@@ -111,15 +111,15 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "gpu_backend",
-        "How the 3D picture is drawn. Auto uses OpenGL ES on Android. ANGLE translates OpenGL ES to Vulkan; Vulkan uses Apricot's native Vulkan renderer.",
+        "How the 3D picture is drawn. Auto uses OpenGL ES on Android and Vulkan on desktop. Vulkan uses the native presenter.",
     ),
     (
         "gpu_driver",
-        "Custom drivers (Turnip/Mesa) apply to native Vulkan and ANGLE/Vulkan. OpenGL ES uses the system GLES driver.",
+        "Custom drivers (Turnip/Mesa) apply to Vulkan. OpenGL ES uses the system GLES driver.",
     ),
     (
         "gpu_driver.vulkan",
-        "Vulkan driver used by ANGLE or Apricot's Vulkan renderer: the phone's own or an installed Turnip/Mesa zip. Applies at the next start.",
+        "Vulkan driver used by the native presenter: the phone's own or an installed Turnip/Mesa zip. Applies at the next start.",
     ),
     (
         "vsync",

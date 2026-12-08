@@ -1,4 +1,4 @@
-//! the overlay, drawn w/ Vulkan over the screens in the same render pass
+//! the overlay, drawn with Vulkan over the screens in the same render pass.
 
 use std::collections::HashMap;
 
@@ -10,10 +10,10 @@ use super::{Overlay, OverlayTexture, OverlayVertex, PresentError};
 const VERTEX_SPIRV: &[u8] = include_bytes!("../../shaders/overlay.vert.spv");
 const FRAGMENT_SPIRV: &[u8] = include_bytes!("../../shaders/overlay.frag.spv");
 
-/// textures the overlay may have at once
+/// textures the overlay may have at once.
 const MAX_TEXTURES: u32 = 256;
 
-/// what the shaders take besides the triangles
+/// what the shaders take besides the triangles.
 #[repr(C)]
 struct Push {
     size: [f32; 2],
@@ -26,11 +26,11 @@ struct Texture {
     memory: vk::DeviceMemory,
     view: vk::ImageView,
     descriptor: vk::DescriptorSet,
-    /// never drawn into yet, so its contents don't need keeping
+    /// never drawn into yet, so its contents need not be kept.
     fresh: bool,
 }
 
-/// memory the CPU writes and the GPU reads, mapped for good
+/// memory the CPU writes and the GPU reads, mapped for good.
 struct Buffer {
     buffer: vk::Buffer,
     memory: vk::DeviceMemory,
@@ -38,7 +38,7 @@ struct Buffer {
     mapped: *mut u8,
 }
 
-/// what may only go once the GPU's done w/ the frame that used it
+/// what may only go once the GPU is done with the frame that used it.
 enum Garbage {
     Texture(Texture),
     Buffer(Buffer),
@@ -49,16 +49,17 @@ pub(super) struct OverlayPainter {
     descriptor_pool: vk::DescriptorPool,
     pipeline_layout: vk::PipelineLayout,
     pipeline: vk::Pipeline,
-    /// nearest, then linear
+    /// nearest, then linear.
     samplers: [vk::Sampler; 2],
     textures: HashMap<u64, Texture>,
-    /// each frame in flight's vertices and indices
+    /// each frame in flight's vertices and indices.
     geometry: Vec<Option<Buffer>>,
-    /// what each frame in flight leaves to destroy once it's done
+    /// what each frame in flight leaves to destroy once it is done.
     garbage: Vec<Vec<Garbage>>,
-    /// where the indices start in this frame's buffer
+    /// where the indices start in this frame's buffer.
     index_offset: u64,
-    /// texture changes and frees from frames that never got drawn, they still have to happen since the overlay sends each only once
+    /// texture changes and frees from frames that were never drawn, which
+    /// still have to happen, the overlay sends each only once.
     pending: Vec<OverlayTexture>,
     pending_free: Vec<u64>,
     srgb: bool,
@@ -77,7 +78,10 @@ impl OverlayPainter {
             .descriptor_count(1)
             .stage_flags(vk::ShaderStageFlags::FRAGMENT)];
         let descriptor_layout = unsafe {
-            device.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings), None)
+            device.create_descriptor_set_layout(
+                &vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings),
+                None,
+            )
         }
         .map_err(vk_fail("creating the overlay descriptor layout"))?;
 
@@ -128,26 +132,30 @@ impl OverlayPainter {
         })
     }
 
-    /// keeps what an overlay changes for the next frame drawn, when this one isn't
+    /// keeps what an overlay changes for the next frame drawn, when this one
+    /// is not.
     pub(super) fn defer(&mut self, overlay: &Overlay) {
-        self.pending.extend(overlay.textures.iter().map(|texture| OverlayTexture {
-            id: texture.id,
-            offset: texture.offset,
-            size: texture.size,
-            pixels: texture.pixels.clone(),
-            linear: texture.linear,
-        }));
+        self.pending
+            .extend(overlay.textures.iter().map(|texture| OverlayTexture {
+                id: texture.id,
+                offset: texture.offset,
+                size: texture.size,
+                pixels: texture.pixels.clone(),
+                linear: texture.linear,
+            }));
         self.pending_free.extend_from_slice(&overlay.free);
     }
 
-    /// what the frame that last used this slot left behind can go, the caller waited for it
+    /// what the frame that last used this slot left behind can go, the
+    /// caller having waited for it.
     pub(super) fn begin_frame(&mut self, device: &ash::Device, frame: usize) {
         for garbage in self.garbage[frame].drain(..) {
             destroy(device, self.descriptor_pool, garbage);
         }
     }
 
-    /// records the texture changes and fills this frame's geometry, b4 the render pass starts
+    /// records the texture changes and fills this frame's geometry, before
+    /// the render pass starts.
     pub(super) fn upload(
         &mut self,
         device: &ash::Device,
@@ -168,14 +176,38 @@ impl OverlayPainter {
                     self.garbage[frame].push(Garbage::Texture(old));
                 }
             }
-            let Some(target) = self.textures.get_mut(&texture.id) else { continue };
-            let staging = make_buffer(device, memory, texture.pixels.len() as u64, vk::BufferUsageFlags::TRANSFER_SRC)?;
-            // safe bc the buffer is mapped and as long as the pixels
-            unsafe { std::ptr::copy_nonoverlapping(texture.pixels.as_ptr(), staging.mapped, texture.pixels.len()) };
+            let Some(target) = self.textures.get_mut(&texture.id) else {
+                continue;
+            };
+            let staging = make_buffer(
+                device,
+                memory,
+                texture.pixels.len() as u64,
+                vk::BufferUsageFlags::TRANSFER_SRC,
+            )?;
+            // SAFETY: the buffer is mapped and as long as the pixels
+            unsafe {
+                std::ptr::copy_nonoverlapping(
+                    texture.pixels.as_ptr(),
+                    staging.mapped,
+                    texture.pixels.len(),
+                )
+            };
             let [x, y] = texture.offset.unwrap_or([0, 0]);
-            let from = if target.fresh { vk::ImageLayout::UNDEFINED } else { vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL };
-            transition(device, command_buffer, target.image, from, vk::ImageLayout::TRANSFER_DST_OPTIMAL);
-            // safe bc we're recording, outside a render pass, into an image in the layout the copy wants
+            let from = if target.fresh {
+                vk::ImageLayout::UNDEFINED
+            } else {
+                vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL
+            };
+            transition(
+                device,
+                command_buffer,
+                target.image,
+                from,
+                vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+            );
+            // SAFETY: recording, outside a render pass, into an image in the
+            // layout the copy wants
             unsafe {
                 device.cmd_copy_buffer_to_image(
                     command_buffer,
@@ -184,10 +216,20 @@ impl OverlayPainter {
                     vk::ImageLayout::TRANSFER_DST_OPTIMAL,
                     &[vk::BufferImageCopy::default()
                         .image_subresource(
-                            vk::ImageSubresourceLayers::default().aspect_mask(vk::ImageAspectFlags::COLOR).layer_count(1),
+                            vk::ImageSubresourceLayers::default()
+                                .aspect_mask(vk::ImageAspectFlags::COLOR)
+                                .layer_count(1),
                         )
-                        .image_offset(vk::Offset3D { x: x as i32, y: y as i32, z: 0 })
-                        .image_extent(vk::Extent3D { width, height, depth: 1 })],
+                        .image_offset(vk::Offset3D {
+                            x: x as i32,
+                            y: y as i32,
+                            z: 0,
+                        })
+                        .image_extent(vk::Extent3D {
+                            width,
+                            height,
+                            depth: 1,
+                        })],
                 );
             }
             transition(
@@ -210,9 +252,17 @@ impl OverlayPainter {
         if needed == 0 {
             return Ok(());
         }
-        if self.geometry[frame].as_ref().is_none_or(|buffer| buffer.size < needed) {
+        if self.geometry[frame]
+            .as_ref()
+            .is_none_or(|buffer| buffer.size < needed)
+        {
             let usage = vk::BufferUsageFlags::VERTEX_BUFFER | vk::BufferUsageFlags::INDEX_BUFFER;
-            let grown = make_buffer(device, memory, needed.next_power_of_two().max(64 * 1024), usage)?;
+            let grown = make_buffer(
+                device,
+                memory,
+                needed.next_power_of_two().max(64 * 1024),
+                usage,
+            )?;
             if let Some(old) = self.geometry[frame].replace(grown) {
                 self.garbage[frame].push(Garbage::Buffer(old));
             }
@@ -221,10 +271,19 @@ impl OverlayPainter {
         let (mut vertex_at, mut index_at) = (0usize, self.index_offset as usize);
         for mesh in &overlay.meshes {
             let vertex_bytes = mesh.vertices.len() * size_of::<OverlayVertex>();
-            // safe bc the buffer holds every mesh's vertices and indices, and the vertex type is plain data
+            // SAFETY: the buffer holds every mesh's vertices and indices,
+            // and the vertex type is plain data
             unsafe {
-                std::ptr::copy_nonoverlapping(mesh.vertices.as_ptr() as *const u8, buffer.mapped.add(vertex_at), vertex_bytes);
-                std::ptr::copy_nonoverlapping(mesh.indices.as_ptr() as *const u8, buffer.mapped.add(index_at), mesh.indices.len() * 4);
+                std::ptr::copy_nonoverlapping(
+                    mesh.vertices.as_ptr() as *const u8,
+                    buffer.mapped.add(vertex_at),
+                    vertex_bytes,
+                );
+                std::ptr::copy_nonoverlapping(
+                    mesh.indices.as_ptr() as *const u8,
+                    buffer.mapped.add(index_at),
+                    mesh.indices.len() * 4,
+                );
             }
             vertex_at += vertex_bytes;
             index_at += mesh.indices.len() * 4;
@@ -232,16 +291,34 @@ impl OverlayPainter {
         Ok(())
     }
 
-    /// records the draws, inside the render pass
-    pub(super) fn draw(&self, device: &ash::Device, command_buffer: vk::CommandBuffer, frame: usize, overlay: &Overlay, extent: vk::Extent2D) {
-        let Some(buffer) = &self.geometry[frame] else { return };
+    /// records the draws, inside the render pass.
+    pub(super) fn draw(
+        &self,
+        device: &ash::Device,
+        command_buffer: vk::CommandBuffer,
+        frame: usize,
+        overlay: &Overlay,
+        extent: vk::Extent2D,
+    ) {
+        let Some(buffer) = &self.geometry[frame] else {
+            return;
+        };
         if overlay.meshes.is_empty() || extent.width == 0 || extent.height == 0 {
             return;
         }
-        let push = Push { size: [extent.width as f32, extent.height as f32], srgb: self.srgb as u32, _pad: 0 };
-        // safe bc we're recording inside the render pass the pipeline was made for, w/ buffers the upload filled for this frame
+        let push = Push {
+            size: [extent.width as f32, extent.height as f32],
+            srgb: self.srgb as u32,
+            _pad: 0,
+        };
+        // SAFETY: recording inside the render pass the pipeline was made for,
+        // with buffers the upload filled for this frame
         unsafe {
-            device.cmd_bind_pipeline(command_buffer, vk::PipelineBindPoint::GRAPHICS, self.pipeline);
+            device.cmd_bind_pipeline(
+                command_buffer,
+                vk::PipelineBindPoint::GRAPHICS,
+                self.pipeline,
+            );
             device.cmd_set_viewport(
                 command_buffer,
                 0,
@@ -262,22 +339,36 @@ impl OverlayPainter {
                 std::slice::from_raw_parts(&push as *const Push as *const u8, size_of::<Push>()),
             );
             device.cmd_bind_vertex_buffers(command_buffer, 0, &[buffer.buffer], &[0]);
-            device.cmd_bind_index_buffer(command_buffer, buffer.buffer, self.index_offset, vk::IndexType::UINT32);
+            device.cmd_bind_index_buffer(
+                command_buffer,
+                buffer.buffer,
+                self.index_offset,
+                vk::IndexType::UINT32,
+            );
         }
         let (mut first_vertex, mut first_index) = (0i32, 0u32);
         for mesh in &overlay.meshes {
             let count = mesh.indices.len() as u32;
             let [left, top, right, bottom] = mesh.clip;
             let (right, bottom) = (right.min(extent.width), bottom.min(extent.height));
-            if let (Some(texture), true) = (self.textures.get(&mesh.texture), left < right && top < bottom && count > 0) {
-                // safe for the same reason
+            if let (Some(texture), true) = (
+                self.textures.get(&mesh.texture),
+                left < right && top < bottom && count > 0,
+            ) {
+                // SAFETY: as above
                 unsafe {
                     device.cmd_set_scissor(
                         command_buffer,
                         0,
                         &[vk::Rect2D {
-                            offset: vk::Offset2D { x: left as i32, y: top as i32 },
-                            extent: vk::Extent2D { width: right - left, height: bottom - top },
+                            offset: vk::Offset2D {
+                                x: left as i32,
+                                y: top as i32,
+                            },
+                            extent: vk::Extent2D {
+                                width: right - left,
+                                height: bottom - top,
+                            },
                         }],
                     );
                     device.cmd_bind_descriptor_sets(
@@ -296,7 +387,7 @@ impl OverlayPainter {
         }
     }
 
-    /// textures the overlay doesn't need anymore, gone once this frame's done
+    /// textures the overlay no longer needs, gone once this frame is done.
     pub(super) fn free(&mut self, frame: usize, overlay: &Overlay) {
         let pending = std::mem::take(&mut self.pending_free);
         for id in pending.iter().chain(&overlay.free) {
@@ -314,14 +405,18 @@ impl OverlayPainter {
         linear: bool,
     ) -> Result<Texture, PresentError> {
         let format = vk::Format::R8G8B8A8_UNORM;
-        // safe bc it's plain object creation on a live device
+        // SAFETY: plain object creation on a live device
         unsafe {
             let image = device
                 .create_image(
                     &vk::ImageCreateInfo::default()
                         .image_type(vk::ImageType::TYPE_2D)
                         .format(format)
-                        .extent(vk::Extent3D { width, height, depth: 1 })
+                        .extent(vk::Extent3D {
+                            width,
+                            height,
+                            depth: 1,
+                        })
                         .mip_levels(1)
                         .array_layers(1)
                         .samples(vk::SampleCountFlags::TYPE_1)
@@ -332,15 +427,23 @@ impl OverlayPainter {
                 )
                 .map_err(vk_fail("creating an overlay texture"))?;
             let requirements = device.get_image_memory_requirements(image);
-            let type_index = find_memory_type(memory, requirements.memory_type_bits, vk::MemoryPropertyFlags::DEVICE_LOCAL)
-                .ok_or_else(|| fail("no device memory for an overlay texture"))?;
+            let type_index = find_memory_type(
+                memory,
+                requirements.memory_type_bits,
+                vk::MemoryPropertyFlags::DEVICE_LOCAL,
+            )
+            .ok_or_else(|| fail("no device memory for an overlay texture"))?;
             let memory = device
                 .allocate_memory(
-                    &vk::MemoryAllocateInfo::default().allocation_size(requirements.size).memory_type_index(type_index),
+                    &vk::MemoryAllocateInfo::default()
+                        .allocation_size(requirements.size)
+                        .memory_type_index(type_index),
                     None,
                 )
                 .map_err(vk_fail("allocating an overlay texture"))?;
-            device.bind_image_memory(image, memory, 0).map_err(vk_fail("binding an overlay texture"))?;
+            device
+                .bind_image_memory(image, memory, 0)
+                .map_err(vk_fail("binding an overlay texture"))?;
             let view = device
                 .create_image_view(
                     &vk::ImageViewCreateInfo::default()
@@ -359,7 +462,9 @@ impl OverlayPainter {
             let layouts = [self.descriptor_layout];
             let descriptor = device
                 .allocate_descriptor_sets(
-                    &vk::DescriptorSetAllocateInfo::default().descriptor_pool(self.descriptor_pool).set_layouts(&layouts),
+                    &vk::DescriptorSetAllocateInfo::default()
+                        .descriptor_pool(self.descriptor_pool)
+                        .set_layouts(&layouts),
                 )
                 .map_err(vk_fail("allocating an overlay descriptor"))?[0];
             let info = [vk::DescriptorImageInfo::default()
@@ -373,7 +478,13 @@ impl OverlayPainter {
                     .image_info(&info)],
                 &[],
             );
-            Ok(Texture { image, memory, view, descriptor, fresh: true })
+            Ok(Texture {
+                image,
+                memory,
+                view,
+                descriptor,
+                fresh: true,
+            })
         }
     }
 
@@ -388,7 +499,7 @@ impl OverlayPainter {
         for (_, texture) in self.textures.drain() {
             destroy(device, pool, Garbage::Texture(texture));
         }
-        // safe bc the device is idle, the caller waited for it
+        // SAFETY: the device is idle, the caller waited for it
         unsafe {
             device.destroy_pipeline(self.pipeline, None);
             device.destroy_pipeline_layout(self.pipeline_layout, None);
@@ -402,7 +513,7 @@ impl OverlayPainter {
 }
 
 fn destroy(device: &ash::Device, pool: vk::DescriptorPool, garbage: Garbage) {
-    // safe bc the GPU finished every frame that used it
+    // SAFETY: the GPU finished every frame that used it
     unsafe {
         match garbage {
             Garbage::Texture(texture) => {
@@ -427,10 +538,13 @@ fn make_buffer(
     size: u64,
     usage: vk::BufferUsageFlags,
 ) -> Result<Buffer, PresentError> {
-    // safe bc it's plain object creation on a live device
+    // SAFETY: plain object creation on a live device
     unsafe {
         let buffer = device
-            .create_buffer(&vk::BufferCreateInfo::default().size(size).usage(usage), None)
+            .create_buffer(
+                &vk::BufferCreateInfo::default().size(size).usage(usage),
+                None,
+            )
             .map_err(vk_fail("creating an overlay buffer"))?;
         let requirements = device.get_buffer_memory_requirements(buffer);
         let type_index = find_memory_type(
@@ -441,15 +555,24 @@ fn make_buffer(
         .ok_or_else(|| fail("no host memory for an overlay buffer"))?;
         let allocation = device
             .allocate_memory(
-                &vk::MemoryAllocateInfo::default().allocation_size(requirements.size).memory_type_index(type_index),
+                &vk::MemoryAllocateInfo::default()
+                    .allocation_size(requirements.size)
+                    .memory_type_index(type_index),
                 None,
             )
             .map_err(vk_fail("allocating an overlay buffer"))?;
-        device.bind_buffer_memory(buffer, allocation, 0).map_err(vk_fail("binding an overlay buffer"))?;
+        device
+            .bind_buffer_memory(buffer, allocation, 0)
+            .map_err(vk_fail("binding an overlay buffer"))?;
         let mapped = device
             .map_memory(allocation, 0, vk::WHOLE_SIZE, vk::MemoryMapFlags::empty())
             .map_err(vk_fail("mapping an overlay buffer"))? as *mut u8;
-        Ok(Buffer { buffer, memory: allocation, size, mapped })
+        Ok(Buffer {
+            buffer,
+            memory: allocation,
+            size,
+            mapped,
+        })
     }
 }
 
@@ -467,38 +590,61 @@ fn create_pipeline(
         .size(size_of::<Push>() as u32)];
     let pipeline_layout = unsafe {
         device.create_pipeline_layout(
-            &vk::PipelineLayoutCreateInfo::default().set_layouts(&layouts).push_constant_ranges(&ranges),
+            &vk::PipelineLayoutCreateInfo::default()
+                .set_layouts(&layouts)
+                .push_constant_ranges(&ranges),
             None,
         )
     }
     .map_err(vk_fail("creating the overlay pipeline layout"))?;
 
     let stages = [
-        vk::PipelineShaderStageCreateInfo::default().stage(vk::ShaderStageFlags::VERTEX).module(vertex).name(c"main"),
-        vk::PipelineShaderStageCreateInfo::default().stage(vk::ShaderStageFlags::FRAGMENT).module(fragment).name(c"main"),
+        vk::PipelineShaderStageCreateInfo::default()
+            .stage(vk::ShaderStageFlags::VERTEX)
+            .module(vertex)
+            .name(c"main"),
+        vk::PipelineShaderStageCreateInfo::default()
+            .stage(vk::ShaderStageFlags::FRAGMENT)
+            .module(fragment)
+            .name(c"main"),
     ];
     let bindings = [vk::VertexInputBindingDescription::default()
         .binding(0)
         .stride(size_of::<OverlayVertex>() as u32)
         .input_rate(vk::VertexInputRate::VERTEX)];
     let attributes = [
-        vk::VertexInputAttributeDescription::default().location(0).binding(0).format(vk::Format::R32G32_SFLOAT).offset(0),
-        vk::VertexInputAttributeDescription::default().location(1).binding(0).format(vk::Format::R32G32_SFLOAT).offset(8),
-        vk::VertexInputAttributeDescription::default().location(2).binding(0).format(vk::Format::R8G8B8A8_UNORM).offset(16),
+        vk::VertexInputAttributeDescription::default()
+            .location(0)
+            .binding(0)
+            .format(vk::Format::R32G32_SFLOAT)
+            .offset(0),
+        vk::VertexInputAttributeDescription::default()
+            .location(1)
+            .binding(0)
+            .format(vk::Format::R32G32_SFLOAT)
+            .offset(8),
+        vk::VertexInputAttributeDescription::default()
+            .location(2)
+            .binding(0)
+            .format(vk::Format::R8G8B8A8_UNORM)
+            .offset(16),
     ];
     let vertex_input = vk::PipelineVertexInputStateCreateInfo::default()
         .vertex_binding_descriptions(&bindings)
         .vertex_attribute_descriptions(&attributes);
-    let assembly = vk::PipelineInputAssemblyStateCreateInfo::default().topology(vk::PrimitiveTopology::TRIANGLE_LIST);
-    let viewport_state = vk::PipelineViewportStateCreateInfo::default().viewport_count(1).scissor_count(1);
+    let assembly = vk::PipelineInputAssemblyStateCreateInfo::default()
+        .topology(vk::PrimitiveTopology::TRIANGLE_LIST);
+    let viewport_state = vk::PipelineViewportStateCreateInfo::default()
+        .viewport_count(1)
+        .scissor_count(1);
     let rasterization = vk::PipelineRasterizationStateCreateInfo::default()
         .polygon_mode(vk::PolygonMode::FILL)
         .cull_mode(vk::CullModeFlags::NONE)
         .front_face(vk::FrontFace::COUNTER_CLOCKWISE)
         .line_width(1.0);
-    let multisample =
-        vk::PipelineMultisampleStateCreateInfo::default().rasterization_samples(vk::SampleCountFlags::TYPE_1);
-    // premultiplied alpha over what's already drawn
+    let multisample = vk::PipelineMultisampleStateCreateInfo::default()
+        .rasterization_samples(vk::SampleCountFlags::TYPE_1);
+    // premultiplied alpha over what is already drawn
     let blend_attachments = [vk::PipelineColorBlendAttachmentState::default()
         .blend_enable(true)
         .src_color_blend_factor(vk::BlendFactor::ONE)
@@ -524,8 +670,9 @@ fn create_pipeline(
         .layout(pipeline_layout)
         .render_pass(render_pass)
         .subpass(0);
-    let pipelines = unsafe { device.create_graphics_pipelines(vk::PipelineCache::null(), &[info], None) }
-        .map_err(|(_, error)| vk_fail("creating the overlay pipeline")(error))?;
+    let pipelines =
+        unsafe { device.create_graphics_pipelines(vk::PipelineCache::null(), &[info], None) }
+            .map_err(|(_, error)| vk_fail("creating the overlay pipeline")(error))?;
     unsafe {
         device.destroy_shader_module(vertex, None);
         device.destroy_shader_module(fragment, None);
