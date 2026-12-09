@@ -247,9 +247,10 @@ but not unpacked yet — see [docs/save-interop.md](docs/save-interop.md).
 built-in). Advanced rows inherit **global Advanced defaults** until you
 override them.
 
-The in-game **NFC / Amiibo** menu can load a user-provided `.bin` as a
-simulated tag, or use Android's physical NFC reader when the device has one.
-See [NFC & Amiibo](docs/amiibo-nfc.md) for the current keyless-mode limits.
+The in-game **NFC / Amiibo → Amiibo** menu can choose a compatible Amiibo from
+the bundled library, load a user-provided `.bin` dump, remove the active tag,
+or use Android's physical NFC reader when the device has one. See
+[NFC & Amiibo](docs/amiibo-nfc.md) for the current keyless-mode limits.
 
 Package: `com.micheleyin.apricotnative`. See
 [`design/apricot-native/README.md`](design/apricot-native/README.md) for

@@ -2,22 +2,22 @@
 
 Enable **Amiibo support** in global Settings, or set a per-game override in
 **Game settings → NFC / Amiibo**. It is off by default. Changes take effect
-when the game next starts; the in-game pause menu shows tag-source actions
-when Amiibo support is enabled.
+when the game next starts. In the in-game pause menu, open **NFC / Amiibo →
+Amiibo** to access tag-source actions.
 
-The in-game pause menu has an **NFC / Amiibo** section with three tag sources:
+The **Amiibo** submenu contains:
 
-- **Choose compatible Amiibo** selects an entry from the bundled 3DS catalog
+- **Choose from Amiibo library** selects an entry from the bundled 3DS catalog
   and presents its public identity as a virtual tag. No `.bin` dump or keys
   are needed. Game-written application-area data is stored locally for that
   Amiibo identity and title.
-- **Load simulated Amiibo (.bin)** opens Android's document picker. The common
+- **Load Amiibo dump (.bin)** opens Android's document picker. The common
   532-, 540-, and 572-byte Amiibo dump sizes are accepted.
 - **Use physical NFC** appears only when Android reports an NFC adapter. Turn
   NFC on in Android settings, choose this source, then hold an Amiibo to the
   device's reader. The reader is active only while this source is selected and
   the game is in the foreground.
-- **Remove Amiibo / stop NFC** clears the current tag source.
+- **Remove Amiibo** clears the current tag source and stops physical NFC.
 
 This is the keyless path: Apricot reads the Amiibo's public UID and ID, without
 requesting or bundling keys. Physical tags and imported `.bin` files are not
