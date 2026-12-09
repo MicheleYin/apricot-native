@@ -1778,10 +1778,13 @@ mod tests {
         };
 
         let initial = read_row("amiibo_enabled");
-        assert_eq!(initial["value"], "false");
+        assert_eq!(initial["value"], "true");
         assert_eq!(initial["followsDefault"], true);
         assert_eq!(initial["choices"][1]["label"], "Off");
         assert_eq!(initial["choices"][2]["label"], "On");
+
+        set(&folder, internal, "global:amiibo_enabled", "false").unwrap();
+        assert_eq!(read_row("amiibo_enabled")["value"], "false");
 
         set(&folder, internal, "global:amiibo_enabled", "true").unwrap();
         let inherited = read_row("amiibo_enabled");
