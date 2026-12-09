@@ -6534,6 +6534,10 @@ public final class Launcher extends Activity {
         values.put("right_stick", serializedSetting("right_stick", "\"CStick\""));
         values.put("reverse_tilt_x", serializedSetting("reverse_tilt_x", "false"));
         values.put("reverse_tilt_y", serializedSetting("reverse_tilt_y", "false"));
+        values.put("camera_enabled", serializedSetting("camera_enabled", "true"));
+        values.put("microphone_enabled", serializedSetting("microphone_enabled", "true"));
+        values.put("motion_enabled", serializedSetting("motion_enabled", "true"));
+        values.put("gyro_sensitivity", serializedSetting("gyro_sensitivity", "100"));
         values.put("name", serializedSetting("name", "\"\""));
         values.put("haptics", Haptics.hapticsOff(this) ? "false" : "true");
         values.put("motion", Motion.motionReduced(this) ? "false" : "true");
@@ -6628,7 +6632,9 @@ public final class Launcher extends Activity {
                 || "show_saving".equals(id) || "smooth_experience".equals(id)
                 || "smooth_start_log".equals(id) || "smooth_warm".equals(id)
                 || "smooth_skip".equals(id) || "reverse_tilt_x".equals(id)
-                || "reverse_tilt_y".equals(id)) {
+                || "reverse_tilt_y".equals(id) || "camera_enabled".equals(id)
+                || "microphone_enabled".equals(id) || "motion_enabled".equals(id)
+                || "gyro_sensitivity".equals(id)) {
             putSetting(id, value);
         } else if ("touch-controls".equals(id)) {
             String mode = PageModels.touchControlsValue(value);

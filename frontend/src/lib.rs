@@ -332,8 +332,19 @@ pub fn run_with_media(
             std::process::exit(1);
         }
     };
-    system.camera = camera;
-    system.microphone = microphone;
+    system.camera = if game.camera_enabled.unwrap_or(settings.camera_enabled) {
+        camera
+    } else {
+        None
+    };
+    system.microphone = if game
+        .microphone_enabled
+        .unwrap_or(settings.microphone_enabled)
+    {
+        microphone
+    } else {
+        None
+    };
 
     // a Citra or Azahar texture pack in the game's data folder, what the pack
     // puts in load/textures/<title id>/
@@ -858,7 +869,17 @@ pub fn run_with_media(
         if probe.is_some() && script.is_empty() {
             system.set_input(InputState { buttons: probe::Probe::buttons(frame_number), ..Default::default() });
         } else if script.is_empty() {
-            system.set_input(InputState { buttons, circle_x, circle_y, c_stick_x, c_stick_y, touch: touching.then_some((cursor.0 as u16, cursor.1 as u16)), tilt, motion: motion.filter(|_| tilt == (0.0, 0.0)) });
+            let motion = if game.motion_enabled.unwrap_or(settings.motion_enabled) {
+                motion.filter(|_| tilt == (0.0, 0.0)).map(|(acceleration, rotation)| {
+                    let sensitivity = f32::from(
+                        game.gyro_sensitivity.unwrap_or(settings.gyro_sensitivity),
+                    ) / 100.0;
+                    (acceleration, rotation.map(|axis| axis * sensitivity))
+                })
+            } else {
+                None
+            };
+            system.set_input(InputState { buttons, circle_x, circle_y, c_stick_x, c_stick_y, touch: touching.then_some((cursor.0 as u16, cursor.1 as u16)), tilt, motion });
         } else {
             system.set_input(scripted_input(&script, frame_number));
         }

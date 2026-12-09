@@ -32,6 +32,7 @@ pub fn strong() -> bool {
 
 /// Frame caps the menus offer (Peanuts pace list plus 15).
 pub const FRAME_CAPS: &[u32] = &[15, 20, 30, 40, 45, 60];
+pub const GYRO_SENSITIVITY_PERCENT: &[u16] = &[50, 75, 100, 125, 150, 200];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Layout {
@@ -248,6 +249,14 @@ pub struct Settings {
     /// or up and down.
     pub reverse_tilt_x: bool,
     pub reverse_tilt_y: bool,
+    /// allow games to use the device's accelerometer and gyroscope.
+    pub motion_enabled: bool,
+    /// allow games to capture camera frames when the Android permission is granted.
+    pub camera_enabled: bool,
+    /// allow games to capture microphone samples when the Android permission is granted.
+    pub microphone_enabled: bool,
+    /// multiplier for gyroscope rotation samples, in percent.
+    pub gyro_sensitivity: u16,
     /// buttons and sticks drawn over the screens: Auto (hide while a gamepad
     /// is used or connected), On, or Off. Older toml used a bool.
     #[serde(default, deserialize_with = "de_touch_controls")]
@@ -291,6 +300,10 @@ impl Default for Settings {
             right_stick: RightStick::CStick,
             reverse_tilt_x: false,
             reverse_tilt_y: false,
+            motion_enabled: true,
+            camera_enabled: true,
+            microphone_enabled: true,
+            gyro_sensitivity: 100,
             touch_controls: TouchControls::default_for_platform(),
             name: "Player".into(),
             advanced: None,
@@ -381,6 +394,11 @@ pub struct GameSettings {
     pub layout: Option<Layout>,
     pub swapped: Option<bool>,
     pub frame_cap: Option<u32>,
+    /// optional per-game input overrides; none follows the global setting.
+    pub motion_enabled: Option<bool>,
+    pub camera_enabled: Option<bool>,
+    pub microphone_enabled: Option<bool>,
+    pub gyro_sensitivity: Option<u16>,
     /// the game's own buttons: a 3DS button, by name, to the handheld's that
     /// presses it, the others as the controls set them.
     pub buttons: BTreeMap<String, Key>,
@@ -410,6 +428,10 @@ impl Default for GameSettings {
             layout: None,
             swapped: None,
             frame_cap: None,
+            motion_enabled: None,
+            camera_enabled: None,
+            microphone_enabled: None,
+            gyro_sensitivity: None,
             buttons: BTreeMap::new(),
         }
     }
@@ -696,6 +718,24 @@ mod tests {
         assert!(bottom.show_performance);
         assert!(bottom.smooth_experience);
         assert!(!bottom.smooth_warm);
+    }
+
+    #[test]
+    fn motion_and_capture_settings_default_on_and_load_saved_values() {
+        let defaults: Settings = toml::from_str("").unwrap();
+        assert!(defaults.motion_enabled);
+        assert!(defaults.camera_enabled);
+        assert!(defaults.microphone_enabled);
+        assert_eq!(defaults.gyro_sensitivity, 100);
+
+        let configured: Settings = toml::from_str(
+            "motion_enabled = false\ncamera_enabled = false\nmicrophone_enabled = false\ngyro_sensitivity = 150",
+        )
+        .unwrap();
+        assert!(!configured.motion_enabled);
+        assert!(!configured.camera_enabled);
+        assert!(!configured.microphone_enabled);
+        assert_eq!(configured.gyro_sensitivity, 150);
     }
 
     #[test]
