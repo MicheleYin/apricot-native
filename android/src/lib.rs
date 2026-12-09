@@ -402,7 +402,14 @@ fn android_main(app: AndroidApp) {
     let rom = folder.join("game.3ds").to_string_lossy().into_owned();
     let game = std::thread::Builder::new()
         .name("game".into())
-        .spawn(move || pocket_native::run_with_media(vec![rom], Some(Box::new(AndroidCamera)), Some(Box::new(AndroidMicrophone { phase: 0.0 }))))
+        .spawn(move || {
+            pocket_native::run_with_media(
+                vec![rom],
+                Some(Box::new(AndroidCamera)),
+                Some(Box::new(AndroidMicrophone { phase: 0.0 })),
+                Some(Box::new(AndroidNfc)),
+            )
+        })
         .expect("a thread for the game");
 
     let mut window = Some(window);
@@ -1016,6 +1023,72 @@ static HOST_MEDIA: OnceLock<Mutex<HostMedia>> = OnceLock::new();
 
 fn host_media() -> &'static Mutex<HostMedia> {
     HOST_MEDIA.get_or_init(|| Mutex::new(HostMedia::default()))
+}
+
+enum HostNfcUpdate {
+    Set(Vec<u8>),
+    Remove,
+}
+
+static HOST_NFC_UPDATE: OnceLock<Mutex<Option<HostNfcUpdate>>> = OnceLock::new();
+
+fn host_nfc_update() -> &'static Mutex<Option<HostNfcUpdate>> {
+    HOST_NFC_UPDATE.get_or_init(|| Mutex::new(None))
+}
+
+struct AndroidNfc;
+
+impl pocket_native::HostNfc for AndroidNfc {
+    fn take_tag_update(&mut self) -> Option<Option<Vec<u8>>> {
+        match host_nfc_update().lock() {
+            Ok(mut update) => match update.take() {
+                Some(HostNfcUpdate::Set(bytes)) => Some(Some(bytes)),
+                Some(HostNfcUpdate::Remove) => Some(None),
+                None => None,
+            },
+            Err(error) => {
+                log::error!("Android NFC update queue is unavailable: {error}");
+                None
+            }
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_micheleyin_apricotnative_Game_nativeLoadAmiibo(
+    env: JNIEnv,
+    _class: JClass,
+    bytes: jbyteArray,
+) -> jboolean {
+    let Ok(bytes) = env.convert_byte_array(unsafe { &JByteArray::from_raw(bytes) }) else {
+        log::warn!("could not read Amiibo bytes from Android");
+        return 0;
+    };
+    if !pocket_native::validate_amiibo_file(&bytes) {
+        log::warn!("Android supplied an invalid or unsupported Amiibo dump");
+        return 0;
+    }
+    match host_nfc_update().lock() {
+        Ok(mut update) => {
+            *update = Some(HostNfcUpdate::Set(bytes));
+            1
+        }
+        Err(error) => {
+            log::error!("Android NFC update queue is unavailable: {error}");
+            0
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_micheleyin_apricotnative_Game_nativeRemoveAmiibo(
+    _env: JNIEnv,
+    _class: JClass,
+) {
+    match host_nfc_update().lock() {
+        Ok(mut update) => *update = Some(HostNfcUpdate::Remove),
+        Err(error) => log::error!("Android NFC update queue is unavailable: {error}"),
+    }
 }
 
 struct AndroidCamera;

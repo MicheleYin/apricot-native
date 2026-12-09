@@ -26,6 +26,7 @@ dual-screen · Anbernic RG DS · R36S · ArkOS · ROCKNIX · Zakuro · Orchard M
 
 **[Start here](START_HERE.md)** to play · [Compatibility](docs/compatibility.md) ·
 [GPU rendering](docs/gpu-backends.md) · [Save interop](docs/save-interop.md) ·
+[NFC & Amiibo](docs/amiibo-nfc.md) ·
 [Handhelds](#handhelds) · [Systems](#systems) · [For agents](AGENTS.md) ·
 [Apricot releases](https://github.com/MicheleYin/apricot-native/releases/latest) ·
 [Upstream Pocket Native](https://github.com/whovian64/pocket-native/releases/latest)
@@ -245,6 +246,10 @@ but not unpacked yet — see [docs/save-interop.md](docs/save-interop.md).
 **Game settings** mirror the in-game menu (Default follows global / profile /
 built-in). Advanced rows inherit **global Advanced defaults** until you
 override them.
+
+The in-game **NFC / Amiibo** menu can load a user-provided `.bin` as a
+simulated tag, or use Android's physical NFC reader when the device has one.
+See [NFC & Amiibo](docs/amiibo-nfc.md) for the current keyless-mode limits.
 
 Package: `com.micheleyin.apricotnative`. See
 [`design/apricot-native/README.md`](design/apricot-native/README.md) for

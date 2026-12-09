@@ -49,6 +49,16 @@ pub use zakuro_core::camera::Camera as HostCamera;
 pub use zakuro_core::camera::Frame as HostCameraFrame;
 pub use zakuro_core::microphone::Microphone as HostMicrophone;
 
+/// host-provided Amiibo tag updates; the inner option distinguishes removal
+/// from the absence of an update.
+pub trait HostNfc: Send {
+    fn take_tag_update(&mut self) -> Option<Option<Vec<u8>>>;
+}
+
+pub fn validate_amiibo_file(bytes: &[u8]) -> bool {
+    zakuro_core::services::nfc::validate_amiibo(bytes)
+}
+
 use crate::font::{Canvas, Font};
 use crate::input::{Pad, B, FN, L1, L2, L3, R1, R2, R3, SELECT, START};
 use crate::menu::{Action, Menu, Status};
@@ -227,14 +237,15 @@ fn save_game_controls(game: &mut GameSettings, settings: &Settings, initial: (La
 /// runs the frontend with the program's arguments, the ROM first, or
 /// --probe, the ROM and frames. Ends the process when the game is done.
 pub fn run(args: Vec<String>) {
-    run_with_media(args, None, None);
+    run_with_media(args, None, None, None);
 }
 
-/// runs with optional host camera and microphone sources installed in the core.
+/// runs with optional host camera, microphone, and NFC sources installed in the core.
 pub fn run_with_media(
     mut args: Vec<String>,
     camera: Option<Box<dyn HostCamera>>,
     microphone: Option<Box<dyn HostMicrophone>>,
+    mut nfc: Option<Box<dyn HostNfc>>,
 ) {
     let probing = args.first().is_some_and(|arg| arg == "--probe");
     if probing {
@@ -914,6 +925,14 @@ pub fn run_with_media(
             }
         }
         frame_number += 1;
+
+        if let Some(host) = nfc.as_mut() {
+            while let Some(update) = host.take_tag_update() {
+                if let Err(error) = zakuro_core::services::nfc::set_tag(&mut system, update) {
+                    log::warn!("host NFC tag update was rejected: {error}");
+                }
+            }
+        }
 
         match system.run_frame() {
             FrameOutcome::Completed => {}
