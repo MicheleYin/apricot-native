@@ -27,13 +27,15 @@ pub const UP: u16 = 544;
 pub const DOWN: u16 = 545;
 pub const LEFT: u16 = 546;
 pub const RIGHT: u16 = 547;
-const BUTTONS: [(u16, PadState); 12] = [
+const BUTTONS: [(u16, PadState); 14] = [
     (A, PadState::A),
     (B, PadState::B),
     (X, PadState::X),
     (Y, PadState::Y),
     (L1, PadState::L),
     (R1, PadState::R),
+    (L2, PadState::ZL),
+    (R2, PadState::ZR),
     (SELECT, PadState::SELECT),
     (START, PadState::START),
     (UP, PadState::UP),
@@ -42,14 +44,16 @@ const BUTTONS: [(u16, PadState); 12] = [
     (RIGHT, PadState::RIGHT),
 ];
 /// the 3DS buttons a game's mapping can move, by name, each with the key
-/// that presses it otherwise.
-pub const MAPPED: [(&str, PadState, u16); 8] = [
+/// that presses it otherwise, including New 3DS ZL and ZR.
+pub const MAPPED: [(&str, PadState, u16); 10] = [
     ("A", PadState::A, A),
     ("B", PadState::B, B),
     ("X", PadState::X, X),
     ("Y", PadState::Y, Y),
     ("L", PadState::L, L1),
     ("R", PadState::R, R1),
+    ("ZL", PadState::ZL, L2),
+    ("ZR", PadState::ZR, R2),
     ("Start", PadState::START, START),
     ("Select", PadState::SELECT, SELECT),
 ];
@@ -63,6 +67,8 @@ fn key_code(key: Key) -> Option<u16> {
         Key::Y => Y,
         Key::L => L1,
         Key::R => R1,
+        Key::L2 => L2,
+        Key::R2 => R2,
         Key::Select => SELECT,
         Key::Start => START,
         Key::Off => return None,
@@ -694,7 +700,14 @@ pub fn circle(x: i32, y: i32) -> (f32, f32) {
 pub fn controls(keys: &HashSet<u16>, axes: &[i32; 8], settings: &Settings, mapping: &BTreeMap<String, Key>) -> (PadState, f32, f32) {
     let mut buttons = PadState::empty();
     for (key, button) in BUTTONS {
-        let mapped = MAPPED.iter().find(|(_, mapped, _)| *mapped == button).and_then(|(name, ..)| mapping.get(*name));
+        let mapped = MAPPED
+            .iter()
+            .find(|(_, mapped, _)| *mapped == button)
+            .and_then(|(name, ..)| {
+                mapping
+                    .get(*name)
+                    .or_else(|| settings.button_mapping.get(*name))
+            });
         let key = match (mapped, settings.buttons, key) {
             (Some(&chosen), ..) => match key_code(chosen) {
                 Some(key) => key,
@@ -889,5 +902,30 @@ mod tests {
         assert_eq!(pressed(&[START]), PadState::empty());
         // B as the controls have it, from the handheld's A under Xbox
         assert_eq!(pressed(&[A]), PadState::B);
+    }
+
+    #[test]
+    fn new_3ds_triggers_are_mappable_to_l2_and_r2() {
+        use crate::settings::{Key, Settings};
+        use zakuro_core::services::hid::PadState;
+        let settings = Settings::default();
+        let defaults = std::collections::BTreeMap::new();
+        assert_eq!(
+            super::controls(&[L2].into_iter().collect(), &[0; 8], &settings, &defaults).0,
+            PadState::ZL
+        );
+        assert_eq!(
+            super::controls(&[R2].into_iter().collect(), &[0; 8], &settings, &defaults).0,
+            PadState::ZR
+        );
+        let mapping = std::collections::BTreeMap::from([
+            ("ZL".to_owned(), Key::R2),
+            ("ZR".to_owned(), Key::L2),
+        ]);
+        let pressed = |keys: &[u16]| {
+            super::controls(&keys.iter().copied().collect(), &[0; 8], &settings, &mapping).0
+        };
+        assert_eq!(pressed(&[R2]), PadState::ZL);
+        assert_eq!(pressed(&[L2]), PadState::ZR);
     }
 }

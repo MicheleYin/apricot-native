@@ -59,7 +59,7 @@ pub fn run(kit: &Kit, events: &(dyn Fn(Event) + Sync)) -> Result<(), String> {
     crate::compile::check()?;
     let prepared = prepare(kit, events)?;
     let start = std::time::Instant::now();
-    events(Event::Note(format!("compiling {} files, {} at a time, the longest part", prepared.sources.len(), crate::compile::jobs())));
+    events(Event::Note(format!("compiling {} files, up to {} at a time, the longest part", prepared.sources.len(), crate::compile::jobs())));
     let progress = |done, total| {
         events(Event::Compiled { done, total });
         true

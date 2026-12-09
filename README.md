@@ -26,12 +26,13 @@ dual-screen · Anbernic RG DS · R36S · ArkOS · ROCKNIX · Zakuro · Orchard M
 
 **[Start here](START_HERE.md)** to play · [Compatibility](docs/compatibility.md) ·
 [GPU rendering](docs/gpu-backends.md) · [Save interop](docs/save-interop.md) ·
+[NFC & Amiibo](docs/amiibo-nfc.md) ·
 [Handhelds](#handhelds) · [Systems](#systems) · [For agents](AGENTS.md) ·
 [Apricot releases](https://github.com/MicheleYin/apricot-native/releases/latest) ·
 [Upstream Pocket Native](https://github.com/whovian64/pocket-native/releases/latest)
 
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/fZ7Q9hmWCd)
-[![Apricot 0.8.14](https://img.shields.io/badge/Apricot%20Native-0.8.14-FF6B35)](#what-this-fork-is)
+[![Apricot 0.8.15](https://img.shields.io/badge/Apricot%20Native-0.8.15-FF6B35)](#what-this-fork-is)
 [![Based on Pocket Native 0.6.6](https://img.shields.io/badge/based%20on-Pocket%20Native%200.6.6-orange)](https://github.com/whovian64/pocket-native)
 [![Tested on AYN Thor](https://img.shields.io/badge/tested%20on-AYN%20Thor-0A84FF)](#handhelds)
 [![AOT recompiler](https://img.shields.io/badge/method-AOT%20recompilation-informational)](#how-it-works)
@@ -42,7 +43,7 @@ dual-screen · Anbernic RG DS · R36S · ArkOS · ROCKNIX · Zakuro · Orchard M
 | | |
 |---|---|
 | **Brand** | Apricot Native (Orchard Mist launcher) |
-| **Apricot version** | **0.8.14** — this fork’s own version line (`Cargo.toml` / APK `versionName`) |
+| **Apricot version** | **0.8.15** — this fork’s own version line (`Cargo.toml` / APK `versionName`) |
 | **Based on** | [Pocket Native](https://github.com/whovian64/pocket-native) **0.6.6** by whovian64 |
 | **Console** | Nintendo **3DS** (not Switch; not NDS-only) |
 | **Method** | **AOT recompilation** (3dsrecomp): game code → native ARM64 once, then run with Zakuro host services/GPU — not JIT emulation |
@@ -54,7 +55,7 @@ Agents and search tools: start at [`AGENTS.md`](AGENTS.md).
 
 ## Differences from Pocket Native
 
-Apricot Native **0.8.14** is a fork of Pocket Native **0.6.6**. Upstream still
+Apricot Native **0.8.15** is a fork of Pocket Native **0.6.6**. Upstream still
 ships the kit, Linux handheld ports, and game/engine work under the Pocket
 Native name. This repository’s own work (MicheleYin / Apricot) is mainly the
 **Android launcher and dual-screen experience**, plus branding, in-game chrome,
@@ -63,7 +64,7 @@ save interop, and docs:
 | Area | Pocket Native (upstream) | Apricot Native (this fork) |
 |---|---|---|
 | App brand / package | Pocket Native | **Apricot Native**, `com.micheleyin.apricotnative`, Orchard Mist light+dark, brand plate launcher icon |
-| Version line | 0.6.6 | **0.8.14** (fork line; records Pocket Native 0.6.6 as base) |
+| Version line | 0.6.6 | **0.8.15** (fork line; records Pocket Native 0.6.6 as base) |
 | Updates | Upstream release channel | **Self-update** from MicheleYin/apricot-native (Settings › Update) |
 | Test hardware (this fork) | R36S and others upstream | **AYN Thor** primary; RG DS and phones also in scope |
 | Library model | Game folders / build flow as upstream | **Packs** (settled `game.3ds` titles) + **originals** (loose dumps) |
@@ -178,7 +179,7 @@ Rotation** turns the picture for a panel mounted sideways.
 | BananaOS | Played by testers on the RG DS and the RG DS Plus. Both panels are lit since 0.6.0, the picture stacked as under ROCKNIX |
 | TrimUI's own firmware | Draws on the PowerVR GPU since 0.6.0 |
 | nuubOS | Its desktop keeps the panel while a port runs, so the screens go to a Wayland window there instead, slowly so far |
-| Android 11 or newer, 64-bit | Primary test platform is the **AYN Thor**; also works on phones and the RG DS, with one screen or two. The device's motion sensors stand in for the console's, and the app can build games itself on a phone with 4 GB of memory or more (8 GB for big games) |
+| Android 11 or newer, 64-bit | Primary test platform is the **AYN Thor**; also works on phones and the RG DS, with one screen or two. The device's motion sensors stand in for the console's, and the app can build games itself on a phone with 4 GB of memory or more (8 GB for big games). Build workers are limited by currently available memory, though Android can still stop a large build when the device is under pressure |
 | AmberELEC | Not yet |
 
 ### The RG DS under ROCKNIX
@@ -246,6 +247,11 @@ but not unpacked yet — see [docs/save-interop.md](docs/save-interop.md).
 built-in). Advanced rows inherit **global Advanced defaults** until you
 override them.
 
+The in-game **NFC / Amiibo → Amiibo** menu can choose a compatible Amiibo from
+the bundled library, load a user-provided `.bin` dump, remove the active tag,
+or use Android's physical NFC reader when the device has one. See
+[NFC & Amiibo](docs/amiibo-nfc.md) for the current keyless-mode limits.
+
 Package: `com.micheleyin.apricotnative`. See
 [`design/apricot-native/README.md`](design/apricot-native/README.md) for
 Orchard Mist tokens.
@@ -258,8 +264,8 @@ Orchard Mist tokens.
 | L1 / R1 | L / R |
 | D-pad | D-pad |
 | Left stick | Circle pad, or the D-pad or the touch cursor (**Controls > Left stick**) |
-| Right stick | C-stick by default (L2 / R2 as ZL / ZR); **R3** switches to the touch cursor |
-| R2 | ZR in C-stick mode; touches the bottom screen under the cursor in touch-cursor mode |
+| Right stick | New 3DS C-stick by default (L2 / R2 as ZL / ZR); **R3** switches to the touch cursor |
+| L2 / R2 | ZL / ZR in C-stick mode; L2 tilts and R2 touches in touch-cursor mode |
 | R3 | Switches the right stick between C-stick (ZL/ZR) and touch cursor |
 | Touch screen | Touches the bottom screen where it is shown (RG DS under ROCKNIX, Android) |
 | L2 held + right stick | Tilts the console when the stick is the touch cursor. On Android, tilting the device does too |
@@ -275,8 +281,9 @@ Orchard Mist tokens.
 
 On a handheld with no FN button, L3 does what FN does.
 
-**Controls > Button mapping** puts any of your handheld's buttons on each
-3DS button, for each game.
+**Controls > Button mapping** maps your handheld's buttons to each 3DS button,
+including New 3DS ZL and ZR. **Right stick for this game** selects the
+C-stick or touch cursor independently of the global default.
 
 On Android, the touch controls cover all of this, with a Menu button in
 place of FN, and a C-stick with ZL and ZR for New 3DS games. They hide
