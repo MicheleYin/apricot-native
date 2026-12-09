@@ -412,10 +412,21 @@ fn read_static_buffer(
             Descriptor::CurrentProcessId | Descriptor::Unknown(_) => at += 1,
         }
     }
+    let request_prefix = (1..=4)
+        .map(|word| format!("{:08X}", buffer.get(&mut system.memory, word)))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let translate_words = (1 + header.normal_params()..end)
+        .map(|word| format!("{:08X}", buffer.get(&mut system.memory, word)))
+        .collect::<Vec<_>>()
+        .join(" ");
     log::warn!(
-        "NFC request static-buffer argument {index} is unavailable ({} normal words, {} translate words, {static_buffer_index} static buffers)",
+        "NFC command 0x{:04X} static-buffer argument {index} is unavailable ({} normal words, {} translate words, {static_buffer_index} static buffers); request prefix [{}], translate [{}]",
+        header.command_id(),
         header.normal_params(),
-        header.translate_params()
+        header.translate_params(),
+        request_prefix,
+        translate_words
     );
     None
 }
