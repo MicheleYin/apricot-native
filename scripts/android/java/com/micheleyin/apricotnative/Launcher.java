@@ -2306,8 +2306,10 @@ public final class Launcher extends Activity {
             gameSettingsFirstRow.clear();
             for (int i = 0; i < rows.length(); i++) {
                 JSONObject row = rows.getJSONObject(i);
-                String sectionTitle = row.getString("section");
-                if (!gameSettingsAreaIncludes(areaId, sectionTitle)) continue;
+                String sourceSection = row.getString("section");
+                String id = row.getString("id");
+                if (!gameSettingsAreaIncludes(areaId, sourceSection)) continue;
+                String sectionTitle = gameSettingsDisplaySection(areaId, sourceSection, id);
                 String sectionId = generatedByTitle.get(sectionTitle);
                 if (sectionId == null) {
                     sectionId = "game-section-" + generatedByTitle.size();
@@ -2315,7 +2317,6 @@ public final class Launcher extends Activity {
                     titleByGenerated.put(sectionId, sectionTitle);
                     grouped.put(sectionTitle, new ArrayList<>());
                 }
-                String id = row.getString("id");
                 String label = row.getString("label");
                 String value = row.getString("value");
                 boolean followsDefault = row.getBoolean("followsDefault");
@@ -2456,19 +2457,6 @@ public final class Launcher extends Activity {
                     });
                 }
             }
-            if (GamePage.AREA_CONTROLS.equals(areaId)) {
-                View map = PocketUi.action(this, "controller", "Button mapping",
-                        PocketUi.Kind.TONAL, v -> ButtonMapUi.forGame(Launcher.this,
-                                folder.getAbsolutePath(), getFilesDir().getAbsolutePath(),
-                                name(folder),
-                                () -> showGameSettingsPage(folder, areaId)));
-                LinearLayout.LayoutParams mapParams = PocketUi.fill();
-                mapParams.setMargins(PocketUi.dp(this, PocketUi.SPACE_5),
-                        PocketUi.dp(this, PocketUi.SPACE_2),
-                        PocketUi.dp(this, PocketUi.SPACE_5),
-                        PocketUi.dp(this, PocketUi.SPACE_2));
-                gameSettingsPage.addScrollableContent(map, mapParams);
-            }
             showGameAreaPage(folder, areaId, settings, keep == null);
             if (keep != null) {
                 keep.restore(gameSettingsPage.contentScroll());
@@ -2527,6 +2515,15 @@ public final class Launcher extends Activity {
         if (GamePage.AREA_CONTROLS.equals(areaId)) return "Controls".equals(sectionTitle);
         if (GamePage.AREA_ADVANCED.equals(areaId)) return "Advanced".equals(sectionTitle);
         return false;
+    }
+
+    private String gameSettingsDisplaySection(String areaId, String sourceSection, String id) {
+        if (GamePage.AREA_CONTROLS.equals(areaId)
+                && "Controls".equals(sourceSection)
+                && id.startsWith("button:")) {
+            return "Controller mapping";
+        }
+        return sourceSection;
     }
 
     private String gameSettingsAreaTitle(String areaId) {
@@ -3416,10 +3413,11 @@ public final class Launcher extends Activity {
             }
             for (int i = 0; i < rows.length(); i++) {
                 JSONObject row = rows.getJSONObject(i);
-                String sectionTitle = row.getString("section");
+                String id = row.getString("id");
+                String sectionTitle = gameSettingsDisplaySection(activeGameSettingsArea,
+                        row.getString("section"), id);
                 String sectionId = sectionIdByTitle.get(sectionTitle);
                 if (sectionId == null) continue;
-                String id = row.getString("id");
                 gameSettingsPage.applySettingValue(sectionId, id, row.getString("value"),
                         row.optBoolean("followsDefault", false));
                 GameSettingInfo info = gameSettingsRows.get(id);
@@ -3604,7 +3602,8 @@ public final class Launcher extends Activity {
         LinearLayout content = PocketUi.page(this);
         TextView summary = text(gameDiagnosticSummary(folder),
                 (int) PocketUi.TEXT_BODY, PocketUi.textColor(this));
-        summary.setTextIsSelectable(true);
+        summary.setFocusable(false);
+        summary.setFocusableInTouchMode(false);
         summary.setPadding(dp(PocketUi.SPACE_3), dp(PocketUi.SPACE_2),
                 dp(PocketUi.SPACE_3), dp(PocketUi.SPACE_2));
         content.addView(summary, PocketUi.gapTop(this, PocketUi.SPACE_2));
