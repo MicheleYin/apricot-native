@@ -45,6 +45,10 @@ use zakuro_core::services::hid::{parse_input_script, scripted_input, InputState,
 use zakuro_core::{loader, Config, FrameOutcome, System};
 use zakuro_gpu::Overlay;
 
+pub use zakuro_core::camera::Camera as HostCamera;
+pub use zakuro_core::camera::Frame as HostCameraFrame;
+pub use zakuro_core::microphone::Microphone as HostMicrophone;
+
 use crate::font::{Canvas, Font};
 use crate::input::{Pad, B, FN, L1, L2, L3, R1, R2, R3, SELECT, START};
 use crate::menu::{Action, Menu, Status};
@@ -222,7 +226,16 @@ fn save_game_controls(game: &mut GameSettings, settings: &Settings, initial: (La
 
 /// runs the frontend with the program's arguments, the ROM first, or
 /// --probe, the ROM and frames. Ends the process when the game is done.
-pub fn run(mut args: Vec<String>) {
+pub fn run(args: Vec<String>) {
+    run_with_media(args, None, None);
+}
+
+/// runs with optional host camera and microphone sources installed in the core.
+pub fn run_with_media(
+    mut args: Vec<String>,
+    camera: Option<Box<dyn HostCamera>>,
+    microphone: Option<Box<dyn HostMicrophone>>,
+) {
     let probing = args.first().is_some_and(|arg| arg == "--probe");
     if probing {
         args.remove(0);
@@ -319,6 +332,8 @@ pub fn run(mut args: Vec<String>) {
             std::process::exit(1);
         }
     };
+    system.camera = camera;
+    system.microphone = microphone;
 
     // a Citra or Azahar texture pack in the game's data folder, what the pack
     // puts in load/textures/<title id>/

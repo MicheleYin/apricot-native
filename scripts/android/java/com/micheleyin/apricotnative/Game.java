@@ -27,6 +27,10 @@ public final class Game extends NativeActivity {
     private static native void nativePadConnected(boolean connected);
     private static native void nativeControllerConfig(int panelPad, int quickKey);
     private static native void nativePanelComboReset();
+    static native void nativeCameraFrame(int port, int width, int height, byte[] rgb);
+    static native void nativeCameraUnavailable(int port);
+    static native void nativeMicrophoneSamples(float[] samples);
+    private HostCapture hostCapture;
     private long playSegmentStarted;
     private long playSessionDuration;
 
@@ -50,6 +54,7 @@ public final class Game extends NativeActivity {
             Log.w("ApricotNative", "Could not record the active game", error);
         }
         super.onCreate(state);
+        hostCapture = new HostCapture(this);
         hideBars();
         GameKeyboard.screen(this);
         InGameStats.screen(this);
@@ -87,6 +92,23 @@ public final class Game extends NativeActivity {
         return PauseMenu.present();
     }
 
+    public void setCameraCapture(int port, boolean on) {
+        if (hostCapture != null) hostCapture.setCameraCapture(port, on);
+    }
+
+    public void setMicrophoneCapture(boolean on) {
+        if (hostCapture != null) hostCapture.setMicrophoneCapture(on);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (hostCapture != null) {
+            hostCapture.permissionResult(requestCode, grantResults.length > 0
+                    && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED);
+        }
+    }
+
     @Override
     protected void onStart() {
         super.onStart();
@@ -97,6 +119,7 @@ public final class Game extends NativeActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (hostCapture != null) hostCapture.resume();
         playSegmentStarted = SystemClock.elapsedRealtime();
     }
 
@@ -118,6 +141,7 @@ public final class Game extends NativeActivity {
             }
             playSegmentStarted = 0;
         }
+        if (hostCapture != null) hostCapture.pause();
         super.onPause();
     }
 
@@ -133,6 +157,10 @@ public final class Game extends NativeActivity {
 
     @Override
     protected void onDestroy() {
+        if (hostCapture != null) {
+            hostCapture.close();
+            hostCapture = null;
+        }
         GameKeyboard.gone(this);
         InGameStats.gone(this);
         PauseMenu.gone(this);

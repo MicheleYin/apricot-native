@@ -3,10 +3,12 @@
 
 pub mod cro;
 pub mod dual;
+pub mod camera;
 pub mod hints;
 pub mod kernel;
 pub mod loader;
 pub mod memory;
+pub mod microphone;
 pub mod replay;
 pub mod recompiled;
 pub mod services;
@@ -119,6 +121,10 @@ pub struct System {
     pub services: ServiceState,
     pub gpu: Gpu,
     pub renderer: Box<dyn Renderer>,
+    /// optional host camera source; absent sources produce the service fallback.
+    pub camera: Option<Box<dyn camera::Camera>>,
+    /// optional host microphone source; absent sources produce silence.
+    pub microphone: Option<Box<dyn microphone::Microphone>>,
     pub title: Option<Title>,
     /// Baked title update (`update.cia` beside the pack), when present.
     pub title_update: Option<zakuro_fs::TitleUpdate>,
@@ -232,6 +238,8 @@ impl System {
             services,
             gpu: Gpu::new(),
             renderer: Box::new(SoftwareRenderer::default()),
+            camera: None,
+            microphone: None,
             title: None,
             title_update: None,
             config,
@@ -933,6 +941,7 @@ impl System {
         // fine enough for
         services::ir_rst::tick(self);
         services::ir::tick(self);
+        services::mic::tick(self);
     }
 
     /// the stereo samples the console played since the last call, at
