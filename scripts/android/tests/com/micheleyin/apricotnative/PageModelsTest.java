@@ -91,7 +91,7 @@ public final class PageModelsTest {
                 "show_building", "show_saving")),
                 "Performance exposes GPU backend/driver rows and supported serialized settings");
         check(itemIds(sections, "controls").equals(Arrays.asList(
-                "touch_speed", "cursor", "reverse_tilt_x", "reverse_tilt_y",
+                "input", "touch_speed", "cursor", "reverse_tilt_x", "reverse_tilt_y",
                 "camera_enabled", "microphone_enabled", "motion_enabled", "gyro_sensitivity",
                 "touch-controls", "controller-mapping",
                 "buttons", "left_stick", "dpad", "right_stick", "panel-pad",
@@ -99,6 +99,9 @@ public final class PageModelsTest {
                 "button:L", "button:R", "button:ZL", "button:ZR", "button:Start",
                 "button:Select")),
                 "Controls separates the touch and controller-mapping subsections");
+        check(item(sections, "controls", "input") instanceof PageModels.Subsection
+                        && "Input".equals(item(sections, "controls", "input").title),
+                "Controls starts with an Input subsection");
         check(item(sections, "controls", "controller-mapping") instanceof PageModels.Subsection,
                 "Controller mapping is a subsection within Controls");
         setting(sections, "controls", "camera_enabled", "true", "true", "false");

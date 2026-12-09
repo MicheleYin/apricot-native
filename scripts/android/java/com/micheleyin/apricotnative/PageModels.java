@@ -575,6 +575,9 @@ final class PageModels {
                         touchControlsValue(values.touchControls),
                         choices("Auto", "auto", "On", "true", "Off", "false"),
                         "buttons circle pad touch gamepad auto", true)));
+        controls.add(0, new Subsection("input", "Input",
+                "Input, touch, and device sensor settings.",
+                "input touch sticks sensors camera microphone"));
         controls.add(new Subsection("controller-mapping", "Controller mapping",
                 "Map a controller's buttons and sticks to 3DS controls.",
                 "controller mapping gamepad buttons layout"));
