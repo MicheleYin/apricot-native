@@ -409,7 +409,8 @@ fn read_static_buffer(
             }
             Descriptor::Handles { count, .. } => at += 1 + count,
             Descriptor::MappedBuffer { .. } => at += 2,
-            Descriptor::CurrentProcessId | Descriptor::Unknown(_) => at += 1,
+            Descriptor::CurrentProcessId => at += 2,
+            Descriptor::Unknown(_) => at += 1,
         }
     }
     let request_prefix = (1..=4)
@@ -805,20 +806,26 @@ mod tests {
 
         system.memory.write_bytes(tag_info_address, &tag_info);
         system.memory.write_bytes(area_address, &area);
-        buffer.set(&mut system.memory, 0, Header::new(0x0016, 1, 4).0);
+        buffer.set(&mut system.memory, 0, Header::new(0x0016, 1, 6).0);
         buffer.set(&mut system.memory, 1, APPLICATION_AREA_SIZE as u32);
         buffer.set(
             &mut system.memory,
             2,
-            Descriptor::static_buffer(tag_info.len() as u32, 3),
+            0x20,
         );
-        buffer.set(&mut system.memory, 3, tag_info_address);
+        buffer.set(&mut system.memory, 3, 0);
         buffer.set(
             &mut system.memory,
             4,
+            Descriptor::static_buffer(tag_info.len() as u32, 3),
+        );
+        buffer.set(&mut system.memory, 5, tag_info_address);
+        buffer.set(
+            &mut system.memory,
+            6,
             Descriptor::static_buffer(area.len() as u32, 7),
         );
-        buffer.set(&mut system.memory, 5, area_address);
+        buffer.set(&mut system.memory, 7, area_address);
 
         assert_eq!(
             read_static_buffer(&mut system, &buffer, 0).unwrap(),
