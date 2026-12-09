@@ -382,11 +382,30 @@ fn reply_payload(system: &mut System, buffer: &CommandBuffer, command: u16, resu
 }
 
 fn read_static_buffer(system: &mut System, buffer: &CommandBuffer, id: u32) -> Option<(u32, Vec<u8>)> {
-    let tls = system.kernel.current()?.tls;
-    let (address, capacity) = buffer.static_buffer(&mut system.memory, tls, id);
-    let mut bytes = vec![0; capacity as usize];
-    system.memory.read_bytes(address, &mut bytes);
-    Some((address, bytes))
+    let header = buffer.header(&mut system.memory);
+    let mut at = 1 + header.normal_params();
+    let end = at + header.translate_params();
+    while at < end {
+        let descriptor = buffer.get(&mut system.memory, at);
+        match Descriptor::parse(descriptor) {
+            Descriptor::StaticBuffer { size, buffer_id } => {
+                if at + 1 >= end {
+                    return None;
+                }
+                let address = buffer.get(&mut system.memory, at + 1);
+                if buffer_id == id {
+                    let mut bytes = vec![0; size as usize];
+                    system.memory.read_bytes(address, &mut bytes);
+                    return Some((address, bytes));
+                }
+                at += 2;
+            }
+            Descriptor::Handles { count, .. } => at += 1 + count,
+            Descriptor::MappedBuffer { .. } => at += 2,
+            Descriptor::CurrentProcessId | Descriptor::Unknown(_) => at += 1,
+        }
+    }
+    None
 }
 
 fn reply_static_buffer(
@@ -751,5 +770,40 @@ mod tests {
         let model = decode_model(&[0x01, 0x00, 0x00, 0x00, 0x00, 0x04, 0x00, 0x02]);
         assert_eq!(model.character_id, 1);
         assert_eq!(model.model_number, 4);
+    }
+
+    #[test]
+    fn reads_application_area_inputs_from_request_static_buffers() {
+        let (mut system, buffer) = crate::services::tests::system_with_thread();
+        let tag_info_address = buffer.address() + 0x200;
+        let area_address = buffer.address() + 0x300;
+        let tag_info = [0x12, 0x34, 0x56];
+        let area = [0xAB; APPLICATION_AREA_SIZE];
+
+        system.memory.write_bytes(tag_info_address, &tag_info);
+        system.memory.write_bytes(area_address, &area);
+        buffer.set(&mut system.memory, 0, Header::new(0x0016, 1, 4).0);
+        buffer.set(&mut system.memory, 1, APPLICATION_AREA_SIZE as u32);
+        buffer.set(
+            &mut system.memory,
+            2,
+            Descriptor::static_buffer(tag_info.len() as u32, 0),
+        );
+        buffer.set(&mut system.memory, 3, tag_info_address);
+        buffer.set(
+            &mut system.memory,
+            4,
+            Descriptor::static_buffer(area.len() as u32, 1),
+        );
+        buffer.set(&mut system.memory, 5, area_address);
+
+        assert_eq!(
+            read_static_buffer(&mut system, &buffer, 0).unwrap(),
+            (tag_info_address, tag_info.to_vec())
+        );
+        assert_eq!(
+            read_static_buffer(&mut system, &buffer, 1).unwrap(),
+            (area_address, area.to_vec())
+        );
     }
 }
