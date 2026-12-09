@@ -822,6 +822,12 @@ final class PageModels {
         return -1;
     }
 
+    static String onOffLabel(String value) {
+        if ("true".equals(value)) return "On";
+        if ("false".equals(value)) return "Off";
+        return value;
+    }
+
     private static final Map<String, String> ADVANCED_LABELS = advancedLabels();
 
     private static Map<String, String> advancedLabels() {

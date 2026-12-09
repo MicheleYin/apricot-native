@@ -1309,6 +1309,7 @@ final class SettingsPage {
                 break;
             }
         }
+        label = PageModels.onOffLabel(label);
         return setting.followsDefault && !selectedDefault ? "Default · " + label : label;
     }
 

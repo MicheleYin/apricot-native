@@ -153,7 +153,7 @@ public final class Launcher extends Activity {
         String displayValue() {
             if ("true".equals(value) && choices.contains("On")) return "On";
             if ("false".equals(value) && choices.contains("Off")) return "Off";
-            return value;
+            return PageModels.onOffLabel(value);
         }
     }
     /** a shortcut's intent: the game in the "game" extra, played at once. */
@@ -3198,6 +3198,7 @@ public final class Launcher extends Activity {
                         if (value.equals(option.getString("value"))) valueLabel = optionLabel;
                     }
                 }
+                valueLabel = PageModels.onOffLabel(valueLabel);
                 String help = row.optString("help", "").trim();
                 String description = !help.isEmpty()
                         ? help

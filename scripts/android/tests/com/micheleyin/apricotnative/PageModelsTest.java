@@ -10,6 +10,10 @@ import java.util.Set;
 /** JDK-only checks for the settings catalog used by Android page components. */
 public final class PageModelsTest {
     public static void main(String[] args) {
+        check("On".equals(PageModels.onOffLabel("true"))
+                        && "Off".equals(PageModels.onOffLabel("false"))
+                        && "Auto".equals(PageModels.onOffLabel("Auto")),
+                "boolean display fallbacks use On/Off without changing other values");
         List<PageModels.Choice> inheritedBooleanChoices = PageModels.choices(
                 "Default (global)", "default", "Off", "false", "On", "true");
         check(PageModels.selectedChoiceIndex(inheritedBooleanChoices, "true", true) == 0,
