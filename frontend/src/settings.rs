@@ -320,7 +320,7 @@ impl Default for Settings {
             motion_enabled: true,
             camera_enabled: true,
             microphone_enabled: true,
-            amiibo_enabled: false,
+            amiibo_enabled: true,
             gyro_sensitivity: 100,
             touch_controls: TouchControls::default_for_platform(),
             name: "Player".into(),
@@ -621,7 +621,7 @@ impl Default for Advanced {
             separable_shaders: false,
             new3ds: true,
             third_core: true,
-            second_core: false,
+            second_core: true,
         }
     }
 }
@@ -812,7 +812,7 @@ mod tests {
         assert!(defaults.motion_enabled);
         assert!(defaults.camera_enabled);
         assert!(defaults.microphone_enabled);
-        assert!(!defaults.amiibo_enabled);
+        assert!(defaults.amiibo_enabled);
         assert_eq!(defaults.gyro_sensitivity, 100);
 
         let configured: Settings = toml::from_str(
@@ -824,6 +824,11 @@ mod tests {
         assert!(!configured.microphone_enabled);
         assert!(configured.amiibo_enabled);
         assert_eq!(configured.gyro_sensitivity, 150);
+    }
+
+    #[test]
+    fn second_core_is_enabled_by_default() {
+        assert!(Advanced::default().second_core);
     }
 
     #[test]
