@@ -302,6 +302,12 @@ public final class PageModelsTest {
         check(SettingsDefaults.forItem(item(sections, "advanced", "advanced:third_core"))
                         .equals("On"),
                 "advanced defaults include the New 3DS third core");
+        check(SettingsDefaults.forItem(item(sections, "advanced", "advanced:second_core"))
+                        .equals("On"),
+                "advanced defaults include the 3DS second core");
+        check(SettingsDefaults.forItem(item(sections, "amiibo", "amiibo_enabled"))
+                        .equals("On"),
+                "Amiibo support is enabled by default");
         check(SettingsDefaults.forItem(item(sections, "advanced", "advanced:fast"))
                         .equals("On")
                         && SettingsDefaults.forItem(

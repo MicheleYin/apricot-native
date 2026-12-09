@@ -42,7 +42,7 @@ final class SettingsDefaults {
             case "camera_enabled":
             case "microphone_enabled":
             case "motion_enabled": return "On";
-            case "amiibo_enabled": return "Off";
+            case "amiibo_enabled": return "On";
             case "gyro_sensitivity": return "1.0x (100%)";
             case "touch-controls": return "Auto";
             case "panel-pad": return "Home / Back, or hold Select and Start";
@@ -97,6 +97,7 @@ final class SettingsDefaults {
             case "background_shaders":
             case "new3ds":
             case "third_core":
+            case "second_core":
                 return "On";
             case "shown_only":
             case "generic_shaders":
@@ -104,7 +105,6 @@ final class SettingsDefaults {
             case "realtime_gpu":
             case "exact_events":
             case "separable_shaders":
-            case "second_core":
                 return "Off";
             default:
                 return "";

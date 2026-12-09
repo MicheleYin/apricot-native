@@ -6790,7 +6790,7 @@ public final class Launcher extends Activity {
         values.put("reverse_tilt_y", serializedSetting("reverse_tilt_y", "false"));
         values.put("camera_enabled", serializedSetting("camera_enabled", "true"));
         values.put("microphone_enabled", serializedSetting("microphone_enabled", "true"));
-        values.put("amiibo_enabled", serializedSetting("amiibo_enabled", "false"));
+        values.put("amiibo_enabled", serializedSetting("amiibo_enabled", "true"));
         values.put("motion_enabled", serializedSetting("motion_enabled", "true"));
         values.put("gyro_sensitivity", serializedSetting("gyro_sensitivity", "100"));
         values.put("language", serializedSetting("language", "\"default\""));
