@@ -10,6 +10,7 @@ build/
 *.cia
 *.cxi
 aes_keys.txt
+/apricot-release.keystore
 .DS_Store
 .old/
 .update/
