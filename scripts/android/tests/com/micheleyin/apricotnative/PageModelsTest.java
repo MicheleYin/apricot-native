@@ -65,9 +65,12 @@ public final class PageModelsTest {
                 "title profile defaults are omitted from the device Settings sections");
 
         check(sectionIds(sections).equals(Arrays.asList(
-                "library", "storage", "display", "performance", "advanced", "controls",
+                "library", "display", "performance", "advanced", "controls",
                 "amiibo", "system", "app", "help", "about")),
                 "global settings hub includes Advanced, App, Help, and About");
+        check(item(sections, "library", "library-list") instanceof PageModels.Subsection
+                        && item(sections, "library", "storage-list") instanceof PageModels.Subsection,
+                "Library and storage are subsections in one settings group");
         check(itemIds(sections, "advanced").containsAll(Arrays.asList(
                 "advanced:frame_skip", "advanced:skip_bottom", "advanced:fast", "advanced-reset")),
                 "Advanced exposes global speed-hack defaults and a reset action");
@@ -113,9 +116,11 @@ public final class PageModelsTest {
                         .equals("Gyroscope sensitivity"),
                 "Controls names gyro sensitivity explicitly");
         check(itemIds(sections, "library").equals(Arrays.asList(
-                "game-discovery", "rescan-games", "free-up-space",
-                "hidden-games-summary", "manage-hidden-games", "build_precache")),
-                "Library exposes rescan, free up space, hidden games, and precache; Build is per-game only");
+                "library-list", "rescan-games", "free-up-space",
+                "hidden-games-summary", "manage-hidden-games", "build_precache", "storage-list",
+                "packs-summary", "originals-summary", "storage-usage", "choose-packs-folder",
+                "choose-originals-folder", "show-storage-usage")),
+                "Library and storage settings share one group with separate subsections");
         check(item(sections, "library", "rescan-games") instanceof PageModels.Action
                 && item(sections, "library", "rescan-games").description.contains("without building"),
                 "library rescan lists games without building");
@@ -132,12 +137,12 @@ public final class PageModelsTest {
                         .contains("show one title or all"),
                 "library can open the hidden-games sheet");
         setting(sections, "library", "build_precache", "true", "true", "false");
-        check(item(sections, "storage", "choose-packs-folder") instanceof PageModels.Action
-                && item(sections, "storage", "choose-originals-folder") instanceof PageModels.Action
-                && item(sections, "storage", "show-storage-usage") instanceof PageModels.Action
-                && item(sections, "storage", "packs-summary") instanceof PageModels.Info
-                && item(sections, "storage", "originals-summary") instanceof PageModels.Info
-                && item(sections, "storage", "storage-usage") instanceof PageModels.Info,
+        check(item(sections, "library", "choose-packs-folder") instanceof PageModels.Action
+                && item(sections, "library", "choose-originals-folder") instanceof PageModels.Action
+                && item(sections, "library", "show-storage-usage") instanceof PageModels.Action
+                && item(sections, "library", "packs-summary") instanceof PageModels.Info
+                && item(sections, "library", "originals-summary") instanceof PageModels.Info
+                && item(sections, "library", "storage-usage") instanceof PageModels.Info,
                 "storage exposes packs + originals folders and utilization");
         check(item(sections, "help", "help-shortcuts") instanceof PageModels.Info
                 && item(sections, "help", "help-shortcuts").description.toLowerCase()
@@ -268,14 +273,14 @@ public final class PageModelsTest {
                 "every settings section has a second-display summary");
         check("search".equals(PageModels.itemIcon("library", "rescan-games"))
                         && "trash".equals(PageModels.itemIcon("library", "free-up-space"))
-                        && "storage".equals(PageModels.itemIcon("storage", "storage-usage"))
+                        && "storage".equals(PageModels.itemIcon("library", "storage-usage"))
                         && "gauge".equals(PageModels.itemIcon("performance", "frame_cap"))
                         && "check".equals(PageModels.itemIcon("help", "help-ready"))
                         && "share".equals(PageModels.itemIcon("help", "share-report"))
-                        && uniqueIcons("library", "game-discovery", "rescan-games",
+                        && uniqueIcons("library", "rescan-games",
                                 "free-up-space", "hidden-games-summary", "manage-hidden-games",
                                 "build_precache")
-                        && uniqueIcons("storage", "packs-summary", "originals-summary",
+                        && uniqueIcons("library", "packs-summary", "originals-summary",
                                 "storage-usage", "choose-packs-folder", "choose-originals-folder",
                                 "show-storage-usage")
                         && uniqueIcons("performance", "frame_cap", "power", "interpolate_to",

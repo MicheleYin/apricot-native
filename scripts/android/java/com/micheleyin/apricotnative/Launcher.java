@@ -98,7 +98,7 @@ public final class Launcher extends Activity {
     private static final int PICK_STORAGE_FOLDER = 7;
     private static final int SAVE_REPORT = 9;
     private static final String[] DEVICE_SECTIONS = {
-        "Library", "Storage", "Screen & display", "Performance", "Advanced", "Controls",
+        "Library & storage", "Screen & display", "Performance", "Advanced", "Controls",
         "3DS system", "App", "Help", "About"
     };
 
@@ -1260,7 +1260,7 @@ public final class Launcher extends Activity {
                     } else if (configuredGameRoot() == null) {
                         libraryFolderAction();
                     } else {
-                        deviceSection = sectionIndex("Library");
+                        deviceSection = sectionIndex("Library & storage");
                         showDevice(true);
                     }
                 }
@@ -1571,7 +1571,7 @@ public final class Launcher extends Activity {
                 }
                 return LauncherSecondDisplay.State.explain("Settings",
                         "Choose a section",
-                        "Open Library, Storage, Screen, Performance, Controls, 3DS system, "
+                        "Open Library & storage, Screen, Performance, Controls, 3DS system, "
                                 + "App, Help or About.",
                         "", "", null, dimmed);
             }
@@ -1607,7 +1607,7 @@ public final class Launcher extends Activity {
             if (modelSection != null && !modelSection.summary.isEmpty()) {
                 body = modelSection.summary;
                 roster = SettingsHelp.sectionRoster(modelSection);
-            } else if ("Library".equals(DEVICE_SECTIONS[section])) {
+            } else if ("Library & storage".equals(DEVICE_SECTIONS[section])) {
                 body = games.size() + (games.size() == 1 ? " game discovered. " : " games discovered. ")
                         + (root == null ? "Choose a packs folder to scan."
                                 : "Packs folder: " + root.getPath());
@@ -4001,7 +4001,7 @@ public final class Launcher extends Activity {
             PocketUi.dialog(this).setTitle("Packs folder needed")
                     .setMessage("Choose a packs folder under Settings > Storage before building.")
                     .setPositiveButton("Open Storage", (dialog, which) -> {
-                        deviceSection = sectionIndex("Storage");
+                        deviceSection = sectionIndex("Library & storage");
                         showDevice(true);
                     })
                     .setNegativeButton("Cancel", null)
@@ -4040,7 +4040,7 @@ public final class Launcher extends Activity {
             PocketUi.dialog(this).setTitle("Packs folder needed")
                     .setMessage("Build uses this title's pack folder (game.3ds). Choose a packs folder under Settings > Storage first. An originals folder is only for loose dumps you have not settled yet.")
                     .setPositiveButton("Open Storage", (d, w) -> {
-                        deviceSection = sectionIndex("Storage");
+                        deviceSection = sectionIndex("Library & storage");
                         showDevice(true);
                     })
                     .setNegativeButton("Cancel", null).show();
@@ -4118,7 +4118,7 @@ public final class Launcher extends Activity {
             PocketUi.dialog(this).setTitle("Packs folder needed")
                     .setMessage("Choose a packs folder under Settings > Storage first. Built games settle there after the dump is compiled.")
                     .setPositiveButton("Open Storage", (d, w) -> {
-                        deviceSection = sectionIndex("Storage");
+                        deviceSection = sectionIndex("Library & storage");
                         showDevice(true);
                     })
                     .setNegativeButton("Cancel", null).show();
@@ -6719,30 +6719,27 @@ public final class Launcher extends Activity {
         if ("controller-mapping".equals(deviceFocusSectionId)) return "controls";
         switch (Math.max(0, Math.min(deviceSection, DEVICE_SECTIONS.length - 1))) {
             case 0: return "library";
-            case 1: return "storage";
-            case 2: return "display";
-            case 3: return "performance";
-            case 4: return "advanced";
-            case 5: return "controls";
-            case 6: return "system";
-            case 7: return "app";
-            case 8: return "help";
+            case 1: return "display";
+            case 2: return "performance";
+            case 3: return "advanced";
+            case 4: return "controls";
+            case 5: return "system";
+            case 6: return "app";
+            case 7: return "help";
             default: return "about";
         }
     }
 
     private int deviceSectionIndex(String id) {
-        if ("library".equals(id)) return 0;
-        if ("storage".equals(id)) return 1;
-        if ("display".equals(id)) return 2;
-        if ("performance".equals(id)) return 3;
-        if ("advanced".equals(id)) return 4;
-        if ("controls".equals(id)) return 5;
-        if ("controller-mapping".equals(id)) return 5;
-        if ("system".equals(id)) return 6;
-        if ("app".equals(id)) return 7;
-        if ("help".equals(id) || "diagnostics".equals(id)) return 8;
-        if ("about".equals(id)) return 9;
+        if ("library".equals(id) || "storage".equals(id)) return 0;
+        if ("display".equals(id)) return 1;
+        if ("performance".equals(id)) return 2;
+        if ("advanced".equals(id)) return 3;
+        if ("controls".equals(id) || "controller-mapping".equals(id)) return 4;
+        if ("system".equals(id)) return 5;
+        if ("app".equals(id)) return 6;
+        if ("help".equals(id) || "diagnostics".equals(id)) return 7;
+        if ("about".equals(id)) return 8;
         return 0;
     }
 

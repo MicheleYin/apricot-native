@@ -43,18 +43,17 @@ final class PageModels {
     static String itemIcon(String sectionId, String itemId) {
         String key = (sectionId + "/" + itemId).toLowerCase(Locale.ROOT);
         switch (key) {
-            case "library/game-discovery": return "library";
             case "library/rescan-games": return "search";
             case "library/free-up-space": return "trash";
             case "library/hidden-games-summary": return "labels";
             case "library/manage-hidden-games": return "list";
             case "library/build_precache": return "build";
-            case "storage/packs-summary": return "pack-in";
-            case "storage/originals-summary": return "cartridge";
-            case "storage/storage-usage": return "storage";
-            case "storage/choose-packs-folder": return "folder";
-            case "storage/choose-originals-folder": return "external";
-            case "storage/show-storage-usage": return "pie";
+            case "library/packs-summary": return "pack-in";
+            case "library/originals-summary": return "cartridge";
+            case "library/storage-usage": return "storage";
+            case "library/choose-packs-folder": return "folder";
+            case "library/choose-originals-folder": return "external";
+            case "library/show-storage-usage": return "pie";
             case "performance/frame_cap": return "gauge";
             case "performance/power": return "cpu";
             case "performance/interpolate_to": return "frame";
@@ -422,43 +421,46 @@ final class PageModels {
     static List<Section> deviceSettings(DeviceValues values, String appVersion) {
         String pocket = appVersion == null || appVersion.isEmpty() ? BuildInfo.CARGO : appVersion;
         List<Section> sections = new ArrayList<>();
-        sections.add(section("library", "Library", "library",
-                Copy.get("library.section_summary"),
-                new Info("game-discovery", "Game packs", values.gameRootSummary,
-                        "automatic discover scan packs title folders game.3ds"),
-                new Action("rescan-games", "Rescan game packs",
-                        Copy.get("library.rescan"),
-                        "rescan refresh discover packs game folders", true),
-                new Action("free-up-space", "Free up space",
-                        Copy.get("library.free_up_space"),
-                        "free up space delete original dump rom 3ds cia storage", true),
-                new Info("hidden-games-summary", "Hidden games", values.hiddenGamesSummary,
-                        "hidden remove from list restore packs unhide show again"),
-                new Action("manage-hidden-games", "Show hidden games",
-                        Copy.get("library.manage_hidden"),
-                        "show hidden games restore unhide remove from list packs", true),
-                setting("build_precache", "Precache shaders",
-                        Copy.get("library.build_precache"),
-                        values.buildPrecache ? "true" : "false",
-                        choices("On", "true", "Off", "false"),
-                        "precache shaders build first start", true)));
-        sections.add(section("storage", "Storage", "storage",
-                Copy.get("storage.section_summary"),
-                new Info("packs-summary", "Game packs", values.storageSummary,
-                        "packs settled title folders game.3ds library"),
-                new Info("originals-summary", "Original dumps", values.originalsSummary,
-                        "loose originals dumps roms 3ds cia build queue"),
-                new Info("storage-usage", "Storage used", values.storageUsageSummary,
-                        "storage utilization total per game breakdown size"),
-                new Action("choose-packs-folder", "Choose packs folder",
-                        Copy.get("storage.choose_packs"),
-                        "packs folder settled games library game.3ds", true),
-                new Action("choose-originals-folder", "Choose originals folder",
-                        Copy.get("storage.choose_originals"),
-                        "original dumps loose roms 3ds cia folder", true),
-                new Action("show-storage-usage", "Storage breakdown",
-                        Copy.get("storage.breakdown"),
-                        "storage utilization total per game breakdown", true)));
+        List<Item> library = new ArrayList<>();
+        library.add(new Subsection("library-list", "Library",
+                "Discover, manage, and prepare your game library.",
+                "library games rescan hidden precache"));
+        library.add(new Action("rescan-games", "Rescan game packs",
+                Copy.get("library.rescan"),
+                "rescan refresh discover packs game folders", true));
+        library.add(new Action("free-up-space", "Free up space",
+                Copy.get("library.free_up_space"),
+                "free up space delete original dump rom 3ds cia storage", true));
+        library.add(new Info("hidden-games-summary", "Hidden games", values.hiddenGamesSummary,
+                "hidden remove from list restore packs unhide show again"));
+        library.add(new Action("manage-hidden-games", "Show hidden games",
+                Copy.get("library.manage_hidden"),
+                "show hidden games restore unhide remove from list packs", true));
+        library.add(setting("build_precache", "Precache shaders",
+                Copy.get("library.build_precache"),
+                values.buildPrecache ? "true" : "false",
+                choices("On", "true", "Off", "false"),
+                "precache shaders build first start", true));
+        library.add(new Subsection("storage-list", "Storage",
+                "Choose folders and see how much space game data uses.",
+                "storage folders packs originals space"));
+        library.add(new Info("packs-summary", "Game packs", values.storageSummary,
+                "packs settled title folders game.3ds library"));
+        library.add(new Info("originals-summary", "Original dumps", values.originalsSummary,
+                "loose originals dumps roms 3ds cia build queue"));
+        library.add(new Info("storage-usage", "Storage used", values.storageUsageSummary,
+                "storage utilization total per game breakdown size"));
+        library.add(new Action("choose-packs-folder", "Choose packs folder",
+                Copy.get("storage.choose_packs"),
+                "packs folder settled games library game.3ds", true));
+        library.add(new Action("choose-originals-folder", "Choose originals folder",
+                Copy.get("storage.choose_originals"),
+                "original dumps loose roms 3ds cia folder", true));
+        library.add(new Action("show-storage-usage", "Storage breakdown",
+                Copy.get("storage.breakdown"),
+                "storage utilization total per game breakdown", true));
+        sections.add(new Section("library", "Library & storage", "library",
+                "Manage your library, folders, and storage.", library));
 
         List<Item> display = new ArrayList<>();
         display.add(shared("orientation", "Orientation", values.orientation,
