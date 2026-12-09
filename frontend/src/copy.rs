@@ -128,7 +128,7 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "right_stick",
-        "Default C-stick (L2/R2 = ZL/ZR). Touch cursor for bottom-screen pointing; R3 toggles while playing.",
+        "Use C-stick (L2/R2 map to ZL/ZR) or touch cursor. R3 switches; games can override.",
     ),
     (
         "reverse_tilt_x",
@@ -137,6 +137,26 @@ const ENTRIES: &[(&str, &str)] = &[
     (
         "reverse_tilt_y",
         "Touch-cursor mode: hold L2 + right stick to tilt. On reverses up/down.",
+    ),
+    (
+        "camera_enabled",
+        "Allow this game to use the device camera. Android permission is still required; changing this takes effect after restarting the game.",
+    ),
+    (
+        "microphone_enabled",
+        "Allow this game to use the device microphone. Android permission is still required; changing this takes effect after restarting the game.",
+    ),
+    (
+        "amiibo_enabled",
+        "Allow this game to use Amiibo from the compatible offline catalog, simulated .bin files, or physical NFC. Choose Default to follow global Settings; changing this takes effect after restarting the game.",
+    ),
+    (
+        "motion_enabled",
+        "Allow this game to use the device accelerometer and gyroscope. Motion input can be changed while playing.",
+    ),
+    (
+        "gyro_sensitivity",
+        "Scale this game's gyroscope rotation input. Choose Default to follow the global Controls setting.",
     ),
     (
         "touch_controls",
@@ -397,11 +417,11 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "controls.section_summary",
-        "C-stick / ZL / ZR, sticks, touch, and how to open pause",
+        "Camera, microphone, motion sensors, sticks, touch, and how to open pause",
     ),
     (
         "system.section_summary",
-        "Console name and aes_keys for .cia",
+        "Game language, region, console name, and aes_keys for .cia",
     ),
     (
         "app.section_summary",

@@ -2,7 +2,7 @@
 //! in the configuration directory, and each game's own options, in its data
 //! directory.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -32,6 +32,7 @@ pub fn strong() -> bool {
 
 /// Frame caps the menus offer (Peanuts pace list plus 15).
 pub const FRAME_CAPS: &[u32] = &[15, 20, 30, 40, 45, 60];
+pub const GYRO_SENSITIVITY_PERCENT: &[u16] = &[50, 75, 100, 125, 150, 200];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Layout {
@@ -244,10 +245,31 @@ pub struct Settings {
     pub dpad: Dpad,
     /// the right stick as the C-stick (default) or touch cursor; R3 switches.
     pub right_stick: RightStick,
+    /// the default game language and region; none uses the 3DS built-in default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub region: Option<u8>,
+    /// per-title profile-option defaults, keyed by title ID and option name.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub profile_options: BTreeMap<String, bool>,
+    /// default handheld key for each remappable 3DS button.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub button_mapping: BTreeMap<String, Key>,
     /// tilting with L2 and the right stick the other way, left and right
     /// or up and down.
     pub reverse_tilt_x: bool,
     pub reverse_tilt_y: bool,
+    /// allow games to use the device's accelerometer and gyroscope.
+    pub motion_enabled: bool,
+    /// allow games to capture camera frames when the Android permission is granted.
+    pub camera_enabled: bool,
+    /// allow games to capture microphone samples when the Android permission is granted.
+    pub microphone_enabled: bool,
+    /// allow games to use simulated or physical NFC Amiibo.
+    pub amiibo_enabled: bool,
+    /// multiplier for gyroscope rotation samples, in percent.
+    pub gyro_sensitivity: u16,
     /// buttons and sticks drawn over the screens: Auto (hide while a gamepad
     /// is used or connected), On, or Off. Older toml used a bool.
     #[serde(default, deserialize_with = "de_touch_controls")]
@@ -289,8 +311,17 @@ impl Default for Settings {
             left_stick: Stick::CirclePad,
             dpad: Dpad::Dpad,
             right_stick: RightStick::CStick,
+            language: None,
+            region: None,
+            profile_options: BTreeMap::new(),
+            button_mapping: BTreeMap::new(),
             reverse_tilt_x: false,
             reverse_tilt_y: false,
+            motion_enabled: true,
+            camera_enabled: true,
+            microphone_enabled: true,
+            amiibo_enabled: true,
+            gyro_sensitivity: 100,
             touch_controls: TouchControls::default_for_platform(),
             name: "Player".into(),
             advanced: None,
@@ -377,16 +408,44 @@ pub struct GameSettings {
     pub region: Option<u8>,
     pub options: BTreeMap<String, bool>,
     pub advanced: Option<Advanced>,
+    /// advanced settings that inherit their global/profile value individually.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub advanced_defaults: BTreeSet<String>,
     /// the screens' layout and swap the game was last left in.
     pub layout: Option<Layout>,
     pub swapped: Option<bool>,
+    /// optional per-game picture and performance overrides; none follows the global setting.
+    pub aspect: Option<Aspect>,
+    pub resolution: Option<f32>,
+    pub smooth: Option<bool>,
+    pub interpolate_to: Option<u32>,
+    pub show_performance: Option<bool>,
+    pub show_building: Option<bool>,
+    pub show_saving: Option<bool>,
     pub frame_cap: Option<u32>,
+    pub power: Option<Power>,
+    /// optional per-game controller preference overrides; none follows the global setting.
+    pub touch_speed: Option<Speed>,
+    pub cursor: Option<Cursor>,
+    pub buttons_layout: Option<Buttons>,
+    pub left_stick: Option<Stick>,
+    pub dpad: Option<Dpad>,
+    /// optional per-game input overrides; none follows the global setting.
+    pub motion_enabled: Option<bool>,
+    pub camera_enabled: Option<bool>,
+    pub microphone_enabled: Option<bool>,
+    /// optional per-game Amiibo override; none follows the global setting.
+    pub amiibo_enabled: Option<bool>,
+    pub gyro_sensitivity: Option<u16>,
+    /// the right stick as this game's C-stick or touch cursor; none follows
+    /// the global setting.
+    pub right_stick: Option<RightStick>,
     /// the game's own buttons: a 3DS button, by name, to the handheld's that
     /// presses it, the others as the controls set them.
     pub buttons: BTreeMap<String, Key>,
 }
 
-/// a handheld button in a game's mapping, or none.
+/// a handheld button or trigger in a game's mapping, or none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Key {
     A,
@@ -395,6 +454,8 @@ pub enum Key {
     Y,
     L,
     R,
+    L2,
+    R2,
     Select,
     Start,
     Off,
@@ -407,9 +468,29 @@ impl Default for GameSettings {
             region: None,
             options: BTreeMap::new(),
             advanced: None,
+            advanced_defaults: BTreeSet::new(),
             layout: None,
             swapped: None,
+            aspect: None,
+            resolution: None,
+            smooth: None,
+            interpolate_to: None,
+            show_performance: None,
+            show_building: None,
+            show_saving: None,
             frame_cap: None,
+            power: None,
+            touch_speed: None,
+            cursor: None,
+            buttons_layout: None,
+            left_stick: None,
+            dpad: None,
+            motion_enabled: None,
+            camera_enabled: None,
+            microphone_enabled: None,
+            amiibo_enabled: None,
+            gyro_sensitivity: None,
+            right_stick: None,
             buttons: BTreeMap::new(),
         }
     }
@@ -540,24 +621,51 @@ impl Default for Advanced {
             separable_shaders: false,
             new3ds: true,
             third_core: true,
-            second_core: false,
+            second_core: true,
         }
     }
 }
 
 impl Advanced {
-    /// What a game runs with: per-game override, else global Settings advanced,
-    /// else the title profile's, else built-in defaults.
+    /// What a game runs with: per-game overrides, then global Settings,
+    /// then the title profile, then built-in defaults.
     pub fn of(
         game: &GameSettings,
         profile: &crate::profile::Profile,
         global: &Option<Advanced>,
     ) -> Advanced {
-        game.advanced
+        let inherited = global
             .clone()
-            .or_else(|| global.clone())
             .or_else(|| profile.advanced.clone())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        let mut advanced = game.advanced.clone().unwrap_or_else(|| inherited.clone());
+        if game.advanced.is_some() {
+            for key in &game.advanced_defaults {
+                advanced.copy_setting_from(&inherited, key);
+            }
+        }
+        advanced
+    }
+
+    fn copy_setting_from(&mut self, source: &Advanced, key: &str) -> bool {
+        macro_rules! copy_fields {
+            ($($field:ident),+ $(,)?) => {
+                $(if key == stringify!($field) {
+                    self.$field = source.$field;
+                    return true;
+                })+
+            };
+        }
+        copy_fields!(
+            skip_bottom, skip_right_eye, frame_skip, shown_only, fast, quick_checks,
+            half_precision, plain_math, tile_copies, gpu_clears, gpu_arrays,
+            trust_meshes, trust_textures, small_cache, cull, gpu_drawing, gpu_vertices,
+            gpu_transfers, gpu_texture_copies, in_place, past_drawing, etc1, etc1a4,
+            generic_shaders, generic_lighting, draw_ranges, gpu_thread, realtime_gpu,
+            recompiled, exact_events, prewarm, read_ahead, background_shaders, stand_ins,
+            separable_shaders, new3ds, third_core, second_core
+        );
+        false
     }
 
     /// these with every speed hack a game could trip over off, and those that
@@ -696,6 +804,31 @@ mod tests {
         assert!(bottom.show_performance);
         assert!(bottom.smooth_experience);
         assert!(!bottom.smooth_warm);
+    }
+
+    #[test]
+    fn motion_and_capture_settings_default_on_and_load_saved_values() {
+        let defaults: Settings = toml::from_str("").unwrap();
+        assert!(defaults.motion_enabled);
+        assert!(defaults.camera_enabled);
+        assert!(defaults.microphone_enabled);
+        assert!(defaults.amiibo_enabled);
+        assert_eq!(defaults.gyro_sensitivity, 100);
+
+        let configured: Settings = toml::from_str(
+            "motion_enabled = false\ncamera_enabled = false\nmicrophone_enabled = false\namiibo_enabled = true\ngyro_sensitivity = 150",
+        )
+        .unwrap();
+        assert!(!configured.motion_enabled);
+        assert!(!configured.camera_enabled);
+        assert!(!configured.microphone_enabled);
+        assert!(configured.amiibo_enabled);
+        assert_eq!(configured.gyro_sensitivity, 150);
+    }
+
+    #[test]
+    fn second_core_is_enabled_by_default() {
+        assert!(Advanced::default().second_core);
     }
 
     #[test]

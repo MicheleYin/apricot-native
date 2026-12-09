@@ -10,6 +10,12 @@ import java.util.Set;
 /** JDK-only checks for the settings catalog used by Android page components. */
 public final class PageModelsTest {
     public static void main(String[] args) {
+        List<PageModels.Choice> inheritedBooleanChoices = PageModels.choices(
+                "Default (global)", "default", "Off", "false", "On", "true");
+        check(PageModels.selectedChoiceIndex(inheritedBooleanChoices, "true", true) == 0,
+                "inherited boolean settings select Default instead of the effective value");
+        check(PageModels.selectedChoiceIndex(inheritedBooleanChoices, "false", false) == 1,
+                "game overrides select their explicit boolean value");
         Map<String, String> serializedSettings = new LinkedHashMap<>();
         serializedSettings.put("frame_cap", "60");
         serializedSettings.put("power", "Performance");
@@ -27,19 +33,40 @@ public final class PageModelsTest {
         serializedSettings.put("right_stick", "CStick");
         serializedSettings.put("reverse_tilt_x", "false");
         serializedSettings.put("reverse_tilt_y", "true");
+        serializedSettings.put("camera_enabled", "true");
+        serializedSettings.put("microphone_enabled", "false");
+        serializedSettings.put("motion_enabled", "true");
+        serializedSettings.put("gyro_sensitivity", "150");
         serializedSettings.put("name", "Player");
         serializedSettings.put("advanced_override", "true");
         serializedSettings.put("advanced:frame_skip", "2");
         serializedSettings.put("advanced:skip_bottom", "true");
         serializedSettings.put("advanced:fast", "false");
+        serializedSettings.put("language", "default");
+        serializedSettings.put("region", "default");
+        serializedSettings.put("button:A", "default");
         List<PageModels.Section> sections = PageModels.deviceSettings(new PageModels.DeviceValues(
                 "portrait", "SixteenNine", "2.5", "false", "bottom", "bottom",
                 "false", "/storage/games", "Total  ·  1.2 GB\n00040000  ·  800 MB",
                 "Selected game folder", false, serializedSettings));
+        PageModels.ProfileOptionDefault titleDefault = new PageModels.ProfileOptionDefault(
+                "profile_option:0004000001234567:test_option", "Example game", "Test option",
+                "General default for this title profile option.", "default",
+                PageModels.choices("Default (On)", "default", "Off", "false", "On", "true"),
+                true);
+        List<PageModels.Section> profileDefaultSections = PageModels.deviceSettings(
+                new PageModels.DeviceValues(
+                        "auto", "Original", "1.0", "true", "bottom", "main", "auto",
+                        "No packs folder", "No game data measured yet", "Packs folder",
+                        "Originals folder", false, true, true, "No console keys",
+                        "No games hidden", new LinkedHashMap<>(), "grid",
+                        Arrays.asList(titleDefault)));
+        check(!sectionIds(profileDefaultSections).contains("game-defaults"),
+                "title profile defaults are omitted from the device Settings sections");
 
         check(sectionIds(sections).equals(Arrays.asList(
-                "library", "storage", "display", "performance", "advanced", "controls", "system",
-                "app", "help", "about")),
+                "library", "storage", "display", "performance", "advanced", "controls",
+                "amiibo", "system", "app", "help", "about")),
                 "global settings hub includes Advanced, App, Help, and About");
         check(itemIds(sections, "advanced").containsAll(Arrays.asList(
                 "advanced:frame_skip", "advanced:skip_bottom", "advanced:fast", "advanced-reset")),
@@ -64,10 +91,27 @@ public final class PageModelsTest {
                 "show_building", "show_saving")),
                 "Performance exposes GPU backend/driver rows and supported serialized settings");
         check(itemIds(sections, "controls").equals(Arrays.asList(
-                "touch_speed", "cursor", "buttons", "left_stick", "dpad", "right_stick",
-                "reverse_tilt_x", "reverse_tilt_y", "touch-controls", "panel-pad",
-                "quick-menu-button")),
-                "Controls keeps Touch Auto/On/Off, pause chords, and quick-menu button");
+                "input", "touch_speed", "cursor", "reverse_tilt_x", "reverse_tilt_y",
+                "camera_enabled", "microphone_enabled", "motion_enabled", "gyro_sensitivity",
+                "touch-controls", "controller-mapping",
+                "buttons", "left_stick", "dpad", "right_stick", "panel-pad",
+                "quick-menu-button", "button:A", "button:B", "button:X", "button:Y",
+                "button:L", "button:R", "button:ZL", "button:ZR", "button:Start",
+                "button:Select")),
+                "Controls separates the touch and controller-mapping subsections");
+        check(item(sections, "controls", "input") instanceof PageModels.Subsection
+                        && "Input".equals(item(sections, "controls", "input").title),
+                "Controls starts with an Input subsection");
+        check(item(sections, "controls", "controller-mapping") instanceof PageModels.Subsection,
+                "Controller mapping is a subsection within Controls");
+        setting(sections, "controls", "camera_enabled", "true", "true", "false");
+        setting(sections, "controls", "microphone_enabled", "false", "true", "false");
+        setting(sections, "controls", "motion_enabled", "true", "true", "false");
+        setting(sections, "controls", "gyro_sensitivity", "150",
+                "50", "75", "100", "125", "150", "200");
+        check(item(sections, "controls", "gyro_sensitivity").title
+                        .equals("Gyroscope sensitivity"),
+                "Controls names gyro sensitivity explicitly");
         check(itemIds(sections, "library").equals(Arrays.asList(
                 "game-discovery", "rescan-games", "free-up-space",
                 "hidden-games-summary", "manage-hidden-games", "build_precache")),
@@ -110,13 +154,13 @@ public final class PageModelsTest {
                 "device and per-game Help use consistent report action labels");
         check(((PageModels.Setting) item(sections, "controls", "right_stick"))
                         .description.toLowerCase().contains("zl"),
-                "Controls Right stick blurb names ZL/ZR");
+                "Controller mapping Right stick blurb names ZL/ZR");
         check(item(sections, "performance", "frame_cap").description
                         .equals(Copy.get("frame_cap")),
                 "Settings frame_cap help matches shared Copy catalog");
         check(item(sections, "controls", "right_stick").description
                         .equals(Copy.get("right_stick")),
-                "Settings right_stick help matches shared Copy catalog");
+                "Controller mapping right_stick help matches shared Copy catalog");
         check(item(sections, "library", "rescan-games").description
                         .equals(Copy.get("library.rescan")),
                 "Library rescan copy comes from the shared catalog");
@@ -258,6 +302,12 @@ public final class PageModelsTest {
         check(SettingsDefaults.forItem(item(sections, "advanced", "advanced:third_core"))
                         .equals("On"),
                 "advanced defaults include the New 3DS third core");
+        check(SettingsDefaults.forItem(item(sections, "advanced", "advanced:second_core"))
+                        .equals("On"),
+                "advanced defaults include the 3DS second core");
+        check(SettingsDefaults.forItem(item(sections, "amiibo", "amiibo_enabled"))
+                        .equals("On"),
+                "Amiibo support is enabled by default");
         check(SettingsDefaults.forItem(item(sections, "advanced", "advanced:fast"))
                         .equals("On")
                         && SettingsDefaults.forItem(
@@ -305,7 +355,7 @@ public final class PageModelsTest {
         setting(sections, "controls", "touch-controls", "false", "auto", "true", "false");
         setting(sections, "controls", "panel-pad", "0", "0", "1", "2", "3");
         check(item(sections, "controls", "quick-menu-button") instanceof PageModels.Action,
-                "Controls has a Quick menu button action");
+                "Controller mapping has a Quick menu button action");
         setting(sections, "performance", "frame_cap", "60",
                 "15", "20", "30", "40", "45", "60");
         setting(sections, "performance", "power", "Performance",
@@ -321,6 +371,12 @@ public final class PageModelsTest {
                 "CirclePad", "Dpad", "Touch");
         setting(sections, "controls", "dpad", "Dpad", "Dpad", "CirclePad", "Touch");
         setting(sections, "controls", "right_stick", "CStick", "CStick", "Cursor");
+        setting(sections, "controls", "button:A", "default", "default",
+                "A", "B", "X", "Y", "L", "R", "L2", "R2", "Select", "Start", "Off");
+        setting(sections, "system", "language", "default", "default",
+                "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11");
+        setting(sections, "system", "region", "default", "default",
+                "0", "1", "2", "3", "4", "5", "6");
         setting(sections, "controls", "reverse_tilt_x", "false", "false", "true");
         setting(sections, "controls", "reverse_tilt_y", "true", "false", "true");
         check(!((PageModels.Setting) item(sections, "display", "bottom-screen")).enabled

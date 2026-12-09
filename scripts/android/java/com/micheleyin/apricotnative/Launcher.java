@@ -60,6 +60,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.RandomAccessFile;
 import java.net.HttpURLConnection;
@@ -101,6 +102,17 @@ public final class Launcher extends Activity {
         "3DS system", "App", "Help", "About"
     };
 
+    private static final class DeviceSettingsData {
+        final Map<String, String> values;
+        final List<PageModels.ProfileOptionDefault> profileOptions;
+
+        DeviceSettingsData(Map<String, String> values,
+                List<PageModels.ProfileOptionDefault> profileOptions) {
+            this.values = values;
+            this.profileOptions = profileOptions;
+        }
+    }
+
     private static final class DeviceSettingTag {
         final String key;
         final String searchTerms;
@@ -136,6 +148,12 @@ public final class Launcher extends Activity {
             this.value = value;
             this.followsDefault = followsDefault;
             this.choices = choices;
+        }
+
+        String displayValue() {
+            if ("true".equals(value) && choices.contains("On")) return "On";
+            if ("false".equals(value) && choices.contains("Off")) return "Off";
+            return value;
         }
     }
     /** a shortcut's intent: the game in the "game" extra, played at once. */
@@ -196,6 +214,7 @@ public final class Launcher extends Activity {
     private String gameSettingsSectionName = "";
     private File gameSettingsFocusFolder;
     private final Map<String, GameSettingInfo> gameSettingsRows = new LinkedHashMap<>();
+    private Amiibo3dsDb amiibo3dsDatabase;
     private final Map<String, String> gameSettingsFirstRow = new LinkedHashMap<>();
     private File activeGamePageFolder;
     private String activeGameAreaId;
@@ -1352,7 +1371,7 @@ public final class Launcher extends Activity {
 
     private String gameSettingValueLabel(GameSettingInfo focused) {
         PageModels.Item item = gameSettingPageItem(focused);
-        return item == null ? focused.value : gameSettingsPage.valueLabel(item);
+        return item == null ? focused.displayValue() : gameSettingsPage.valueLabel(item);
     }
 
     private String gameSettingDefaultLabel(GameSettingInfo focused) {
@@ -1552,7 +1571,8 @@ public final class Launcher extends Activity {
                 }
                 return LauncherSecondDisplay.State.explain("Settings",
                         "Choose a section",
-                        "Open Library, Storage, Screen, Performance, Controls, 3DS system, App, Help or About.",
+                        "Open Library, Storage, Screen, Performance, Controls, 3DS system, "
+                                + "App, Help or About.",
                         "", "", null, dimmed);
             }
             int section = Math.max(0, Math.min(deviceSection, DEVICE_SECTIONS.length - 1));
@@ -2022,7 +2042,8 @@ public final class Launcher extends Activity {
                     String area = null;
                     for (String candidate : new String[] {
                             GamePage.AREA_GRAPHICS, GamePage.AREA_PROFILE_OPTIONS,
-                            GamePage.AREA_CONTROLS, GamePage.AREA_ADVANCED}) {
+                            GamePage.AREA_CONTROLS, GamePage.AREA_AMIIBO,
+                            GamePage.AREA_ADVANCED}) {
                         if (gameSettingsAreaIncludes(candidate, section)) {
                             area = candidate;
                             break;
@@ -2225,6 +2246,7 @@ public final class Launcher extends Activity {
         } else if (GamePage.AREA_GRAPHICS.equals(areaId)
                 || GamePage.AREA_PROFILE_OPTIONS.equals(areaId)
                 || GamePage.AREA_CONTROLS.equals(areaId)
+                || GamePage.AREA_AMIIBO.equals(areaId)
                 || GamePage.AREA_ADVANCED.equals(areaId)) {
             showGameSettingsPage(folder, areaId);
         } else {
@@ -2306,8 +2328,10 @@ public final class Launcher extends Activity {
             gameSettingsFirstRow.clear();
             for (int i = 0; i < rows.length(); i++) {
                 JSONObject row = rows.getJSONObject(i);
-                String sectionTitle = row.getString("section");
-                if (!gameSettingsAreaIncludes(areaId, sectionTitle)) continue;
+                String sourceSection = row.getString("section");
+                String id = row.getString("id");
+                if (!gameSettingsAreaIncludes(areaId, sourceSection)) continue;
+                String sectionTitle = gameSettingsDisplaySection(areaId, sourceSection, id);
                 String sectionId = generatedByTitle.get(sectionTitle);
                 if (sectionId == null) {
                     sectionId = "game-section-" + generatedByTitle.size();
@@ -2315,7 +2339,6 @@ public final class Launcher extends Activity {
                     titleByGenerated.put(sectionId, sectionTitle);
                     grouped.put(sectionTitle, new ArrayList<>());
                 }
-                String id = row.getString("id");
                 String label = row.getString("label");
                 String value = row.getString("value");
                 boolean followsDefault = row.getBoolean("followsDefault");
@@ -2342,6 +2365,11 @@ public final class Launcher extends Activity {
                         choiceLabels));
                 gameSettingsFirstRow.putIfAbsent(sectionTitle, id);
                 includedRows.put(id, row);
+            }
+
+            if (GamePage.AREA_AMIIBO.equals(areaId)) {
+                List<PageModels.Item> amiiboItems = grouped.get("NFC / Amiibo");
+                if (amiiboItems != null) addAmiiboCompatibilityItems(folder, amiiboItems);
             }
 
             List<PageModels.Section> sections = new ArrayList<>();
@@ -2388,9 +2416,14 @@ public final class Launcher extends Activity {
                     !GamePage.AREA_GRAPHICS.equals(areaId)
                             && !GamePage.AREA_PROFILE_OPTIONS.equals(areaId)
                             && !GamePage.AREA_CONTROLS.equals(areaId)
+                            && !GamePage.AREA_AMIIBO.equals(areaId)
                             && !GamePage.AREA_ADVANCED.equals(areaId));
             gameSettingsPage = SettingsPage.bind(this, model, new SettingsPage.Callbacks() {
-                @Override public void onAction(String actionId) {}
+                @Override public void onAction(String actionId) {
+                    if ("browse-compatible-amiibo".equals(actionId)) {
+                        showCompatibleAmiibo(folder);
+                    }
+                }
 
                 @Override public void onSettingChanged(String sectionId, String settingId, String value) {
                     if (titleIsRunning(folder)) {
@@ -2456,19 +2489,6 @@ public final class Launcher extends Activity {
                     });
                 }
             }
-            if (GamePage.AREA_CONTROLS.equals(areaId)) {
-                View map = PocketUi.action(this, "controller", "Button mapping",
-                        PocketUi.Kind.TONAL, v -> ButtonMapUi.forGame(Launcher.this,
-                                folder.getAbsolutePath(), getFilesDir().getAbsolutePath(),
-                                name(folder),
-                                () -> showGameSettingsPage(folder, areaId)));
-                LinearLayout.LayoutParams mapParams = PocketUi.fill();
-                mapParams.setMargins(PocketUi.dp(this, PocketUi.SPACE_5),
-                        PocketUi.dp(this, PocketUi.SPACE_2),
-                        PocketUi.dp(this, PocketUi.SPACE_5),
-                        PocketUi.dp(this, PocketUi.SPACE_2));
-                gameSettingsPage.addScrollableContent(map, mapParams);
-            }
             showGameAreaPage(folder, areaId, settings, keep == null);
             if (keep != null) {
                 keep.restore(gameSettingsPage.contentScroll());
@@ -2495,6 +2515,116 @@ public final class Launcher extends Activity {
             Popups.warning(this, "Could not read this game's settings: " + error.getMessage(), null);
             showLegacyGameSettingsFallback(folder, areaId);
         }
+    }
+
+    private void addAmiiboCompatibilityItems(File folder, List<PageModels.Item> items) {
+        try {
+            Amiibo3dsDb database = amiibo3dsDatabase();
+            List<Amiibo3dsDb.Amiibo> compatible = database.fitting(folder.getName());
+            if (compatible.isEmpty()) {
+                items.add(new PageModels.Info("amiibo-database-empty",
+                        "No Amiibo listed for this title",
+                        "AmiiboAPI has no 3DS compatibility entries for this game. The game may still accept tags that are not listed.",
+                        "amiibo compatibility unsupported unknown 3ds title"));
+                return;
+            }
+            String gameName = database.gameName(folder.getName());
+            String title = gameName == null ? "this game" : gameName;
+            items.add(new PageModels.Info("amiibo-database-summary",
+                    "AmiiboAPI compatibility",
+                    compatible.size() + " Amiibo are listed for " + title + " in the 3DS database.",
+                    "amiibo compatible database supported count 3ds"));
+            items.add(new PageModels.Action("browse-compatible-amiibo",
+                    "Browse compatible Amiibo",
+                    "Search the " + compatible.size() + " Amiibo listed for this 3DS title.",
+                    "amiibo compatibility supported list search name id", true));
+        } catch (IOException | RuntimeException error) {
+            BuildTrace.mark(this, "Could not load the offline 3DS Amiibo catalog", error);
+            items.add(new PageModels.Info("amiibo-database-unavailable",
+                    "Compatibility list unavailable",
+                    "Apricot could not read its bundled AmiiboAPI database.",
+                    "amiibo compatibility offline database error"));
+        }
+    }
+
+    private Amiibo3dsDb amiibo3dsDatabase() throws IOException {
+        if (amiibo3dsDatabase != null) return amiibo3dsDatabase;
+        try (InputStream input = getResources().openRawResource(R.raw.amiibo_3ds_db);
+             InputStreamReader reader = new InputStreamReader(input, StandardCharsets.UTF_8)) {
+            amiibo3dsDatabase = Amiibo3dsDb.parse(reader);
+        }
+        return amiibo3dsDatabase;
+    }
+
+    private void showCompatibleAmiibo(File folder) {
+        final Amiibo3dsDb database;
+        final List<Amiibo3dsDb.Amiibo> compatible;
+        try {
+            database = amiibo3dsDatabase();
+            compatible = database.fitting(folder.getName());
+        } catch (IOException | RuntimeException error) {
+            BuildTrace.mark(this, "Could not load the offline 3DS Amiibo catalog", error);
+            Popups.warning(this, "Could not load the Amiibo compatibility list.",
+                    "amiibo-database-read");
+            return;
+        }
+        if (compatible.isEmpty()) {
+            Popups.info(this, "AmiiboAPI lists no compatible Amiibo for this 3DS title.", null);
+            return;
+        }
+
+        LinearLayout page = PocketUi.page(this);
+        String gameName = database.gameName(folder.getName());
+        TextView resultCount = PocketUi.small(this, compatible.size() + " Amiibo listed for "
+                + (gameName == null ? name(folder) : gameName) + ".");
+        page.addView(resultCount);
+        EditText search = new EditText(this);
+        search.setSingleLine(true);
+        search.setHint("Search by name or Amiibo ID");
+        search.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        page.addView(search, PocketUi.gapTop(this, PocketUi.SPACE_2));
+
+        ArrayAdapter<Amiibo3dsDb.Amiibo> adapter =
+                new ArrayAdapter<Amiibo3dsDb.Amiibo>(this,
+                        android.R.layout.simple_list_item_1, new ArrayList<>(compatible)) {
+                    @Override public View getView(int position, View convertView, ViewGroup parent) {
+                        TextView row = (TextView) super.getView(position, convertView, parent);
+                        row.setTextColor(PocketUi.textColor(Launcher.this));
+                        row.setPadding(PocketUi.dp(Launcher.this, 12),
+                                PocketUi.dp(Launcher.this, 10),
+                                PocketUi.dp(Launcher.this, 12),
+                                PocketUi.dp(Launcher.this, 10));
+                        return row;
+                    }
+                };
+        ListView list = new ListView(this);
+        list.setAdapter(adapter);
+        int screenHeight = getResources().getConfiguration().screenHeightDp;
+        int listHeight = Math.max(120, Math.min(420, screenHeight - 220));
+        page.addView(list, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, PocketUi.dp(this, listHeight)));
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence value, int start, int count,
+                    int after) {}
+            @Override public void onTextChanged(CharSequence value, int start, int before,
+                    int charCount) {
+                adapter.getFilter().filter(value, matched -> resultCount.setText(
+                        matched + " of " + compatible.size() + " Amiibo "
+                                + (matched == 1 ? "match." : "matches.")));
+            }
+            @Override public void afterTextChanged(android.text.Editable value) {}
+        });
+
+        PocketUi.padDialog(page);
+        AlertDialog dialog = PocketUi.dialog(this)
+                .setTitle("Compatible Amiibo")
+                .setView(page)
+                .setPositiveButton("Done", null)
+                .create();
+        PocketUi.onShow(dialog, ignored -> {
+            MenuFeel.open(page);
+        });
+        dialog.show();
     }
 
     private void showLegacyGameSettingsFallback(File folder, String areaId) {
@@ -2525,14 +2655,23 @@ public final class Launcher extends Activity {
             return "Profile".equals(sectionTitle) || "Profile options".equals(sectionTitle);
         }
         if (GamePage.AREA_CONTROLS.equals(areaId)) return "Controls".equals(sectionTitle);
+        if (GamePage.AREA_AMIIBO.equals(areaId)) return "NFC / Amiibo".equals(sectionTitle);
         if (GamePage.AREA_ADVANCED.equals(areaId)) return "Advanced".equals(sectionTitle);
         return false;
+    }
+
+    private String gameSettingsDisplaySection(String areaId, String sourceSection, String id) {
+        if (GamePage.AREA_CONTROLS.equals(areaId) && "Controls".equals(sourceSection)) {
+            return id.startsWith("button:") ? "Button mapping" : "Input";
+        }
+        return sourceSection;
     }
 
     private String gameSettingsAreaTitle(String areaId) {
         if (GamePage.AREA_GRAPHICS.equals(areaId)) return "Graphics";
         if (GamePage.AREA_PROFILE_OPTIONS.equals(areaId)) return "Game options";
         if (GamePage.AREA_CONTROLS.equals(areaId)) return "Controls";
+        if (GamePage.AREA_AMIIBO.equals(areaId)) return "NFC & Amiibo";
         if (GamePage.AREA_ADVANCED.equals(areaId)) return "Advanced";
         return "Game settings";
     }
@@ -3048,11 +3187,15 @@ public final class Launcher extends Activity {
                 String label = row.getString("label");
                 String value = row.getString("value");
                 boolean followsDefault = row.getBoolean("followsDefault");
+                String valueLabel = value;
                 List<String> choices = new ArrayList<>();
                 JSONArray rowChoices = row.optJSONArray("choices");
                 if (rowChoices != null) {
                     for (int choice = 0; choice < rowChoices.length(); choice++) {
-                        choices.add(rowChoices.getJSONObject(choice).getString("label"));
+                        JSONObject option = rowChoices.getJSONObject(choice);
+                        String optionLabel = option.getString("label");
+                        choices.add(optionLabel);
+                        if (value.equals(option.getString("value"))) valueLabel = optionLabel;
                     }
                 }
                 String help = row.optString("help", "").trim();
@@ -3064,7 +3207,7 @@ public final class Launcher extends Activity {
                 gameSettingsRows.put(id, new GameSettingInfo(
                         section, label, description, value, followsDefault, choices));
                 gameSettingsFirstRow.putIfAbsent(section, id);
-                String shownValue = (followsDefault ? "Default · " : "") + value;
+                String shownValue = (followsDefault ? "Default · " : "") + valueLabel;
                 LinearLayout setting = new LinearLayout(this);
                 setting.setOrientation(LinearLayout.VERTICAL);
                 setting.setGravity(Gravity.CENTER_VERTICAL);
@@ -3338,30 +3481,22 @@ public final class Launcher extends Activity {
             JSONArray choices = row.getJSONArray("choices");
             String[] labels = new String[choices.length()];
             String[] values = new String[choices.length()];
-            int selected = -1;
             String current = row.optString("value", "");
             boolean follows = row.optBoolean("followsDefault", false);
             for (int i = 0; i < choices.length(); i++) {
                 JSONObject choice = choices.getJSONObject(i);
                 labels[i] = choice.getString("label");
                 values[i] = choice.getString("value");
-                if (values[i].equals(current)
-                        || (follows && "default".equals(values[i]) && selected < 0)) {
-                    selected = i;
-                }
             }
+            int selected = selectedGameSettingChoice(values, current, follows);
             // Prefer the live value from the open page when rows were updated in place.
             if (gameSettingsPage != null) {
                 for (PageModels.Section section : gameSettingsPage.sections()) {
                     PageModels.Item item = gameSettingsPage.item(section.id, id);
                     if (item instanceof PageModels.Setting) {
                         PageModels.Setting setting = (PageModels.Setting) item;
-                        for (int i = 0; i < values.length; i++) {
-                            if (values[i].equals(setting.value)) {
-                                selected = i;
-                                break;
-                            }
-                        }
+                        selected = selectedGameSettingChoice(
+                                values, setting.value, setting.followsDefault);
                         break;
                     }
                 }
@@ -3396,6 +3531,19 @@ public final class Launcher extends Activity {
         }
     }
 
+    private static int selectedGameSettingChoice(
+            String[] values, String current, boolean followsDefault) {
+        if (followsDefault) {
+            for (int i = 0; i < values.length; i++) {
+                if ("default".equals(values[i])) return i;
+            }
+        }
+        for (int i = 0; i < values.length; i++) {
+            if (values[i].equals(current)) return i;
+        }
+        return -1;
+    }
+
     /**
      * Re-read the game settings snapshot and patch visible rows in place so a
      * value change does not rebuild the page (keeps scroll and focus).
@@ -3416,10 +3564,11 @@ public final class Launcher extends Activity {
             }
             for (int i = 0; i < rows.length(); i++) {
                 JSONObject row = rows.getJSONObject(i);
-                String sectionTitle = row.getString("section");
+                String id = row.getString("id");
+                String sectionTitle = gameSettingsDisplaySection(activeGameSettingsArea,
+                        row.getString("section"), id);
                 String sectionId = sectionIdByTitle.get(sectionTitle);
                 if (sectionId == null) continue;
-                String id = row.getString("id");
                 gameSettingsPage.applySettingValue(sectionId, id, row.getString("value"),
                         row.optBoolean("followsDefault", false));
                 GameSettingInfo info = gameSettingsRows.get(id);
@@ -3471,6 +3620,7 @@ public final class Launcher extends Activity {
         if (GamePage.AREA_GRAPHICS.equals(areaId)) return "graphics";
         if (GamePage.AREA_PROFILE_OPTIONS.equals(areaId)) return "options";
         if (GamePage.AREA_CONTROLS.equals(areaId)) return "controls";
+        if (GamePage.AREA_AMIIBO.equals(areaId)) return "amiibo";
         if (GamePage.AREA_ADVANCED.equals(areaId)) return "advanced";
         return "";
     }
@@ -3493,8 +3643,10 @@ public final class Launcher extends Activity {
                     : GamePage.AREA_PROFILE_OPTIONS.equals(areaId)
                             ? ("language".equals(id) || "region".equals(id)
                                     || id.startsWith("option:"))
-                            : GamePage.AREA_CONTROLS.equals(areaId)
-                                    && id.startsWith("button:");
+                    : GamePage.AREA_CONTROLS.equals(areaId)
+                            ? id.startsWith("button:")
+                            : GamePage.AREA_AMIIBO.equals(areaId)
+                                    && "amiibo_enabled".equals(id);
             if (categorySetting && !row.optBoolean("followsDefault", true)) return true;
         }
         return false;
@@ -3604,7 +3756,8 @@ public final class Launcher extends Activity {
         LinearLayout content = PocketUi.page(this);
         TextView summary = text(gameDiagnosticSummary(folder),
                 (int) PocketUi.TEXT_BODY, PocketUi.textColor(this));
-        summary.setTextIsSelectable(true);
+        summary.setFocusable(false);
+        summary.setFocusableInTouchMode(false);
         summary.setPadding(dp(PocketUi.SPACE_3), dp(PocketUi.SPACE_2),
                 dp(PocketUi.SPACE_3), dp(PocketUi.SPACE_2));
         content.addView(summary, PocketUi.gapTop(this, PocketUi.SPACE_2));
@@ -3629,6 +3782,7 @@ public final class Launcher extends Activity {
         if (gameSettingsPage != null || GamePage.AREA_GRAPHICS.equals(areaId)
                 || GamePage.AREA_PROFILE_OPTIONS.equals(areaId)
                 || GamePage.AREA_CONTROLS.equals(areaId)
+                || GamePage.AREA_AMIIBO.equals(areaId)
                 || GamePage.AREA_ADVANCED.equals(areaId)) {
             android.util.Log.i(GAME_SETTINGS_TRACE_TAG, "page rebuild"
                     + " area=" + areaId
@@ -3925,7 +4079,7 @@ public final class Launcher extends Activity {
         box.addView(PocketUi.setting(this, "download", "Game update", null)
                 .value(content.gameUpdate).view,
                 PocketUi.gapBottom(this, PocketUi.SPACE_2));
-        box.addView(PocketUi.setting(this, "package", "DLC", null)
+        box.addView(PocketUi.setting(this, "dlc", "DLC", null)
                 .value(content.dlc).view,
                 PocketUi.gapBottom(this, PocketUi.SPACE_2));
         if (!buildingDump) {
@@ -4671,9 +4825,18 @@ public final class Launcher extends Activity {
     // ---- building games on the phone
 
     private static final int PROGRESS = 1, GAME_DONE = 2, FINISHED = 3;
+    private static final long BUILDER_START_GRACE_MS = 30_000;
+    private static final long BUILDER_MISSING_GRACE_MS = 5_000;
+    private final Handler builderWatchHandler = new Handler(Looper.getMainLooper());
+    private final Runnable builderWatch = this::checkBuilderProcess;
     /** how many files a build compiles at once, from the phone check. */
     private int buildJobs = 1;
     private boolean building;
+    private boolean buildProcessFailure;
+    private long builderRunStartedAtMs;
+    private long builderRunStartedElapsedMs;
+    private long builderMissingSinceElapsedMs;
+    private String pendingBuilderFailureMessage = "";
     /** Active build job entries (usually one pack from Manage / game page). */
     private final List<File> buildQueue = new ArrayList<>();
     private String buildCurrentStatus = "";
@@ -4811,6 +4974,7 @@ public final class Launcher extends Activity {
             return;
         }
         building = true;
+        buildProcessFailure = false;
         syncKeepScreenOnForBuild();
         buildTargetKeys.clear();
         buildTargetKeys.addAll(keys);
@@ -4828,6 +4992,7 @@ public final class Launcher extends Activity {
         buildCurrentStage = BuildSteps.PREPARING;
         buildCurrentStagePercent = -1;
         buildStartedAtMs = System.currentTimeMillis();
+        startBuilderWatch();
         libraryFilter = LibraryReadiness.FILTER_BUILDING;
         updateGameList();
         if (gameOverviewVisible) {
@@ -4928,7 +5093,9 @@ public final class Launcher extends Activity {
             } else if (code == FINISHED) {
                 BuildTrace.mark(Launcher.this, "progress FINISHED built=" + data.getInt("built")
                         + " of " + count);
+                stopBuilderWatch();
                 building = false;
+                buildProcessFailure = false;
                 syncKeepScreenOnForBuild();
                 int built = data.getInt("built");
                 buildCurrentIndeterminate = false;
@@ -5108,11 +5275,13 @@ public final class Launcher extends Activity {
     }
 
     private int liveBuildPercent() {
+        if (buildProcessFailure) return -1;
         if (buildCurrentIndeterminate) return -1;
         return Math.max(0, Math.min(100, buildCurrentProgress / 10));
     }
 
     private String buildingCountLabel() {
+        if (buildProcessFailure) return "Build stopped";
         int n = remainingBuildCount();
         if (n <= 0) {
             return busyBuilding() ? "Building in the background" : "Nothing building";
@@ -5161,7 +5330,93 @@ public final class Launcher extends Activity {
                         : "Live progress also stays on this card if you leave Build.");
         String percentLabel = percent >= 0 ? percent + " %" : "";
         return new LibraryPage.BuildProgress(title, status, body, percentLabel,
-                Math.max(0, percent), buildCurrentIndeterminate || percent < 0, iconPath);
+                Math.max(0, percent), !buildProcessFailure
+                        && (buildCurrentIndeterminate || percent < 0), iconPath);
+    }
+
+    private void startBuilderWatch() {
+        builderRunStartedAtMs = System.currentTimeMillis();
+        builderRunStartedElapsedMs = android.os.SystemClock.elapsedRealtime();
+        builderMissingSinceElapsedMs = 0;
+        pendingBuilderFailureMessage = "";
+        builderWatchHandler.removeCallbacks(builderWatch);
+        builderWatchHandler.postDelayed(builderWatch, 2_000);
+    }
+
+    private void stopBuilderWatch() {
+        builderWatchHandler.removeCallbacks(builderWatch);
+        builderRunStartedAtMs = 0;
+        builderRunStartedElapsedMs = 0;
+        builderMissingSinceElapsedMs = 0;
+    }
+
+    private void checkBuilderProcess() {
+        builderWatchHandler.removeCallbacks(builderWatch);
+        if (!building || builderRunStartedElapsedMs == 0) return;
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (now - builderRunStartedElapsedMs < BUILDER_START_GRACE_MS) {
+            builderWatchHandler.postDelayed(builderWatch, 2_000);
+            return;
+        }
+        if (busyBuilding()) {
+            builderMissingSinceElapsedMs = 0;
+        } else if (builderMissingSinceElapsedMs == 0) {
+            builderMissingSinceElapsedMs = now;
+        } else if (now - builderMissingSinceElapsedMs >= BUILDER_MISSING_GRACE_MS) {
+            reportBuilderProcessEnded();
+            return;
+        }
+        builderWatchHandler.postDelayed(builderWatch, 2_000);
+    }
+
+    private String builderProcessFailureMessage(long startedAtMs) {
+        String processName = getPackageName() + ":builder";
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            ActivityManager manager = getSystemService(ActivityManager.class);
+            List<android.app.ApplicationExitInfo> exits =
+                    manager.getHistoricalProcessExitReasons(getPackageName(), 0, 10);
+            if (exits != null) {
+                for (android.app.ApplicationExitInfo exit : exits) {
+                    if (!processName.equals(exit.getProcessName())
+                            || exit.getTimestamp() < startedAtMs) {
+                        continue;
+                    }
+                    if (exit.getReason() == android.app.ApplicationExitInfo.REASON_LOW_MEMORY) {
+                        return "Android stopped the build to free memory. Close other apps and retry; the compiler now limits parallel work based on available RAM. Any partial details may be in build.log beside the game packs.";
+                    }
+                    return "The build process ended before reporting completion ("
+                            + exitReasonName(exit.getReason())
+                            + "). Check build.log beside the game packs for any partial details.";
+                }
+            }
+        }
+        return "The build process ended before reporting completion. Check build.log beside the game packs for any partial details.";
+    }
+
+    private void reportBuilderProcessEnded() {
+        if (!building) return;
+        String message = builderProcessFailureMessage(builderRunStartedAtMs);
+        BuildTrace.mark(this, "builder process ended unexpectedly: " + message);
+        stopBuilderWatch();
+        building = false;
+        buildProcessFailure = true;
+        buildCurrentStatus = "Build stopped";
+        buildProgressNote = message;
+        buildFailures += message + "\n";
+        buildCurrentIndeterminate = false;
+        buildTotalStatus = "";
+        buildStartedAtMs = 0;
+        syncKeepScreenOnForBuild();
+        publishLiveBuildProgress(true);
+        pendingBuilderFailureMessage = message;
+        showPendingBuilderFailure();
+    }
+
+    private void showPendingBuilderFailure() {
+        if (!launcherResumed || pendingBuilderFailureMessage.isEmpty() || isFinishing()) return;
+        String message = pendingBuilderFailureMessage;
+        pendingBuilderFailureMessage = "";
+        Popups.warning(this, message, "builder-process-ended");
     }
 
     /** whether the builder's process is up, building. */
@@ -5190,15 +5445,8 @@ public final class Launcher extends Activity {
                             ? "null" : activeGamePageFolder.getName()));
         }
         launcherResumed = true;
-        // a builder that died never said it finished
-        if (building && !busyBuilding()) {
-            building = false;
-            buildTargetKeys.clear();
-            buildActiveIndex = -1;
-            buildCurrentStatus = "The build process ended before reporting completion.";
-            updateGameList();
-            updateLauncherSecondDisplay();
-        }
+        checkBuilderProcess();
+        showPendingBuilderFailure();
         syncKeepScreenOnForBuild();
         syncScreensOffUi();
         // while the page builds, it takes each game in as it is done
@@ -5234,6 +5482,7 @@ public final class Launcher extends Activity {
 
     @Override
     protected void onDestroy() {
+        builderWatchHandler.removeCallbacks(builderWatch);
         ScreensOff.setAfterHide(null);
         ScreensOff.hide();
         if (launcherSecondDisplay != null) {
@@ -6190,7 +6439,8 @@ public final class Launcher extends Activity {
 
         boolean secondDisplay = DisplayScreens.available(this);
         File gameRoot = configuredGameRoot();
-        Map<String, String> serializedSettings = deviceSerializedSettings();
+        DeviceSettingsData settingsData = deviceSettingsData();
+        Map<String, String> serializedSettings = settingsData.values;
         int hiddenCount = LibraryExclusion.hidden(prefs()).size();
         PageModels.DeviceValues values = new PageModels.DeviceValues(
                 prefs().getString("orientation", "auto"),
@@ -6214,7 +6464,8 @@ public final class Launcher extends Activity {
                         : "Not added — needed for .cia files and encrypted games. Tap to add aes_keys.txt.",
                 LibraryExclusionIds.summary(hiddenCount),
                 serializedSettings,
-                prefs().getString("library_view", HomeViews.KEYS[0]));
+                prefs().getString("library_view", HomeViews.KEYS[0]),
+                settingsData.profileOptions);
         SettingsPage.Model model = SettingsPage.Model.device(values,
                 deviceSectionId(), deviceSearchText, version(), deviceAtHub);
         SettingsPage.Callbacks callbacks = new SettingsPage.Callbacks() {
@@ -6291,7 +6542,8 @@ public final class Launcher extends Activity {
                                         + "override uses built-in (and title-profile) defaults again.");
                     }
                 } else if (deviceSettingsPage != null) {
-                    deviceSettingsPage.applySettingValue(sectionId, settingId, value, false);
+                    deviceSettingsPage.applySettingValue(
+                            sectionId, settingId, value, "default".equals(value));
                 }
                 updateLauncherSecondDisplay();
             }
@@ -6447,7 +6699,7 @@ public final class Launcher extends Activity {
     private void refreshDeviceAdvancedRowsInPlace() {
         if (deviceSettingsPage == null) return;
         Map<String, String> values = new LinkedHashMap<>();
-        putGlobalAdvancedSerialized(values);
+        putGlobalSettingsSerialized(values, new ArrayList<>());
         for (String key : PageModels.ADVANCED_SETTING_KEYS) {
             String id = "advanced:" + key;
             String value = values.get(id);
@@ -6464,6 +6716,7 @@ public final class Launcher extends Activity {
     }
 
     private String deviceSectionId() {
+        if ("controller-mapping".equals(deviceFocusSectionId)) return "controls";
         switch (Math.max(0, Math.min(deviceSection, DEVICE_SECTIONS.length - 1))) {
             case 0: return "library";
             case 1: return "storage";
@@ -6485,6 +6738,7 @@ public final class Launcher extends Activity {
         if ("performance".equals(id)) return 3;
         if ("advanced".equals(id)) return 4;
         if ("controls".equals(id)) return 5;
+        if ("controller-mapping".equals(id)) return 5;
         if ("system".equals(id)) return 6;
         if ("app".equals(id)) return 7;
         if ("help".equals(id) || "diagnostics".equals(id)) return 8;
@@ -6514,7 +6768,7 @@ public final class Launcher extends Activity {
         return null;
     }
 
-    private Map<String, String> deviceSerializedSettings() {
+    private DeviceSettingsData deviceSettingsData() {
         Map<String, String> values = new LinkedHashMap<>();
         boolean strong = strongSettingsDefaults();
         values.put("resolution", serializedSetting("resolution", strong ? "2.0" : "1.0"));
@@ -6534,6 +6788,18 @@ public final class Launcher extends Activity {
         values.put("right_stick", serializedSetting("right_stick", "\"CStick\""));
         values.put("reverse_tilt_x", serializedSetting("reverse_tilt_x", "false"));
         values.put("reverse_tilt_y", serializedSetting("reverse_tilt_y", "false"));
+        values.put("camera_enabled", serializedSetting("camera_enabled", "true"));
+        values.put("microphone_enabled", serializedSetting("microphone_enabled", "true"));
+        values.put("amiibo_enabled", serializedSetting("amiibo_enabled", "true"));
+        values.put("motion_enabled", serializedSetting("motion_enabled", "true"));
+        values.put("gyro_sensitivity", serializedSetting("gyro_sensitivity", "100"));
+        values.put("language", serializedSetting("language", "\"default\""));
+        values.put("region", serializedSetting("region", "\"default\""));
+        for (String name : new String[] {
+                "A", "B", "X", "Y", "L", "R", "ZL", "ZR", "Start", "Select"
+        }) {
+            values.put("button:" + name, "default");
+        }
         values.put("name", serializedSetting("name", "\"\""));
         values.put("haptics", Haptics.hapticsOff(this) ? "false" : "true");
         values.put("motion", Motion.motionReduced(this) ? "false" : "true");
@@ -6549,25 +6815,56 @@ public final class Launcher extends Activity {
         values.put("popups_size", PopupQueue.SIZES[Popups.sizeIndex(this)]);
         values.put("popups_at_once", PopupQueue.AT_ONCE[Popups.atOnceIndex(this)]);
         values.put("panel_pad", String.valueOf(ControllerPrefs.panelPad(this)));
-        putGlobalAdvancedSerialized(values);
-        return values;
+        List<PageModels.ProfileOptionDefault> profileOptions = new ArrayList<>();
+        putGlobalSettingsSerialized(values, profileOptions);
+        return new DeviceSettingsData(values, profileOptions);
     }
 
-    /** Merge global `[advanced]` defaults from native into the device settings map. */
-    private void putGlobalAdvancedSerialized(Map<String, String> values) {
+    /** Merge global game defaults and discovered profile options from native. */
+    private void putGlobalSettingsSerialized(Map<String, String> values,
+            List<PageModels.ProfileOptionDefault> profileOptions) {
         try {
             Builder.ensureNative();
-            String encoded = GameSettingsBridge.globalAdvancedSnapshot(
+            String encoded = GameSettingsBridge.globalSettingsSnapshot(
                     getFilesDir().getAbsolutePath());
             if (encoded == null || encoded.isEmpty()) return;
             JSONObject json = new JSONObject(encoded);
             values.put("advanced_override", json.optBoolean("override", false) ? "true" : "false");
+            values.put("language", json.optString("language", "default"));
+            values.put("region", json.optString("region", "default"));
             for (String key : PageModels.ADVANCED_SETTING_KEYS) {
                 String id = "advanced:" + key;
                 if (json.has(id)) values.put(id, json.optString(id, ""));
             }
+            JSONObject buttonMapping = json.optJSONObject("buttonMapping");
+            for (String name : new String[] {
+                    "A", "B", "X", "Y", "L", "R", "ZL", "ZR", "Start", "Select"
+            }) {
+                values.put("button:" + name,
+                        buttonMapping == null ? "default"
+                                : buttonMapping.optString(name, "default"));
+            }
+            JSONArray options = json.optJSONArray("profileOptions");
+            if (options != null) {
+                for (int i = 0; i < options.length(); i++) {
+                    JSONObject option = options.getJSONObject(i);
+                    JSONArray encodedChoices = option.getJSONArray("choices");
+                    List<PageModels.Choice> choices = new ArrayList<>();
+                    for (int choice = 0; choice < encodedChoices.length(); choice++) {
+                        JSONObject encodedChoice = encodedChoices.getJSONObject(choice);
+                        choices.add(new PageModels.Choice(
+                                encodedChoice.getString("label"),
+                                encodedChoice.getString("value")));
+                    }
+                    profileOptions.add(new PageModels.ProfileOptionDefault(
+                            option.getString("id"), option.optString("gameTitle", ""),
+                            option.getString("label"), option.optString("description", ""),
+                            option.getString("value"), choices,
+                            option.optBoolean("followsDefault", false)));
+                }
+            }
         } catch (LinkageError | RuntimeException | org.json.JSONException ignored) {
-            // JDK / missing native: PageModels falls back to empty → built-in labels
+            // JDK / missing native: PageModels falls back to built-in game defaults.
         }
     }
 
@@ -6611,7 +6908,19 @@ public final class Launcher extends Activity {
     }
 
     private void applyDeviceSetting(String id, String value) {
-        if ("library_view".equals(id)) {
+        if ("language".equals(id) || "region".equals(id)
+                || (id != null && (id.startsWith("button:")
+                        || id.startsWith("profile_option:")))) {
+            try {
+                Builder.ensureNative();
+                if (!GameSettingsBridge.set(getFilesDir().getAbsolutePath(),
+                        getFilesDir().getAbsolutePath(), "global:" + id, value)) {
+                    Popups.warning(this, "Could not save global game default", "save-game-default");
+                }
+            } catch (LinkageError | RuntimeException error) {
+                Popups.warning(this, "Could not save global game default", "save-game-default");
+            }
+        } else if ("library_view".equals(id)) {
             prefs().edit().putString("library_view",
                     HomeViews.key(HomeViews.fromKey(value))).apply();
             updateGameList();
@@ -6628,7 +6937,10 @@ public final class Launcher extends Activity {
                 || "show_saving".equals(id) || "smooth_experience".equals(id)
                 || "smooth_start_log".equals(id) || "smooth_warm".equals(id)
                 || "smooth_skip".equals(id) || "reverse_tilt_x".equals(id)
-                || "reverse_tilt_y".equals(id)) {
+                || "reverse_tilt_y".equals(id) || "camera_enabled".equals(id)
+                || "microphone_enabled".equals(id) || "amiibo_enabled".equals(id)
+                || "motion_enabled".equals(id)
+                || "gyro_sensitivity".equals(id)) {
             putSetting(id, value);
         } else if ("touch-controls".equals(id)) {
             String mode = PageModels.touchControlsValue(value);

@@ -64,6 +64,7 @@ enum Field {
     LeftStick,
     Dpad,
     RightStick,
+    GameRightStick,
     ReverseTiltX,
     ReverseTiltY,
     TouchControls,
@@ -282,7 +283,7 @@ fn sections(page: Page, profile: &Profile) -> Vec<(&'static str, Vec<Field>)> {
                 ]),
             ),
             ("This game", (0..profile.options.len()).map(Field::Option).collect()),
-            ("Controls", only(vec![Field::TouchSpeed, Field::Cursor, Field::Buttons, Field::LeftStick, Field::Dpad, Field::RightStick, Field::ReverseTiltX, Field::ReverseTiltY, Field::TouchControls, Field::EditControls, Field::Mapping])),
+            ("Controls", only(vec![Field::TouchSpeed, Field::Cursor, Field::Buttons, Field::LeftStick, Field::Dpad, Field::RightStick, Field::GameRightStick, Field::ReverseTiltX, Field::ReverseTiltY, Field::TouchControls, Field::EditControls, Field::Mapping])),
             ("Game", vec![Field::Resume, Field::Advanced, Field::Reset, Field::Quit]),
         ],
         Page::Advanced => vec![
@@ -372,7 +373,7 @@ fn label(field: Field, settings: &Settings, game: &GameSettings, profile: &Profi
         Field::Power => ("Power", format!("{:?}", settings.power)),
         Field::Option(index) => {
             let option = &profile.options[index];
-            let on = game.options.get(&option.name).copied().unwrap_or(option.default);
+            let on = profile_option_value(settings, game, profile, &option.name, option.default);
             return (option.name.clone(), option.values[on as usize].clone());
         }
         Field::TouchSpeed => ("Touch cursor speed", format!("{:?}", settings.touch_speed)),
@@ -396,6 +397,15 @@ fn label(field: Field, settings: &Settings, game: &GameSettings, profile: &Profi
             ("D-pad", dpad.into())
         }
         Field::RightStick => ("Right stick", if settings.right_stick == RightStick::CStick { "C-stick" } else { "Touch cursor" }.into()),
+        Field::GameRightStick => (
+            "Right stick for this game",
+            match game.right_stick {
+                Some(RightStick::CStick) => "C-stick".into(),
+                Some(RightStick::Cursor) => "Touch cursor".into(),
+                None if settings.right_stick == RightStick::CStick => "Default (C-stick)".into(),
+                None => "Default (touch cursor)".into(),
+            },
+        ),
         Field::ReverseTiltX => ("Reverse tilt X", if settings.reverse_tilt_x { "On" } else { "Off" }.into()),
         Field::ReverseTiltY => ("Reverse tilt Y", if settings.reverse_tilt_y { "On" } else { "Off" }.into()),
         Field::TouchControls => (
@@ -424,9 +434,30 @@ fn label(field: Field, settings: &Settings, game: &GameSettings, profile: &Profi
         Field::Language => (
             "Language",
             game.language.map(|language| LANGUAGES.get(language as usize).copied().unwrap_or("?").to_owned())
-                .unwrap_or_else(|| format!("Default ({})", LANGUAGES[zakuro_core::services::cfg::LANGUAGE_ENGLISH as usize])),
+                .unwrap_or_else(|| {
+                    let language = settings.language.unwrap_or(
+                        zakuro_core::services::cfg::LANGUAGE_ENGLISH,
+                    );
+                    format!(
+                        "Default ({})",
+                        LANGUAGES.get(language as usize).copied().unwrap_or("?")
+                    )
+                }),
         ),
-        Field::Region => ("Region", game.region.map(|region| REGIONS.get(region as usize).copied().unwrap_or("?").to_owned()).unwrap_or_else(|| "Default".into())),
+        Field::Region => (
+            "Region",
+            game.region
+                .map(|region| REGIONS.get(region as usize).copied().unwrap_or("?").to_owned())
+                .unwrap_or_else(|| {
+                    settings.region.map_or_else(
+                        || "Default".into(),
+                        |region| format!(
+                            "Default ({})",
+                            REGIONS.get(region as usize).copied().unwrap_or("?")
+                        ),
+                    )
+                }),
+        ),
         Field::Name => ("Your name", settings.name.clone()),
         Field::Restart => ("Restart game", String::new()),
         Field::Compatible => ("Most compatible", String::new()),
@@ -440,6 +471,37 @@ fn label(field: Field, settings: &Settings, game: &GameSettings, profile: &Profi
         Field::Unmap => ("Every button as it was", String::new()),
     };
     (name.to_owned(), value)
+}
+
+fn profile_option_value(
+    settings: &Settings,
+    game: &GameSettings,
+    profile: &Profile,
+    name: &str,
+    profile_default: bool,
+) -> bool {
+    let global = profile
+        .title_id
+        .map(|title_id| crate::profile::option_key(title_id, name))
+        .and_then(|key| settings.profile_options.get(&key).copied());
+    game.options
+        .get(name)
+        .copied()
+        .or(global)
+        .unwrap_or(profile_default)
+}
+
+fn save_advanced_override(game: &mut GameSettings, advanced: Advanced, key: &str) {
+    if game.advanced.is_none() {
+        game.advanced_defaults = crate::game_settings::ADVANCED
+            .iter()
+            .filter(|(candidate, _, _)| *candidate != key)
+            .map(|(candidate, _, _)| (*candidate).to_owned())
+            .collect();
+    } else {
+        game.advanced_defaults.remove(key);
+    }
+    game.advanced = Some(advanced);
 }
 
 fn change(field: Field, by: isize, settings: &mut Settings, game: &mut GameSettings, profile: &Profile) {
@@ -474,7 +536,7 @@ fn change(field: Field, by: isize, settings: &mut Settings, game: &mut GameSetti
         Field::Power => settings.power = step(&[Power::Saver, Power::Balanced, Power::Performance], settings.power, by),
         Field::Option(index) => {
             let option = &profile.options[index];
-            let on = game.options.get(&option.name).copied().unwrap_or(option.default);
+            let on = profile_option_value(settings, game, profile, &option.name, option.default);
             game.options.insert(option.name.clone(), !on);
         }
         Field::TouchSpeed => settings.touch_speed = step(&[Speed::Slow, Speed::Normal, Speed::Fast], settings.touch_speed, by),
@@ -483,6 +545,13 @@ fn change(field: Field, by: isize, settings: &mut Settings, game: &mut GameSetti
         Field::LeftStick => settings.left_stick = step(&[Stick::CirclePad, Stick::Dpad, Stick::Touch], settings.left_stick, by),
         Field::Dpad => settings.dpad = step(&[Dpad::Dpad, Dpad::CirclePad, Dpad::Touch], settings.dpad, by),
         Field::RightStick => settings.right_stick = step(&[RightStick::Cursor, RightStick::CStick], settings.right_stick, by),
+        Field::GameRightStick => {
+            game.right_stick = step(
+                &[None, Some(RightStick::CStick), Some(RightStick::Cursor)],
+                game.right_stick,
+                by,
+            );
+        }
         Field::ReverseTiltX => settings.reverse_tilt_x = !settings.reverse_tilt_x,
         Field::ReverseTiltY => settings.reverse_tilt_y = !settings.reverse_tilt_y,
         Field::TouchControls => {
@@ -500,22 +569,49 @@ fn change(field: Field, by: isize, settings: &mut Settings, game: &mut GameSetti
             let mut advanced = Advanced::of(game, profile, &settings.advanced);
             let setting = (TOGGLES[index].2)(&mut advanced);
             *setting = !*setting;
-            game.advanced = Some(advanced);
+            save_advanced_override(game, advanced, TOGGLES[index].0);
         }
         Field::FrameSkip => {
             let mut advanced = Advanced::of(game, profile, &settings.advanced);
             advanced.frame_skip = step(&[0, 1, 2, 3], advanced.frame_skip, by);
-            game.advanced = Some(advanced);
+            save_advanced_override(game, advanced, "frame_skip");
         }
-        Field::Language => game.language = Some((game.language.unwrap_or(zakuro_core::services::cfg::LANGUAGE_ENGLISH) as isize + by).rem_euclid(LANGUAGES.len() as isize) as u8),
-        Field::Region => game.region = Some((game.region.unwrap_or(zakuro_core::services::cfg::REGION_USA) as isize + by).rem_euclid(REGIONS.len() as isize) as u8),
+        Field::Language => {
+            let language = game.language.unwrap_or(settings.language.unwrap_or(
+                zakuro_core::services::cfg::LANGUAGE_ENGLISH,
+            ));
+            game.language = Some((language as isize + by).rem_euclid(LANGUAGES.len() as isize) as u8);
+        }
+        Field::Region => {
+            let region = game.region.unwrap_or(settings.region.unwrap_or(
+                zakuro_core::services::cfg::REGION_USA,
+            ));
+            game.region = Some((region as isize + by).rem_euclid(REGIONS.len() as isize) as u8);
+        }
         Field::Compatible => {
-            game.advanced = Some(Advanced::compatible(Advanced::of(game, profile, &settings.advanced)))
+            game.advanced = Some(Advanced::compatible(Advanced::of(game, profile, &settings.advanced)));
+            game.advanced_defaults.clear();
         }
-        Field::Defaults => game.advanced = None,
+        Field::Defaults => {
+            game.advanced = None;
+            game.advanced_defaults.clear();
+        }
         Field::Map(index) => {
             let name = MAPPED[index].0;
-            let choices = [None, Some(Key::A), Some(Key::B), Some(Key::X), Some(Key::Y), Some(Key::L), Some(Key::R), Some(Key::Select), Some(Key::Start), Some(Key::Off)];
+            let choices = [
+                None,
+                Some(Key::A),
+                Some(Key::B),
+                Some(Key::X),
+                Some(Key::Y),
+                Some(Key::L),
+                Some(Key::R),
+                Some(Key::L2),
+                Some(Key::R2),
+                Some(Key::Select),
+                Some(Key::Start),
+                Some(Key::Off),
+            ];
             match step(&choices, game.buttons.get(name).copied(), by) {
                 Some(key) => game.buttons.insert(name.to_owned(), key),
                 None => game.buttons.remove(name),
@@ -560,6 +656,7 @@ fn help(field: Field, profile: &Profile) -> &str {
         Field::LeftStick => copy::get("left_stick").unwrap(),
         Field::Dpad => copy::get("dpad").unwrap(),
         Field::RightStick => copy::get("right_stick").unwrap(),
+        Field::GameRightStick => copy::get("right_stick").unwrap(),
         Field::ReverseTiltX => copy::get("reverse_tilt_x").unwrap(),
         Field::ReverseTiltY => copy::get("reverse_tilt_y").unwrap(),
         Field::TouchControls => copy::get("touch_controls").unwrap(),
@@ -598,6 +695,8 @@ fn key_name(key: Key) -> &'static str {
         Key::Y => "Y",
         Key::L => "L",
         Key::R => "R",
+        Key::L2 => "L2",
+        Key::R2 => "R2",
         Key::Select => "Select",
         Key::Start => "Start",
         Key::Off => "Off",
@@ -1233,6 +1332,18 @@ mod tests {
         menu.back(&profile);
         let fields: Vec<Field> = sections(Page::Main, &profile).into_iter().flat_map(|(_, fields)| fields).collect();
         assert_eq!(fields[menu.cursor], Field::Mapping);
+    }
+
+    #[test]
+    fn new_3ds_mapping_and_game_stick_override_are_available() {
+        let (mut settings, mut game, profile) =
+            (Settings::default(), GameSettings::default(), Profile::default());
+        change(Field::Map(6), 1, &mut settings, &mut game, &profile);
+        assert_eq!(game.buttons.get("ZL"), Some(&Key::A));
+        change(Field::GameRightStick, 1, &mut settings, &mut game, &profile);
+        assert_eq!(game.right_stick, Some(RightStick::CStick));
+        change(Field::GameRightStick, 1, &mut settings, &mut game, &profile);
+        assert_eq!(game.right_stick, Some(RightStick::Cursor));
     }
 
     /// FN / Android Back must pop one page like B, not skip straight to resume.

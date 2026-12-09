@@ -60,6 +60,8 @@ pub fn generate(
         None => Vec::new(),
     };
     let replaced: Vec<Override> = files.iter().flat_map(|file| file.overrides.iter().cloned()).collect();
+    let folder = if files.is_empty() { dir.clone() } else { dir.join("hand") };
+    std::fs::create_dir_all(&folder).map_err(|error| format!("could not create {}, {error}", folder.display()))?;
     // whatever an override replaces has to be generated too, for it to call
     for item in &replaced {
         let name = item.module.as_deref().unwrap_or("executable");
@@ -96,19 +98,19 @@ pub fn generate(
         .enumerate()
         .map(|(i, ((name, program), analysis))| codegen::Unit { module: (i > 0).then_some(name.as_str()), program, analysis })
         .collect();
-    let generated = codegen::generate(&units, &replaced);
 
     let write = |path: &Path, contents: &[u8]| {
         std::fs::write(path, contents).map_err(|error| format!("could not write {}, {error}", path.display()))
     };
-    let folder = if files.is_empty() { dir.clone() } else { dir.join("hand") };
-    std::fs::create_dir_all(&folder).map_err(|error| format!("could not create {}, {error}", folder.display()))?;
-    for (name, contents) in &generated {
-        write(&dir.join(name), contents.as_bytes())?;
-    }
+    let (mut generated_files, mut generated_bytes) = (0, 0);
+    let mut sources = codegen::generate_to(&units, &replaced, |name, contents| {
+        generated_files += 1;
+        generated_bytes += contents.len();
+        write(&dir.join(name), contents.as_bytes())
+    })?;
     // the code files an earlier build wrote past this one's, and objects of
     // them, which would only take room
-    let fresh: std::collections::BTreeSet<&str> = generated.iter().map(|(name, _)| name.as_str()).collect();
+    let fresh: std::collections::BTreeSet<String> = sources.iter().cloned().collect();
     for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
         let file = entry.file_name().to_string_lossy().into_owned();
         let stem = file.strip_suffix(".o").or_else(|| file.strip_suffix(".c")).or_else(|| file.strip_suffix(".S")).unwrap_or("");
@@ -117,14 +119,12 @@ pub fn generate(
             let _ = std::fs::remove_file(entry.path());
         }
     }
-    let mut sources: Vec<String> = generated.iter().map(|(name, _)| name.clone()).filter(|name| name.ends_with(".c") || name.ends_with(".S")).collect();
     for file in &files {
         let name = format!("hand/{}", file.path.file_name().unwrap_or_default().to_string_lossy());
         write(&dir.join(&name), file.source.as_bytes())?;
         sources.push(name);
     }
-    let bytes = generated.iter().map(|(_, contents)| contents.len()).sum();
-    events(Event::Generated { files: generated.len(), bytes, overrides: replaced.len() });
+    events(Event::Generated { files: generated_files, bytes: generated_bytes, overrides: replaced.len() });
     Ok(Generated { title, dir, sources })
 }
 
@@ -145,7 +145,7 @@ pub fn build(rom: &Path, options: &Options, events: &(dyn Fn(Event) + Sync)) -> 
         events(Event::Compiled { done, total });
         !stopped()
     };
-    events(Event::Note(format!("compiling {} files, {} at a time, the longest part", generated.sources.len(), compile::jobs())));
+    events(Event::Note(format!("compiling {} files, up to {} at a time, the longest part", generated.sources.len(), compile::jobs())));
     compile::compile(&generated.dir, &generated.sources, &library, &progress)?;
     events(Event::Built { library: library.clone(), took: start.elapsed() });
     if let Some(parts) = generated.title.mii_parts() {

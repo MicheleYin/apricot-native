@@ -109,11 +109,11 @@ pub fn compile(dir: &Path, sources: &[String], library: &Path, progress: Progres
     shared(&objects(dir, sources, progress)?, library)
 }
 
-/// what a compiler takes for a file of recompiled code, about, at most:
+/// what to budget for one compiler, allowing headroom over observed peaks:
 /// gcc 980 MiB over MK7's heaviest, clang on a phone 380 MiB over DKCR's
 /// code files and 640 MiB over its entries.
 fn compiler_kib(compiler: &str) -> usize {
-    if clang(compiler) { 512 * 1024 } else { 1280 * 1024 }
+    if clang(compiler) { 768 * 1024 } else { 1280 * 1024 }
 }
 
 /// the most files compiling at once in the last compile, and how many gave
@@ -121,9 +121,17 @@ fn compiler_kib(compiler: &str) -> usize {
 pub static MOST_AT_ONCE: AtomicUsize = AtomicUsize::new(0);
 pub static GAVE_WAY: AtomicUsize = AtomicUsize::new(0);
 
-/// memory short enough for the newest file compiling to give way, before a
-/// PC without room for them all swaps itself to a standstill.
-const SHORT_KIB: usize = 512 * 1024;
+/// leave memory for Android and other apps instead of giving it all to clang.
+const MEMORY_RESERVE_KIB: usize = 1536 * 1024;
+
+fn memory_budget_allows(available_kib: usize, jobs: usize, per_file_kib: usize) -> bool {
+    available_kib >= MEMORY_RESERVE_KIB.saturating_add(per_file_kib.saturating_mul(jobs))
+}
+
+fn jobs_with_memory_limit(max_jobs: usize, available_kib: usize, per_file_kib: usize) -> usize {
+    let memory_jobs = available_kib.saturating_sub(MEMORY_RESERVE_KIB) / per_file_kib;
+    max_jobs.min(memory_jobs.max(1)).max(1)
+}
 
 /// the memory there is room for in, where Linux says.
 #[cfg(not(windows))]
@@ -158,13 +166,15 @@ fn available_kib() -> Option<usize> {
 /// how many files compile at once to begin with: one a core, as many as
 /// memory has room for, Docker on Windows giving its VM half the PC's.
 pub fn jobs() -> usize {
-    // a phone sets RECOMP_JOBS from its check, a slow core half a job
-    if let Some(jobs) = std::env::var("RECOMP_JOBS").ok().and_then(|jobs| jobs.parse().ok()).filter(|&jobs: &usize| jobs > 0) {
-        return jobs;
-    }
-    let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
+    // a phone sets RECOMP_JOBS from its check; it is a ceiling, not a way
+    // around the memory budget at the time compilation begins.
+    let max_jobs = std::env::var("RECOMP_JOBS")
+        .ok()
+        .and_then(|jobs| jobs.parse().ok())
+        .filter(|&jobs: &usize| jobs > 0)
+        .unwrap_or_else(|| std::thread::available_parallelism().map_or(4, |n| n.get()));
     let per_file = compiler_kib(&compiler());
-    available_kib().map_or(cores, |kib| cores.min((kib / per_file).max(1)))
+    available_kib().map_or(max_jobs, |kib| jobs_with_memory_limit(max_jobs, kib, per_file))
 }
 
 /// the compiler with what every file of dir is compiled with, and more
@@ -247,7 +257,12 @@ pub fn objects(dir: &Path, sources: &[String], progress: Progress) -> Result<Vec
                     let started = started.lock().unwrap();
                     started.len() > 1 && started.last() == Some(&mine)
                 };
-                if newest && available_kib().is_some_and(|kib| kib < SHORT_KIB) {
+                if newest
+                    && available_kib().is_some_and(|kib| {
+                        let running = started.lock().unwrap().len();
+                        !memory_budget_allows(kib, running, per_file)
+                    })
+                {
                     let _ = child.kill();
                     let _ = child.wait();
                     let _ = std::fs::remove_file(&said);
@@ -288,7 +303,9 @@ pub fn objects(dir: &Path, sources: &[String], progress: Progress) -> Result<Vec
                     if stopped.load(Ordering::Relaxed) || left.is_empty() && *running == 0 {
                         return;
                     }
-                    if !left.is_empty() && *running < *limit && (*running == 0 || available_kib().is_none_or(|kib| kib >= per_file)) {
+                    let room = *running == 0
+                        || available_kib().is_none_or(|kib| memory_budget_allows(kib, *running + 1, per_file));
+                    if !left.is_empty() && *running < *limit && room {
                         *running += 1;
                         MOST_AT_ONCE.fetch_max(*running, Ordering::Relaxed);
                         break left.pop_front().unwrap();
@@ -486,6 +503,16 @@ pub fn archive(objects: &[PathBuf], library: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn compiler_jobs_leave_memory_for_the_system() {
+        let per_file = 768 * 1024;
+        assert_eq!(jobs_with_memory_limit(6, MEMORY_RESERVE_KIB + per_file * 4, per_file), 4);
+        assert_eq!(jobs_with_memory_limit(6, MEMORY_RESERVE_KIB + per_file * 2, per_file), 2);
+        assert_eq!(jobs_with_memory_limit(6, MEMORY_RESERVE_KIB, per_file), 1);
+        assert!(memory_budget_allows(MEMORY_RESERVE_KIB + per_file * 3, 3, per_file));
+        assert!(!memory_budget_allows(MEMORY_RESERVE_KIB + per_file * 3 - 1, 3, per_file));
+    }
 
     #[test]
     fn a_branch_out_of_reach_goes_over_a_plain_one() {

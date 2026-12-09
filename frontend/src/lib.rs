@@ -45,6 +45,20 @@ use zakuro_core::services::hid::{parse_input_script, scripted_input, InputState,
 use zakuro_core::{loader, Config, FrameOutcome, System};
 use zakuro_gpu::Overlay;
 
+pub use zakuro_core::camera::Camera as HostCamera;
+pub use zakuro_core::camera::Frame as HostCameraFrame;
+pub use zakuro_core::microphone::Microphone as HostMicrophone;
+
+/// host-provided Amiibo tag updates; the inner option distinguishes removal
+/// from the absence of an update.
+pub trait HostNfc: Send {
+    fn take_tag_update(&mut self) -> Option<Option<Vec<u8>>>;
+}
+
+pub fn validate_amiibo_file(bytes: &[u8]) -> bool {
+    zakuro_core::services::nfc::validate_amiibo(bytes)
+}
+
 use crate::font::{Canvas, Font};
 use crate::input::{Pad, B, FN, L1, L2, L3, R1, R2, R3, SELECT, START};
 use crate::menu::{Action, Menu, Status};
@@ -141,12 +155,21 @@ fn apply_options(
     game: &GameSettings,
     profile: &Profile,
     base: &str,
-    global_advanced: &Option<Advanced>,
+    settings: &Settings,
 ) {
     let mut rules = vec![base.to_owned()];
     let mut full_rate = false;
     for option in &profile.options {
-        let on = game.options.get(&option.name).copied().unwrap_or(option.default);
+        let global_option = profile
+            .title_id
+            .map(|title_id| profile::option_key(title_id, &option.name))
+            .and_then(|key| settings.profile_options.get(&key).copied());
+        let on = game
+            .options
+            .get(&option.name)
+            .copied()
+            .or(global_option)
+            .unwrap_or(option.default);
         if !on {
             rules.extend(option.drops_when_off.iter().cloned());
         }
@@ -154,7 +177,7 @@ fn apply_options(
     }
     zakuro_gpu::set_drops(&rules.join(","));
     system.set_bottom_full_rate(full_rate);
-    let advanced = Advanced::of(game, profile, global_advanced);
+    let advanced = Advanced::of(game, profile, &settings.advanced);
     system.set_skip_bottom(advanced.skip_bottom);
     system.set_skip_right_eye(advanced.skip_right_eye);
 }
@@ -190,39 +213,124 @@ fn reload_pause_settings(
     game_path: &std::path::Path,
     settings: &mut Settings,
     game: &mut GameSettings,
+    global_settings: &mut Settings,
 ) {
     let reloaded: Settings = settings::load(settings_path);
+    *global_settings = reloaded.clone();
     let reloaded_game: GameSettings = settings::load(game_path);
     *settings = reloaded;
-    (settings.layout, settings.swapped) = (
-        reloaded_game.layout.unwrap_or(settings.layout),
-        reloaded_game.swapped.unwrap_or(settings.swapped),
-    );
-    settings.frame_cap = reloaded_game.frame_cap.unwrap_or(settings.frame_cap);
     *game = reloaded_game;
+    apply_game_settings(settings, game);
 }
 
-fn save_settings(settings_path: &std::path::Path, settings: &Settings, global_controls: (Layout, bool, u32)) {
+fn apply_game_settings(settings: &mut Settings, game: &GameSettings) {
+    settings.layout = game.layout.unwrap_or(settings.layout);
+    settings.swapped = game.swapped.unwrap_or(settings.swapped);
+    settings.aspect = game.aspect.unwrap_or(settings.aspect);
+    settings.resolution = game.resolution.unwrap_or(settings.resolution);
+    settings.smooth = game.smooth.unwrap_or(settings.smooth);
+    settings.interpolate_to = game.interpolate_to.unwrap_or(settings.interpolate_to);
+    settings.show_performance = game.show_performance.unwrap_or(settings.show_performance);
+    settings.show_building = game.show_building.unwrap_or(settings.show_building);
+    settings.show_saving = game.show_saving.unwrap_or(settings.show_saving);
+    settings.frame_cap = game.frame_cap.unwrap_or(settings.frame_cap);
+    settings.power = game.power.unwrap_or(settings.power);
+    settings.touch_speed = game.touch_speed.unwrap_or(settings.touch_speed);
+    settings.cursor = game.cursor.unwrap_or(settings.cursor);
+    settings.buttons = game.buttons_layout.unwrap_or(settings.buttons);
+    settings.left_stick = game.left_stick.unwrap_or(settings.left_stick);
+    settings.dpad = game.dpad.unwrap_or(settings.dpad);
+}
+
+fn save_settings(
+    settings_path: &std::path::Path,
+    settings: &Settings,
+    global_settings: &Settings,
+) {
     let mut global = settings.clone();
-    (global.layout, global.swapped, global.frame_cap) = global_controls;
+    global.layout = global_settings.layout;
+    global.swapped = global_settings.swapped;
+    global.aspect = global_settings.aspect;
+    global.resolution = global_settings.resolution;
+    global.smooth = global_settings.smooth;
+    global.interpolate_to = global_settings.interpolate_to;
+    global.show_performance = global_settings.show_performance;
+    global.show_building = global_settings.show_building;
+    global.show_saving = global_settings.show_saving;
+    global.frame_cap = global_settings.frame_cap;
+    global.power = global_settings.power;
+    global.touch_speed = global_settings.touch_speed;
+    global.cursor = global_settings.cursor;
+    global.buttons = global_settings.buttons;
+    global.left_stick = global_settings.left_stick;
+    global.dpad = global_settings.dpad;
     settings::save(settings_path, &global);
 }
 
-fn save_game_controls(game: &mut GameSettings, settings: &Settings, initial: (Layout, bool, u32)) {
-    if game.layout.is_some() || settings.layout != initial.0 {
+fn save_game_controls(game: &mut GameSettings, settings: &Settings, global: &Settings) {
+    if game.layout.is_some() || settings.layout != global.layout {
         game.layout = Some(settings.layout);
     }
-    if game.swapped.is_some() || settings.swapped != initial.1 {
+    if game.swapped.is_some() || settings.swapped != global.swapped {
         game.swapped = Some(settings.swapped);
     }
-    if game.frame_cap.is_some() || settings.frame_cap != initial.2 {
+    if game.aspect.is_some() || settings.aspect != global.aspect {
+        game.aspect = Some(settings.aspect);
+    }
+    if game.resolution.is_some() || settings.resolution != global.resolution {
+        game.resolution = Some(settings.resolution);
+    }
+    if game.smooth.is_some() || settings.smooth != global.smooth {
+        game.smooth = Some(settings.smooth);
+    }
+    if game.interpolate_to.is_some() || settings.interpolate_to != global.interpolate_to {
+        game.interpolate_to = Some(settings.interpolate_to);
+    }
+    if game.show_performance.is_some() || settings.show_performance != global.show_performance {
+        game.show_performance = Some(settings.show_performance);
+    }
+    if game.show_building.is_some() || settings.show_building != global.show_building {
+        game.show_building = Some(settings.show_building);
+    }
+    if game.show_saving.is_some() || settings.show_saving != global.show_saving {
+        game.show_saving = Some(settings.show_saving);
+    }
+    if game.frame_cap.is_some() || settings.frame_cap != global.frame_cap {
         game.frame_cap = Some(settings.frame_cap);
+    }
+    if game.power.is_some() || settings.power != global.power {
+        game.power = Some(settings.power);
+    }
+    if game.touch_speed.is_some() || settings.touch_speed != global.touch_speed {
+        game.touch_speed = Some(settings.touch_speed);
+    }
+    if game.cursor.is_some() || settings.cursor != global.cursor {
+        game.cursor = Some(settings.cursor);
+    }
+    if game.buttons_layout.is_some() || settings.buttons != global.buttons {
+        game.buttons_layout = Some(settings.buttons);
+    }
+    if game.left_stick.is_some() || settings.left_stick != global.left_stick {
+        game.left_stick = Some(settings.left_stick);
+    }
+    if game.dpad.is_some() || settings.dpad != global.dpad {
+        game.dpad = Some(settings.dpad);
     }
 }
 
 /// runs the frontend with the program's arguments, the ROM first, or
 /// --probe, the ROM and frames. Ends the process when the game is done.
-pub fn run(mut args: Vec<String>) {
+pub fn run(args: Vec<String>) {
+    run_with_media(args, None, None, None);
+}
+
+/// runs with optional host camera, microphone, and NFC sources installed in the core.
+pub fn run_with_media(
+    mut args: Vec<String>,
+    camera: Option<Box<dyn HostCamera>>,
+    microphone: Option<Box<dyn HostMicrophone>>,
+    mut nfc: Option<Box<dyn HostNfc>>,
+) {
     let probing = args.first().is_some_and(|arg| arg == "--probe");
     if probing {
         args.remove(0);
@@ -256,25 +364,31 @@ pub fn run(mut args: Vec<String>) {
     let data = PathBuf::from(std::env::var_os("ZAKURO_DATA").unwrap_or_else(|| ".".into()));
     let game_path = data.join("settings.toml");
     let mut game: GameSettings = settings::load(&game_path);
+    let settings_path = settings::config_dir().join("settings.toml");
+    let mut settings: Settings = settings::load(&settings_path);
+    let mut global_settings = settings.clone();
     // a game made only for Europe or Australia starts on a console of its own region
-    let default_region = if game.region.is_none() && loader::region_lockout(&path).is_some_and(|regions| regions & 2 == 0 && regions & 0xC != 0) {
+    let default_region = if game.region.is_none()
+        && settings.region.is_none()
+        && loader::region_lockout(&path).is_some_and(|regions| regions & 2 == 0 && regions & 0xC != 0)
+    {
         log::info!("a game for Europe, it starts on a European console");
         zakuro_core::services::cfg::REGION_EUROPE
     } else {
         zakuro_core::services::cfg::REGION_USA
     };
     let profile = profile::find(&profile::titles_dir(), title_id_of(&path)).unwrap_or_default();
-    let settings_path = settings::config_dir().join("settings.toml");
-    let mut settings: Settings = settings::load(&settings_path);
+    if !game.amiibo_enabled.unwrap_or(settings.amiibo_enabled) {
+        nfc = None;
+    }
     let advanced = Advanced::of(&game, &profile, &settings.advanced);
     advanced.export();
-    let global_controls = (settings.layout, settings.swapped, settings.frame_cap);
     // the old default, which games put in every name field
     if settings.name == "Zakuro" {
         settings.name = "Player".into();
     }
-    // the layout this game was left in, over the one used last
-    (settings.layout, settings.swapped) = (game.layout.unwrap_or(settings.layout), game.swapped.unwrap_or(settings.swapped));
+    // Apply this game's overrides over the global settings snapshot.
+    apply_game_settings(&mut settings, &game);
     // Azahar-style secondary display: when dual is on and this game has no
     // explicit swap, Top/Bottom pick which 3DS screen sits on the companion.
     if game.swapped.is_none() {
@@ -284,8 +398,6 @@ pub fn run(mut args: Vec<String>) {
             settings::SecondaryDisplay::Off => {}
         }
     }
-    settings.frame_cap = game.frame_cap.unwrap_or(settings.frame_cap);
-    let initial_game_controls = (settings.layout, settings.swapped, settings.frame_cap);
     // the menu's rotation over ZAKURO_PANEL_ROTATE, before the panel starts
     let rotate = match settings.rotation {
         Rotation::Auto => None,
@@ -301,8 +413,11 @@ pub fn run(mut args: Vec<String>) {
         hardware_renderer: true,
         software_draws: !advanced.gpu_drawing,
         data_dir: Some(data.clone()),
-        language: game.language.unwrap_or(zakuro_core::services::cfg::LANGUAGE_ENGLISH),
-        region: game.region.unwrap_or(default_region),
+        language: game
+            .language
+            .or(settings.language)
+            .unwrap_or(zakuro_core::services::cfg::LANGUAGE_ENGLISH),
+        region: game.region.or(settings.region).unwrap_or(default_region),
         user_name: settings.name.clone(),
         new3ds: advanced.new3ds,
         // ZAKURO_RESOLUTION=2.5 over the menu's, for trying one
@@ -318,6 +433,19 @@ pub fn run(mut args: Vec<String>) {
             eprintln!("failed to load {path}: {error}");
             std::process::exit(1);
         }
+    };
+    system.camera = if game.camera_enabled.unwrap_or(settings.camera_enabled) {
+        camera
+    } else {
+        None
+    };
+    system.microphone = if game
+        .microphone_enabled
+        .unwrap_or(settings.microphone_enabled)
+    {
+        microphone
+    } else {
+        None
     };
 
     // a Citra or Azahar texture pack in the game's data folder, what the pack
@@ -335,7 +463,7 @@ pub fn run(mut args: Vec<String>) {
     let title = if profile.name.is_empty() { format!("{title_id:016X}") } else { profile.name.clone() };
     log::info!("Apricot Native {}, {title}, {} options", env!("CARGO_PKG_VERSION"), profile.options.len());
     let base_drops = std::env::var("ZAKURO_DROP_DRAWS").unwrap_or_default();
-    apply_options(&mut system, &game, &profile, &base_drops, &settings.advanced);
+    apply_options(&mut system, &game, &profile, &base_drops, &settings);
     let mut probe = probing.then(|| probe::Probe::new(title_id, args.get(1).and_then(|frames| frames.parse().ok()).unwrap_or(3600)));
     if probe.is_none() {
         apply_power(settings.power);
@@ -548,7 +676,7 @@ pub fn run(mut args: Vec<String>) {
                         if button == 1 {
                             system.config.user_name = text.clone();
                             settings.name = text;
-                            save_settings(&settings_path, &settings, global_controls);
+                            save_settings(&settings_path, &settings, &global_settings);
                         }
                         (naming, menu_drawn) = (false, false);
                     } else {
@@ -607,6 +735,7 @@ pub fn run(mut args: Vec<String>) {
                                     &game_path,
                                     &mut settings,
                                     &mut game,
+                                    &mut global_settings,
                                 );
                                 break;
                             }
@@ -616,12 +745,13 @@ pub fn run(mut args: Vec<String>) {
                                     &game_path,
                                     &mut settings,
                                     &mut game,
+                                    &mut global_settings,
                                 );
                                 exit_code = RESET;
                                 break;
                             }
                             "edit_controls" => {
-                                save_settings(&settings_path, &settings, global_controls);
+                                save_settings(&settings_path, &settings, &global_settings);
                                 (overlay, status) = (None, None);
                                 controls.start_editing();
                                 continue;
@@ -632,23 +762,24 @@ pub fn run(mut args: Vec<String>) {
                                     &game_path,
                                     &mut settings,
                                     &mut game,
+                                    &mut global_settings,
                                 );
-                                apply_options(&mut system, &game, &profile, &base_drops, &settings.advanced);
+                                apply_options(&mut system, &game, &profile, &base_drops, &settings);
                                 let advanced = Advanced::of(&game, &profile, &settings.advanced);
                                 (most_skipped, shown_only) = (
                                     fixed_skip.unwrap_or(advanced.frame_skip),
                                     advanced.shown_only,
                                 );
                                 apply_power(settings.power);
-                                save_settings(&settings_path, &settings, global_controls);
-                                save_game_controls(&mut game, &settings, initial_game_controls);
+                                save_settings(&settings_path, &settings, &global_settings);
+                                save_game_controls(&mut game, &settings, &global_settings);
                                 settings::save(&game_path, &game);
                                 (overlay, status, next) = (None, None, Instant::now());
                                 continue;
                             }
                             _ => {
-                                save_settings(&settings_path, &settings, global_controls);
-                                save_game_controls(&mut game, &settings, initial_game_controls);
+                                save_settings(&settings_path, &settings, &global_settings);
+                                save_game_controls(&mut game, &settings, &global_settings);
                                 settings::save(&game_path, &game);
                                 (overlay, status, next) = (None, None, Instant::now());
                                 continue;
@@ -679,15 +810,15 @@ pub fn run(mut args: Vec<String>) {
                 Action::None => {}
                 Action::Redraw => menu_drawn = false,
                 Action::Changed => {
-                    apply_options(&mut system, &game, &profile, &base_drops, &settings.advanced);
+                    apply_options(&mut system, &game, &profile, &base_drops, &settings);
                     let advanced = Advanced::of(&game, &profile, &settings.advanced);
                     (most_skipped, shown_only) = (fixed_skip.unwrap_or(advanced.frame_skip), advanced.shown_only);
                     apply_power(settings.power);
                     menu_drawn = false;
                 }
                 Action::Resume => {
-                    save_settings(&settings_path, &settings, global_controls);
-                    save_game_controls(&mut game, &settings, initial_game_controls);
+                    save_settings(&settings_path, &settings, &global_settings);
+                    save_game_controls(&mut game, &settings, &global_settings);
                     settings::save(&game_path, &game);
                     (overlay, status, next) = (None, None, Instant::now());
                 }
@@ -696,7 +827,7 @@ pub fn run(mut args: Vec<String>) {
                     break;
                 }
                 Action::EditControls => {
-                    save_settings(&settings_path, &settings, global_controls);
+                    save_settings(&settings_path, &settings, &global_settings);
                     (overlay, status) = (None, None);
                     controls.start_editing();
                     continue;
@@ -714,7 +845,7 @@ pub fn run(mut args: Vec<String>) {
                         if button == request.buttons.len().saturating_sub(1) {
                             system.config.user_name = text.clone();
                             settings.name = text;
-                            save_settings(&settings_path, &settings, global_controls);
+                            save_settings(&settings_path, &settings, &global_settings);
                         }
                         menu_drawn = false;
                         continue;
@@ -753,7 +884,8 @@ pub fn run(mut args: Vec<String>) {
         // the right stick as the C-stick, L2 and R2 as ZL and ZR, which
         // leaves tilting and touching to the cursor's way; the touch
         // controls' C-stick, ZL and ZR always are
-        let c_stick = settings.right_stick == RightStick::CStick || on_screen.is_some();
+        let right_stick = game.right_stick.unwrap_or(settings.right_stick);
+        let c_stick = right_stick == RightStick::CStick || on_screen.is_some();
         let reversed = |reverse: bool| if reverse { -1.0 } else { 1.0 };
         let tilt = if keys.contains(&L2) && !c_stick {
             (input::stick(axes[3]) * reversed(settings.reverse_tilt_x), input::stick(axes[4]) * reversed(settings.reverse_tilt_y))
@@ -779,11 +911,18 @@ pub fn run(mut args: Vec<String>) {
         }
         // R3 switches the right stick between the touch cursor and the C-stick
         if !hotkey && keys.contains(&R3) && !held.contains(&R3) {
-            let (right_stick, said) = match settings.right_stick {
+            let (right_stick, said) = match right_stick {
                 RightStick::Cursor => (RightStick::CStick, crate::copy::get("overlay.note.cstick").unwrap()),
                 RightStick::CStick => (RightStick::Cursor, crate::copy::get("overlay.note.cursor").unwrap()),
             };
-            (settings.right_stick, note) = (right_stick, Some((said, Instant::now())));
+            if game.right_stick.is_some() {
+                game.right_stick = Some(right_stick);
+                settings::save(&game_path, &game);
+            } else {
+                settings.right_stick = right_stick;
+                save_settings(&settings_path, &settings, &global_settings);
+            }
+            note = Some((said, Instant::now()));
         }
         held = keys.clone();
 
@@ -803,11 +942,10 @@ pub fn run(mut args: Vec<String>) {
         let unshown = shown_only && as_played && settings.interpolate_to == 0 && frame_number + 1 < presented + (60.0 / cap).ceil() as u64;
         system.skip_frames(skip, unshown, most_skipped);
         let (mut buttons, circle_x, circle_y) = if hotkey { (Default::default(), 0.0, 0.0) } else { input::controls(&keys, &axes, &settings, &game.buttons) };
-        let (c_stick_x, c_stick_y) = if c_stick && !hotkey { (input::stick(axes[3]), -input::stick(axes[4])) } else { (0.0, 0.0) };
-        if c_stick && !hotkey {
-            buttons.set(PadState::ZL, keys.contains(&L2));
-            buttons.set(PadState::ZR, keys.contains(&R2));
+        if !c_stick {
+            buttons.remove(PadState::ZL | PadState::ZR);
         }
+        let (c_stick_x, c_stick_y) = if c_stick && !hotkey { (input::stick(axes[3]), -input::stick(axes[4])) } else { (0.0, 0.0) };
         let step = input::cursor_step(settings.touch_speed);
         if c_stick || !keys.contains(&L2) {
             let (mut across, mut down) = if settings.dpad == Dpad::Touch { input::dpad(&keys) } else { (0.0, 0.0) };
@@ -843,7 +981,17 @@ pub fn run(mut args: Vec<String>) {
         if probe.is_some() && script.is_empty() {
             system.set_input(InputState { buttons: probe::Probe::buttons(frame_number), ..Default::default() });
         } else if script.is_empty() {
-            system.set_input(InputState { buttons, circle_x, circle_y, c_stick_x, c_stick_y, touch: touching.then_some((cursor.0 as u16, cursor.1 as u16)), tilt, motion: motion.filter(|_| tilt == (0.0, 0.0)) });
+            let motion = if game.motion_enabled.unwrap_or(settings.motion_enabled) {
+                motion.filter(|_| tilt == (0.0, 0.0)).map(|(acceleration, rotation)| {
+                    let sensitivity = f32::from(
+                        game.gyro_sensitivity.unwrap_or(settings.gyro_sensitivity),
+                    ) / 100.0;
+                    (acceleration, rotation.map(|axis| axis * sensitivity))
+                })
+            } else {
+                None
+            };
+            system.set_input(InputState { buttons, circle_x, circle_y, c_stick_x, c_stick_y, touch: touching.then_some((cursor.0 as u16, cursor.1 as u16)), tilt, motion });
         } else {
             system.set_input(scripted_input(&script, frame_number));
         }
@@ -871,6 +1019,14 @@ pub fn run(mut args: Vec<String>) {
             }
         }
         frame_number += 1;
+
+        if let Some(host) = nfc.as_mut() {
+            while let Some(update) = host.take_tag_update() {
+                if let Err(error) = zakuro_core::services::nfc::set_tag(&mut system, update) {
+                    log::warn!("host NFC tag update was rejected: {error}");
+                }
+            }
+        }
 
         match system.run_frame() {
             FrameOutcome::Completed => {}
@@ -1049,10 +1205,16 @@ pub fn run(mut args: Vec<String>) {
     // data/settings.toml (and may update config/settings.toml). Prefer disk
     // over this process's copy so a Restart/Quit after in-game edits keeps them.
     if PAUSE_UI_HANDLER.get().is_some() {
-        reload_pause_settings(&settings_path, &game_path, &mut settings, &mut game);
+        reload_pause_settings(
+            &settings_path,
+            &game_path,
+            &mut settings,
+            &mut game,
+            &mut global_settings,
+        );
     }
-    save_settings(&settings_path, &settings, global_controls);
-    save_game_controls(&mut game, &settings, initial_game_controls);
+    save_settings(&settings_path, &settings, &global_settings);
+    save_game_controls(&mut game, &settings, &global_settings);
     settings::save(&game_path, &game);
     system.stop_gpu();
     if let Some(before) = BEFORE_EXIT.get() {

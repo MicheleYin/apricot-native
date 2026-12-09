@@ -3,20 +3,34 @@ package com.micheleyin.apricotnative;
 import android.app.NativeActivity;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
+import android.database.Cursor;
+import android.net.Uri;
+import android.nfc.NfcAdapter;
+import android.nfc.Tag;
+import android.nfc.tech.MifareUltralight;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.provider.OpenableColumns;
 import android.util.Log;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.widget.Toast;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * A game, in a process of its own: the NativeActivity libapricotnative.so runs,
@@ -24,9 +38,25 @@ import java.util.concurrent.TimeUnit;
  * comes in the "game" extra, which android_main reads.
  */
 public final class Game extends NativeActivity {
+    private static final int PICK_AMIIBO = 5104;
+    private static final int MAX_AMIIBO_BYTES = 1024;
     private static native void nativePadConnected(boolean connected);
     private static native void nativeControllerConfig(int panelPad, int quickKey);
     private static native void nativePanelComboReset();
+    private static native boolean nativeLoadAmiibo(byte[] bytes);
+    private static native void nativeRemoveAmiibo();
+    static native void nativeCameraFrame(int port, int width, int height, byte[] rgb);
+    static native void nativeCameraUnavailable(int port);
+    static native void nativeMicrophoneSamples(float[] samples);
+    private HostCapture hostCapture;
+    private NfcAdapter nfcAdapter;
+    private final AtomicBoolean physicalNfcSelected = new AtomicBoolean(false);
+    private final AtomicReference<String> activePhysicalTag = new AtomicReference<>();
+    private volatile boolean activityResumed;
+    private boolean readerModeActive;
+    private boolean amiiboEnabled;
+    private volatile String activeAmiiboLabel;
+    private final NfcAdapter.ReaderCallback nfcReader = this::onPhysicalTagDiscovered;
     private long playSegmentStarted;
     private long playSessionDuration;
 
@@ -50,6 +80,9 @@ public final class Game extends NativeActivity {
             Log.w("ApricotNative", "Could not record the active game", error);
         }
         super.onCreate(state);
+        loadAmiiboSetting();
+        nfcAdapter = NfcAdapter.getDefaultAdapter(this);
+        hostCapture = new HostCapture(this);
         hideBars();
         GameKeyboard.screen(this);
         InGameStats.screen(this);
@@ -87,6 +120,299 @@ public final class Game extends NativeActivity {
         return PauseMenu.present();
     }
 
+    public void setCameraCapture(int port, boolean on) {
+        if (hostCapture != null) hostCapture.setCameraCapture(port, on);
+    }
+
+    public void setMicrophoneCapture(boolean on) {
+        if (hostCapture != null) hostCapture.setMicrophoneCapture(on);
+    }
+
+    public boolean hasPhysicalNfc() {
+        return nfcAdapter != null;
+    }
+
+    public boolean amiiboEnabled() {
+        return amiiboEnabled;
+    }
+
+    String activeAmiiboLabel() {
+        return activeAmiiboLabel;
+    }
+
+    private void setActiveAmiiboLabel(String label) {
+        activeAmiiboLabel = label;
+        runOnUiThread(() -> PauseMenu.amiiboStateChanged(this));
+    }
+
+    private void loadAmiiboSetting() {
+        String folder = getIntent().getStringExtra("game");
+        if (folder == null) return;
+        try {
+            String encoded = GameSettingsBridge.snapshot(folder, getFilesDir().getAbsolutePath());
+            if (encoded == null) throw new IllegalStateException("Settings snapshot was unavailable.");
+            JSONArray rows = new JSONObject(encoded).getJSONArray("rows");
+            for (int i = 0; i < rows.length(); i++) {
+                JSONObject row = rows.getJSONObject(i);
+                if ("amiibo_enabled".equals(row.optString("id"))) {
+                    amiiboEnabled = "true".equals(row.optString("value"));
+                    return;
+                }
+            }
+            Log.w("ApricotNative", "Amiibo setting was missing; keeping Amiibo disabled.");
+        } catch (JSONException | RuntimeException | LinkageError error) {
+            Log.e("ApricotNative", "Could not read the Amiibo setting; keeping Amiibo disabled.", error);
+            amiiboEnabled = false;
+        }
+    }
+
+    public void pickAmiiboFile() {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("*/*")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivityForResult(pick, PICK_AMIIBO);
+        } catch (android.content.ActivityNotFoundException error) {
+            Popups.warning(this, "No file picker is available.", "amiibo-picker");
+        }
+    }
+
+    public boolean usePhysicalNfc() {
+        if (nfcAdapter == null) return false;
+        if (!nfcAdapter.isEnabled()) {
+            Toast.makeText(this, "Turn on NFC in Android settings first.", Toast.LENGTH_LONG).show();
+            return false;
+        }
+        nativeRemoveAmiibo();
+        setActiveAmiiboLabel(null);
+        physicalNfcSelected.set(true);
+        updateNfcReaderMode();
+        if (!readerModeActive) {
+            physicalNfcSelected.set(false);
+            nativeRemoveAmiibo();
+            Toast.makeText(this, "Could not start the NFC reader.", Toast.LENGTH_LONG).show();
+            return false;
+        }
+        Toast.makeText(this, "Hold an Amiibo near the device's NFC reader.", Toast.LENGTH_SHORT).show();
+        return true;
+    }
+
+    public void stopAmiibo() {
+        physicalNfcSelected.set(false);
+        updateNfcReaderMode();
+        activePhysicalTag.set(null);
+        nativeRemoveAmiibo();
+        setActiveAmiiboLabel(null);
+    }
+
+    public boolean placeVirtualAmiibo(Amiibo3dsDb.Amiibo amiibo) {
+        if (!amiiboEnabled) {
+            Popups.warning(this, "Enable Amiibo support and restart this game first.",
+                    "amiibo-disabled");
+            return false;
+        }
+
+        final byte[] bytes;
+        try {
+            bytes = AmiiboVirtualTag.forCatalogEntry(amiibo);
+        } catch (RuntimeException error) {
+            Log.e("ApricotNative", "Could not create the virtual Amiibo identity", error);
+            Popups.warning(this, "Could not create this virtual Amiibo.",
+                    "amiibo-catalog-invalid");
+            return false;
+        }
+
+        stopAmiibo();
+        if (!nativeLoadAmiibo(bytes)) {
+            Log.e("ApricotNative", "The virtual Amiibo identity was rejected by the host");
+            Popups.warning(this, "Could not activate this virtual Amiibo.",
+                    "amiibo-catalog-rejected");
+            return false;
+        }
+        setActiveAmiiboLabel(amiibo.name + " (virtual library)");
+        Toast.makeText(this, amiibo.name + " is ready as a virtual Amiibo. Resume to scan it.",
+                Toast.LENGTH_SHORT).show();
+        return true;
+    }
+
+    private void updateNfcReaderMode() {
+        if (nfcAdapter == null) return;
+        boolean enable = activityResumed && physicalNfcSelected.get() && nfcAdapter.isEnabled();
+        if (enable == readerModeActive) return;
+        if (enable) {
+            try {
+                nfcAdapter.enableReaderMode(this, nfcReader,
+                        NfcAdapter.FLAG_READER_NFC_A
+                                | NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK
+                                | NfcAdapter.FLAG_READER_NO_PLATFORM_SOUNDS,
+                        null);
+                readerModeActive = true;
+            } catch (SecurityException | IllegalStateException error) {
+                Log.e("ApricotNative", "Could not enable physical NFC reading", error);
+                physicalNfcSelected.set(false);
+            }
+        } else {
+            nfcAdapter.disableReaderMode(this);
+            readerModeActive = false;
+        }
+    }
+
+    private void onPhysicalTagDiscovered(Tag tag) {
+        if (!physicalNfcSelected.get() || !activityResumed) return;
+        String uid = hex(tag.getId());
+        if (!activePhysicalTag.compareAndSet(null, uid)) return;
+        new Thread(() -> readPhysicalAmiibo(tag, uid), "apricot-nfc-tag").start();
+    }
+
+    private void readPhysicalAmiibo(Tag tag, String uid) {
+        if (!physicalNfcSelected.get() || !activityResumed) {
+            activePhysicalTag.compareAndSet(uid, null);
+            return;
+        }
+        MifareUltralight technology = MifareUltralight.get(tag);
+        if (technology == null) {
+            activePhysicalTag.compareAndSet(uid, null);
+            return;
+        }
+
+        boolean loaded = false;
+        try {
+            technology.connect();
+            byte[] uidPages = technology.readPages(0);
+            byte[] amiiboIdPages = technology.readPages(20);
+            if (uidPages.length < 8 || amiiboIdPages.length < 12) {
+                Log.w("ApricotNative", "The NFC reader returned incomplete Amiibo identity pages");
+                return;
+            }
+            byte[] bytes = new byte[540];
+            System.arraycopy(uidPages, 0, bytes, 0, 8);
+            System.arraycopy(amiiboIdPages, 4, bytes, 0x54, 8);
+            if (!physicalNfcSelected.get() || !activityResumed) return;
+            if (!nativeLoadAmiibo(bytes)) {
+                Log.w("ApricotNative", "The NFC tag is not a supported Amiibo");
+                return;
+            }
+            loaded = true;
+            String name = catalogAmiiboName(bytes);
+            setActiveAmiiboLabel(name == null ? "Physical NFC Amiibo"
+                    : name + " (physical NFC)");
+            while (physicalNfcSelected.get() && activityResumed && uid.equals(activePhysicalTag.get())) {
+                technology.readPages(0);
+                Thread.sleep(500);
+            }
+        } catch (IOException error) {
+            if (loaded) Log.i("ApricotNative", "Physical Amiibo left the NFC reader range");
+            else Log.w("ApricotNative", "Could not read the physical Amiibo", error);
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+        } catch (SecurityException | IllegalStateException error) {
+            Log.w("ApricotNative", "Could not read the physical Amiibo", error);
+        } finally {
+            try {
+                technology.close();
+            } catch (IOException error) {
+                Log.w("ApricotNative", "Could not close the NFC tag", error);
+            }
+            if (activePhysicalTag.compareAndSet(uid, null) && loaded) {
+                nativeRemoveAmiibo();
+                setActiveAmiiboLabel(null);
+            }
+        }
+    }
+
+    private static String hex(byte[] bytes) {
+        return hex(bytes, 0, bytes.length);
+    }
+
+    private static String hex(byte[] bytes, int start, int end) {
+        StringBuilder text = new StringBuilder((end - start) * 2);
+        for (int i = start; i < end; i++) {
+            text.append(String.format(java.util.Locale.ROOT, "%02x", bytes[i] & 0xff));
+        }
+        return text.toString();
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != PICK_AMIIBO || result != RESULT_OK || data == null) return;
+        Uri uri = data.getData();
+        if (uri == null) return;
+        new Thread(() -> {
+            byte[] bytes;
+            try (InputStream input = getContentResolver().openInputStream(uri)) {
+                if (input == null) throw new IOException("The Amiibo file could not be opened.");
+                ByteArrayOutputStream output = new ByteArrayOutputStream();
+                byte[] chunk = new byte[512];
+                for (int count; (count = input.read(chunk)) != -1; ) {
+                    if (output.size() + count > MAX_AMIIBO_BYTES) {
+                        throw new IOException("Amiibo dumps must be 1024 bytes or smaller.");
+                    }
+                    output.write(chunk, 0, count);
+                }
+                bytes = output.toByteArray();
+            } catch (IOException | SecurityException error) {
+                String message = error.getMessage() == null
+                        ? "Could not read the selected Amiibo file." : error.getMessage();
+                runOnUiThread(() -> Popups.warning(this, message,
+                        "amiibo-read-error"));
+                return;
+            }
+            String dumpName = amiiboDumpName(uri);
+            String knownName = catalogAmiiboName(bytes);
+            runOnUiThread(() -> {
+                stopAmiibo();
+                if (nativeLoadAmiibo(bytes)) {
+                    setActiveAmiiboLabel((knownName == null ? dumpName : knownName) + " (dump)");
+                    Toast.makeText(this, "Simulated Amiibo loaded. Resume to scan it.",
+                            Toast.LENGTH_SHORT).show();
+                } else {
+                    Popups.warning(this, "That file is not a supported Amiibo dump.",
+                            "amiibo-invalid");
+                }
+            });
+        }, "apricot-amiibo-file").start();
+    }
+
+    private String amiiboDumpName(Uri uri) {
+        try (Cursor cursor = getContentResolver().query(uri,
+                new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (column >= 0) {
+                    String name = cursor.getString(column);
+                    if (name != null && !name.trim().isEmpty()) return name;
+                }
+            }
+        } catch (IllegalArgumentException | SecurityException | IllegalStateException error) {
+            Log.w("ApricotNative", "Could not read the Amiibo dump filename", error);
+        }
+        return "Amiibo dump";
+    }
+
+    private String catalogAmiiboName(byte[] bytes) {
+        if (bytes.length < 0x5C) return null;
+        try {
+            Amiibo3dsDb.Amiibo amiibo =
+                    PauseMenu.amiiboDatabase(this).byId(hex(bytes, 0x54, 0x5C));
+            return amiibo == null ? null : amiibo.name;
+        } catch (IOException | RuntimeException error) {
+            Log.w("ApricotNative", "Could not identify the loaded Amiibo", error);
+            return null;
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (hostCapture != null) {
+            hostCapture.permissionResult(requestCode, grantResults.length > 0
+                    && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED);
+        }
+    }
+
     @Override
     protected void onStart() {
         super.onStart();
@@ -97,11 +423,20 @@ public final class Game extends NativeActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        activityResumed = true;
+        updateNfcReaderMode();
+        if (hostCapture != null) hostCapture.resume();
         playSegmentStarted = SystemClock.elapsedRealtime();
     }
 
     @Override
     protected void onPause() {
+        activityResumed = false;
+        updateNfcReaderMode();
+        if (activePhysicalTag.getAndSet(null) != null) {
+            nativeRemoveAmiibo();
+            setActiveAmiiboLabel(null);
+        }
         if (playSegmentStarted > 0) {
             long duration = Math.max(0, SystemClock.elapsedRealtime() - playSegmentStarted);
             playSessionDuration = Long.MAX_VALUE - playSessionDuration < duration
@@ -118,6 +453,7 @@ public final class Game extends NativeActivity {
             }
             playSegmentStarted = 0;
         }
+        if (hostCapture != null) hostCapture.pause();
         super.onPause();
     }
 
@@ -133,6 +469,17 @@ public final class Game extends NativeActivity {
 
     @Override
     protected void onDestroy() {
+        physicalNfcSelected.set(false);
+        activityResumed = false;
+        updateNfcReaderMode();
+        if (activePhysicalTag.getAndSet(null) != null) {
+            nativeRemoveAmiibo();
+            setActiveAmiiboLabel(null);
+        }
+        if (hostCapture != null) {
+            hostCapture.close();
+            hostCapture = null;
+        }
         GameKeyboard.gone(this);
         InGameStats.gone(this);
         PauseMenu.gone(this);

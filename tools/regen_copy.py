@@ -21,13 +21,16 @@ JAVA = ROOT / "scripts" / "android" / "java" / "com" / "micheleyin" / "apricotna
 
 def parse_entries(source: str) -> list[tuple[str, str]]:
     block = source.split("const ENTRIES", 1)[1].split("];", 1)[0]
-    pairs = re.findall(
+    raw_pairs = re.findall(
         r'\(\s*\n\s*"([^"]+)",\s*\n\s*"((?:\\.|[^"\\])*)",\s*\n\s*\)',
         block,
     )
-    if not pairs:
+    if not raw_pairs:
         raise SystemExit("failed to parse ENTRIES from copy.rs")
-    return pairs
+    try:
+        return [(key, json.loads(f'"{help_text}"')) for key, help_text in raw_pairs]
+    except json.JSONDecodeError as error:
+        raise SystemExit(f"failed to decode a Rust copy string: {error}") from error
 
 
 def main() -> int:

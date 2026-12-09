@@ -28,6 +28,7 @@ final class GamePage {
     static final String AREA_PERFORMANCE = AREA_GRAPHICS;
     static final String AREA_PROFILE_OPTIONS = GameAreas3ds.OPTIONS;
     static final String AREA_CONTROLS = GameAreas3ds.CONTROLS;
+    static final String AREA_AMIIBO = GameAreas3ds.AMIIBO;
     static final String AREA_SAVES = GameAreas3ds.SAVES;
     static final String AREA_BUILD = GameAreas3ds.BUILD;
     static final String AREA_FILES = GameAreas3ds.FILES;
@@ -421,7 +422,7 @@ final class GamePage {
         watchAction(move.view, model.id, "move", callbacks);
         move.view.setEnabled(model.moveEnabled && model.settingsEnabled);
         pack.addView(move.view);
-        PocketUi.Setting pin = PocketUi.setting(context, "shortcut", "Pin shortcut",
+        PocketUi.Setting pin = PocketUi.setting(context, "add", "Pin shortcut",
                 view -> callbacks.onPinShortcut(model.id)).chevron(context)
                 .value("Add this game to the home screen");
         watchAction(pin.view, model.id, "pin", callbacks);
@@ -507,6 +508,8 @@ final class GamePage {
             pane.addView(content, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         } else {
+            // The outer page owns the gutters; area builders return padded pages themselves.
+            content.setPadding(0, 0, 0, 0);
             ScrollView scroll = new ScrollView(context);
             scroll.setFillViewport(true);
             scroll.setFocusable(false);
@@ -824,7 +827,7 @@ final class GamePage {
         content.addView(PocketUi.setting(context, "download", "Game update", null)
                 .value(model.contentGameUpdate).view,
                 PocketUi.gapTop(context, PocketUi.SPACE_2));
-        content.addView(PocketUi.setting(context, "package", "DLC", null)
+        content.addView(PocketUi.setting(context, "dlc", "DLC", null)
                 .value(model.contentDlc).view,
                 PocketUi.gapTop(context, PocketUi.SPACE_2));
         page.addView(content, PocketUi.gapTop(context, PocketUi.SPACE_2));
@@ -881,6 +884,7 @@ final class GamePage {
                         && (!(AREA_GRAPHICS.equals(area.id)
                                 || AREA_PROFILE_OPTIONS.equals(area.id)
                                 || AREA_CONTROLS.equals(area.id)
+                                || AREA_AMIIBO.equals(area.id)
                                 || AREA_ADVANCED.equals(area.id)) || model.settingsEnabled)));
         LinearLayout tile = new LinearLayout(context);
         tile.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
