@@ -421,7 +421,7 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "system.section_summary",
-        "Console name and aes_keys for .cia",
+        "Game language, region, console name, and aes_keys for .cia",
     ),
     (
         "app.section_summary",

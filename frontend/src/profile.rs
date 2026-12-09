@@ -9,6 +9,8 @@ use serde::Deserialize;
 #[derive(Debug, Default, Deserialize)]
 pub struct Profile {
     pub name: String,
+    #[serde(skip)]
+    pub title_id: Option<u64>,
     #[serde(default, rename = "option")]
     pub options: Vec<GameOption>,
     /// the advanced settings the game needs, until the player changes them.
@@ -55,10 +57,17 @@ pub fn find(titles: &Path, title_id: u64) -> Option<Profile> {
     let path = titles.join(format!("{title_id:016X}")).join("profile.toml");
     let text = std::fs::read_to_string(&path).ok()?;
     match toml::from_str(&text) {
-        Ok(profile) => Some(profile),
+        Ok(mut profile) => {
+            profile.title_id = Some(title_id);
+            Some(profile)
+        }
         Err(error) => {
             log::warn!("{} is not readable, {error}", path.display());
             None
         }
     }
+}
+
+pub fn option_key(title_id: u64, name: &str) -> String {
+    format!("{title_id:016X}:{name}")
 }

@@ -7,6 +7,9 @@ final class SettingsDefaults {
     static String forItem(PageModels.Item item) {
         String id = item.id;
         if (id.startsWith("advanced:")) return advanced(id.substring("advanced:".length()));
+        if (id.startsWith("button:")) return "General controller mapping";
+        if (id.startsWith("option:")) return "General profile default";
+        if (id.startsWith("profile_option:")) return "Title profile default";
         switch (id) {
             case "theme": return "Classic";
             case "library_view": return "Grid";
@@ -32,11 +35,14 @@ final class SettingsDefaults {
             case "left_stick": return "Circle pad";
             case "dpad": return "D-pad";
             case "right_stick": return "C-stick + ZL/ZR";
+            case "language": return "English, unless changed in General settings";
+            case "region": return "Automatic, unless changed in General settings";
             case "reverse_tilt_x":
             case "reverse_tilt_y": return "Off";
             case "camera_enabled":
             case "microphone_enabled":
             case "motion_enabled": return "On";
+            case "amiibo_enabled": return "Off";
             case "gyro_sensitivity": return "1.0x (100%)";
             case "touch-controls": return "Auto";
             case "panel-pad": return "Home / Back, or hold Select and Start";

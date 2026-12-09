@@ -273,7 +273,7 @@ fn set_advanced(advanced: &mut Advanced, name: &str, value: &str) -> bool {
     true
 }
 
-const ADVANCED: [(&str, &str, bool); 38] = [
+pub const ADVANCED: [(&str, &str, bool); 38] = [
     ("skip_bottom", "Bottom screen skipping", true),
     ("skip_right_eye", "Skip the right eye", true),
     ("frame_skip", "Frame skip", false),
@@ -667,16 +667,26 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
         "Russian",
         "Chinese (traditional)",
     ];
-    let language = game
+    let default_language = global
         .language
-        .unwrap_or(zakuro_core::services::cfg::LANGUAGE_ENGLISH) as usize;
+        .unwrap_or(zakuro_core::services::cfg::LANGUAGE_ENGLISH);
+    let language = game.language.unwrap_or(default_language) as usize;
     rows.push(row(
         "Profile",
         "language",
         "Game language",
         language_names.get(language).copied().unwrap_or("Unknown"),
         game.language.is_none(),
-        std::iter::once(choice("Default (English)", "default"))
+        std::iter::once(choice(
+            format!(
+                "Default ({})",
+                language_names
+                    .get(default_language as usize)
+                    .copied()
+                    .unwrap_or("English")
+            ),
+            "default",
+        ))
             .chain(
                 language_names
                     .iter()
@@ -694,20 +704,27 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
         "Korea",
         "Taiwan",
     ];
-    let region = game
-        .region
-        .unwrap_or(zakuro_core::services::cfg::REGION_USA) as usize;
+    let default_region = global.region;
+    let region = game.region.or(default_region).map(|region| region as usize);
     rows.push(row(
         "Profile",
         "region",
         "Game region",
-        if game.region.is_none() {
-            "Default"
-        } else {
-            region_names.get(region).copied().unwrap_or("Unknown")
-        },
+        region
+            .and_then(|region| region_names.get(region).copied())
+            .unwrap_or("Default"),
         game.region.is_none(),
-        std::iter::once(choice("Default", "default"))
+        std::iter::once(choice(
+            default_region
+                .map(|region| {
+                    format!(
+                        "Default ({})",
+                        region_names.get(region as usize).copied().unwrap_or("Unknown")
+                    )
+                })
+                .unwrap_or_else(|| "Default (Auto)".into()),
+            "default",
+        ))
             .chain(
                 region_names
                     .iter()
@@ -719,10 +736,15 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
 
     for option in &profile.options {
         let follows_default = !game.options.contains_key(&option.name);
+        let global_option = profile
+            .title_id
+            .map(|title_id| profile::option_key(title_id, &option.name))
+            .and_then(|key| global.profile_options.get(&key).copied());
         let enabled = game
             .options
             .get(&option.name)
             .copied()
+            .or(global_option)
             .unwrap_or(option.default);
         rows.push(row(
             "Profile options",
@@ -731,7 +753,7 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
             &option.values[enabled as usize],
             follows_default,
             vec![
-                choice("Default", "default"),
+                choice("Default (global)", "default"),
                 choice(&option.values[0], "false"),
                 choice(&option.values[1], "true"),
             ],
@@ -792,9 +814,14 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
     for (key, label, is_bool) in ADVANCED {
         let value = advanced_value(&advanced, key).expect("known advanced setting");
         let choices = if is_bool {
-            vec![choice("Off", "false"), choice("On", "true")]
+            vec![
+                choice("Default (global)", "default"),
+                choice("Off", "false"),
+                choice("On", "true"),
+            ]
         } else {
             vec![
+                choice("Default (global)", "default"),
                 choice("Off", "0"),
                 choice("Up to 1", "1"),
                 choice("Up to 2", "2"),
@@ -806,14 +833,14 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
             &format!("advanced:{key}"),
             label,
             value,
-            game.advanced.is_none(),
+            game.advanced.is_none() || game.advanced_defaults.contains(key),
             choices,
         ));
     }
 
     serde_json::to_string(&json!({
         "title": folder.file_name().unwrap_or_default().to_string_lossy(),
-        "advancedOverride": game.advanced.is_some(),
+        "advancedOverride": game.advanced.is_some() || !game.advanced_defaults.is_empty(),
         "rows": rows
     }))
     .map_err(|error| error.to_string())
@@ -939,7 +966,10 @@ pub fn set(folder: &Path, internal: &Path, id: &str, value: &str) -> Result<(), 
                 Some(region)
             };
         }
-        "advanced-reset" if value == "default" => game.advanced = None,
+        "advanced-reset" if value == "default" => {
+            game.advanced = None;
+            game.advanced_defaults.clear();
+        }
         _ if id.starts_with("option:") => {
             let name = &id["option:".len()..];
             if !profile.options.iter().any(|option| option.name == name) {
@@ -985,15 +1015,38 @@ pub fn set(folder: &Path, internal: &Path, id: &str, value: &str) -> Result<(), 
             }
         }
         _ if id.starts_with("advanced:") => {
+            let key = &id["advanced:".len()..];
+            if !ADVANCED.iter().any(|(candidate, _, _)| *candidate == key) {
+                return Err("unknown advanced setting or invalid value".into());
+            }
             if value == "default" {
-                game.advanced = None;
+                if game.advanced.is_some() {
+                    game.advanced_defaults.insert(key.to_owned());
+                    if ADVANCED
+                        .iter()
+                        .all(|(candidate, _, _)| game.advanced_defaults.contains(*candidate))
+                    {
+                        game.advanced = None;
+                        game.advanced_defaults.clear();
+                    }
+                } else {
+                    game.advanced_defaults.remove(key);
+                }
             } else {
-                let key = &id["advanced:".len()..];
                 let global: Settings = settings::load(&internal.join("config").join("settings.toml"));
+                let was_default = game.advanced.is_none();
                 let mut advanced = Advanced::of(&game, &profile, &global.advanced);
                 if !set_advanced(&mut advanced, key, value) {
                     return Err("unknown advanced setting or invalid value".into());
                 }
+                if was_default {
+                    for (candidate, _, _) in ADVANCED {
+                        if candidate != key {
+                            game.advanced_defaults.insert(candidate.to_owned());
+                        }
+                    }
+                }
+                game.advanced_defaults.remove(key);
                 game.advanced = Some(advanced);
             }
         }
@@ -1156,6 +1209,77 @@ fn set_global(internal: &Path, id: &str, value: &str) -> Result<(), String> {
                 _ => return Err("unknown right_stick".into()),
             };
         }
+        "language" => {
+            settings.language = if value == "default" {
+                None
+            } else {
+                let language = value.parse::<u8>().map_err(|_| "invalid language")?;
+                if language >= 12 {
+                    return Err("invalid language".into());
+                }
+                Some(language)
+            };
+        }
+        "region" => {
+            settings.region = if value == "default" {
+                None
+            } else {
+                let region = value.parse::<u8>().map_err(|_| "invalid region")?;
+                if region >= 7 {
+                    return Err("invalid region".into());
+                }
+                Some(region)
+            };
+        }
+        _ if id.starts_with("button:") => {
+            let name = &id["button:".len()..];
+            if !crate::input::MAPPED
+                .iter()
+                .any(|(mapped, ..)| *mapped == name)
+            {
+                return Err("unknown 3DS button".into());
+            }
+            if value == "default" {
+                settings.button_mapping.remove(name);
+            } else {
+                let key = match value {
+                    "A" => Key::A,
+                    "B" => Key::B,
+                    "X" => Key::X,
+                    "Y" => Key::Y,
+                    "L" => Key::L,
+                    "R" => Key::R,
+                    "L2" => Key::L2,
+                    "R2" => Key::R2,
+                    "Select" => Key::Select,
+                    "Start" => Key::Start,
+                    "Off" => Key::Off,
+                    _ => return Err("unknown handheld button".into()),
+                };
+                settings.button_mapping.insert(name.to_owned(), key);
+            }
+        }
+        _ if id.starts_with("profile_option:") => {
+            let (title_id, name) = id["profile_option:".len()..]
+                .split_once(':')
+                .ok_or("invalid profile option")?;
+            let title_id = u64::from_str_radix(title_id, 16)
+                .map_err(|_| "invalid profile option title ID")?;
+            let profile = profile::find(&internal.join("titles"), title_id)
+                .ok_or("unknown profile option")?;
+            if !profile.options.iter().any(|option| option.name == name) {
+                return Err("unknown profile option".into());
+            }
+            let key = profile::option_key(title_id, name);
+            if value == "default" {
+                settings.profile_options.remove(&key);
+            } else {
+                settings.profile_options.insert(
+                    key,
+                    value.parse::<bool>().map_err(|_| "invalid profile option")?,
+                );
+            }
+        }
         "camera_enabled" => {
             settings.camera_enabled = value
                 .parse::<bool>()
@@ -1219,7 +1343,7 @@ fn set_global(internal: &Path, id: &str, value: &str) -> Result<(), String> {
 
 /// Flattened global advanced values for the launcher Settings page
 /// (`advanced:<key>` → string), plus whether Settings has an explicit override.
-pub fn global_advanced_snapshot(internal: &Path) -> Result<String, String> {
+pub fn global_settings_snapshot(internal: &Path) -> Result<String, String> {
     let settings: Settings = settings::load(&internal.join("config").join("settings.toml"));
     let advanced = settings.advanced.clone().unwrap_or_default();
     let mut rows = serde_json::Map::new();
@@ -1230,7 +1354,84 @@ pub fn global_advanced_snapshot(internal: &Path) -> Result<String, String> {
             json!(advanced_value(&advanced, key).expect("known advanced setting")),
         );
     }
+    rows.insert(
+        "language".into(),
+        json!(settings.language.map(|value| value.to_string()).unwrap_or_else(|| "default".into())),
+    );
+    rows.insert(
+        "region".into(),
+        json!(settings.region.map(|value| value.to_string()).unwrap_or_else(|| "default".into())),
+    );
+    let mut buttons = serde_json::Map::new();
+    for (name, ..) in crate::input::MAPPED {
+        if let Some(value) = settings.button_mapping.get(name) {
+            buttons.insert(name.to_owned(), json!(format!("{value:?}")));
+        }
+    }
+    rows.insert("buttonMapping".into(), Value::Object(buttons));
+    rows.insert(
+        "profileOptions".into(),
+        Value::Array(global_profile_option_rows(internal, &settings)?),
+    );
     serde_json::to_string(&Value::Object(rows)).map_err(|error| error.to_string())
+}
+
+fn global_profile_option_rows(internal: &Path, settings: &Settings) -> Result<Vec<Value>, String> {
+    let titles = internal.join("titles");
+    let entries = match std::fs::read_dir(&titles) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error.to_string()),
+    };
+    let mut rows = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|error| error.to_string())?;
+        if !entry.file_type().map_err(|error| error.to_string())?.is_dir() {
+            continue;
+        }
+        let Some(title_id) = entry
+            .file_name()
+            .to_str()
+            .and_then(|name| u64::from_str_radix(name, 16).ok())
+        else {
+            continue;
+        };
+        let Some(profile) = profile::find(&titles, title_id) else {
+            continue;
+        };
+        for option in profile.options {
+            let key = profile::option_key(title_id, &option.name);
+            let value = settings
+                .profile_options
+                .get(&key)
+                .map(|enabled| enabled.to_string())
+                .unwrap_or_else(|| "default".into());
+            let default_label = format!(
+                "Default ({})",
+                option.values[if option.default { 1 } else { 0 }]
+            );
+            rows.push(json!({
+                "id": format!("profile_option:{key}"),
+                "gameTitle": profile.name.clone(),
+                "label": option.name,
+                "description": option.help,
+                "value": value,
+                "followsDefault": !settings.profile_options.contains_key(&key),
+                "choices": [
+                    {"label": default_label, "value": "default"},
+                    {"label": option.values[0], "value": "false"},
+                    {"label": option.values[1], "value": "true"}
+                ]
+            }));
+        }
+    }
+    rows.sort_by(|left, right| {
+        left["gameTitle"]
+            .as_str()
+            .cmp(&right["gameTitle"].as_str())
+            .then_with(|| left["label"].as_str().cmp(&right["label"].as_str()))
+    });
+    Ok(rows)
 }
 
 /// Removes only per-game settings; saves, shader data, the ROM and global config stay put.
@@ -1270,7 +1471,10 @@ pub fn reset_category(folder: &Path, category: &str) -> Result<(), String> {
             game.gyro_sensitivity = None;
         }
         "amiibo" => game.amiibo_enabled = None,
-        "advanced" => game.advanced = None,
+        "advanced" => {
+            game.advanced = None;
+            game.advanced_defaults.clear();
+        }
         _ => return Err(format!("unknown game settings category: {category}")),
     }
     let encoded = toml::to_string(&game).map_err(|error| error.to_string())?;
@@ -1444,7 +1648,7 @@ mod tests {
             "2",
         )
         .unwrap();
-        let encoded = global_advanced_snapshot(internal).unwrap();
+        let encoded = global_settings_snapshot(internal).unwrap();
         let global: Value = serde_json::from_str(&encoded).unwrap();
         assert_eq!(global["override"], true);
         assert_eq!(global["advanced:frame_skip"], "2");
@@ -1485,12 +1689,154 @@ mod tests {
         assert_eq!(frame_skip["followsDefault"], true);
 
         set(&folder, internal, "global:advanced-reset", "default").unwrap();
-        let cleared = global_advanced_snapshot(internal).unwrap();
+        let cleared = global_settings_snapshot(internal).unwrap();
         let global: Value = serde_json::from_str(&cleared).unwrap();
         assert_eq!(global["override"], false);
         let profile_again: Value =
             serde_json::from_str(&snapshot(&folder, internal).unwrap()).unwrap();
         let frame_skip = profile_again["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == "advanced:frame_skip")
+            .unwrap();
+        assert_eq!(frame_skip["value"], "1");
+        fixture.drop_fixture();
+    }
+
+    #[test]
+    fn language_region_and_button_mapping_inherit_general_defaults() {
+        let fixture = Fixture::new();
+        let folder = fixture.folder();
+        let internal = &fixture.0;
+        set(&folder, internal, "global:language", "2").unwrap();
+        set(&folder, internal, "global:region", "3").unwrap();
+        set(&folder, internal, "global:button:A", "B").unwrap();
+
+        let global: Value =
+            serde_json::from_str(&global_settings_snapshot(internal).unwrap()).unwrap();
+        assert_eq!(global["language"], "2");
+        assert_eq!(global["region"], "3");
+        assert_eq!(global["buttonMapping"]["A"], "B");
+
+        let read_row = |id: &str| {
+            let encoded = snapshot(&folder, internal).unwrap();
+            let snapshot: Value = serde_json::from_str(&encoded).unwrap();
+            snapshot["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["id"] == id)
+                .unwrap()
+                .clone()
+        };
+        let language = read_row("language");
+        assert_eq!(language["value"], "French");
+        assert_eq!(language["followsDefault"], true);
+        assert_eq!(language["choices"][0]["value"], "default");
+        let region = read_row("region");
+        assert_eq!(region["value"], "Australia");
+        assert_eq!(region["followsDefault"], true);
+        let button = read_row("button:A");
+        assert_eq!(button["value"], "B");
+        assert_eq!(button["followsDefault"], true);
+
+        set(&folder, internal, "language", "1").unwrap();
+        set(&folder, internal, "region", "0").unwrap();
+        set(&folder, internal, "button:A", "X").unwrap();
+        assert_eq!(read_row("language")["value"], "English");
+        assert_eq!(read_row("region")["value"], "Japan");
+        assert_eq!(read_row("button:A")["value"], "X");
+
+        set(&folder, internal, "language", "default").unwrap();
+        set(&folder, internal, "region", "default").unwrap();
+        set(&folder, internal, "button:A", "default").unwrap();
+        assert_eq!(read_row("language")["value"], "French");
+        assert_eq!(read_row("language")["followsDefault"], true);
+        assert_eq!(read_row("region")["value"], "Australia");
+        assert_eq!(read_row("button:A")["value"], "B");
+        assert_eq!(read_row("button:A")["followsDefault"], true);
+
+        fixture.drop_fixture();
+    }
+
+    #[test]
+    fn title_profile_options_use_general_defaults_then_allow_game_reset() {
+        let fixture = Fixture::new();
+        let folder = fixture.folder();
+        let internal = &fixture.0;
+        let global_id = "global:profile_option:0004000001234567:test_option";
+        set(&folder, internal, global_id, "false").unwrap();
+
+        let global: Value =
+            serde_json::from_str(&global_settings_snapshot(internal).unwrap()).unwrap();
+        let profile_option = global["profileOptions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == "profile_option:0004000001234567:test_option")
+            .unwrap();
+        assert_eq!(profile_option["value"], "false");
+        assert_eq!(profile_option["followsDefault"], false);
+        assert_eq!(profile_option["choices"][0]["value"], "default");
+
+        let read_game_option = || {
+            let encoded = snapshot(&folder, internal).unwrap();
+            let snapshot: Value = serde_json::from_str(&encoded).unwrap();
+            snapshot["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["id"] == "option:test_option")
+                .unwrap()
+                .clone()
+        };
+        assert_eq!(read_game_option()["value"], "Off");
+        assert_eq!(read_game_option()["followsDefault"], true);
+
+        set(&folder, internal, "option:test_option", "true").unwrap();
+        assert_eq!(read_game_option()["value"], "On");
+        assert_eq!(read_game_option()["followsDefault"], false);
+        set(&folder, internal, "option:test_option", "default").unwrap();
+        assert_eq!(read_game_option()["value"], "Off");
+        assert_eq!(read_game_option()["followsDefault"], true);
+
+        set(&folder, internal, global_id, "default").unwrap();
+        assert_eq!(read_game_option()["value"], "On");
+        fixture.drop_fixture();
+    }
+
+    #[test]
+    fn resetting_one_advanced_setting_preserves_other_game_overrides() {
+        let fixture = Fixture::new();
+        let folder = fixture.folder();
+        let internal = &fixture.0;
+        set(&folder, internal, "global:advanced:frame_skip", "2").unwrap();
+        set(&folder, internal, "global:advanced:fast", "false").unwrap();
+        set(&folder, internal, "advanced:frame_skip", "3").unwrap();
+        set(&folder, internal, "advanced:fast", "true").unwrap();
+
+        set(&folder, internal, "advanced:frame_skip", "default").unwrap();
+        let encoded = snapshot(&folder, internal).unwrap();
+        let snapshot: Value = serde_json::from_str(&encoded).unwrap();
+        let rows = snapshot["rows"].as_array().unwrap();
+        let frame_skip = rows
+            .iter()
+            .find(|row| row["id"] == "advanced:frame_skip")
+            .unwrap();
+        let fast = rows
+            .iter()
+            .find(|row| row["id"] == "advanced:fast")
+            .unwrap();
+        assert_eq!(frame_skip["value"], "2");
+        assert_eq!(frame_skip["followsDefault"], true);
+        assert_eq!(fast["value"], "true");
+        assert_eq!(fast["followsDefault"], false);
+
+        set(&folder, internal, "global:advanced:frame_skip", "1").unwrap();
+        let encoded = snapshot(&folder, internal).unwrap();
+        let snapshot: Value = serde_json::from_str(&encoded).unwrap();
+        let frame_skip = snapshot["rows"]
             .as_array()
             .unwrap()
             .iter()

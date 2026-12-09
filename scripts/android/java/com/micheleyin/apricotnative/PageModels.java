@@ -170,6 +170,27 @@ final class PageModels {
         }
     }
 
+    static final class ProfileOptionDefault {
+        final String id;
+        final String gameTitle;
+        final String label;
+        final String description;
+        final String value;
+        final List<Choice> choices;
+        final boolean followsDefault;
+
+        ProfileOptionDefault(String id, String gameTitle, String label, String description,
+                String value, List<Choice> choices, boolean followsDefault) {
+            this.id = required(id, "id");
+            this.gameTitle = gameTitle == null ? "" : gameTitle;
+            this.label = required(label, "label");
+            this.description = description == null ? "" : description;
+            this.value = value == null ? "" : value;
+            this.choices = immutable(choices);
+            this.followsDefault = followsDefault;
+        }
+    }
+
     static final class Setting extends Item {
         /** Current selection; mutable so Settings can update a row without rebuilding. */
         String value;
@@ -246,6 +267,7 @@ final class PageModels {
         /** Current values keyed by the serialized fields in frontend::settings::Settings. */
         final Map<String, String> serializedSettings;
         final String homeView;
+        final List<ProfileOptionDefault> profileOptions;
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
                 String screens, String pausedMenuScreen, String touchControls,
@@ -323,6 +345,20 @@ final class PageModels {
                 String originalsSummary, boolean secondDisplayAvailable, boolean bottomScreen,
                 boolean buildPrecache, String consoleKeysStatus, String hiddenGamesSummary,
                 Map<String, String> serializedSettings, String homeView) {
+            this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen,
+                    touchControls, storageSummary, storageUsageSummary, gameRootSummary,
+                    originalsSummary, secondDisplayAvailable, bottomScreen, buildPrecache,
+                    consoleKeysStatus, hiddenGamesSummary, serializedSettings, homeView,
+                    Collections.emptyList());
+        }
+
+        DeviceValues(String orientation, String aspect, String resolution, String smooth,
+                String screens, String pausedMenuScreen, String touchControls,
+                String storageSummary, String storageUsageSummary, String gameRootSummary,
+                String originalsSummary, boolean secondDisplayAvailable, boolean bottomScreen,
+                boolean buildPrecache, String consoleKeysStatus, String hiddenGamesSummary,
+                Map<String, String> serializedSettings, String homeView,
+                List<ProfileOptionDefault> profileOptions) {
             this.orientation = or(orientation, "auto");
             this.aspect = or(aspect, "Original");
             this.resolution = or(resolution, "1.0");
@@ -346,6 +382,7 @@ final class PageModels {
             this.serializedSettings = Collections.unmodifiableMap(new LinkedHashMap<>(
                     serializedSettings == null ? Collections.emptyMap() : serializedSettings));
             this.homeView = HomeViews.key(HomeViews.fromKey(homeView));
+            this.profileOptions = immutable(profileOptions);
         }
 
         String settingValue(String serializedKey) {
@@ -533,33 +570,47 @@ final class PageModels {
                         touchControlsValue(values.touchControls),
                         choices("Auto", "auto", "On", "true", "Off", "false"),
                         "buttons circle pad touch gamepad auto", true)));
-        sections.add(section("controller-mapping", "Controller mapping", "controller",
-                Copy.get("controller-mapping.section_summary"),
-                shared("buttons", "A/B layout", values.settingValue("buttons"),
+        List<Item> controllerMapping = new ArrayList<>();
+        controllerMapping.add(shared("buttons", "A/B layout", values.settingValue("buttons"),
                         choices("Nintendo", "Nintendo", "Xbox", "Xbox"),
-                        "a b button layout nintendo xbox", true),
-                shared("left_stick", "Left stick", values.settingValue("left_stick"),
+                        "a b button layout nintendo xbox", true));
+        controllerMapping.add(shared("left_stick", "Left stick", values.settingValue("left_stick"),
                         choices("Circle pad", "CirclePad", "D-pad", "Dpad",
                                 "Touch cursor", "Touch"),
-                        "left stick circle pad dpad touch cursor", true),
-                shared("dpad", "D-pad", values.settingValue("dpad"),
+                        "left stick circle pad dpad touch cursor", true));
+        controllerMapping.add(shared("dpad", "D-pad", values.settingValue("dpad"),
                         choices("D-pad", "Dpad", "Circle pad", "CirclePad",
                                 "Touch cursor", "Touch"),
-                        "dpad circle pad touch cursor select", true),
-                shared("right_stick", "Right stick", values.settingValue("right_stick"),
+                        "dpad circle pad touch cursor select", true));
+        controllerMapping.add(shared("right_stick", "Right stick", values.settingValue("right_stick"),
                         choices("C-stick + ZL/ZR", "CStick", "Touch cursor", "Cursor"),
-                        "right stick c-stick zl zr touch cursor r3 new 3ds", true),
-                shared("panel-pad", "Controller: pause menu",
+                        "right stick c-stick zl zr touch cursor r3 new 3ds", true));
+        controllerMapping.add(shared("panel-pad", "Controller: pause menu",
                         values.settingValue("panel_pad").isEmpty() ? "0" : values.settingValue("panel_pad"),
                         choices(
                                 "Home / Back, or hold Select and Start", "0",
                                 "Home / Back only", "1",
                                 "Hold Select and Start only", "2",
                                 "Off", "3"),
-                        "controller pause menu home select start hold", true),
-                new Action("quick-menu-button", "Quick menu button",
+                        "controller pause menu home select start hold", true));
+        controllerMapping.add(new Action("quick-menu-button", "Quick menu button",
                         Copy.get("quick-menu-button"),
-                        "quick menu button controller thor pause", true)));
+                        "quick menu button controller thor pause", true));
+        for (String name : new String[] {
+                "A", "B", "X", "Y", "L", "R", "ZL", "ZR", "Start", "Select"
+        }) {
+            controllerMapping.add(setting("button:" + name, "3DS " + name,
+                    "Default handheld mapping for the 3DS " + name
+                            + " button. Individual games can override it.",
+                    values.settingValue("button:" + name),
+                    choices("Default", "default", "A", "A", "B", "B", "X", "X",
+                            "Y", "Y", "L", "L", "R", "R", "L2 / ZL", "L2",
+                            "R2 / ZR", "R2", "Select", "Select", "Start", "Start",
+                            "Off", "Off"),
+                    "3ds " + name + " button mapping controller input", true));
+        }
+        sections.add(new Section("controller-mapping", "Controller mapping", "controller",
+                Copy.get("controller-mapping.section_summary"), controllerMapping));
         sections.add(section("amiibo", "NFC & Amiibo", "game",
                 "Choose whether games can use Amiibo tags.",
                 shared("amiibo_enabled", "Amiibo support",
@@ -575,6 +626,19 @@ final class PageModels {
                         "amiibo keys encrypted identity compatibility keyless")));
         sections.add(section("system", "3DS system", "console",
                 Copy.get("system.section_summary"),
+                shared("language", "Game language", values.settingValue("language"),
+                        choices("Default (English)", "default",
+                                "Japanese", "0", "English", "1", "French", "2",
+                                "German", "3", "Italian", "4", "Spanish", "5",
+                                "Chinese (simplified)", "6", "Korean", "7",
+                                "Dutch", "8", "Portuguese", "9", "Russian", "10",
+                                "Chinese (traditional)", "11"),
+                        "3ds game language console language", true),
+                shared("region", "Game region", values.settingValue("region"),
+                        choices("Default (Auto)", "default", "Japan", "0", "USA", "1",
+                                "Europe", "2", "Australia", "3", "China", "4",
+                                "Korea", "5", "Taiwan", "6"),
+                        "3ds game region console region", true),
                 new Action("edit-console-name", "Console name",
                         values.settingValue("name").isEmpty()
                                 ? Copy.get("name.empty")
@@ -583,6 +647,22 @@ final class PageModels {
                 new Action("add-console-keys", "Console keys",
                         values.consoleKeysStatus,
                         "aes_keys.txt console keys cia encrypted games", true)));
+        if (!values.profileOptions.isEmpty()) {
+            List<Item> profileDefaults = new ArrayList<>();
+            for (ProfileOptionDefault option : values.profileOptions) {
+                String title = option.gameTitle.isEmpty()
+                        ? option.label : option.gameTitle + " · " + option.label;
+                String description = option.description.isEmpty()
+                        ? "General default for this title profile option; games can override it."
+                        : option.description + " This value is the general default; games can override it.";
+                profileDefaults.add(new Setting(option.id, title,
+                        description, title + " " + description,
+                        option.value, option.choices, true, option.followsDefault));
+            }
+            sections.add(new Section("game-defaults", "Game defaults", "game",
+                    "Default values inherited by games unless overridden in their settings.",
+                    profileDefaults));
+        }
         boolean hapticsOn = !"false".equalsIgnoreCase(values.settingValue("haptics"));
         boolean motionOn = !"false".equalsIgnoreCase(values.settingValue("motion"));
         boolean menuTones = "true".equalsIgnoreCase(values.settingValue("menu_tones"));
@@ -732,6 +812,18 @@ final class PageModels {
             result.add(new Choice(labelValuePairs[i], labelValuePairs[i + 1]));
         }
         return Collections.unmodifiableList(result);
+    }
+
+    static int selectedChoiceIndex(List<Choice> choices, String value, boolean followsDefault) {
+        if (followsDefault) {
+            for (int i = 0; i < choices.size(); i++) {
+                if ("default".equals(choices.get(i).value)) return i;
+            }
+        }
+        for (int i = 0; i < choices.size(); i++) {
+            if (choices.get(i).value.equals(value)) return i;
+        }
+        return -1;
     }
 
     private static final Map<String, String> ADVANCED_LABELS = advancedLabels();
