@@ -440,11 +440,17 @@ fn reply_static_buffer(
     bytes: &[u8],
 ) -> bool {
     let Some(tls) = system.kernel.current().map(|thread| thread.tls) else {
+        log::warn!("Amiibo application-area reply rejected: no current thread TLS");
         buffer.reply_error(&mut system.memory, command, INVALID_OPERATION);
         return false;
     };
     let (address, capacity) = buffer.static_buffer(&mut system.memory, tls, 0);
     if bytes.len() > capacity as usize {
+        log::warn!(
+            "Amiibo application-area reply rejected: {} bytes do not fit the {}-byte output buffer",
+            bytes.len(),
+            capacity
+        );
         buffer.reply_error(&mut system.memory, command, INVALID_ARGUMENT);
         return false;
     }
@@ -457,6 +463,10 @@ fn reply_static_buffer(
         Descriptor::static_buffer(bytes.len() as u32, 0),
     );
     buffer.set(&mut system.memory, 3, address);
+    log::info!(
+        "returned {} bytes through the Amiibo application-area output buffer",
+        bytes.len()
+    );
     true
 }
 
@@ -614,23 +624,35 @@ fn create_application_area(system: &mut System, buffer: &CommandBuffer, command:
 
 fn read_application_area(system: &mut System, buffer: &CommandBuffer, command: u16) {
     let size = buffer.get(&mut system.memory, 1) as usize;
-    let Some(access_id) = system.services.nfc.open_application_area else {
+    let access_id = system.services.nfc.open_application_area;
+    log::info!(
+        "reading Amiibo application area {} ({size} bytes)",
+        access_id.map_or_else(|| "not open".to_string(), |id| format!("{id:08X}"))
+    );
+    let Some(access_id) = access_id else {
+        log::warn!("Amiibo application-area read rejected: no area is open");
         buffer.reply_error(&mut system.memory, command, INVALID_OPERATION);
         return;
     };
     if !tag_mounted(system) {
+        log::warn!("Amiibo application-area read rejected: no mounted tag");
         buffer.reply_error(&mut system.memory, command, INVALID_OPERATION);
         return;
     }
     if size > APPLICATION_AREA_SIZE {
+        log::warn!("Amiibo application-area read rejected: invalid size {size}");
         buffer.reply_error(&mut system.memory, command, INVALID_ARGUMENT);
         return;
     }
     match load_application_area(system, access_id) {
         Ok(Some(area)) => {
+            log::info!("loaded Amiibo application area {access_id:08X} for reading");
             reply_static_buffer(system, buffer, command, 0, &area[..size]);
         }
-        Ok(None) => buffer.reply_error(&mut system.memory, command, NEED_CREATE),
+        Ok(None) => {
+            log::warn!("Amiibo application area {access_id:08X} disappeared before reading");
+            buffer.reply_error(&mut system.memory, command, NEED_CREATE);
+        }
         Err(result) => buffer.reply_error(&mut system.memory, command, result),
     }
 }
@@ -689,7 +711,9 @@ fn flush_application_area(system: &System) -> u32 {
     let Some(access_id) = system.services.nfc.open_application_area else {
         return 0;
     };
+    log::info!("flushing Amiibo application area {access_id:08X}");
     let Some(area) = system.services.nfc.application_areas.get(&access_id) else {
+        log::warn!("Amiibo application-area flush rejected: area {access_id:08X} was not created");
         return NEED_CREATE;
     };
     save_application_area(system, access_id, area).map_or_else(|result| result, |_| 0)
