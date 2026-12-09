@@ -679,7 +679,7 @@ fn write_application_area(system: &mut System, buffer: &CommandBuffer, command: 
         buffer.reply_error(&mut system.memory, command, INVALID_ARGUMENT);
         return;
     }
-    let Some((_, source)) = read_static_buffer(system, buffer, 1) else {
+    let Some((_, source)) = read_static_buffer(system, buffer, 0) else {
         log::warn!("Amiibo application-area write rejected: static buffer is unavailable");
         buffer.reply_error(&mut system.memory, command, INVALID_OPERATION);
         return;
@@ -859,5 +859,53 @@ mod tests {
             read_static_buffer(&mut system, &buffer, 1).unwrap(),
             (area_address, area.to_vec())
         );
+    }
+
+    #[test]
+    fn writes_application_area_from_the_single_request_static_buffer() {
+        let (mut system, buffer) = crate::services::tests::system_with_thread();
+        let data_dir = std::env::temp_dir().join(format!(
+            "apricot-nfc-write-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        system.config.data_dir = Some(data_dir.clone());
+        let mut tag = dump(540);
+        tag[..8].copy_from_slice(&[4, 1, 2, 0x07, 3, 4, 5, 6]);
+        tag[0x54..0x5C].copy_from_slice(&[1, 2, 3, 4, 5, 6, 7, 2]);
+        set_tag(&mut system, Some(tag)).unwrap();
+
+        let access_id = 0x1011_0E00;
+        system.services.nfc.tag_state = TAG_MOUNTED;
+        system.services.nfc.open_application_area = Some(access_id);
+        system
+            .services
+            .nfc
+            .application_areas
+            .insert(access_id, vec![0; APPLICATION_AREA_SIZE]);
+
+        let address = buffer.address() + 0x300;
+        let area = [0xA5; APPLICATION_AREA_SIZE];
+        system.memory.write_bytes(address, &area);
+        buffer.set(&mut system.memory, 0, Header::new(0x0016, 1, 2).0);
+        buffer.set(&mut system.memory, 1, APPLICATION_AREA_SIZE as u32);
+        buffer.set(
+            &mut system.memory,
+            2,
+            Descriptor::static_buffer(area.len() as u32, 7),
+        );
+        buffer.set(&mut system.memory, 3, address);
+
+        write_application_area(&mut system, &buffer, 0x0016);
+
+        assert_eq!(buffer.get(&mut system.memory, 1), 0);
+        assert_eq!(
+            fs::read(area_path(&system, access_id).unwrap()).unwrap(),
+            area.to_vec()
+        );
+        fs::remove_dir_all(data_dir).unwrap();
     }
 }
