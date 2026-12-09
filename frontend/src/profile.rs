@@ -56,7 +56,7 @@ pub fn titles_dir() -> PathBuf {
 pub fn find(titles: &Path, title_id: u64) -> Option<Profile> {
     let path = titles.join(format!("{title_id:016X}")).join("profile.toml");
     let text = std::fs::read_to_string(&path).ok()?;
-    match toml::from_str(&text) {
+    match toml::from_str::<Profile>(&text) {
         Ok(mut profile) => {
             profile.title_id = Some(title_id);
             Some(profile)
