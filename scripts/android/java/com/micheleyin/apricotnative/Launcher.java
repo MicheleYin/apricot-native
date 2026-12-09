@@ -6699,7 +6699,7 @@ public final class Launcher extends Activity {
     private void refreshDeviceAdvancedRowsInPlace() {
         if (deviceSettingsPage == null) return;
         Map<String, String> values = new LinkedHashMap<>();
-        putGlobalAdvancedSerialized(values);
+        putGlobalSettingsSerialized(values, new ArrayList<>());
         for (String key : PageModels.ADVANCED_SETTING_KEYS) {
             String id = "advanced:" + key;
             String value = values.get(id);

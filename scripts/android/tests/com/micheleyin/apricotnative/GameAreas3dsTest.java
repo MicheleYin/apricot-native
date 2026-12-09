@@ -3,10 +3,11 @@ package com.micheleyin.apricotnative;
 public final class GameAreas3dsTest {
     public static void main(String[] args) {
         String[] ids = GameAreas3ds.ids();
-        check(ids.length == 8, "3DS area count");
-        check(GameAreas3ds.BUILD.equals(ids[4]), "Build is a first-class area");
-        check(GameAreas3ds.FILES.equals(ids[5]), "Files follows Build");
-        check(GameAreas3ds.ADVANCED.equals(ids[7]), "Advanced remains last");
+        check(ids.length == 9, "3DS area count");
+        check(GameAreas3ds.AMIIBO.equals(ids[3]), "Amiibo has a first-class area");
+        check(GameAreas3ds.BUILD.equals(ids[5]), "Build is a first-class area");
+        check(GameAreas3ds.FILES.equals(ids[6]), "Files follows Build");
+        check(GameAreas3ds.ADVANCED.equals(ids[8]), "Advanced remains last");
         check(GameAreas3ds.step(GameAreas3ds.ADVANCED, 1).equals(GameAreas3ds.GRAPHICS),
                 "area stepping wraps forward");
         check(GameAreas3ds.step(GameAreas3ds.GRAPHICS, -1).equals(GameAreas3ds.ADVANCED),
