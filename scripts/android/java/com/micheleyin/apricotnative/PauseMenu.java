@@ -4,6 +4,7 @@ import android.app.AlertDialog;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.os.SystemClock;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.InputDevice;
 import android.view.MotionEvent;
@@ -14,8 +15,11 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
+import android.widget.ArrayAdapter;
+import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ListView;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -23,6 +27,10 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -46,6 +54,7 @@ final class PauseMenu {
     private static final AtomicBoolean OPEN = new AtomicBoolean(false);
     private static AlertDialog openDialog;
     private static AlertDialog rootDialog;
+    private static Amiibo3dsDb amiiboDatabase;
     private static int controllerDirection;
     private static long lastControllerStep;
 
@@ -205,7 +214,11 @@ final class PauseMenu {
                     "Amiibo support is off. Enable it in Settings or Game settings, then restart this title."));
         } else {
             menuRows.addView(PocketUi.small(activity,
-                    "Choose a simulated Amiibo file or scan a physical tag."));
+                    "Choose from the compatible catalog, load a .bin file, or scan a physical tag."));
+            menuRows.addView(menuRow(activity, "game", "Choose compatible Amiibo", false, view -> {
+                MenuFeel.select(view);
+                showAmiiboCatalog(activity, folder);
+            }).view);
             menuRows.addView(menuRow(activity, "settings", "Load simulated Amiibo (.bin)", false, view -> {
                 MenuFeel.select(view);
                 activity.pickAmiiboFile();
@@ -284,6 +297,104 @@ final class PauseMenu {
                 }
             }, "apricot-pause-cover").start();
         }
+    }
+
+    private static void showAmiiboCatalog(Game activity, File folder) {
+        if (folder == null) {
+            Popups.warning(activity, "Could not identify this game's 3DS title ID.",
+                    "amiibo-catalog-game");
+            return;
+        }
+
+        final Amiibo3dsDb database;
+        final List<Amiibo3dsDb.Amiibo> compatible;
+        try {
+            database = amiiboDatabase(activity);
+            compatible = database.fitting(folder.getName());
+        } catch (IOException | RuntimeException error) {
+            android.util.Log.e("ApricotNative", "Could not load the offline Amiibo catalog", error);
+            Popups.warning(activity, "Could not load the offline Amiibo catalog.",
+                    "amiibo-catalog-read");
+            return;
+        }
+        if (compatible.isEmpty()) {
+            Popups.info(activity,
+                    "The catalog has no listed 3DS-compatible Amiibo for this title. You can still load a .bin file or use physical NFC.",
+                    null);
+            return;
+        }
+
+        LinearLayout page = PocketUi.page(activity);
+        String gameName = database.gameName(folder.getName());
+        TextView resultCount = PocketUi.small(activity, compatible.size()
+                + " compatible Amiibo listed for "
+                + (gameName == null ? folder.getName() : gameName) + ".");
+        page.addView(resultCount);
+        EditText search = new EditText(activity);
+        search.setSingleLine(true);
+        search.setHint("Search by name or Amiibo ID");
+        page.addView(search, PocketUi.gapTop(activity, PocketUi.SPACE_2));
+
+        ArrayAdapter<Amiibo3dsDb.Amiibo> adapter =
+                new ArrayAdapter<Amiibo3dsDb.Amiibo>(activity,
+                        android.R.layout.simple_list_item_1, new ArrayList<>(compatible)) {
+                    @Override public View getView(int position, View convertView, ViewGroup parent) {
+                        TextView row = (TextView) super.getView(position, convertView, parent);
+                        row.setTextColor(PocketUi.textColor(activity));
+                        row.setPadding(PocketUi.dp(activity, 12), PocketUi.dp(activity, 10),
+                                PocketUi.dp(activity, 12), PocketUi.dp(activity, 10));
+                        return row;
+                    }
+                };
+        ListView list = new ListView(activity);
+        list.setAdapter(adapter);
+        int screenHeight = activity.getResources().getConfiguration().screenHeightDp;
+        int listHeight = Math.max(120, Math.min(420, screenHeight - 220));
+        page.addView(list, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, PocketUi.dp(activity, listHeight)));
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence value, int start, int count,
+                    int after) {}
+            @Override public void onTextChanged(CharSequence value, int start, int before,
+                    int charCount) {
+                adapter.getFilter().filter(value, matched -> resultCount.setText(
+                        matched + " of " + compatible.size() + " Amiibo "
+                                + (matched == 1 ? "match." : "matches.")));
+            }
+            @Override public void afterTextChanged(android.text.Editable value) {}
+        });
+
+        PocketUi.padDialog(page);
+        AlertDialog parent = openDialog;
+        AlertDialog sheet = PocketUi.dialog(activity)
+                .setTitle("Choose compatible Amiibo")
+                .setView(page)
+                .setPositiveButton("Cancel", null)
+                .create();
+        sheet.setOnDismissListener(ignored -> {
+            if (openDialog == sheet) openDialog = parent;
+            MenuFeel.back(page);
+        });
+        list.setOnItemClickListener((ignored, row, position, itemId) -> {
+            Amiibo3dsDb.Amiibo selected = adapter.getItem(position);
+            if (selected != null && activity.placeVirtualAmiibo(selected)) sheet.dismiss();
+        });
+        openDialog = sheet;
+        PocketUi.onShow(sheet, ignored -> {
+            configureDialogWindow(sheet, page, list, false);
+            MenuFeel.open(page);
+            list.requestFocus();
+        });
+        sheet.show();
+    }
+
+    private static Amiibo3dsDb amiiboDatabase(Game activity) throws IOException {
+        if (amiiboDatabase != null) return amiiboDatabase;
+        try (InputStream input = activity.getResources().openRawResource(R.raw.amiibo_3ds_db);
+             InputStreamReader reader = new InputStreamReader(input, StandardCharsets.UTF_8)) {
+            amiiboDatabase = Amiibo3dsDb.parse(reader);
+        }
+        return amiiboDatabase;
     }
 
     private static void configureDialogWindow(AlertDialog dialog, View focusRoot,

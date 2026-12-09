@@ -5,8 +5,12 @@ Enable **Amiibo support** in global Settings, or set a per-game override in
 when the game next starts; the in-game pause menu shows tag-source actions
 when Amiibo support is enabled.
 
-The in-game pause menu has an **NFC / Amiibo** section with two tag sources:
+The in-game pause menu has an **NFC / Amiibo** section with three tag sources:
 
+- **Choose compatible Amiibo** selects an entry from the bundled 3DS catalog
+  and presents its public identity as a virtual tag. No `.bin` dump or keys
+  are needed. Game-written application-area data is stored locally for that
+  Amiibo identity and title.
 - **Load simulated Amiibo (.bin)** opens Android's document picker. The common
   532-, 540-, and 572-byte Amiibo dump sizes are accepted.
 - **Use physical NFC** appears only when Android reports an NFC adapter. Turn
@@ -21,8 +25,9 @@ written. For a physical tag, Android reads only the UID and ID pages; it does
 not copy the encrypted region. Game application areas are kept separately per
 game, Amiibo, and application access ID under that game's `data/amiibo/`
 directory. Consequently, games that need encrypted register information or
-encrypted data already stored on a physical tag may not work correctly;
-compatibility depends on which NFC data the game uses.
+encrypted data already stored on a physical tag may not work correctly. A
+catalog-created virtual tag has only the identity metadata, so compatibility
+depends on which NFC data the game uses.
 
 The emulated reader implements the 3DS `nfc:u` / `nfc:m` service path. This
 does not add NFC hardware to devices without an Android NFC adapter; simulated

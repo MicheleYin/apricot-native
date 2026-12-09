@@ -192,6 +192,35 @@ public final class Game extends NativeActivity {
         nativeRemoveAmiibo();
     }
 
+    public boolean placeVirtualAmiibo(Amiibo3dsDb.Amiibo amiibo) {
+        if (!amiiboEnabled) {
+            Popups.warning(this, "Enable Amiibo support and restart this game first.",
+                    "amiibo-disabled");
+            return false;
+        }
+
+        final byte[] bytes;
+        try {
+            bytes = AmiiboVirtualTag.forCatalogEntry(amiibo);
+        } catch (RuntimeException error) {
+            Log.e("ApricotNative", "Could not create the virtual Amiibo identity", error);
+            Popups.warning(this, "Could not create this virtual Amiibo.",
+                    "amiibo-catalog-invalid");
+            return false;
+        }
+
+        stopAmiibo();
+        if (!nativeLoadAmiibo(bytes)) {
+            Log.e("ApricotNative", "The virtual Amiibo identity was rejected by the host");
+            Popups.warning(this, "Could not activate this virtual Amiibo.",
+                    "amiibo-catalog-rejected");
+            return false;
+        }
+        Toast.makeText(this, amiibo.name + " is ready as a virtual Amiibo. Resume to scan it.",
+                Toast.LENGTH_SHORT).show();
+        return true;
+    }
+
     private void updateNfcReaderMode() {
         if (nfcAdapter == null) return;
         boolean enable = activityResumed && physicalNfcSelected.get() && nfcAdapter.isEnabled();

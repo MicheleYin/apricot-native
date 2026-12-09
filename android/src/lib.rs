@@ -1065,7 +1065,7 @@ pub extern "system" fn Java_com_micheleyin_apricotnative_Game_nativeLoadAmiibo(
         return 0;
     };
     if !pocket_native::validate_amiibo_file(&bytes) {
-        log::warn!("Android supplied an invalid or unsupported Amiibo dump");
+        log::warn!("Android supplied invalid or unsupported Amiibo identity data");
         return 0;
     }
     match host_nfc_update().lock() {

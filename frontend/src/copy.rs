@@ -148,7 +148,7 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "amiibo_enabled",
-        "Allow this game to use simulated Amiibo files or physical NFC. Choose Default to follow global Settings; changing this takes effect after restarting the game.",
+        "Allow this game to use Amiibo from the compatible offline catalog, simulated .bin files, or physical NFC. Choose Default to follow global Settings; changing this takes effect after restarting the game.",
     ),
     (
         "motion_enabled",
