@@ -2643,10 +2643,8 @@ public final class Launcher extends Activity {
     }
 
     private String gameSettingsDisplaySection(String areaId, String sourceSection, String id) {
-        if (GamePage.AREA_CONTROLS.equals(areaId)
-                && "Controls".equals(sourceSection)
-                && id.startsWith("button:")) {
-            return "Controller mapping";
+        if (GamePage.AREA_CONTROLS.equals(areaId) && "Controls".equals(sourceSection)) {
+            return id.startsWith("button:") ? "Button mapping" : "Input";
         }
         return sourceSection;
     }
@@ -6688,6 +6686,7 @@ public final class Launcher extends Activity {
     }
 
     private String deviceSectionId() {
+        if ("controller-mapping".equals(deviceFocusSectionId)) return "controller-mapping";
         switch (Math.max(0, Math.min(deviceSection, DEVICE_SECTIONS.length - 1))) {
             case 0: return "library";
             case 1: return "storage";
@@ -6709,6 +6708,7 @@ public final class Launcher extends Activity {
         if ("performance".equals(id)) return 3;
         if ("advanced".equals(id)) return 4;
         if ("controls".equals(id)) return 5;
+        if ("controller-mapping".equals(id)) return 5;
         if ("system".equals(id)) return 6;
         if ("app".equals(id)) return 7;
         if ("help".equals(id) || "diagnostics".equals(id)) return 8;
