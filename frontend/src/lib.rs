@@ -290,6 +290,9 @@ pub fn run_with_media(
     let profile = profile::find(&profile::titles_dir(), title_id_of(&path)).unwrap_or_default();
     let settings_path = settings::config_dir().join("settings.toml");
     let mut settings: Settings = settings::load(&settings_path);
+    if !game.amiibo_enabled.unwrap_or(settings.amiibo_enabled) {
+        nfc = None;
+    }
     let advanced = Advanced::of(&game, &profile, &settings.advanced);
     advanced.export();
     let global_controls = (settings.layout, settings.swapped, settings.frame_cap);

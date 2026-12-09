@@ -60,6 +60,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.RandomAccessFile;
 import java.net.HttpURLConnection;
@@ -196,6 +197,7 @@ public final class Launcher extends Activity {
     private String gameSettingsSectionName = "";
     private File gameSettingsFocusFolder;
     private final Map<String, GameSettingInfo> gameSettingsRows = new LinkedHashMap<>();
+    private Amiibo3dsDb amiibo3dsDatabase;
     private final Map<String, String> gameSettingsFirstRow = new LinkedHashMap<>();
     private File activeGamePageFolder;
     private String activeGameAreaId;
@@ -2022,7 +2024,8 @@ public final class Launcher extends Activity {
                     String area = null;
                     for (String candidate : new String[] {
                             GamePage.AREA_GRAPHICS, GamePage.AREA_PROFILE_OPTIONS,
-                            GamePage.AREA_CONTROLS, GamePage.AREA_ADVANCED}) {
+                            GamePage.AREA_CONTROLS, GamePage.AREA_AMIIBO,
+                            GamePage.AREA_ADVANCED}) {
                         if (gameSettingsAreaIncludes(candidate, section)) {
                             area = candidate;
                             break;
@@ -2225,6 +2228,7 @@ public final class Launcher extends Activity {
         } else if (GamePage.AREA_GRAPHICS.equals(areaId)
                 || GamePage.AREA_PROFILE_OPTIONS.equals(areaId)
                 || GamePage.AREA_CONTROLS.equals(areaId)
+                || GamePage.AREA_AMIIBO.equals(areaId)
                 || GamePage.AREA_ADVANCED.equals(areaId)) {
             showGameSettingsPage(folder, areaId);
         } else {
@@ -2345,6 +2349,11 @@ public final class Launcher extends Activity {
                 includedRows.put(id, row);
             }
 
+            if (GamePage.AREA_AMIIBO.equals(areaId)) {
+                List<PageModels.Item> amiiboItems = grouped.get("NFC / Amiibo");
+                if (amiiboItems != null) addAmiiboCompatibilityItems(folder, amiiboItems);
+            }
+
             List<PageModels.Section> sections = new ArrayList<>();
             for (Map.Entry<String, List<PageModels.Item>> entry : grouped.entrySet()) {
                 sections.add(new PageModels.Section(generatedByTitle.get(entry.getKey()),
@@ -2389,9 +2398,14 @@ public final class Launcher extends Activity {
                     !GamePage.AREA_GRAPHICS.equals(areaId)
                             && !GamePage.AREA_PROFILE_OPTIONS.equals(areaId)
                             && !GamePage.AREA_CONTROLS.equals(areaId)
+                            && !GamePage.AREA_AMIIBO.equals(areaId)
                             && !GamePage.AREA_ADVANCED.equals(areaId));
             gameSettingsPage = SettingsPage.bind(this, model, new SettingsPage.Callbacks() {
-                @Override public void onAction(String actionId) {}
+                @Override public void onAction(String actionId) {
+                    if ("browse-compatible-amiibo".equals(actionId)) {
+                        showCompatibleAmiibo(folder);
+                    }
+                }
 
                 @Override public void onSettingChanged(String sectionId, String settingId, String value) {
                     if (titleIsRunning(folder)) {
@@ -2485,6 +2499,116 @@ public final class Launcher extends Activity {
         }
     }
 
+    private void addAmiiboCompatibilityItems(File folder, List<PageModels.Item> items) {
+        try {
+            Amiibo3dsDb database = amiibo3dsDatabase();
+            List<Amiibo3dsDb.Amiibo> compatible = database.fitting(folder.getName());
+            if (compatible.isEmpty()) {
+                items.add(new PageModels.Info("amiibo-database-empty",
+                        "No Amiibo listed for this title",
+                        "AmiiboAPI has no 3DS compatibility entries for this game. The game may still accept tags that are not listed.",
+                        "amiibo compatibility unsupported unknown 3ds title"));
+                return;
+            }
+            String gameName = database.gameName(folder.getName());
+            String title = gameName == null ? "this game" : gameName;
+            items.add(new PageModels.Info("amiibo-database-summary",
+                    "AmiiboAPI compatibility",
+                    compatible.size() + " Amiibo are listed for " + title + " in the 3DS database.",
+                    "amiibo compatible database supported count 3ds"));
+            items.add(new PageModels.Action("browse-compatible-amiibo",
+                    "Browse compatible Amiibo",
+                    "Search the " + compatible.size() + " Amiibo listed for this 3DS title.",
+                    "amiibo compatibility supported list search name id", true));
+        } catch (IOException | RuntimeException error) {
+            BuildTrace.mark(this, "Could not load the offline 3DS Amiibo catalog", error);
+            items.add(new PageModels.Info("amiibo-database-unavailable",
+                    "Compatibility list unavailable",
+                    "Apricot could not read its bundled AmiiboAPI database.",
+                    "amiibo compatibility offline database error"));
+        }
+    }
+
+    private Amiibo3dsDb amiibo3dsDatabase() throws IOException {
+        if (amiibo3dsDatabase != null) return amiibo3dsDatabase;
+        try (InputStream input = getResources().openRawResource(R.raw.amiibo_3ds_db);
+             InputStreamReader reader = new InputStreamReader(input, StandardCharsets.UTF_8)) {
+            amiibo3dsDatabase = Amiibo3dsDb.parse(reader);
+        }
+        return amiibo3dsDatabase;
+    }
+
+    private void showCompatibleAmiibo(File folder) {
+        final Amiibo3dsDb database;
+        final List<Amiibo3dsDb.Amiibo> compatible;
+        try {
+            database = amiibo3dsDatabase();
+            compatible = database.fitting(folder.getName());
+        } catch (IOException | RuntimeException error) {
+            BuildTrace.mark(this, "Could not load the offline 3DS Amiibo catalog", error);
+            Popups.warning(this, "Could not load the Amiibo compatibility list.",
+                    "amiibo-database-read");
+            return;
+        }
+        if (compatible.isEmpty()) {
+            Popups.info(this, "AmiiboAPI lists no compatible Amiibo for this 3DS title.", null);
+            return;
+        }
+
+        LinearLayout page = PocketUi.page(this);
+        String gameName = database.gameName(folder.getName());
+        TextView resultCount = PocketUi.small(this, compatible.size() + " Amiibo listed for "
+                + (gameName == null ? name(folder) : gameName) + ".");
+        page.addView(resultCount);
+        EditText search = new EditText(this);
+        search.setSingleLine(true);
+        search.setHint("Search by name or Amiibo ID");
+        search.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        page.addView(search, PocketUi.gapTop(this, PocketUi.SPACE_2));
+
+        ArrayAdapter<Amiibo3dsDb.Amiibo> adapter =
+                new ArrayAdapter<Amiibo3dsDb.Amiibo>(this,
+                        android.R.layout.simple_list_item_1, new ArrayList<>(compatible)) {
+                    @Override public View getView(int position, View convertView, ViewGroup parent) {
+                        TextView row = (TextView) super.getView(position, convertView, parent);
+                        row.setTextColor(PocketUi.textColor(Launcher.this));
+                        row.setPadding(PocketUi.dp(Launcher.this, 12),
+                                PocketUi.dp(Launcher.this, 10),
+                                PocketUi.dp(Launcher.this, 12),
+                                PocketUi.dp(Launcher.this, 10));
+                        return row;
+                    }
+                };
+        ListView list = new ListView(this);
+        list.setAdapter(adapter);
+        int screenHeight = getResources().getConfiguration().screenHeightDp;
+        int listHeight = Math.max(120, Math.min(420, screenHeight - 220));
+        page.addView(list, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, PocketUi.dp(this, listHeight)));
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence value, int start, int count,
+                    int after) {}
+            @Override public void onTextChanged(CharSequence value, int start, int before,
+                    int charCount) {
+                adapter.getFilter().filter(value, matched -> resultCount.setText(
+                        matched + " of " + compatible.size() + " Amiibo "
+                                + (matched == 1 ? "match." : "matches.")));
+            }
+            @Override public void afterTextChanged(android.text.Editable value) {}
+        });
+
+        PocketUi.padDialog(page);
+        AlertDialog dialog = PocketUi.dialog(this)
+                .setTitle("Compatible Amiibo")
+                .setView(page)
+                .setPositiveButton("Done", null)
+                .create();
+        PocketUi.onShow(dialog, ignored -> {
+            MenuFeel.open(page);
+        });
+        dialog.show();
+    }
+
     private void showLegacyGameSettingsFallback(File folder, String areaId) {
         activeGamePageFolder = folder;
         activeGameAreaId = null;
@@ -2513,6 +2637,7 @@ public final class Launcher extends Activity {
             return "Profile".equals(sectionTitle) || "Profile options".equals(sectionTitle);
         }
         if (GamePage.AREA_CONTROLS.equals(areaId)) return "Controls".equals(sectionTitle);
+        if (GamePage.AREA_AMIIBO.equals(areaId)) return "NFC / Amiibo".equals(sectionTitle);
         if (GamePage.AREA_ADVANCED.equals(areaId)) return "Advanced".equals(sectionTitle);
         return false;
     }
@@ -2530,6 +2655,7 @@ public final class Launcher extends Activity {
         if (GamePage.AREA_GRAPHICS.equals(areaId)) return "Graphics";
         if (GamePage.AREA_PROFILE_OPTIONS.equals(areaId)) return "Game options";
         if (GamePage.AREA_CONTROLS.equals(areaId)) return "Controls";
+        if (GamePage.AREA_AMIIBO.equals(areaId)) return "NFC & Amiibo";
         if (GamePage.AREA_ADVANCED.equals(areaId)) return "Advanced";
         return "Game settings";
     }
@@ -3469,6 +3595,7 @@ public final class Launcher extends Activity {
         if (GamePage.AREA_GRAPHICS.equals(areaId)) return "graphics";
         if (GamePage.AREA_PROFILE_OPTIONS.equals(areaId)) return "options";
         if (GamePage.AREA_CONTROLS.equals(areaId)) return "controls";
+        if (GamePage.AREA_AMIIBO.equals(areaId)) return "amiibo";
         if (GamePage.AREA_ADVANCED.equals(areaId)) return "advanced";
         return "";
     }
@@ -3491,8 +3618,10 @@ public final class Launcher extends Activity {
                     : GamePage.AREA_PROFILE_OPTIONS.equals(areaId)
                             ? ("language".equals(id) || "region".equals(id)
                                     || id.startsWith("option:"))
-                            : GamePage.AREA_CONTROLS.equals(areaId)
-                                    && id.startsWith("button:");
+                    : GamePage.AREA_CONTROLS.equals(areaId)
+                            ? id.startsWith("button:")
+                            : GamePage.AREA_AMIIBO.equals(areaId)
+                                    && "amiibo_enabled".equals(id);
             if (categorySetting && !row.optBoolean("followsDefault", true)) return true;
         }
         return false;
@@ -3628,6 +3757,7 @@ public final class Launcher extends Activity {
         if (gameSettingsPage != null || GamePage.AREA_GRAPHICS.equals(areaId)
                 || GamePage.AREA_PROFILE_OPTIONS.equals(areaId)
                 || GamePage.AREA_CONTROLS.equals(areaId)
+                || GamePage.AREA_AMIIBO.equals(areaId)
                 || GamePage.AREA_ADVANCED.equals(areaId)) {
             android.util.Log.i(GAME_SETTINGS_TRACE_TAG, "page rebuild"
                     + " area=" + areaId
@@ -6535,6 +6665,7 @@ public final class Launcher extends Activity {
         values.put("reverse_tilt_y", serializedSetting("reverse_tilt_y", "false"));
         values.put("camera_enabled", serializedSetting("camera_enabled", "true"));
         values.put("microphone_enabled", serializedSetting("microphone_enabled", "true"));
+        values.put("amiibo_enabled", serializedSetting("amiibo_enabled", "false"));
         values.put("motion_enabled", serializedSetting("motion_enabled", "true"));
         values.put("gyro_sensitivity", serializedSetting("gyro_sensitivity", "100"));
         values.put("name", serializedSetting("name", "\"\""));
@@ -6632,7 +6763,8 @@ public final class Launcher extends Activity {
                 || "smooth_start_log".equals(id) || "smooth_warm".equals(id)
                 || "smooth_skip".equals(id) || "reverse_tilt_x".equals(id)
                 || "reverse_tilt_y".equals(id) || "camera_enabled".equals(id)
-                || "microphone_enabled".equals(id) || "motion_enabled".equals(id)
+                || "microphone_enabled".equals(id) || "amiibo_enabled".equals(id)
+                || "motion_enabled".equals(id)
                 || "gyro_sensitivity".equals(id)) {
             putSetting(id, value);
         } else if ("touch-controls".equals(id)) {

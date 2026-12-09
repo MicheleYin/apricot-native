@@ -1,0 +1,513 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Apricot Native in-game menu mock</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ground: #eef2f0;
+      --sheet: #f7f9f8;
+      --card: #fff;
+      --line: #d5ddd8;
+      --ink: #14110f;
+      --muted: #5c6b63;
+      --orange: #ff6b35;
+      --orange-soft: #ffe0d0;
+      --green: #2f6b4f;
+      --scrim: #101512a8;
+      --shadow: 0 24px 70px #080c0a55;
+      font: 14px/1.45 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #e4e9e6; color: var(--ink); }
+    button { color: inherit; font: inherit; cursor: pointer; }
+    .page { max-width: 1180px; margin: auto; padding: 28px clamp(16px, 4vw, 48px) 48px; }
+    .eyebrow { color: var(--green); font-size: 11px; font-weight: 850; letter-spacing: .13em; text-transform: uppercase; }
+    h1 { margin: 7px 0 5px; font-size: clamp(24px, 4vw, 34px); letter-spacing: -.04em; }
+    .intro { max-width: 700px; margin: 0; color: var(--muted); }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 20px 0 14px; }
+    .toolbar button {
+      padding: 8px 13px; border: 1px solid #cbd6cf; border-radius: 999px;
+      background: var(--sheet); font-size: 12px; font-weight: 750;
+    }
+    .toolbar button.active { border-color: var(--green); background: var(--green); color: #fff; }
+    .toolbar .theme { margin-left: auto; }
+    .layout { display: grid; grid-template-columns: minmax(320px, 420px) minmax(240px, 1fr); gap: 24px; align-items: center; }
+    .device {
+      position: relative; width: min(100%, 420px); height: 760px; max-height: calc(100dvh - 190px);
+      min-height: 590px; margin: auto; overflow: hidden; border: 8px solid #202622;
+      border-radius: 34px; background: #18221b; box-shadow: var(--shadow);
+    }
+    .game-screen { display: grid; width: 100%; height: 100%; grid-template-rows: 1fr .58fr; gap: 5px; padding: 7px; }
+    .play-area, .lower-area { position: relative; overflow: hidden; border-radius: 13px; }
+    .play-area {
+      background:
+        radial-gradient(ellipse at 68% 32%, #ffd17a 0 3%, transparent 3.5%),
+        radial-gradient(ellipse at 70% 33%, #f5a46f 0 11%, transparent 11.5%),
+        linear-gradient(155deg, transparent 0 35%, #557858 35.5% 46%, transparent 46.5%),
+        linear-gradient(20deg, #203b39 0 30%, #41664e 30.5% 52%, #91a76e 52.5% 72%, #d7bc82 72.5%);
+    }
+    .play-area::before {
+      position: absolute; inset: 45% -15% -25%;
+      background: linear-gradient(145deg, transparent 0 22%, #263f36 22.5% 39%, transparent 39.5%),
+        linear-gradient(25deg, transparent 0 42%, #395647 42.5% 64%, transparent 64.5%);
+      content: "";
+    }
+    .game-title {
+      position: absolute; top: 16px; left: 16px; color: #fff;
+      font-size: 11px; font-weight: 800; letter-spacing: .14em; text-shadow: 0 1px 5px #101812;
+    }
+    .game-hud { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 6px; }
+    .game-hud span { padding: 5px 8px; border: 1px solid #ffffff40; border-radius: 8px; background: #10181266; color: #fff; font-size: 10px; }
+    .lower-area {
+      display: grid; place-items: center;
+      background-color: #536e51;
+      background-image: linear-gradient(30deg, #718768 12%, transparent 12.5%, transparent 87%, #718768 87.5%),
+        linear-gradient(150deg, #718768 12%, transparent 12.5%, transparent 87%, #718768 87.5%),
+        linear-gradient(30deg, #718768 12%, transparent 12.5%, transparent 87%, #718768 87.5%),
+        linear-gradient(150deg, #718768 12%, transparent 12.5%, transparent 87%, #718768 87.5%);
+      background-size: 35px 60px; background-position: 0 0, 0 0, 17px 30px, 17px 30px;
+    }
+    .map { display: grid; width: 104px; height: 76px; place-items: center; border: 1px solid #dfe4b9; border-radius: 45% 55% 52% 48%; background: #b7c58c; color: #4a6848; font-size: 10px; font-weight: 850; transform: rotate(-12deg); }
+    .scrim { position: absolute; inset: 0; display: flex; align-items: stretch; justify-content: flex-start; padding: 0; background: var(--scrim); }
+    .dialog {
+      display: flex; width: min(88%, 380px); height: 100%; max-height: 100%; flex-direction: column;
+      overflow: hidden; border: 1px solid #ffffff65; border-left: 0; border-radius: 0 22px 22px 0;
+      background: var(--sheet); box-shadow: 12px 0 42px #0004;
+    }
+    .dialog-head { display: flex; min-height: 86px; align-items: center; gap: 11px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+    .cover-art { display: grid; width: 52px; height: 52px; flex: 0 0 52px; place-items: center; border-radius: 12px; background: linear-gradient(145deg, #f8b25e, #527957 58%, #263f36); color: #fff; font-size: 11px; font-weight: 900; box-shadow: inset 0 0 0 1px #ffffff45; }
+    .back {
+      display: none; width: 30px; height: 30px; border: 0; border-radius: 50%;
+      background: transparent; color: var(--green); font-size: 22px; line-height: 1;
+    }
+    .back.visible { display: block; }
+    .game-info { min-width: 0; flex: 1; }
+    .dialog-title { display: block; overflow: hidden; font-size: 16px; font-weight: 850; letter-spacing: -.02em; text-overflow: ellipsis; white-space: nowrap; }
+    .paused-tag { color: var(--muted); font-size: 10px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
+    .dialog-body { overflow: auto; flex: 1; padding: 11px 12px 14px; }
+    .game-label { margin: 0 0 15px; color: var(--muted); font-size: 12px; }
+    .section-label { margin: 15px 2px 7px; color: var(--muted); font-size: 10px; font-weight: 850; letter-spacing: .12em; text-transform: uppercase; }
+    .section-label:first-child { margin-top: 0; }
+    .card { overflow: hidden; border: 1px solid var(--line); border-radius: 15px; background: var(--card); }
+    .row {
+      display: grid; width: 100%; min-height: 58px; grid-template-columns: 35px minmax(0, 1fr) auto 14px;
+      align-items: center; gap: 10px; padding: 9px 11px; border: 0; border-bottom: 1px solid #edf1ee;
+      background: transparent; text-align: left;
+    }
+    .row:last-child { border-bottom: 0; }
+    .row:hover { background: #f8fbf9; }
+    .icon { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 11px; background: #eaf1ec; color: var(--green); font-size: 15px; font-weight: 850; }
+    .copy { min-width: 0; }
+    .title { display: block; font-size: 13px; font-weight: 800; }
+    .summary { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; line-height: 1.35; }
+    .value { color: var(--muted); font-size: 11px; font-weight: 750; text-align: right; }
+    .chevron { color: #8b9b90; font-size: 19px; }
+    .danger .icon { background: #fff0ec; color: #b94a2a; }
+    .danger .title { color: #7d2c19; }
+    .detail-note { margin: 0 2px 12px; color: var(--muted); font-size: 12px; }
+    .dialog-footer { padding: 10px 12px max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--sheet); }
+    .stop-confirm { display: grid; gap: 8px; }
+    .stop-confirm p { margin: 0 2px 3px; color: var(--muted); font-size: 12px; }
+    .stop-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .menu-row { min-height: 54px; }
+    .screen[hidden], [hidden] { display: none !important; }
+    .primary, .secondary, .danger-button {
+      min-height: 46px; border: 0; border-radius: 13px; font-weight: 850;
+    }
+    .primary { width: 100%; background: var(--orange); color: #21130d; box-shadow: 0 5px 14px #ff6b3530; }
+    .secondary { width: 100%; background: #eaf1ec; color: var(--green); }
+    .danger-button { width: 100%; background: #b74427; color: #fff; }
+    .confirm-copy { padding: 10px 2px 17px; color: var(--muted); font-size: 13px; }
+    .confirm-actions { display: grid; gap: 8px; }
+    .screen[hidden] { display: none; }
+    .notes {
+      padding: 22px; border: 1px solid #d5ddd8; border-radius: 19px; background: #f7f9f8;
+      box-shadow: 0 12px 34px #27392e12;
+    }
+    .notes h2 { margin: 0 0 8px; font-size: 17px; }
+    .notes p { margin: 0; color: var(--muted); font-size: 13px; }
+    .notes ul { margin: 14px 0 0; padding-left: 18px; color: var(--muted); font-size: 12px; }
+    .notes li + li { margin-top: 8px; }
+    .notice { margin-top: 16px; padding: 10px 12px; border-radius: 11px; background: #eaf1ec; color: var(--green); font-size: 11px; font-weight: 700; }
+    .toast { position: absolute; bottom: 24px; left: 50%; z-index: 3; padding: 9px 13px; border-radius: 999px; background: #202722; color: #fff; font-size: 12px; opacity: 0; transform: translate(-50%, 10px); transition: .18s ease; pointer-events: none; }
+    .toast.visible { opacity: 1; transform: translate(-50%, 0); }
+    [data-theme="dark"] {
+      color-scheme: dark;
+      --ground: #121614; --sheet: #1c221f; --card: #232b26; --line: #2a332e;
+      --ink: #f5f1ea; --muted: #a89a8c; --green: #7fc79a; --orange-soft: #3a2a22;
+    }
+    [data-theme="dark"] body { background: #0e120f; }
+    [data-theme="dark"] .notes { border-color: #2a332e; background: #1c221f; }
+    [data-theme="dark"] .row { border-color: #2a332e; }
+    [data-theme="dark"] .row:hover { background: #29322c; }
+    [data-theme="dark"] .icon { background: #26372d; }
+    [data-theme="dark"] .danger .icon { background: #3a2a22; }
+    [data-theme="dark"] .danger .title { color: #ffc0a8; }
+    [data-theme="dark"] .secondary { background: #26372d; }
+    [data-theme="dark"] .primary { color: #1a100c; }
+    [data-theme="dark"] .dialog-footer { border-color: #2a332e; }
+    [data-theme="dark"] .notice { background: #26372d; }
+    @media (max-width: 760px) {
+      .page { padding-top: 18px; }
+      .layout { grid-template-columns: 1fr; gap: 16px; }
+      .device { height: min(760px, calc(100dvh - 190px)); }
+      .notes { max-width: 420px; margin: auto; }
+      .toolbar .theme { margin-left: 0; }
+    }
+    @media (max-height: 700px) {
+      .device { min-height: 0; height: 560px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <div class="eyebrow">Apricot Native · in-game menu mock</div>
+    <h1>A calmer pause menu</h1>
+    <p class="intro">Preview the left-side game menu, its fixed Stop action, and every settings category. Select a view below to move through the proposed flow.</p>
+
+    <nav class="toolbar" aria-label="Preview screens">
+      <button class="active" type="button" data-show="menu">Game menu</button>
+      <button type="button" data-show="settings">Game settings</button>
+      <button type="button" data-show="controls">Controls</button>
+      <button type="button" data-show="confirm">Quit confirm</button>
+      <button class="theme" id="theme-toggle" type="button">Dark preview</button>
+    </nav>
+
+    <div class="layout">
+      <section class="device" aria-label="Interactive pause menu preview">
+        <div class="game-screen">
+          <div class="play-area">
+            <div class="game-title">CLOCKWORK ORCHARD</div>
+            <div class="game-hud"><span>Paused</span><span>3DS</span></div>
+          </div>
+          <div class="lower-area"><div class="map">LOWER SCREEN</div></div>
+        </div>
+        <div class="scrim">
+          <article class="dialog">
+            <header class="dialog-head">
+              <button class="back" id="back-button" type="button" aria-label="Back">‹</button>
+              <div class="cover-art" aria-hidden="true">3DS</div>
+              <div class="game-info">
+                <div class="dialog-title" id="dialog-title">Clockwork Orchard</div>
+                <span class="paused-tag">Paused · Game menu</span>
+              </div>
+            </header>
+            <div class="dialog-body">
+              <section class="screen" data-screen="menu">
+                <div class="card">
+                  <button class="row menu-row" type="button" data-resume>
+                    <span class="icon">▶</span>
+                    <span class="copy"><span class="title">Back to the game</span><span class="summary">Resume this session</span></span>
+                  </button>
+                  <button class="row menu-row" type="button" data-go="settings">
+                    <span class="icon">⚙</span>
+                    <span class="copy"><span class="title">Game settings</span><span class="summary">Graphics, speed, controls, and more</span></span>
+                    <span class="chevron">›</span>
+                  </button>
+                  <button class="row menu-row" type="button" data-go="controls">
+                    <span class="icon">⌖</span>
+                    <span class="copy"><span class="title">Edit touch controls</span><span class="summary">Adjust the on-screen pad</span></span>
+                  </button>
+                  <button class="row menu-row" type="button" data-confirm="restart">
+                    <span class="icon">↻</span>
+                    <span class="copy"><span class="title">Restart game</span><span class="summary">Start this game again</span></span>
+                    <span class="chevron">›</span>
+                  </button>
+                </div>
+              </section>
+
+              <section class="screen" data-screen="settings" hidden>
+                <p class="detail-note">Choose a category to adjust this game.</p>
+                <p class="section-label">Settings</p>
+                <div class="card">
+                  <button class="row" type="button" data-category="Graphics">
+                    <span class="icon">▣</span>
+                    <span class="copy"><span class="title">Graphics</span><span class="summary">Display and rendering</span></span>
+                    <span class="chevron">›</span>
+                  </button>
+                  <button class="row" type="button" data-category="Speed">
+                    <span class="icon">◷</span>
+                    <span class="copy"><span class="title">Speed</span><span class="summary">Performance settings</span></span>
+                    <span class="chevron">›</span>
+                  </button>
+                  <button class="row" type="button" data-category="Game options">
+                    <span class="icon">◇</span>
+                    <span class="copy"><span class="title">Game options</span><span class="summary">Language, region, and title options</span></span>
+                    <span class="chevron">›</span>
+                  </button>
+                  <button class="row" type="button" data-category="Controls">
+                    <span class="icon">⌖</span>
+                    <span class="copy"><span class="title">Controls</span><span class="summary">Input, mappings, motion, camera, and microphone</span></span>
+                    <span class="chevron">›</span>
+                  </button>
+                </div>
+                <p class="section-label">More</p>
+                <div class="card">
+                  <button class="row" type="button" data-category="Advanced">
+                    <span class="icon">⋯</span>
+                    <span class="copy"><span class="title">Advanced</span><span class="summary">Performance and compatibility options</span></span>
+                    <span class="chevron">›</span>
+                  </button>
+                </div>
+              </section>
+
+              <section class="screen" data-screen="category" hidden>
+                <p class="detail-note" id="category-note">Input options for this game.</p>
+                <p class="section-label" id="category-label">Controls</p>
+                <div id="category-rows"></div>
+              </section>
+
+              <section class="screen" data-screen="confirm" hidden>
+                <p class="detail-note" id="confirm-title">Quit Clockwork Orchard?</p>
+                <p class="confirm-copy">Progress since the last in-game save may be lost. You can return to the menu instead.</p>
+                <div class="confirm-actions">
+                  <button class="danger-button" id="confirm-yes" type="button">Quit game</button>
+                  <button class="secondary" type="button" id="confirm-no">Keep playing</button>
+                </div>
+              </section>
+            </div>
+            <footer class="dialog-footer">
+              <div id="stop-row">
+                <button class="danger-button" id="stop-button" type="button">Stop the game</button>
+              </div>
+              <div class="stop-confirm" id="stop-confirm" hidden>
+                <p>Stop this game and return to your library?</p>
+                <div class="stop-actions">
+                  <button class="secondary" id="keep-playing" type="button">Keep playing</button>
+                  <button class="danger-button" id="stop-yes" type="button">Stop game</button>
+                </div>
+              </div>
+              <button class="secondary" id="page-done" type="button" hidden>Done</button>
+            </footer>
+          </article>
+        </div>
+        <div class="toast" id="toast" role="status">Mock action only</div>
+      </section>
+
+      <aside class="notes">
+        <h2>What this mock changes</h2>
+        <p>Keep the pause screen focused on the game session. Put the long settings list one level deeper, keep mappings inside Controls, and reserve the bottom edge for the Stop action.</p>
+        <ul>
+          <li>The left drawer follows Peanuts' game-menu structure with a game header and compact actions.</li>
+          <li><b>Game settings</b> opens Graphics, Speed, Game options, Controls, and Advanced.</li>
+          <li>Controller mappings are a separate section under Controls, never Advanced.</li>
+          <li>Stop confirmation stays inline at the bottom; Restart has a separate confirmation.</li>
+          <li>Game-specific profile options appear when the selected title provides them.</li>
+        </ul>
+        <div class="notice">Static HTML prototype · controls navigate the mock only; settings values are examples, not live game data.</div>
+      </aside>
+    </div>
+  </main>
+  <script>
+    const root = document.documentElement;
+    const views = [...document.querySelectorAll("[data-screen]")];
+    const back = document.getElementById("back-button");
+    const pausedTag = document.querySelector(".paused-tag");
+    const tabs = [...document.querySelectorAll("[data-show]")];
+    const categoryRows = document.getElementById("category-rows");
+    const toast = document.getElementById("toast");
+    const stopRow = document.getElementById("stop-row");
+    const stopConfirm = document.getElementById("stop-confirm");
+    const pageDone = document.getElementById("page-done");
+    let current = "menu";
+    let previous = "settings";
+    let confirmAction = "quit";
+    let stopConfirmOpen = false;
+    let toastTimer;
+
+    const data = {
+      "Graphics": {
+        note: "Display and rendering options for this game.",
+        rows: [
+          ["Secondary display", "Bottom screen"], ["Screen layout", "Big top"],
+          ["Aspect ratio", "Original"], ["Stretch panels", "Off"],
+          ["Render resolution", "Native"], ["Smooth filtering", "Off"],
+          ["Frame interpolation", "Off"], ["Shader popup", "On"], ["Saving popup", "On"]
+        ]
+      },
+      "Speed": {
+        note: "Tune the frame rate and performance.",
+        rows: [["Frame cap", "30 FPS"], ["Power", "Balanced"], ["Performance HUD", "Off"]]
+      },
+      "Game options": {
+        note: "Language, region, and title-specific profile options.",
+        rows: [
+          ["Game language", "Default · English"], ["Game region", "Default"],
+          ["Title profile options", "Shown when available"]
+        ]
+      },
+      "Controls": {
+        note: "Device input and controller settings, with mappings kept in their own section.",
+        groups: [
+          {title: "Input and devices", rows: [
+            ["Touch cursor speed", "Normal"], ["Touch cursor", "Auto"],
+            ["A/B layout", "Nintendo"], ["Left stick", "Circle pad"],
+            ["D-pad", "D-pad"], ["Right stick", "C-stick + ZL/ZR"],
+            ["Camera", "Default · On"], ["Microphone", "Default · On"],
+            ["Motion sensors", "Default · On"], ["Gyroscope sensitivity", "1.0x"]
+          ]},
+          {title: "Controller mapping", rows: [
+            ["3DS A", "Default"], ["3DS B", "Default"], ["3DS X", "Default"],
+            ["3DS Y", "Default"], ["3DS L", "Default"], ["3DS R", "Default"],
+            ["3DS Start", "Default"], ["3DS Select", "Default"]
+          ]}
+        ]
+      },
+      "Advanced": {
+        note: "Performance and compatibility options. Reset is limited to this category.",
+        rows: [
+          ["Bottom screen skipping", "Off"], ["Skip the right eye", "Off"],
+          ["Frame skip", "Off"], ["Draw only shown frames", "Off"], ["Speed hacks", "Off"],
+          ["Quick surface checks", "Off"], ["Half-precision color", "Off"],
+          ["Fast vertex math", "Off"], ["Depth tiles on the GPU", "Off"],
+          ["Clears on the GPU", "Off"], ["Vertex arrays on the GPU", "Off"],
+          ["Trust cached meshes", "Off"], ["Trust cached textures", "Off"],
+          ["Small texture cache", "Off"], ["Hide scenery out of view", "Off"],
+          ["GPU renderer", "Off"], ["GPU vertex shading", "Off"],
+          ["GPU display transfers", "Off"], ["GPU drawn texture copies", "Off"],
+          ["Drawn textures in place", "Off"], ["Textures past a drawing", "Off"],
+          ["Compressed textures", "Off"], ["Compressed alpha textures", "Off"],
+          ["Generic shaders", "Off"], ["Generic lighting", "Off"], ["Vertex ranges", "Off"],
+          ["GPU thread", "Off"], ["Real-time GPU", "Off"], ["Recompiled CPU", "Off"],
+          ["Exact event timing", "Off"], ["Shader prewarm", "Off"], ["ROM read-ahead", "Off"],
+          ["Background shader compiling", "Off"], ["Shader stand-ins", "Off"],
+          ["Separable shaders", "Off"], ["New 3DS mode", "Off"],
+          ["New 3DS third core", "Off"], ["3DS second core", "Off"]
+        ]
+      }
+    };
+
+    function show(view) {
+      current = view;
+      views.forEach(item => { item.hidden = item.dataset.screen !== view; });
+      tabs.forEach(tab => tab.classList.toggle("active", tab.dataset.show === view));
+      const subtitle = view === "menu" ? "Game menu"
+        : view === "settings" ? "Game settings"
+        : view === "category" ? document.getElementById("category-label").textContent
+        : confirmAction === "restart" ? "Restart game" : "Quit game";
+      pausedTag.textContent = `Paused · ${subtitle}`;
+      back.classList.toggle("visible", view !== "menu");
+      stopRow.hidden = view !== "menu" || stopConfirmOpen;
+      stopConfirm.hidden = view !== "menu" || !stopConfirmOpen;
+      pageDone.hidden = view === "menu" || view === "confirm";
+      pageDone.textContent = view === "category" ? "Back to settings" : "Done";
+    }
+
+    function openCategory(name) {
+      const item = data[name] || data.Controls;
+      document.getElementById("category-label").textContent = name;
+      document.getElementById("category-note").textContent = item.note;
+      const groups = item.groups || [{title: null, rows: item.rows}];
+      const content = [];
+      groups.forEach(group => {
+        if (group.title) {
+          const heading = document.createElement("p");
+          heading.className = "section-label";
+          heading.textContent = group.title;
+          content.push(heading);
+        }
+        const card = document.createElement("div");
+        card.className = "card";
+        group.rows.forEach(([label, value]) => {
+          const row = document.createElement("div");
+          row.className = "row";
+          const icon = document.createElement("span");
+          icon.className = "icon";
+          icon.textContent = "•";
+          const copy = document.createElement("span");
+          copy.className = "copy";
+          const name = document.createElement("span");
+          name.className = "title";
+          name.textContent = label;
+          const summary = document.createElement("span");
+          summary.className = "summary";
+          summary.textContent = "This game's setting";
+          copy.append(name, summary);
+          const currentValue = document.createElement("span");
+          currentValue.className = "value";
+          currentValue.textContent = value;
+          row.append(icon, copy, currentValue);
+          card.append(row);
+        });
+        content.push(card);
+      });
+      categoryRows.replaceChildren(...content);
+      previous = "settings";
+      show("category");
+    }
+
+    function flash(message) {
+      toast.textContent = message;
+      toast.classList.add("visible");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove("visible"), 1700);
+    }
+
+    document.addEventListener("click", event => {
+      const go = event.target.closest("[data-go]");
+      if (go) {
+        if (go.dataset.go === "controls") {
+          flash("Touch controls editor · mock action");
+          return;
+        }
+        show(go.dataset.go);
+        return;
+      }
+      const open = event.target.closest("[data-category]");
+      if (open) { openCategory(open.dataset.category); return; }
+      const confirm = event.target.closest("[data-confirm]");
+      if (confirm) {
+        confirmAction = confirm.dataset.confirm;
+        document.getElementById("confirm-title").textContent =
+          `${confirmAction === "restart" ? "Restart" : "Quit"} Clockwork Orchard?`;
+        document.getElementById("confirm-yes").textContent =
+          confirmAction === "restart" ? "Restart game" : "Quit game";
+        show("confirm");
+      }
+      if (event.target.closest("[data-resume]")) {
+        flash("Resume selected · mock only");
+      }
+    });
+
+    tabs.forEach(tab => tab.addEventListener("click", () => {
+      const target = tab.dataset.show;
+      if (target === "controls") openCategory("Controls");
+      else if (target === "confirm") { confirmAction = "quit"; show("confirm"); }
+      else show(target);
+    }));
+
+    back.addEventListener("click", () => {
+      if (current === "category") show(previous);
+      else show("menu");
+    });
+    document.getElementById("stop-button").addEventListener("click", () => {
+      stopConfirmOpen = true;
+      show("menu");
+    });
+    document.getElementById("keep-playing").addEventListener("click", () => {
+      stopConfirmOpen = false;
+      show("menu");
+    });
+    document.getElementById("stop-yes").addEventListener("click", () => {
+      stopConfirmOpen = false;
+      flash("Stop game selected · mock only");
+      show("menu");
+    });
+    pageDone.addEventListener("click", () => show(current === "category" ? previous : "menu"));
+    document.getElementById("confirm-yes").addEventListener("click", () => {
+      flash(`${confirmAction === "restart" ? "Restart" : "Quit"} selected · mock only`);
+      show("menu");
+    });
+    document.getElementById("confirm-no").addEventListener("click", () => show("menu"));
+    document.getElementById("theme-toggle").addEventListener("click", event => {
+      const dark = root.dataset.theme !== "dark";
+      root.dataset.theme = dark ? "dark" : "light";
+      event.currentTarget.textContent = dark ? "Light preview" : "Dark preview";
+    });
+  </script>
+</body>
+</html>

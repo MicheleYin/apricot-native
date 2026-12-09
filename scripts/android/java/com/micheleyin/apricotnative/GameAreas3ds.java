@@ -9,6 +9,7 @@ final class GameAreas3ds {
     static final String GRAPHICS = "graphics";
     static final String OPTIONS = "profile-options";
     static final String CONTROLS = "controls";
+    static final String AMIIBO = "amiibo";
     static final String SAVES = "saves";
     static final String BUILD = "build";
     static final String FILES = "files";
@@ -41,6 +42,8 @@ final class GameAreas3ds {
                 "The game's profile and per-game overrides.", false));
         areas.add(new Area(CONTROLS, "Controls", "controller",
                 "Touch controls and game input options.", false));
+        areas.add(new Area(AMIIBO, "NFC & Amiibo", "game",
+                "Amiibo support and per-game NFC access.", false));
         areas.add(new Area(SAVES, "Saves", "saves",
                 "Back up, import, restore, or clear this game's save.", false));
         areas.add(new Area(BUILD, "Build", "build",

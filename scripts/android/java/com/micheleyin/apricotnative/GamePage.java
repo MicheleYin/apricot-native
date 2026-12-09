@@ -28,6 +28,7 @@ final class GamePage {
     static final String AREA_PERFORMANCE = AREA_GRAPHICS;
     static final String AREA_PROFILE_OPTIONS = GameAreas3ds.OPTIONS;
     static final String AREA_CONTROLS = GameAreas3ds.CONTROLS;
+    static final String AREA_AMIIBO = GameAreas3ds.AMIIBO;
     static final String AREA_SAVES = GameAreas3ds.SAVES;
     static final String AREA_BUILD = GameAreas3ds.BUILD;
     static final String AREA_FILES = GameAreas3ds.FILES;
@@ -881,6 +882,7 @@ final class GamePage {
                         && (!(AREA_GRAPHICS.equals(area.id)
                                 || AREA_PROFILE_OPTIONS.equals(area.id)
                                 || AREA_CONTROLS.equals(area.id)
+                                || AREA_AMIIBO.equals(area.id)
                                 || AREA_ADVANCED.equals(area.id)) || model.settingsEnabled)));
         LinearLayout tile = new LinearLayout(context);
         tile.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
