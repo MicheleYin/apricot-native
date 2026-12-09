@@ -209,31 +209,11 @@ final class PauseMenu {
         menuRows.addView(resumeRow);
         menuRows.addView(PocketUi.section(activity, "NFC / Amiibo"),
                 PocketUi.gapTop(activity, PocketUi.SECTION_GAP));
-        if (!activity.amiiboEnabled()) {
-            menuRows.addView(PocketUi.small(activity,
-                    "Amiibo support is off. Enable it in Settings or Game settings, then restart this title."));
-        } else {
-            menuRows.addView(PocketUi.small(activity,
-                    "Choose from the compatible catalog, load a .bin file, or scan a physical tag."));
-            menuRows.addView(menuRow(activity, "game", "Choose compatible Amiibo", false, view -> {
-                MenuFeel.select(view);
-                showAmiiboCatalog(activity, folder);
-            }).view);
-            menuRows.addView(menuRow(activity, "settings", "Load simulated Amiibo (.bin)", false, view -> {
-                MenuFeel.select(view);
-                activity.pickAmiiboFile();
-            }).view);
-            if (activity.hasPhysicalNfc()) {
-                menuRows.addView(menuRow(activity, "display", "Use physical NFC", false, view -> {
-                    MenuFeel.select(view);
-                    activity.usePhysicalNfc();
-                }).view);
-            }
-            menuRows.addView(menuRow(activity, "close", "Remove Amiibo / stop NFC", false, view -> {
-                MenuFeel.select(view);
-                activity.stopAmiibo();
-            }).view);
-        }
+        menuRows.addView(menuRow(activity, "game", "Amiibo", true, view -> {
+            MenuFeel.select(view);
+            showAmiiboOptions(activity, folder, changed, requestRestart, action, done,
+                    secondAvailable, dualActive);
+        }).view);
         if (folder != null) {
             menuRows.addView(menuRow(activity, "settings", "Game settings", true, view -> {
                 MenuFeel.select(view);
@@ -297,6 +277,62 @@ final class PauseMenu {
                 }
             }, "apricot-pause-cover").start();
         }
+    }
+
+    private static void showAmiiboOptions(Game activity, File folder,
+            AtomicBoolean changed, Runnable requestRestart,
+            AtomicReference<String> action, CountDownLatch done,
+            boolean secondAvailable, boolean dualActive) {
+        LinearLayout page = PocketUi.page(activity);
+        if (!activity.amiiboEnabled()) {
+            page.addView(PocketUi.small(activity,
+                    "Amiibo support is off. Enable it in Game settings and restart this title."));
+            if (folder != null) {
+                page.addView(menuRow(activity, "settings", "Game settings", true, view -> {
+                    MenuFeel.select(view);
+                    showSettingsSections(activity, folder, changed, requestRestart, action, done,
+                            secondAvailable, dualActive);
+                }).view, PocketUi.gapTop(activity, PocketUi.SPACE_2));
+            }
+        } else {
+            page.addView(PocketUi.small(activity,
+                    "Choose an Amiibo from the compatible library, load your own .bin dump, or remove the active Amiibo."));
+            LinearLayout options = PocketUi.listCard(activity);
+            options.addView(menuRow(activity, "game", "Choose from Amiibo library", false, view -> {
+                MenuFeel.select(view);
+                showAmiiboCatalog(activity, folder);
+            }).view);
+            options.addView(menuRow(activity, "settings", "Load Amiibo dump (.bin)", false, view -> {
+                MenuFeel.select(view);
+                activity.pickAmiiboFile();
+            }).view);
+            if (activity.hasPhysicalNfc()) {
+                options.addView(menuRow(activity, "display", "Use physical NFC", false, view -> {
+                    MenuFeel.select(view);
+                    activity.usePhysicalNfc();
+                }).view);
+            }
+            options.addView(menuRow(activity, "close", "Remove Amiibo", false, view -> {
+                MenuFeel.select(view);
+                activity.stopAmiibo();
+            }).view);
+            page.addView(options, PocketUi.gapTop(activity, PocketUi.SPACE_2));
+        }
+
+        AlertDialog parent = openDialog;
+        AlertDialog sheet = PocketUi.sheet(activity, "Amiibo", page)
+                .setPositiveButton("Done", null)
+                .create();
+        sheet.setOnDismissListener(ignored -> {
+            if (openDialog == sheet) openDialog = parent;
+            MenuFeel.back(page);
+        });
+        openDialog = sheet;
+        PocketUi.onShow(sheet, ignored -> {
+            configureDialogWindow(sheet, page, firstFocusable(page), false);
+            MenuFeel.open(page);
+        });
+        sheet.show();
     }
 
     private static void showAmiiboCatalog(Game activity, File folder) {
