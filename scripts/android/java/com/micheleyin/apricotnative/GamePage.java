@@ -825,7 +825,7 @@ final class GamePage {
         content.addView(PocketUi.setting(context, "download", "Game update", null)
                 .value(model.contentGameUpdate).view,
                 PocketUi.gapTop(context, PocketUi.SPACE_2));
-        content.addView(PocketUi.setting(context, "package", "DLC", null)
+        content.addView(PocketUi.setting(context, "dlc", "DLC", null)
                 .value(model.contentDlc).view,
                 PocketUi.gapTop(context, PocketUi.SPACE_2));
         page.addView(content, PocketUi.gapTop(context, PocketUi.SPACE_2));

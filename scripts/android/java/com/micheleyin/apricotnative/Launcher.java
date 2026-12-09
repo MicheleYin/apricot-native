@@ -4054,7 +4054,7 @@ public final class Launcher extends Activity {
         box.addView(PocketUi.setting(this, "download", "Game update", null)
                 .value(content.gameUpdate).view,
                 PocketUi.gapBottom(this, PocketUi.SPACE_2));
-        box.addView(PocketUi.setting(this, "package", "DLC", null)
+        box.addView(PocketUi.setting(this, "dlc", "DLC", null)
                 .value(content.dlc).view,
                 PocketUi.gapBottom(this, PocketUi.SPACE_2));
         if (!buildingDump) {
