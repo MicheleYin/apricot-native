@@ -147,6 +147,10 @@ const ENTRIES: &[(&str, &str)] = &[
         "Allow this game to use the device microphone. Android permission is still required; changing this takes effect after restarting the game.",
     ),
     (
+        "amiibo_enabled",
+        "Allow this game to use simulated Amiibo files or physical NFC. Choose Default to follow global Settings; changing this takes effect after restarting the game.",
+    ),
+    (
         "motion_enabled",
         "Allow this game to use the device accelerometer and gyroscope. Motion input can be changed while playing.",
     ),

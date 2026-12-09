@@ -62,6 +62,7 @@ fn requires_restart(id: &str) -> bool {
         | "region"
         | "camera_enabled"
         | "microphone_enabled"
+        | "amiibo_enabled"
         | "global:resolution"
         | "advanced-reset"
         | "global:advanced-reset" => true,
@@ -631,6 +632,15 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
             bool_override_choices(),
         ));
     }
+    let amiibo_enabled = game.amiibo_enabled.unwrap_or(global.amiibo_enabled);
+    rows.push(row(
+        "NFC / Amiibo",
+        "amiibo_enabled",
+        "Amiibo support",
+        if amiibo_enabled { "true" } else { "false" },
+        game.amiibo_enabled.is_none(),
+        bool_override_choices(),
+    ));
     let gyro_sensitivity = game
         .gyro_sensitivity
         .unwrap_or(global.gyro_sensitivity);
@@ -863,6 +873,13 @@ pub fn set(folder: &Path, internal: &Path, id: &str, value: &str) -> Result<(), 
                         .parse::<bool>()
                         .map_err(|_| "invalid microphone setting")?,
                 )
+            };
+        }
+        "amiibo_enabled" => {
+            game.amiibo_enabled = if value == "default" {
+                None
+            } else {
+                Some(value.parse::<bool>().map_err(|_| "invalid Amiibo setting")?)
             };
         }
         "motion_enabled" => {
@@ -1144,6 +1161,11 @@ fn set_global(internal: &Path, id: &str, value: &str) -> Result<(), String> {
                 .parse::<bool>()
                 .map_err(|_| "invalid camera setting")?;
         }
+        "amiibo_enabled" => {
+            settings.amiibo_enabled = value
+                .parse::<bool>()
+                .map_err(|_| "invalid Amiibo setting")?;
+        }
         "microphone_enabled" => {
             settings.microphone_enabled = value
                 .parse::<bool>()
@@ -1247,6 +1269,7 @@ pub fn reset_category(folder: &Path, category: &str) -> Result<(), String> {
             game.motion_enabled = None;
             game.gyro_sensitivity = None;
         }
+        "amiibo" => game.amiibo_enabled = None,
         "advanced" => game.advanced = None,
         _ => return Err(format!("unknown game settings category: {category}")),
     }
@@ -1311,6 +1334,47 @@ mod tests {
         let settings: Settings = settings::load(&fixture.0.join("config/settings.toml"));
         assert_eq!(settings.resolution, 4.0);
         assert!(set(&folder, &fixture.0, "global:resolution", "4.25").is_err());
+        fixture.drop_fixture();
+    }
+
+    #[test]
+    fn amiibo_setting_inherits_global_and_persists_per_game_override() {
+        let fixture = Fixture::new();
+        let folder = fixture.folder();
+        let internal = &fixture.0;
+        let read_row = |id: &str| {
+            let snapshot: Value =
+                serde_json::from_str(&snapshot(&folder, internal).unwrap()).unwrap();
+            snapshot["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["id"] == id)
+                .unwrap()
+                .clone()
+        };
+
+        let initial = read_row("amiibo_enabled");
+        assert_eq!(initial["value"], "false");
+        assert_eq!(initial["followsDefault"], true);
+
+        set(&folder, internal, "global:amiibo_enabled", "true").unwrap();
+        let inherited = read_row("amiibo_enabled");
+        assert_eq!(inherited["value"], "true");
+        assert_eq!(inherited["followsDefault"], true);
+        assert_eq!(inherited["requiresRestart"], true);
+
+        set(&folder, internal, "amiibo_enabled", "false").unwrap();
+        assert!(set(&folder, internal, "amiibo_enabled", "sometimes").is_err());
+        let overridden = read_row("amiibo_enabled");
+        assert_eq!(overridden["value"], "false");
+        assert_eq!(overridden["followsDefault"], false);
+
+        set(&folder, internal, "amiibo_enabled", "default").unwrap();
+        assert_eq!(read_row("amiibo_enabled")["value"], "true");
+        reset_category(&folder, "amiibo").unwrap();
+        assert_eq!(read_row("amiibo_enabled")["followsDefault"], true);
+
         fixture.drop_fixture();
     }
 

@@ -255,6 +255,8 @@ pub struct Settings {
     pub camera_enabled: bool,
     /// allow games to capture microphone samples when the Android permission is granted.
     pub microphone_enabled: bool,
+    /// allow games to use simulated or physical NFC Amiibo.
+    pub amiibo_enabled: bool,
     /// multiplier for gyroscope rotation samples, in percent.
     pub gyro_sensitivity: u16,
     /// buttons and sticks drawn over the screens: Auto (hide while a gamepad
@@ -303,6 +305,7 @@ impl Default for Settings {
             motion_enabled: true,
             camera_enabled: true,
             microphone_enabled: true,
+            amiibo_enabled: false,
             gyro_sensitivity: 100,
             touch_controls: TouchControls::default_for_platform(),
             name: "Player".into(),
@@ -398,6 +401,8 @@ pub struct GameSettings {
     pub motion_enabled: Option<bool>,
     pub camera_enabled: Option<bool>,
     pub microphone_enabled: Option<bool>,
+    /// optional per-game Amiibo override; none follows the global setting.
+    pub amiibo_enabled: Option<bool>,
     pub gyro_sensitivity: Option<u16>,
     /// the right stick as this game's C-stick or touch cursor; none follows
     /// the global setting.
@@ -436,6 +441,7 @@ impl Default for GameSettings {
             motion_enabled: None,
             camera_enabled: None,
             microphone_enabled: None,
+            amiibo_enabled: None,
             gyro_sensitivity: None,
             right_stick: None,
             buttons: BTreeMap::new(),
@@ -732,15 +738,17 @@ mod tests {
         assert!(defaults.motion_enabled);
         assert!(defaults.camera_enabled);
         assert!(defaults.microphone_enabled);
+        assert!(!defaults.amiibo_enabled);
         assert_eq!(defaults.gyro_sensitivity, 100);
 
         let configured: Settings = toml::from_str(
-            "motion_enabled = false\ncamera_enabled = false\nmicrophone_enabled = false\ngyro_sensitivity = 150",
+            "motion_enabled = false\ncamera_enabled = false\nmicrophone_enabled = false\namiibo_enabled = true\ngyro_sensitivity = 150",
         )
         .unwrap();
         assert!(!configured.motion_enabled);
         assert!(!configured.camera_enabled);
         assert!(!configured.microphone_enabled);
+        assert!(configured.amiibo_enabled);
         assert_eq!(configured.gyro_sensitivity, 150);
     }
 

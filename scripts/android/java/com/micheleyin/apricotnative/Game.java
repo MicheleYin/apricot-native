@@ -16,6 +16,9 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.widget.Toast;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -49,6 +52,7 @@ public final class Game extends NativeActivity {
     private final AtomicReference<String> activePhysicalTag = new AtomicReference<>();
     private volatile boolean activityResumed;
     private boolean readerModeActive;
+    private boolean amiiboEnabled;
     private final NfcAdapter.ReaderCallback nfcReader = this::onPhysicalTagDiscovered;
     private long playSegmentStarted;
     private long playSessionDuration;
@@ -73,6 +77,7 @@ public final class Game extends NativeActivity {
             Log.w("ApricotNative", "Could not record the active game", error);
         }
         super.onCreate(state);
+        loadAmiiboSetting();
         nfcAdapter = NfcAdapter.getDefaultAdapter(this);
         hostCapture = new HostCapture(this);
         hideBars();
@@ -122,6 +127,31 @@ public final class Game extends NativeActivity {
 
     public boolean hasPhysicalNfc() {
         return nfcAdapter != null;
+    }
+
+    public boolean amiiboEnabled() {
+        return amiiboEnabled;
+    }
+
+    private void loadAmiiboSetting() {
+        String folder = getIntent().getStringExtra("game");
+        if (folder == null) return;
+        try {
+            String encoded = GameSettingsBridge.snapshot(folder, getFilesDir().getAbsolutePath());
+            if (encoded == null) throw new IllegalStateException("Settings snapshot was unavailable.");
+            JSONArray rows = new JSONObject(encoded).getJSONArray("rows");
+            for (int i = 0; i < rows.length(); i++) {
+                JSONObject row = rows.getJSONObject(i);
+                if ("amiibo_enabled".equals(row.optString("id"))) {
+                    amiiboEnabled = "true".equals(row.optString("value"));
+                    return;
+                }
+            }
+            Log.w("ApricotNative", "Amiibo setting was missing; keeping Amiibo disabled.");
+        } catch (JSONException | RuntimeException | LinkageError error) {
+            Log.e("ApricotNative", "Could not read the Amiibo setting; keeping Amiibo disabled.", error);
+            amiiboEnabled = false;
+        }
     }
 
     public void pickAmiiboFile() {

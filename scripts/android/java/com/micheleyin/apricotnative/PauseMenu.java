@@ -200,22 +200,27 @@ final class PauseMenu {
         menuRows.addView(resumeRow);
         menuRows.addView(PocketUi.section(activity, "NFC / Amiibo"),
                 PocketUi.gapTop(activity, PocketUi.SECTION_GAP));
-        menuRows.addView(PocketUi.small(activity,
-                "Choose a simulated Amiibo file or scan a physical tag."));
-        menuRows.addView(menuRow(activity, "settings", "Load simulated Amiibo (.bin)", false, view -> {
-            MenuFeel.select(view);
-            activity.pickAmiiboFile();
-        }).view);
-        if (activity.hasPhysicalNfc()) {
-            menuRows.addView(menuRow(activity, "display", "Use physical NFC", false, view -> {
+        if (!activity.amiiboEnabled()) {
+            menuRows.addView(PocketUi.small(activity,
+                    "Amiibo support is off. Enable it in Settings or Game settings, then restart this title."));
+        } else {
+            menuRows.addView(PocketUi.small(activity,
+                    "Choose a simulated Amiibo file or scan a physical tag."));
+            menuRows.addView(menuRow(activity, "settings", "Load simulated Amiibo (.bin)", false, view -> {
                 MenuFeel.select(view);
-                activity.usePhysicalNfc();
+                activity.pickAmiiboFile();
+            }).view);
+            if (activity.hasPhysicalNfc()) {
+                menuRows.addView(menuRow(activity, "display", "Use physical NFC", false, view -> {
+                    MenuFeel.select(view);
+                    activity.usePhysicalNfc();
+                }).view);
+            }
+            menuRows.addView(menuRow(activity, "close", "Remove Amiibo / stop NFC", false, view -> {
+                MenuFeel.select(view);
+                activity.stopAmiibo();
             }).view);
         }
-        menuRows.addView(menuRow(activity, "close", "Remove Amiibo / stop NFC", false, view -> {
-            MenuFeel.select(view);
-            activity.stopAmiibo();
-        }).view);
         if (folder != null) {
             menuRows.addView(menuRow(activity, "settings", "Game settings", true, view -> {
                 MenuFeel.select(view);
@@ -455,7 +460,9 @@ final class PauseMenu {
             page.addView(PocketUi.section(activity, "Settings"),
                     PocketUi.gapTop(activity, PocketUi.SECTION_GAP));
             LinearLayout categories = PocketUi.listCard(activity);
-            String[] preferredOrder = { "Picture", "Speed", "Game options", "Controls" };
+            String[] preferredOrder = {
+                    "Picture", "Speed", "Game options", "Controls", "NFC / Amiibo"
+            };
             for (String section : preferredOrder) {
                 List<JSONObject> sectionRows = grouped.get(section);
                 if (sectionRows == null) continue;
@@ -511,6 +518,7 @@ final class PauseMenu {
         if ("Picture".equals(section)) return "display";
         if ("Speed".equals(section)) return "gauge";
         if ("Controls".equals(section)) return "controller";
+        if ("NFC / Amiibo".equals(section)) return "game";
         return "game";
     }
 
@@ -521,6 +529,7 @@ final class PauseMenu {
         if ("Controls".equals(section)) {
             return "Input, button mappings, motion, camera, and microphone";
         }
+        if ("NFC / Amiibo".equals(section)) return "Amiibo support for this game";
         if ("Advanced".equals(section)) return "Performance and compatibility options";
         return "";
     }
