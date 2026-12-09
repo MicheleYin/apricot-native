@@ -198,6 +198,24 @@ final class PauseMenu {
             finish(changed.get() ? ACTION_CHANGED : ACTION_RESUME, action, done);
         }).view;
         menuRows.addView(resumeRow);
+        menuRows.addView(PocketUi.section(activity, "NFC / Amiibo"),
+                PocketUi.gapTop(activity, PocketUi.SECTION_GAP));
+        menuRows.addView(PocketUi.small(activity,
+                "Choose a simulated Amiibo file or scan a physical tag."));
+        menuRows.addView(menuRow(activity, "settings", "Load simulated Amiibo (.bin)", false, view -> {
+            MenuFeel.select(view);
+            activity.pickAmiiboFile();
+        }).view);
+        if (activity.hasPhysicalNfc()) {
+            menuRows.addView(menuRow(activity, "display", "Use physical NFC", false, view -> {
+                MenuFeel.select(view);
+                activity.usePhysicalNfc();
+            }).view);
+        }
+        menuRows.addView(menuRow(activity, "close", "Remove Amiibo / stop NFC", false, view -> {
+            MenuFeel.select(view);
+            activity.stopAmiibo();
+        }).view);
         if (folder != null) {
             menuRows.addView(menuRow(activity, "settings", "Game settings", true, view -> {
                 MenuFeel.select(view);
