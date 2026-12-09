@@ -88,14 +88,19 @@ pub fn handle(
                     buffer.get(&mut system.memory, 6),
                     buffer.get(&mut system.memory, 8),
                 );
-                let Some(dlc) = system.dlc.iter().find(|dlc| dlc.title_id == title_id) else {
+                let Some(contents) = system
+                    .dlc
+                    .iter()
+                    .find(|dlc| dlc.title_id == title_id)
+                    .map(|dlc| dlc.contents.clone())
+                else {
                     buffer.reply_error(&mut system.memory, command, TITLE_NOT_FOUND);
                     return true;
                 };
                 for i in 0..count {
                     use zakuro_cpu::Bus;
                     let index = system.memory.read16(indices + i * 2);
-                    if let Some(content) = dlc.contents.iter().find(|content| content.index == index) {
+                    if let Some(content) = contents.iter().find(|content| content.index == index) {
                         write_content_info(system, out + i * CONTENT_INFO_SIZE, content);
                     }
                 }
