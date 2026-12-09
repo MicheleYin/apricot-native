@@ -167,13 +167,61 @@ pub fn generate(units: &[Unit], overrides: &[Override]) -> Vec<(String, String)>
 /// generate, with the executable's ARM functions also written as AArch64
 /// assembly where a64 is set, see a64.rs.
 pub fn generate_with(units: &[Unit], overrides: &[Override], a64: bool) -> Vec<(String, String)> {
-    let mut files = vec![("recomp.h".to_owned(), HEADER.to_owned())];
-    let mut assembly: Vec<String> = Vec::new();
+    let mut files = Vec::new();
+    generate_with_to(units, overrides, a64, |name, contents| {
+        files.push((name.to_owned(), contents));
+        Ok(())
+    })
+    .expect("writing generated files to memory cannot fail");
+    files.sort_by_key(|(name, _)| {
+        if name == "recomp.h" {
+            0
+        } else if name.ends_with("functions.h") {
+            1
+        } else if name == "entries.c" {
+            2
+        } else if name == "overrides.h" {
+            3
+        } else if name.starts_with("code") {
+            4
+        } else {
+            5
+        }
+    });
+    files
+}
+
+/// generate files as they are ready, without retaining every generated source
+/// in memory at once. Returns the C and assembly source names to compile.
+pub fn generate_to(
+    units: &[Unit],
+    overrides: &[Override],
+    write_file: impl FnMut(&str, String) -> Result<(), String>,
+) -> Result<Vec<String>, String> {
+    generate_with_to(
+        units,
+        overrides,
+        std::env::var_os("RECOMP_A64").is_some_and(|value| value == "1"),
+        write_file,
+    )
+}
+
+pub fn generate_with_to(
+    units: &[Unit],
+    overrides: &[Override],
+    a64: bool,
+    mut write_file: impl FnMut(&str, String) -> Result<(), String>,
+) -> Result<Vec<String>, String> {
+    write_file("recomp.h", HEADER.to_owned())?;
+    let mut assembly: Option<(usize, String)> = None;
+    let mut next_assembly = 0;
     let mut assembled = None;
     // the executable's translated functions, for calls through a register
     // to find their way in
     let mut inner: Vec<u32> = Vec::new();
     let mut sources: Vec<String> = Vec::new();
+    let mut assembly_sources: Vec<String> = Vec::new();
+    let mut next_source = 0;
     let mut source = String::new();
     // the headers the file being written includes
     let mut included = BTreeSet::new();
@@ -270,7 +318,7 @@ pub fn generate_with(units: &[Unit], overrides: &[Override], a64: bool) -> Vec<(
         for &entry in &translated {
             emit!(prototypes, "void {}(Context *ctx);", a64::name(&prefix, entry));
         }
-        files.push((header.clone(), prototypes));
+        write_file(&header, prototypes)?;
 
         let include = format!("#include \"{header}\"\n\n");
         let mut written = 0;
@@ -289,8 +337,14 @@ pub fn generate_with(units: &[Unit], overrides: &[Override], a64: bool) -> Vec<(
             let mut c = true;
             if translated.contains(&entry) {
                 // a file for each unit: its local labels go by address
-                if assembly.last().is_none_or(|_| written >= FILE_SIZE) || assembled != Some(index) {
-                    assembly.push(a64::prelude(relative));
+                if assembly.is_none() || written >= FILE_SIZE || assembled != Some(index) {
+                    if let Some((file_index, contents)) = assembly.take() {
+                        let file = format!("a64_{file_index:03}.S");
+                        write_file(&file, contents)?;
+                        assembly_sources.push(file);
+                    }
+                    assembly = Some((next_assembly, a64::prelude(relative)));
+                    next_assembly += 1;
                     assembled = Some(index);
                     written = 0;
                 }
@@ -303,7 +357,7 @@ pub fn generate_with(units: &[Unit], overrides: &[Override], a64: bool) -> Vec<(
                     text = text.replace(&format!("\tb {c_name}\n"), "\tb recomp_out\n");
                     c = false;
                 }
-                assembly.last_mut().expect("a file to write into").push_str(&text);
+                assembly.as_mut().expect("a file to write into").1.push_str(&text);
                 starts.insert(entry, taken);
                 written += function.instructions.len();
             }
@@ -312,7 +366,10 @@ pub fn generate_with(units: &[Unit], overrides: &[Override], a64: bool) -> Vec<(
                 size += function.instructions.len();
             }
             if size >= FILE_SIZE {
-                sources.push(std::mem::take(&mut source));
+                let file = format!("code{next_source:03}.c");
+                next_source += 1;
+                write_file(&file, std::mem::take(&mut source))?;
+                sources.push(file);
                 included.clear();
                 size = 0;
             }
@@ -360,7 +417,14 @@ pub fn generate_with(units: &[Unit], overrides: &[Override], a64: bool) -> Vec<(
         emit!(tables, "}};\n");
     }
     if !source.is_empty() {
-        sources.push(source);
+        let file = format!("code{next_source:03}.c");
+        write_file(&file, source)?;
+        sources.push(file);
+    }
+    if let Some((file_index, contents)) = assembly {
+        let file = format!("a64_{file_index:03}.S");
+        write_file(&file, contents)?;
+        assembly_sources.push(file);
     }
 
     if a64 {
@@ -412,18 +476,17 @@ pub fn generate_with(units: &[Unit], overrides: &[Override], a64: bool) -> Vec<(
     emit!(tables, "#ifdef RECOMP_FASTMEM\nRECOMP_EXPORT const uint32_t recomp_fastmem = 1;\n#endif");
     emit!(tables, "RECOMP_EXPORT const uint32_t recomp_module_count = {};", units.len() - 1);
     emit!(tables, "RECOMP_EXPORT const Module recomp_modules[] = {{\n{modules}}};");
-    files.push(("entries.c".to_owned(), tables));
+    write_file("entries.c", tables)?;
     if !overrides.is_empty() {
         let mut header = String::from("/* what overrides include, see docs/overrides.md. */\n\n#include \"recomp.h\"\n");
         for included in &original_headers {
             emit!(header, "#include \"{included}\"");
         }
         emit!(header, "\n/* the generated functions the overrides replace. */\n\n{originals}");
-        files.push(("overrides.h".to_owned(), header));
+        write_file("overrides.h", header)?;
     }
-    files.extend(sources.into_iter().enumerate().map(|(i, source)| (format!("code{i:03}.c"), source)));
-    files.extend(assembly.into_iter().enumerate().map(|(i, text)| (format!("a64_{i:03}.S"), text)));
-    files
+    sources.extend(assembly_sources);
+    Ok(sources)
 }
 
 fn write_function(out: &mut String, program: &Program, scope: &Scope, entry: u32, function: &Function) {
@@ -550,6 +613,27 @@ mod tests {
         let analysis = discover::analyze(&program);
         let units = [Unit { module: None, program: &program, analysis: &analysis }];
         generate(&units, overrides).into_iter().collect()
+    }
+
+    #[test]
+    fn streaming_generation_matches_collected_files() {
+        let words = [0xEB00_0000u32, 0xE12F_FF1E, 0xE12F_FF1E];
+        let program = Program {
+            text: Segment { base: BASE, bytes: words.iter().flat_map(|w| w.to_le_bytes()).collect() },
+            seeds: vec![(BASE, Source::Entry)],
+            slots: None,
+        };
+        let analysis = discover::analyze(&program);
+        let units = [Unit { module: None, program: &program, analysis: &analysis }];
+        let expected: BTreeMap<String, String> = generate_with(&units, &[], false).into_iter().collect();
+        let mut streamed = BTreeMap::new();
+        let sources = generate_with_to(&units, &[], false, |name, contents| {
+            streamed.insert(name.to_owned(), contents);
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(streamed, expected);
+        assert!(sources.iter().any(|name| name == "code000.c"));
     }
 
     #[test]
