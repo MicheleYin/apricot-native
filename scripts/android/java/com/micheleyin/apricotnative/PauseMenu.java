@@ -505,7 +505,7 @@ final class PauseMenu {
             configureDialogWindow(sheet, page, list, false);
             Window window = sheet.getWindow();
             if (window != null) {
-                window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+                window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN);
             }
             MenuFeel.open(page);
             list.requestFocus();

@@ -871,14 +871,14 @@ final class PocketUi {
         return field;
     }
 
-    /** Soft keyboard visible and resized; B / Back dismisses like peanuts sheets. */
+    /** Soft keyboard visible and panned; B / Back dismisses like peanuts sheets. */
     static void prepareSearchSheet(AlertDialog dialog, EditText field) {
         bindControllerBack(dialog);
         dialog.setOnShowListener(ignored -> {
             Window window = dialog.getWindow();
             if (window != null) {
                 window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
-                        | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+                        | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN);
             }
             field.requestFocus();
             InputMethodManager input = (InputMethodManager) field.getContext()

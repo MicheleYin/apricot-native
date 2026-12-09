@@ -205,7 +205,7 @@ final class GameKeyboard {
             android.view.Window window = dialog.getWindow();
             if (window != null) {
                 window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
-                        | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+                        | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN);
                 PadFocus.watch(window);
             }
             Button confirmButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE);

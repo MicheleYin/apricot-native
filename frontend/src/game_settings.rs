@@ -679,10 +679,32 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
         game.amiibo_enabled.is_none(),
         vec![
             choice("Default (global)", "default"),
-            choice("false", "false"),
-            choice("true", "true"),
+            choice("Off", "false"),
+            choice("On", "true"),
         ],
     ));
+    // Show Amiibo data status
+    let amiibo_data_dir = folder.join("data/amiibo");
+    let amiibo_with_data = if amiibo_data_dir.exists() {
+        std::fs::read_dir(&amiibo_data_dir)
+            .ok()
+            .map(|entries| entries.filter_map(|e| e.ok()).count())
+            .unwrap_or(0)
+    } else {
+        0
+    };
+    if amiibo_with_data > 0 {
+        rows.push(json!({
+            "section": "NFC / Amiibo",
+            "id": "amiibo_data_status",
+            "label": "Saved Amiibo data",
+            "value": format!("{} Amiibo", amiibo_with_data),
+            "help": "Game data saved on these Amiibo. Reset data in-game or via Advanced settings.",
+            "choices": [],
+            "followsDefault": false,
+            "requiresRestart": false
+        }));
+    }
     let gyro_sensitivity = game
         .gyro_sensitivity
         .unwrap_or(global.gyro_sensitivity);
@@ -1758,8 +1780,8 @@ mod tests {
         let initial = read_row("amiibo_enabled");
         assert_eq!(initial["value"], "false");
         assert_eq!(initial["followsDefault"], true);
-        assert_eq!(initial["choices"][1]["label"], "false");
-        assert_eq!(initial["choices"][2]["label"], "true");
+        assert_eq!(initial["choices"][1]["label"], "Off");
+        assert_eq!(initial["choices"][2]["label"], "On");
 
         set(&folder, internal, "global:amiibo_enabled", "true").unwrap();
         let inherited = read_row("amiibo_enabled");
