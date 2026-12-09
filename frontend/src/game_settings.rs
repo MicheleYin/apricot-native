@@ -728,6 +728,28 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
         ));
     }
 
+    let default_right_stick = match global.right_stick {
+        RightStick::CStick => "Default (C-stick)",
+        RightStick::Cursor => "Default (touch cursor)",
+    };
+    let right_stick_value = match game.right_stick {
+        Some(RightStick::CStick) => "C-stick + ZL/ZR",
+        Some(RightStick::Cursor) => "Touch cursor",
+        None => default_right_stick,
+    };
+    rows.push(row(
+        "Controls",
+        "right_stick",
+        "Right stick for this game",
+        right_stick_value,
+        game.right_stick.is_none(),
+        vec![
+            choice("Default", "default"),
+            choice("C-stick + ZL/ZR", "CStick"),
+            choice("Touch cursor", "Cursor"),
+        ],
+    ));
+
     for (name, _, _) in crate::input::MAPPED {
         let follows_default = !game.buttons.contains_key(name);
         let selected = game
@@ -741,6 +763,10 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
                     .into_iter()
                     .map(|value| choice(value, value)),
             )
+            .chain([
+                choice("L2 / ZL", "L2"),
+                choice("R2 / ZR", "R2"),
+            ])
             .collect();
         rows.push(row(
             "Controls",
@@ -863,6 +889,17 @@ pub fn set(folder: &Path, internal: &Path, id: &str, value: &str) -> Result<(), 
                 Some(percent)
             };
         }
+        "right_stick" => {
+            game.right_stick = if value == "default" {
+                None
+            } else {
+                Some(match value {
+                    "CStick" => RightStick::CStick,
+                    "Cursor" => RightStick::Cursor,
+                    _ => return Err("unknown right stick mode".into()),
+                })
+            };
+        }
         "language" => {
             game.language = if value == "default" {
                 None
@@ -920,6 +957,8 @@ pub fn set(folder: &Path, internal: &Path, id: &str, value: &str) -> Result<(), 
                     "Y" => Key::Y,
                     "L" => Key::L,
                     "R" => Key::R,
+                    "L2" => Key::L2,
+                    "R2" => Key::R2,
                     "Select" => Key::Select,
                     "Start" => Key::Start,
                     "Off" => Key::Off,
@@ -1202,6 +1241,7 @@ pub fn reset_category(folder: &Path, category: &str) -> Result<(), String> {
         }
         "controls" => {
             game.buttons.clear();
+            game.right_stick = None;
             game.camera_enabled = None;
             game.microphone_enabled = None;
             game.motion_enabled = None;
@@ -1728,6 +1768,35 @@ mod tests {
         let game: GameSettings = settings::load(&game_settings);
         assert!(game.advanced.is_none());
         assert!(reset_category(&folder, "unknown").is_err());
+        fixture.drop_fixture();
+    }
+
+    #[test]
+    fn new_3ds_controls_are_available_and_reset_with_game_controls() {
+        let fixture = Fixture::new();
+        let folder = fixture.folder();
+        set(&folder, &fixture.0, "right_stick", "Cursor").unwrap();
+        set(&folder, &fixture.0, "button:ZL", "L2").unwrap();
+        set(&folder, &fixture.0, "button:ZR", "R2").unwrap();
+
+        let snapshot: Value =
+            serde_json::from_str(&snapshot(&folder, &fixture.0).unwrap()).unwrap();
+        let rows = snapshot["rows"].as_array().unwrap();
+        let right_stick = rows.iter().find(|row| row["id"] == "right_stick").unwrap();
+        assert_eq!(right_stick["value"], "Touch cursor");
+        assert_eq!(right_stick["followsDefault"], false);
+        assert!(rows.iter().any(|row| row["id"] == "button:ZL"));
+        assert!(rows.iter().any(|row| row["id"] == "button:ZR"));
+
+        let game: GameSettings = settings::load(&game_settings_path(&folder));
+        assert_eq!(game.buttons.get("ZL"), Some(&Key::L2));
+        assert_eq!(game.buttons.get("ZR"), Some(&Key::R2));
+
+        set(&folder, &fixture.0, "right_stick", "default").unwrap();
+        reset_category(&folder, "controls").unwrap();
+        let game: GameSettings = settings::load(&game_settings_path(&folder));
+        assert!(game.right_stick.is_none());
+        assert!(game.buttons.is_empty());
         fixture.drop_fixture();
     }
 }

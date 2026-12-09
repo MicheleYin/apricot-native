@@ -779,7 +779,8 @@ pub fn run_with_media(
         // the right stick as the C-stick, L2 and R2 as ZL and ZR, which
         // leaves tilting and touching to the cursor's way; the touch
         // controls' C-stick, ZL and ZR always are
-        let c_stick = settings.right_stick == RightStick::CStick || on_screen.is_some();
+        let right_stick = game.right_stick.unwrap_or(settings.right_stick);
+        let c_stick = right_stick == RightStick::CStick || on_screen.is_some();
         let reversed = |reverse: bool| if reverse { -1.0 } else { 1.0 };
         let tilt = if keys.contains(&L2) && !c_stick {
             (input::stick(axes[3]) * reversed(settings.reverse_tilt_x), input::stick(axes[4]) * reversed(settings.reverse_tilt_y))
@@ -805,11 +806,18 @@ pub fn run_with_media(
         }
         // R3 switches the right stick between the touch cursor and the C-stick
         if !hotkey && keys.contains(&R3) && !held.contains(&R3) {
-            let (right_stick, said) = match settings.right_stick {
+            let (right_stick, said) = match right_stick {
                 RightStick::Cursor => (RightStick::CStick, crate::copy::get("overlay.note.cstick").unwrap()),
                 RightStick::CStick => (RightStick::Cursor, crate::copy::get("overlay.note.cursor").unwrap()),
             };
-            (settings.right_stick, note) = (right_stick, Some((said, Instant::now())));
+            if game.right_stick.is_some() {
+                game.right_stick = Some(right_stick);
+                settings::save(&game_path, &game);
+            } else {
+                settings.right_stick = right_stick;
+                save_settings(&settings_path, &settings, global_controls);
+            }
+            note = Some((said, Instant::now()));
         }
         held = keys.clone();
 
@@ -829,11 +837,10 @@ pub fn run_with_media(
         let unshown = shown_only && as_played && settings.interpolate_to == 0 && frame_number + 1 < presented + (60.0 / cap).ceil() as u64;
         system.skip_frames(skip, unshown, most_skipped);
         let (mut buttons, circle_x, circle_y) = if hotkey { (Default::default(), 0.0, 0.0) } else { input::controls(&keys, &axes, &settings, &game.buttons) };
-        let (c_stick_x, c_stick_y) = if c_stick && !hotkey { (input::stick(axes[3]), -input::stick(axes[4])) } else { (0.0, 0.0) };
-        if c_stick && !hotkey {
-            buttons.set(PadState::ZL, keys.contains(&L2));
-            buttons.set(PadState::ZR, keys.contains(&R2));
+        if !c_stick {
+            buttons.remove(PadState::ZL | PadState::ZR);
         }
+        let (c_stick_x, c_stick_y) = if c_stick && !hotkey { (input::stick(axes[3]), -input::stick(axes[4])) } else { (0.0, 0.0) };
         let step = input::cursor_step(settings.touch_speed);
         if c_stick || !keys.contains(&L2) {
             let (mut across, mut down) = if settings.dpad == Dpad::Touch { input::dpad(&keys) } else { (0.0, 0.0) };

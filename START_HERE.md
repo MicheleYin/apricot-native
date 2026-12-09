@@ -231,6 +231,8 @@ The buttons you need right away:
 - The **right stick** is the **C-stick** by default (**L2** / **R2** as
   **ZL** / **ZR**). **R3** switches it to a touch cursor over the bottom
   screen. Only one stick? **Controls > Left stick > Touch cursor**.
+- **Controls > Button mapping** can remap ZL and ZR for each game, and
+  **Right stick for this game** can override the global C-stick / touch-cursor mode.
 
 The full list of controls is in the [README](README.md#controls).
 
@@ -291,6 +293,8 @@ library to the new copy while leaving the original in place.
   buttons and sticks where you want them and make them bigger or
   smaller, separately for holding the device upright and sideways. New
   3DS games get a C-stick and ZL/ZR.
+- **Game settings > Controls** includes per-game ZL/ZR button mappings and
+  a right-stick mode override for the C-stick or touch cursor.
 - **Device**, at the top right of the app, groups and searches the global
   orientation, touch controls, aspect ratio, resolution, smooth scaling
   and screen-output controls. Under **Screen & display > Paused menu screen**,
