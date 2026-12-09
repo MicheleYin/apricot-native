@@ -271,14 +271,14 @@ pub extern "system" fn Java_com_micheleyin_apricotnative_GameSettingsBridge_rese
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_micheleyin_apricotnative_GameSettingsBridge_globalAdvancedSnapshotNative(
+pub extern "system" fn Java_com_micheleyin_apricotnative_GameSettingsBridge_globalSettingsSnapshotNative(
     mut env: JNIEnv,
     _class: JClass,
     internal: JString,
 ) -> jstring {
     let result = (|| {
         let internal: String = env.get_string(&internal).ok()?.into();
-        pocket_native::game_settings::global_advanced_snapshot(Path::new(&internal)).ok()
+        pocket_native::game_settings::global_settings_snapshot(Path::new(&internal)).ok()
     })();
     result
         .and_then(|text| env.new_string(text).ok())

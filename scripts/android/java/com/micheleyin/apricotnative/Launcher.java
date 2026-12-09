@@ -99,8 +99,19 @@ public final class Launcher extends Activity {
     private static final int SAVE_REPORT = 9;
     private static final String[] DEVICE_SECTIONS = {
         "Library", "Storage", "Screen & display", "Performance", "Advanced", "Controls",
-        "3DS system", "App", "Help", "About"
+        "Controller mapping", "3DS system", "Game defaults", "App", "Help", "About"
     };
+
+    private static final class DeviceSettingsData {
+        final Map<String, String> values;
+        final List<PageModels.ProfileOptionDefault> profileOptions;
+
+        DeviceSettingsData(Map<String, String> values,
+                List<PageModels.ProfileOptionDefault> profileOptions) {
+            this.values = values;
+            this.profileOptions = profileOptions;
+        }
+    }
 
     private static final class DeviceSettingTag {
         final String key;
@@ -1560,7 +1571,8 @@ public final class Launcher extends Activity {
                 }
                 return LauncherSecondDisplay.State.explain("Settings",
                         "Choose a section",
-                        "Open Library, Storage, Screen, Performance, Controls, 3DS system, App, Help or About.",
+                        "Open Library, Storage, Screen, Performance, Controls, Controller mapping, "
+                                + "3DS system, Game defaults, App, Help or About.",
                         "", "", null, dimmed);
             }
             int section = Math.max(0, Math.min(deviceSection, DEVICE_SECTIONS.length - 1));
@@ -3469,30 +3481,22 @@ public final class Launcher extends Activity {
             JSONArray choices = row.getJSONArray("choices");
             String[] labels = new String[choices.length()];
             String[] values = new String[choices.length()];
-            int selected = -1;
             String current = row.optString("value", "");
             boolean follows = row.optBoolean("followsDefault", false);
             for (int i = 0; i < choices.length(); i++) {
                 JSONObject choice = choices.getJSONObject(i);
                 labels[i] = choice.getString("label");
                 values[i] = choice.getString("value");
-                if (values[i].equals(current)
-                        || (follows && "default".equals(values[i]) && selected < 0)) {
-                    selected = i;
-                }
             }
+            int selected = selectedGameSettingChoice(values, current, follows);
             // Prefer the live value from the open page when rows were updated in place.
             if (gameSettingsPage != null) {
                 for (PageModels.Section section : gameSettingsPage.sections()) {
                     PageModels.Item item = gameSettingsPage.item(section.id, id);
                     if (item instanceof PageModels.Setting) {
                         PageModels.Setting setting = (PageModels.Setting) item;
-                        for (int i = 0; i < values.length; i++) {
-                            if (values[i].equals(setting.value)) {
-                                selected = i;
-                                break;
-                            }
-                        }
+                        selected = selectedGameSettingChoice(
+                                values, setting.value, setting.followsDefault);
                         break;
                     }
                 }
@@ -3525,6 +3529,19 @@ public final class Launcher extends Activity {
         } catch (Exception error) {
             Popups.warning(this, "Could not open this setting", null);
         }
+    }
+
+    private static int selectedGameSettingChoice(
+            String[] values, String current, boolean followsDefault) {
+        if (followsDefault) {
+            for (int i = 0; i < values.length; i++) {
+                if ("default".equals(values[i])) return i;
+            }
+        }
+        for (int i = 0; i < values.length; i++) {
+            if (values[i].equals(current)) return i;
+        }
+        return -1;
     }
 
     /**
@@ -6422,7 +6439,8 @@ public final class Launcher extends Activity {
 
         boolean secondDisplay = DisplayScreens.available(this);
         File gameRoot = configuredGameRoot();
-        Map<String, String> serializedSettings = deviceSerializedSettings();
+        DeviceSettingsData settingsData = deviceSettingsData();
+        Map<String, String> serializedSettings = settingsData.values;
         int hiddenCount = LibraryExclusion.hidden(prefs()).size();
         PageModels.DeviceValues values = new PageModels.DeviceValues(
                 prefs().getString("orientation", "auto"),
@@ -6446,7 +6464,8 @@ public final class Launcher extends Activity {
                         : "Not added — needed for .cia files and encrypted games. Tap to add aes_keys.txt.",
                 LibraryExclusionIds.summary(hiddenCount),
                 serializedSettings,
-                prefs().getString("library_view", HomeViews.KEYS[0]));
+                prefs().getString("library_view", HomeViews.KEYS[0]),
+                settingsData.profileOptions);
         SettingsPage.Model model = SettingsPage.Model.device(values,
                 deviceSectionId(), deviceSearchText, version(), deviceAtHub);
         SettingsPage.Callbacks callbacks = new SettingsPage.Callbacks() {
@@ -6523,7 +6542,8 @@ public final class Launcher extends Activity {
                                         + "override uses built-in (and title-profile) defaults again.");
                     }
                 } else if (deviceSettingsPage != null) {
-                    deviceSettingsPage.applySettingValue(sectionId, settingId, value, false);
+                    deviceSettingsPage.applySettingValue(
+                            sectionId, settingId, value, "default".equals(value));
                 }
                 updateLauncherSecondDisplay();
             }
@@ -6748,7 +6768,7 @@ public final class Launcher extends Activity {
         return null;
     }
 
-    private Map<String, String> deviceSerializedSettings() {
+    private DeviceSettingsData deviceSettingsData() {
         Map<String, String> values = new LinkedHashMap<>();
         boolean strong = strongSettingsDefaults();
         values.put("resolution", serializedSetting("resolution", strong ? "2.0" : "1.0"));
@@ -6773,6 +6793,13 @@ public final class Launcher extends Activity {
         values.put("amiibo_enabled", serializedSetting("amiibo_enabled", "false"));
         values.put("motion_enabled", serializedSetting("motion_enabled", "true"));
         values.put("gyro_sensitivity", serializedSetting("gyro_sensitivity", "100"));
+        values.put("language", serializedSetting("language", "\"default\""));
+        values.put("region", serializedSetting("region", "\"default\""));
+        for (String name : new String[] {
+                "A", "B", "X", "Y", "L", "R", "ZL", "ZR", "Start", "Select"
+        }) {
+            values.put("button:" + name, "default");
+        }
         values.put("name", serializedSetting("name", "\"\""));
         values.put("haptics", Haptics.hapticsOff(this) ? "false" : "true");
         values.put("motion", Motion.motionReduced(this) ? "false" : "true");
@@ -6788,25 +6815,56 @@ public final class Launcher extends Activity {
         values.put("popups_size", PopupQueue.SIZES[Popups.sizeIndex(this)]);
         values.put("popups_at_once", PopupQueue.AT_ONCE[Popups.atOnceIndex(this)]);
         values.put("panel_pad", String.valueOf(ControllerPrefs.panelPad(this)));
-        putGlobalAdvancedSerialized(values);
-        return values;
+        List<PageModels.ProfileOptionDefault> profileOptions = new ArrayList<>();
+        putGlobalSettingsSerialized(values, profileOptions);
+        return new DeviceSettingsData(values, profileOptions);
     }
 
-    /** Merge global `[advanced]` defaults from native into the device settings map. */
-    private void putGlobalAdvancedSerialized(Map<String, String> values) {
+    /** Merge global game defaults and discovered profile options from native. */
+    private void putGlobalSettingsSerialized(Map<String, String> values,
+            List<PageModels.ProfileOptionDefault> profileOptions) {
         try {
             Builder.ensureNative();
-            String encoded = GameSettingsBridge.globalAdvancedSnapshot(
+            String encoded = GameSettingsBridge.globalSettingsSnapshot(
                     getFilesDir().getAbsolutePath());
             if (encoded == null || encoded.isEmpty()) return;
             JSONObject json = new JSONObject(encoded);
             values.put("advanced_override", json.optBoolean("override", false) ? "true" : "false");
+            values.put("language", json.optString("language", "default"));
+            values.put("region", json.optString("region", "default"));
             for (String key : PageModels.ADVANCED_SETTING_KEYS) {
                 String id = "advanced:" + key;
                 if (json.has(id)) values.put(id, json.optString(id, ""));
             }
+            JSONObject buttonMapping = json.optJSONObject("buttonMapping");
+            for (String name : new String[] {
+                    "A", "B", "X", "Y", "L", "R", "ZL", "ZR", "Start", "Select"
+            }) {
+                values.put("button:" + name,
+                        buttonMapping == null ? "default"
+                                : buttonMapping.optString(name, "default"));
+            }
+            JSONArray options = json.optJSONArray("profileOptions");
+            if (options != null) {
+                for (int i = 0; i < options.length(); i++) {
+                    JSONObject option = options.getJSONObject(i);
+                    JSONArray encodedChoices = option.getJSONArray("choices");
+                    List<PageModels.Choice> choices = new ArrayList<>();
+                    for (int choice = 0; choice < encodedChoices.length(); choice++) {
+                        JSONObject encodedChoice = encodedChoices.getJSONObject(choice);
+                        choices.add(new PageModels.Choice(
+                                encodedChoice.getString("label"),
+                                encodedChoice.getString("value")));
+                    }
+                    profileOptions.add(new PageModels.ProfileOptionDefault(
+                            option.getString("id"), option.optString("gameTitle", ""),
+                            option.getString("label"), option.optString("description", ""),
+                            option.getString("value"), choices,
+                            option.optBoolean("followsDefault", false)));
+                }
+            }
         } catch (LinkageError | RuntimeException | org.json.JSONException ignored) {
-            // JDK / missing native: PageModels falls back to empty → built-in labels
+            // JDK / missing native: PageModels falls back to built-in game defaults.
         }
     }
 
@@ -6850,7 +6908,19 @@ public final class Launcher extends Activity {
     }
 
     private void applyDeviceSetting(String id, String value) {
-        if ("library_view".equals(id)) {
+        if ("language".equals(id) || "region".equals(id)
+                || (id != null && (id.startsWith("button:")
+                        || id.startsWith("profile_option:")))) {
+            try {
+                Builder.ensureNative();
+                if (!GameSettingsBridge.set(getFilesDir().getAbsolutePath(),
+                        getFilesDir().getAbsolutePath(), "global:" + id, value)) {
+                    Popups.warning(this, "Could not save global game default", "save-game-default");
+                }
+            } catch (LinkageError | RuntimeException error) {
+                Popups.warning(this, "Could not save global game default", "save-game-default");
+            }
+        } else if ("library_view".equals(id)) {
             prefs().edit().putString("library_view",
                     HomeViews.key(HomeViews.fromKey(value))).apply();
             updateGameList();

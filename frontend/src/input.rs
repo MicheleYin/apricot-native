@@ -700,7 +700,14 @@ pub fn circle(x: i32, y: i32) -> (f32, f32) {
 pub fn controls(keys: &HashSet<u16>, axes: &[i32; 8], settings: &Settings, mapping: &BTreeMap<String, Key>) -> (PadState, f32, f32) {
     let mut buttons = PadState::empty();
     for (key, button) in BUTTONS {
-        let mapped = MAPPED.iter().find(|(_, mapped, _)| *mapped == button).and_then(|(name, ..)| mapping.get(*name));
+        let mapped = MAPPED
+            .iter()
+            .find(|(_, mapped, _)| *mapped == button)
+            .and_then(|(name, ..)| {
+                mapping
+                    .get(*name)
+                    .or_else(|| settings.button_mapping.get(*name))
+            });
         let key = match (mapped, settings.buttons, key) {
             (Some(&chosen), ..) => match key_code(chosen) {
                 Some(key) => key,

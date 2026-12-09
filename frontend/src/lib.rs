@@ -155,12 +155,21 @@ fn apply_options(
     game: &GameSettings,
     profile: &Profile,
     base: &str,
-    global_advanced: &Option<Advanced>,
+    settings: &Settings,
 ) {
     let mut rules = vec![base.to_owned()];
     let mut full_rate = false;
     for option in &profile.options {
-        let on = game.options.get(&option.name).copied().unwrap_or(option.default);
+        let global_option = profile
+            .title_id
+            .map(|title_id| profile::option_key(title_id, &option.name))
+            .and_then(|key| settings.profile_options.get(&key).copied());
+        let on = game
+            .options
+            .get(&option.name)
+            .copied()
+            .or(global_option)
+            .unwrap_or(option.default);
         if !on {
             rules.extend(option.drops_when_off.iter().cloned());
         }
@@ -168,7 +177,7 @@ fn apply_options(
     }
     zakuro_gpu::set_drops(&rules.join(","));
     system.set_bottom_full_rate(full_rate);
-    let advanced = Advanced::of(game, profile, global_advanced);
+    let advanced = Advanced::of(game, profile, &settings.advanced);
     system.set_skip_bottom(advanced.skip_bottom);
     system.set_skip_right_eye(advanced.skip_right_eye);
 }
@@ -280,16 +289,19 @@ pub fn run_with_media(
     let data = PathBuf::from(std::env::var_os("ZAKURO_DATA").unwrap_or_else(|| ".".into()));
     let game_path = data.join("settings.toml");
     let mut game: GameSettings = settings::load(&game_path);
+    let settings_path = settings::config_dir().join("settings.toml");
+    let mut settings: Settings = settings::load(&settings_path);
     // a game made only for Europe or Australia starts on a console of its own region
-    let default_region = if game.region.is_none() && loader::region_lockout(&path).is_some_and(|regions| regions & 2 == 0 && regions & 0xC != 0) {
+    let default_region = if game.region.is_none()
+        && settings.region.is_none()
+        && loader::region_lockout(&path).is_some_and(|regions| regions & 2 == 0 && regions & 0xC != 0)
+    {
         log::info!("a game for Europe, it starts on a European console");
         zakuro_core::services::cfg::REGION_EUROPE
     } else {
         zakuro_core::services::cfg::REGION_USA
     };
     let profile = profile::find(&profile::titles_dir(), title_id_of(&path)).unwrap_or_default();
-    let settings_path = settings::config_dir().join("settings.toml");
-    let mut settings: Settings = settings::load(&settings_path);
     if !game.amiibo_enabled.unwrap_or(settings.amiibo_enabled) {
         nfc = None;
     }
@@ -328,8 +340,11 @@ pub fn run_with_media(
         hardware_renderer: true,
         software_draws: !advanced.gpu_drawing,
         data_dir: Some(data.clone()),
-        language: game.language.unwrap_or(zakuro_core::services::cfg::LANGUAGE_ENGLISH),
-        region: game.region.unwrap_or(default_region),
+        language: game
+            .language
+            .or(settings.language)
+            .unwrap_or(zakuro_core::services::cfg::LANGUAGE_ENGLISH),
+        region: game.region.or(settings.region).unwrap_or(default_region),
         user_name: settings.name.clone(),
         new3ds: advanced.new3ds,
         // ZAKURO_RESOLUTION=2.5 over the menu's, for trying one
@@ -375,7 +390,7 @@ pub fn run_with_media(
     let title = if profile.name.is_empty() { format!("{title_id:016X}") } else { profile.name.clone() };
     log::info!("Apricot Native {}, {title}, {} options", env!("CARGO_PKG_VERSION"), profile.options.len());
     let base_drops = std::env::var("ZAKURO_DROP_DRAWS").unwrap_or_default();
-    apply_options(&mut system, &game, &profile, &base_drops, &settings.advanced);
+    apply_options(&mut system, &game, &profile, &base_drops, &settings);
     let mut probe = probing.then(|| probe::Probe::new(title_id, args.get(1).and_then(|frames| frames.parse().ok()).unwrap_or(3600)));
     if probe.is_none() {
         apply_power(settings.power);
@@ -673,7 +688,7 @@ pub fn run_with_media(
                                     &mut settings,
                                     &mut game,
                                 );
-                                apply_options(&mut system, &game, &profile, &base_drops, &settings.advanced);
+                                apply_options(&mut system, &game, &profile, &base_drops, &settings);
                                 let advanced = Advanced::of(&game, &profile, &settings.advanced);
                                 (most_skipped, shown_only) = (
                                     fixed_skip.unwrap_or(advanced.frame_skip),
@@ -719,7 +734,7 @@ pub fn run_with_media(
                 Action::None => {}
                 Action::Redraw => menu_drawn = false,
                 Action::Changed => {
-                    apply_options(&mut system, &game, &profile, &base_drops, &settings.advanced);
+                    apply_options(&mut system, &game, &profile, &base_drops, &settings);
                     let advanced = Advanced::of(&game, &profile, &settings.advanced);
                     (most_skipped, shown_only) = (fixed_skip.unwrap_or(advanced.frame_skip), advanced.shown_only);
                     apply_power(settings.power);

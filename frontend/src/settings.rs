@@ -2,7 +2,7 @@
 //! in the configuration directory, and each game's own options, in its data
 //! directory.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -245,6 +245,17 @@ pub struct Settings {
     pub dpad: Dpad,
     /// the right stick as the C-stick (default) or touch cursor; R3 switches.
     pub right_stick: RightStick,
+    /// the default game language and region; none uses the 3DS built-in default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub region: Option<u8>,
+    /// per-title profile-option defaults, keyed by title ID and option name.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub profile_options: BTreeMap<String, bool>,
+    /// default handheld key for each remappable 3DS button.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub button_mapping: BTreeMap<String, Key>,
     /// tilting with L2 and the right stick the other way, left and right
     /// or up and down.
     pub reverse_tilt_x: bool,
@@ -300,6 +311,10 @@ impl Default for Settings {
             left_stick: Stick::CirclePad,
             dpad: Dpad::Dpad,
             right_stick: RightStick::CStick,
+            language: None,
+            region: None,
+            profile_options: BTreeMap::new(),
+            button_mapping: BTreeMap::new(),
             reverse_tilt_x: false,
             reverse_tilt_y: false,
             motion_enabled: true,
@@ -393,6 +408,9 @@ pub struct GameSettings {
     pub region: Option<u8>,
     pub options: BTreeMap<String, bool>,
     pub advanced: Option<Advanced>,
+    /// advanced settings that inherit their global/profile value individually.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub advanced_defaults: BTreeSet<String>,
     /// the screens' layout and swap the game was last left in.
     pub layout: Option<Layout>,
     pub swapped: Option<bool>,
@@ -435,6 +453,7 @@ impl Default for GameSettings {
             region: None,
             options: BTreeMap::new(),
             advanced: None,
+            advanced_defaults: BTreeSet::new(),
             layout: None,
             swapped: None,
             frame_cap: None,
@@ -580,18 +599,45 @@ impl Default for Advanced {
 }
 
 impl Advanced {
-    /// What a game runs with: per-game override, else global Settings advanced,
-    /// else the title profile's, else built-in defaults.
+    /// What a game runs with: per-game overrides, then global Settings,
+    /// then the title profile, then built-in defaults.
     pub fn of(
         game: &GameSettings,
         profile: &crate::profile::Profile,
         global: &Option<Advanced>,
     ) -> Advanced {
-        game.advanced
+        let inherited = global
             .clone()
-            .or_else(|| global.clone())
             .or_else(|| profile.advanced.clone())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        let mut advanced = game.advanced.clone().unwrap_or_else(|| inherited.clone());
+        if game.advanced.is_some() {
+            for key in &game.advanced_defaults {
+                advanced.copy_setting_from(&inherited, key);
+            }
+        }
+        advanced
+    }
+
+    fn copy_setting_from(&mut self, source: &Advanced, key: &str) -> bool {
+        macro_rules! copy_fields {
+            ($($field:ident),+ $(,)?) => {
+                $(if key == stringify!($field) {
+                    self.$field = source.$field;
+                    return true;
+                })+
+            };
+        }
+        copy_fields!(
+            skip_bottom, skip_right_eye, frame_skip, shown_only, fast, quick_checks,
+            half_precision, plain_math, tile_copies, gpu_clears, gpu_arrays,
+            trust_meshes, trust_textures, small_cache, cull, gpu_drawing, gpu_vertices,
+            gpu_transfers, gpu_texture_copies, in_place, past_drawing, etc1, etc1a4,
+            generic_shaders, generic_lighting, draw_ranges, gpu_thread, realtime_gpu,
+            recompiled, exact_events, prewarm, read_ahead, background_shaders, stand_ins,
+            separable_shaders, new3ds, third_core, second_core
+        );
+        false
     }
 
     /// these with every speed hack a game could trip over off, and those that

@@ -1100,12 +1100,11 @@ final class SettingsPage {
 
     private void choose(PageModels.Section section, PageModels.Setting setting) {
         String[] labels = new String[setting.choices.size()];
-        int selected = -1;
         for (int i = 0; i < setting.choices.size(); i++) {
-            PageModels.Choice choice = setting.choices.get(i);
-            labels[i] = choice.label;
-            if (choice.value.equals(setting.value)) selected = i;
+            labels[i] = setting.choices.get(i).label;
         }
+        int selected = PageModels.selectedChoiceIndex(
+                setting.choices, setting.value, setting.followsDefault);
         PocketUi.dialog(context)
                 .setTitle(setting.title)
                 .setSingleChoiceItems(labels, selected, (dialog, which) -> {
@@ -1255,13 +1254,15 @@ final class SettingsPage {
 
     private String currentChoice(PageModels.Setting setting) {
         String label = setting.value.isEmpty() ? "Not set" : setting.value;
+        boolean selectedDefault = false;
         for (PageModels.Choice choice : setting.choices) {
             if (choice.value.equals(setting.value)) {
                 label = choice.label;
+                selectedDefault = "default".equals(choice.value);
                 break;
             }
         }
-        return (setting.followsDefault ? "Default · " : "") + label;
+        return setting.followsDefault && !selectedDefault ? "Default · " + label : label;
     }
 
     private List<String> sectionTitles(List<PageModels.Section> sections) {

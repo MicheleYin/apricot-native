@@ -926,18 +926,20 @@ final class PauseMenu {
         JSONArray choices = row.getJSONArray("choices");
         List<String> choiceLabels = new ArrayList<>();
         List<String> choiceValues = new ArrayList<>();
-        int selectedIndex = 0;
+        int defaultIndex = -1;
+        int valueIndex = -1;
         for (int c = 0; c < choices.length(); c++) {
             JSONObject choice = choices.getJSONObject(c);
             choiceLabels.add(choice.getString("label"));
             String choiceValue = choice.getString("value");
             choiceValues.add(choiceValue);
-            if (choiceValue.equals(value) || (follows && "default".equals(choiceValue))) {
-                selectedIndex = c;
-            }
+            if ("default".equals(choiceValue)) defaultIndex = c;
+            if (choiceValue.equals(value)) valueIndex = c;
         }
+        int selectedIndex = follows && defaultIndex >= 0
+                ? defaultIndex : valueIndex >= 0 ? valueIndex : 0;
         final int[] selected = { selectedIndex };
-        String shown = displayValue(follows, choiceLabels, choiceValues, selected[0], false);
+        String shown = displayValue(choiceLabels, selected[0], false);
         String help = row.optString("help", "").trim();
         String icon = iconFor(id, row.getString("section"));
         PocketUi.Setting[] hold = new PocketUi.Setting[1];
@@ -959,8 +961,7 @@ final class PauseMenu {
                             changed.set(true);
                             selected[0] = which;
                             MenuFeel.select(view);
-                            hold[0].value(displayValue(false, choiceLabels, choiceValues, which,
-                                    needsRestart));
+                            hold[0].value(displayValue(choiceLabels, which, needsRestart));
                             if (needsRestart && requestRestart != null) {
                                 requestRestart.run();
                             } else if ("global:screens".equals(id) && action != null && done != null) {
@@ -996,18 +997,10 @@ final class PauseMenu {
         }
     }
 
-    private static String displayValue(boolean follows, List<String> choiceLabels,
-            List<String> choiceValues, int selected, boolean pendingRestart) {
-        String base;
-        if (follows && selected >= 0 && selected < choiceValues.size()
-                && "default".equals(choiceValues.get(selected))) {
-            base = "Default · " + (selected + 1 < choiceLabels.size()
-                    ? choiceLabels.get(selected + 1) : choiceLabels.get(selected));
-        } else if (selected >= 0 && selected < choiceLabels.size()) {
-            base = choiceLabels.get(selected);
-        } else {
-            base = "";
-        }
+    private static String displayValue(List<String> choiceLabels, int selected,
+            boolean pendingRestart) {
+        String base = selected >= 0 && selected < choiceLabels.size()
+                ? choiceLabels.get(selected) : "";
         return pendingRestart ? PocketUi.joined(base, "Restart to apply") : base;
     }
 

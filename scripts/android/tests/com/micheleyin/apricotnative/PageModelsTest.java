@@ -10,6 +10,12 @@ import java.util.Set;
 /** JDK-only checks for the settings catalog used by Android page components. */
 public final class PageModelsTest {
     public static void main(String[] args) {
+        List<PageModels.Choice> inheritedBooleanChoices = PageModels.choices(
+                "Default (global)", "default", "Off", "false", "On", "true");
+        check(PageModels.selectedChoiceIndex(inheritedBooleanChoices, "true", true) == 0,
+                "inherited boolean settings select Default instead of the effective value");
+        check(PageModels.selectedChoiceIndex(inheritedBooleanChoices, "false", false) == 1,
+                "game overrides select their explicit boolean value");
         Map<String, String> serializedSettings = new LinkedHashMap<>();
         serializedSettings.put("frame_cap", "60");
         serializedSettings.put("power", "Performance");
@@ -36,10 +42,34 @@ public final class PageModelsTest {
         serializedSettings.put("advanced:frame_skip", "2");
         serializedSettings.put("advanced:skip_bottom", "true");
         serializedSettings.put("advanced:fast", "false");
+        serializedSettings.put("language", "default");
+        serializedSettings.put("region", "default");
+        serializedSettings.put("button:A", "default");
         List<PageModels.Section> sections = PageModels.deviceSettings(new PageModels.DeviceValues(
                 "portrait", "SixteenNine", "2.5", "false", "bottom", "bottom",
                 "false", "/storage/games", "Total  ·  1.2 GB\n00040000  ·  800 MB",
                 "Selected game folder", false, serializedSettings));
+        PageModels.ProfileOptionDefault titleDefault = new PageModels.ProfileOptionDefault(
+                "profile_option:0004000001234567:test_option", "Example game", "Test option",
+                "General default for this title profile option.", "default",
+                PageModels.choices("Default (On)", "default", "Off", "false", "On", "true"),
+                true);
+        List<PageModels.Section> profileDefaultSections = PageModels.deviceSettings(
+                new PageModels.DeviceValues(
+                        "auto", "Original", "1.0", "true", "bottom", "main", "auto",
+                        "No packs folder", "No game data measured yet", "Packs folder",
+                        "Originals folder", false, true, true, "No console keys",
+                        "No games hidden", new LinkedHashMap<>(), "grid",
+                        Arrays.asList(titleDefault)));
+        PageModels.Item titleDefaultRow = item(profileDefaultSections, "game-defaults",
+                "profile_option:0004000001234567:test_option");
+        check(titleDefaultRow instanceof PageModels.Setting
+                        && ((PageModels.Setting) titleDefaultRow).followsDefault
+                        && PageModels.selectedChoiceIndex(
+                                ((PageModels.Setting) titleDefaultRow).choices,
+                                ((PageModels.Setting) titleDefaultRow).value,
+                                ((PageModels.Setting) titleDefaultRow).followsDefault) == 0,
+                "title profile defaults are listed in General and select their Default choice");
 
         check(sectionIds(sections).equals(Arrays.asList(
                 "library", "storage", "display", "performance", "advanced", "controls",
@@ -74,8 +104,10 @@ public final class PageModelsTest {
                 "Controls exposes media, motion, gyro sensitivity, and touch controls");
         check(itemIds(sections, "controller-mapping").equals(Arrays.asList(
                 "buttons", "left_stick", "dpad", "right_stick", "panel-pad",
-                "quick-menu-button")),
-                "Controller mapping contains button layout, sticks, and controller shortcuts");
+                "quick-menu-button", "button:A", "button:B", "button:X", "button:Y",
+                "button:L", "button:R", "button:ZL", "button:ZR", "button:Start",
+                "button:Select")),
+                "Controller mapping contains global defaults for every remappable 3DS button");
         setting(sections, "controls", "camera_enabled", "true", "true", "false");
         setting(sections, "controls", "microphone_enabled", "false", "true", "false");
         setting(sections, "controls", "motion_enabled", "true", "true", "false");
@@ -337,6 +369,12 @@ public final class PageModelsTest {
                 "CirclePad", "Dpad", "Touch");
         setting(sections, "controller-mapping", "dpad", "Dpad", "Dpad", "CirclePad", "Touch");
         setting(sections, "controller-mapping", "right_stick", "CStick", "CStick", "Cursor");
+        setting(sections, "controller-mapping", "button:A", "default", "default",
+                "A", "B", "X", "Y", "L", "R", "L2", "R2", "Select", "Start", "Off");
+        setting(sections, "system", "language", "default", "default",
+                "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11");
+        setting(sections, "system", "region", "default", "default",
+                "0", "1", "2", "3", "4", "5", "6");
         setting(sections, "controls", "reverse_tilt_x", "false", "false", "true");
         setting(sections, "controls", "reverse_tilt_y", "true", "false", "true");
         check(!((PageModels.Setting) item(sections, "display", "bottom-screen")).enabled
