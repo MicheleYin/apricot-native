@@ -138,6 +138,12 @@ public final class Launcher extends Activity {
             this.followsDefault = followsDefault;
             this.choices = choices;
         }
+
+        String displayValue() {
+            if ("true".equals(value) && choices.contains("On")) return "On";
+            if ("false".equals(value) && choices.contains("Off")) return "Off";
+            return value;
+        }
     }
     /** a shortcut's intent: the game in the "game" extra, played at once. */
     private static final String PLAY_GAME = "com.micheleyin.apricotnative.PLAY";
@@ -1354,7 +1360,7 @@ public final class Launcher extends Activity {
 
     private String gameSettingValueLabel(GameSettingInfo focused) {
         PageModels.Item item = gameSettingPageItem(focused);
-        return item == null ? focused.value : gameSettingsPage.valueLabel(item);
+        return item == null ? focused.displayValue() : gameSettingsPage.valueLabel(item);
     }
 
     private String gameSettingDefaultLabel(GameSettingInfo focused) {
@@ -3169,11 +3175,15 @@ public final class Launcher extends Activity {
                 String label = row.getString("label");
                 String value = row.getString("value");
                 boolean followsDefault = row.getBoolean("followsDefault");
+                String valueLabel = value;
                 List<String> choices = new ArrayList<>();
                 JSONArray rowChoices = row.optJSONArray("choices");
                 if (rowChoices != null) {
                     for (int choice = 0; choice < rowChoices.length(); choice++) {
-                        choices.add(rowChoices.getJSONObject(choice).getString("label"));
+                        JSONObject option = rowChoices.getJSONObject(choice);
+                        String optionLabel = option.getString("label");
+                        choices.add(optionLabel);
+                        if (value.equals(option.getString("value"))) valueLabel = optionLabel;
                     }
                 }
                 String help = row.optString("help", "").trim();
@@ -3185,7 +3195,7 @@ public final class Launcher extends Activity {
                 gameSettingsRows.put(id, new GameSettingInfo(
                         section, label, description, value, followsDefault, choices));
                 gameSettingsFirstRow.putIfAbsent(section, id);
-                String shownValue = (followsDefault ? "Default · " : "") + value;
+                String shownValue = (followsDefault ? "Default · " : "") + valueLabel;
                 LinearLayout setting = new LinearLayout(this);
                 setting.setOrientation(LinearLayout.VERTICAL);
                 setting.setGravity(Gravity.CENTER_VERTICAL);

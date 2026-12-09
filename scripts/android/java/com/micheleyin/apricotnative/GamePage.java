@@ -422,7 +422,7 @@ final class GamePage {
         watchAction(move.view, model.id, "move", callbacks);
         move.view.setEnabled(model.moveEnabled && model.settingsEnabled);
         pack.addView(move.view);
-        PocketUi.Setting pin = PocketUi.setting(context, "shortcut", "Pin shortcut",
+        PocketUi.Setting pin = PocketUi.setting(context, "add", "Pin shortcut",
                 view -> callbacks.onPinShortcut(model.id)).chevron(context)
                 .value("Add this game to the home screen");
         watchAction(pin.view, model.id, "pin", callbacks);

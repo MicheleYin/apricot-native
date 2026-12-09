@@ -549,6 +549,7 @@ final class PocketUi {
      */
     static final class Setting {
         final LinearLayout view;
+        final TextView title;
         final TextView value;
         final TextView tile;
         Switch toggle;
@@ -571,10 +572,10 @@ final class PocketUi {
             Icons.tile(tile, iconOrEmoji);
             LinearLayout column = column(context);
             column.setPadding(dp(context, 14), 0, dp(context, SPACE_2), 0);
-            TextView titleView = text(context, title, TEXT_BODY, textColor(context), 600);
-            titleView.setSingleLine(true);
-            titleView.setEllipsize(TextUtils.TruncateAt.END);
-            column.addView(titleView);
+            this.title = text(context, title, TEXT_BODY, textColor(context), 600);
+            this.title.setSingleLine(true);
+            this.title.setEllipsize(TextUtils.TruncateAt.END);
+            column.addView(this.title);
             value = small(context, "");
             value.setMaxLines(2);
             value.setEllipsize(TextUtils.TruncateAt.END);
@@ -858,7 +859,8 @@ final class PocketUi {
         field.setContentDescription(hint);
         field.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        field.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        field.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI
+                | EditorInfo.IME_FLAG_NO_FULLSCREEN);
         padField(field);
         field.setBackground(round(context, tonalSurfaceColor(context),
                 RADIUS_CONTROL, outlineColor(context), 1));
