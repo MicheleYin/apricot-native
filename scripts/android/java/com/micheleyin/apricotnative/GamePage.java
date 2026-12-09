@@ -508,6 +508,8 @@ final class GamePage {
             pane.addView(content, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         } else {
+            // The outer page owns the gutters; area builders return padded pages themselves.
+            content.setPadding(0, 0, 0, 0);
             ScrollView scroll = new ScrollView(context);
             scroll.setFillViewport(true);
             scroll.setFocusable(false);

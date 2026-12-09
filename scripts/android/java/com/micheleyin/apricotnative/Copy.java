@@ -41,7 +41,7 @@ final class Copy {
   "buttons": "Nintendo or Xbox face-button layout for the same physical pads.",
   "left_stick": "Circle pad by default, or D-pad / touch cursor on one-stick handhelds.",
   "dpad": "D-pad, circle pad, or touch cursor. FN+Select (or L3+Select) cycles this in game.",
-  "right_stick": "Use as New 3DS C-stick (L2/R2 map to ZL/ZR) or touch cursor. R3 switches modes; games can override.",
+  "right_stick": "Use C-stick (L2/R2 map to ZL/ZR) or touch cursor. R3 switches; games can override.",
   "reverse_tilt_x": "Touch-cursor mode: hold L2 + right stick to tilt. On reverses left/right. (C-stick mode: L2 is ZL.)",
   "reverse_tilt_y": "Touch-cursor mode: hold L2 + right stick to tilt. On reverses up/down.",
   "camera_enabled": "Allow this game to use the device camera. Android permission is still required; changing this takes effect after restarting the game.",
@@ -219,7 +219,7 @@ final class Copy {
         map.put("buttons", "Nintendo or Xbox face-button layout for the same physical pads.");
         map.put("left_stick", "Circle pad by default, or D-pad / touch cursor on one-stick handhelds.");
         map.put("dpad", "D-pad, circle pad, or touch cursor. FN+Select (or L3+Select) cycles this in game.");
-        map.put("right_stick", "Use as New 3DS C-stick (L2/R2 map to ZL/ZR) or touch cursor. R3 switches modes; games can override.");
+        map.put("right_stick", "Use C-stick (L2/R2 map to ZL/ZR) or touch cursor. R3 switches; games can override.");
         map.put("reverse_tilt_x", "Touch-cursor mode: hold L2 + right stick to tilt. On reverses left/right. (C-stick mode: L2 is ZL.)");
         map.put("reverse_tilt_y", "Touch-cursor mode: hold L2 + right stick to tilt. On reverses up/down.");
         map.put("camera_enabled", "Allow this game to use the device camera. Android permission is still required; changing this takes effect after restarting the game.");

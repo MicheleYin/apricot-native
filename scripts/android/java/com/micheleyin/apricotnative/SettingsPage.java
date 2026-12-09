@@ -423,7 +423,7 @@ final class SettingsPage {
                 card = PocketUi.listCard(context);
                 subsection.addView(heading);
                 subsection.addView(card, PocketUi.gapTop(context, PocketUi.SPACE_2));
-                group.addView(subsection, PocketUi.gapBottom(context, PocketUi.SECTION_GAP));
+                group.addView(subsection, PocketUi.gapTop(context, PocketUi.SECTION_GAP));
                 current = new SectionBlock(subsection);
                 current.items.add(item);
                 blocks.add(current);

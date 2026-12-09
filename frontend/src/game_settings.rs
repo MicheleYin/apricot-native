@@ -677,7 +677,11 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
         "Amiibo support",
         if amiibo_enabled { "true" } else { "false" },
         game.amiibo_enabled.is_none(),
-        bool_override_choices(),
+        vec![
+            choice("Default (global)", "default"),
+            choice("false", "false"),
+            choice("true", "true"),
+        ],
     ));
     let gyro_sensitivity = game
         .gyro_sensitivity
@@ -1754,6 +1758,8 @@ mod tests {
         let initial = read_row("amiibo_enabled");
         assert_eq!(initial["value"], "false");
         assert_eq!(initial["followsDefault"], true);
+        assert_eq!(initial["choices"][1]["label"], "false");
+        assert_eq!(initial["choices"][2]["label"], "true");
 
         set(&folder, internal, "global:amiibo_enabled", "true").unwrap();
         let inherited = read_row("amiibo_enabled");
