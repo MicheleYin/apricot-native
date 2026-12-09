@@ -347,13 +347,12 @@ struct AmiiboModel {
 }
 
 fn decode_model(id: &[u8; 8]) -> AmiiboModel {
-    let bits = u64::from_be_bytes(*id);
     AmiiboModel {
-        character_id: ((bits >> 40) & 0x0FFF) as u16,
-        character_variant: ((bits >> 36) & 0x0F) as u8,
-        amiibo_type: ((bits >> 28) & 0xFF) as u8,
-        model_number: ((bits >> 12) & 0xFFFF) as u16,
-        series: ((bits >> 4) & 0xFF) as u8,
+        character_id: u16::from_le_bytes([id[0], id[1]]),
+        character_variant: id[2],
+        amiibo_type: id[3],
+        model_number: u16::from_be_bytes([id[4], id[5]]),
+        series: id[6],
     }
 }
 
@@ -702,17 +701,18 @@ mod tests {
 
     #[test]
     fn decodes_public_model_fields_for_the_nfp_info_responses() {
-        let bits = (0x123u64 << 40)
-            | (0xAu64 << 36)
-            | (2u64 << 28)
-            | (0x3456u64 << 12)
-            | (0x78u64 << 4)
-            | 2;
-        let model = decode_model(&bits.to_be_bytes());
+        let model = decode_model(&[0x23, 0x01, 0x0A, 2, 0x34, 0x56, 0x78, 2]);
         assert_eq!(model.character_id, 0x123);
         assert_eq!(model.character_variant, 0xA);
         assert_eq!(model.amiibo_type, 2);
         assert_eq!(model.model_number, 0x3456);
         assert_eq!(model.series, 0x78);
+    }
+
+    #[test]
+    fn decodes_the_catalog_link_amiibo_as_link() {
+        let model = decode_model(&[0x01, 0x00, 0x00, 0x00, 0x00, 0x04, 0x00, 0x02]);
+        assert_eq!(model.character_id, 1);
+        assert_eq!(model.model_number, 4);
     }
 }
