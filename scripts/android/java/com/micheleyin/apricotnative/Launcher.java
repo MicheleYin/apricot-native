@@ -1531,8 +1531,7 @@ public final class Launcher extends Activity {
                             ? "Up to date · Apricot Native " + built
                             : "Built with Apricot Native " + built;
             File gameFile = new File(folder, "game.3ds");
-            String body = String.format(Locale.ROOT, "%.1f MB · %s",
-                    gameFile.length() / (1024.0 * 1024.0), folder.getName());
+            String body = StorageUsage.format(gameFile.length()) + " · " + folder.getName();
             PlayLedger.Stats stats = playStats(folder);
             return LauncherSecondDisplay.State.card(name(folder),
                     ready ? "Ready to play" : "Build needed", detail, body,
@@ -1645,8 +1644,7 @@ public final class Launcher extends Activity {
                         ? "Up to date · Apricot Native " + built
                         : "Built with Apricot Native " + built;
         File gameFile = new File(selectedGame, "game.3ds");
-        String body = String.format(Locale.ROOT, "%.1f MB · %s",
-                gameFile.length() / (1024.0 * 1024.0), selectedGame.getName());
+        String body = StorageUsage.format(gameFile.length()) + " · " + selectedGame.getName();
         PlayLedger.Stats stats = playStats(selectedGame);
         return LauncherSecondDisplay.State.card(name(selectedGame),
                 ready ? "Ready to play" : "Build needed", detail, body,
@@ -1894,7 +1892,7 @@ public final class Launcher extends Activity {
                         ? PocketUi.joined("Building", livePercent + " %")
                         : (buildCurrentStatus.isEmpty() ? "Building…" : buildCurrentStatus))
                 : (ready ? "Ready to play" : "Build needed");
-        String size = String.format(Locale.ROOT, "%.1f MB", new File(folder, "game.3ds").length() / (1024.0 * 1024.0));
+        String size = StorageUsage.format(new File(folder, "game.3ds").length());
         String location = folder.getPath();
         if (!isCanonicalLocation(folder)) {
             location += " (older copy; its remembered folder is unavailable)";
@@ -3966,7 +3964,7 @@ public final class Launcher extends Activity {
                 .append("Title: ").append(name(folder))
                 .append("\nTitle ID: ").append(folder.getName())
                 .append("\nGame file: ").append(game.isFile()
-                        ? String.format(Locale.ROOT, "%.1f MB", game.length() / (1024.0 * 1024.0))
+                        ? StorageUsage.format(game.length())
                         : "missing")
                 .append(game.isFile() ? " (modified " + new java.util.Date(game.lastModified()) + ")" : "")
                 .append("\nBuilt with Apricot Native: ").append(built.isEmpty() ? "not recorded" : built)
@@ -3985,13 +3983,7 @@ public final class Launcher extends Activity {
     }
 
     private static String formatBytes(long bytes) {
-        if (bytes < 1024) {
-            return bytes + " bytes";
-        }
-        if (bytes >= 1024 * 1024) {
-            return String.format(Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0));
-        }
-        return String.format(Locale.ROOT, "%.1f KB", bytes / 1024.0);
+        return StorageUsage.format(bytes);
     }
 
     /** Start building this library game immediately — no Build queue or folder pickers. */

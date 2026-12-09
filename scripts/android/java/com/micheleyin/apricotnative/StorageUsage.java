@@ -80,7 +80,7 @@ final class StorageUsage {
         if (bytes < 1_000_000_000L) {
             return String.format(Locale.ROOT, "%.1f MB", bytes / 1_000_000.0);
         }
-        return String.format(Locale.ROOT, "%.2f GB", bytes / 1_000_000_000.0);
+        return String.format(Locale.ROOT, "%.1f GB", bytes / 1_000_000_000.0);
     }
 
     static String summarize(Report report, int limit) {

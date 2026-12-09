@@ -45,6 +45,8 @@ public final class StorageUsageTest {
             check(empty.totalBytes == 0 && empty.games.isEmpty(), "empty library reports zero");
             check(StorageUsage.format(500).equals("500 B"), "formats bytes");
             check(StorageUsage.format(12_500).startsWith("12.5 KB"), "formats kilobytes");
+            check(StorageUsage.format(1_800_000_000L).equals("1.8 GB"),
+                    "formats large sizes in gigabytes");
             check(StorageUsage.summarize(report, 3).contains("Total"), "summary includes total");
             check(StorageUsage.summarize(report, 0).contains("+1 more game"),
                     "summary can hide per-game rows behind a remainder");
