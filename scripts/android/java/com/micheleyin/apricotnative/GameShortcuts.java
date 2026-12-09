@@ -59,7 +59,9 @@ final class GameShortcuts {
                 .setShortLabel(shortLabel(title))
                 .setLongLabel(title)
                 .setIntent(intent);
-        Icon icon = cover == null ? letterIcon(context, title) : Icon.createWithAdaptiveBitmap(square(cover));
+        Icon icon = cover == null
+                ? letterIcon(context, title)
+                : Icon.createWithAdaptiveBitmap(gameIcon(context, cover));
         return builder.setIcon(icon).build();
     }
 
@@ -140,16 +142,23 @@ final class GameShortcuts {
         return label.substring(0, label.offsetByCodePoints(0, 24)) + "\u2026";
     }
 
-    private static Bitmap square(Bitmap source) {
+    private static Bitmap gameIcon(Context context, Bitmap source) {
         int size = 432;
+        int contentSize = size * 2 / 3;
         int width = source.getWidth();
         int height = source.getHeight();
-        int side = Math.min(width, height);
         Bitmap result = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(result);
-        Rect crop = new Rect((width - side) / 2, (height - side) / 2,
-                (width + side) / 2, (height + side) / 2);
-        canvas.drawBitmap(source, crop, new Rect(0, 0, size, size), null);
+        canvas.drawColor(context.getResources().getColor(R.color.icon_background));
+        float scale = (float) contentSize / Math.max(width, height);
+        float drawnWidth = width * scale;
+        float drawnHeight = height * scale;
+        float left = (size - drawnWidth) / 2f;
+        float top = (size - drawnHeight) / 2f;
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        canvas.drawBitmap(source, null,
+                new android.graphics.RectF(left, top, left + drawnWidth, top + drawnHeight),
+                paint);
         return result;
     }
 

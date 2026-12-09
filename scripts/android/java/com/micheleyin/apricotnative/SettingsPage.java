@@ -240,21 +240,30 @@ final class SettingsPage {
         content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
         if (model.inlineSections) {
-            LinearLayout group = new LinearLayout(context);
-            group.setOrientation(LinearLayout.VERTICAL);
-            LinearLayout card = PocketUi.listCard(context);
             for (PageModels.Section section : model.sections) {
+                LinearLayout group = new LinearLayout(context);
+                group.setOrientation(LinearLayout.VERTICAL);
+                if (model.sections.size() > 1) {
+                    group.addView(PocketUi.section(context, section.title));
+                }
+                LinearLayout card = PocketUi.listCard(context);
                 for (PageModels.Item item : section.items) {
                     View row = createItem(section, item);
                     itemViews.put(section.id + ":" + item.id, row);
                     card.addView(row);
                 }
-            }
-            group.addView(card);
-            for (PageModels.Section section : model.sections) {
+                if (model.sections.size() > 1) {
+                    group.addView(card, PocketUi.gapTop(context, PocketUi.SPACE_2));
+                } else {
+                    group.addView(card);
+                }
                 sectionViews.put(section.id, group);
+                if (model.sections.size() > 1) {
+                    content.addView(group, PocketUi.gapBottom(context, PocketUi.SECTION_GAP));
+                } else {
+                    content.addView(group);
+                }
             }
-            content.addView(group);
         } else {
             for (PageModels.Section section : model.sections) {
                 LinearLayout group = new LinearLayout(context);
@@ -1206,13 +1215,10 @@ final class SettingsPage {
                 group.setVisibility(sectionHasMatch ? View.VISIBLE : View.GONE);
             }
             if (sectionHasMatch) visibleSectionIds.add(section.id);
-            hasResults |= sectionHasMatch;
-        }
-        if (model.inlineSections) {
-            for (LinearLayout group : sectionViews.values()) {
-                group.setVisibility(hasResults ? View.VISIBLE : View.GONE);
-                break;
+            if (model.inlineSections) {
+                group.setVisibility(sectionHasMatch ? View.VISIBLE : View.GONE);
             }
+            hasResults |= sectionHasMatch;
         }
         noResults.setVisibility(hasResults ? View.GONE : View.VISIBLE);
         for (int i = 0; i < sectionButtons.size(); i++) {

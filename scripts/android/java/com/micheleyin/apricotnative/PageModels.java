@@ -123,6 +123,7 @@ final class PageModels {
         if ("performance".equals(sectionId)) return "gauge";
         if ("advanced".equals(sectionId)) return "settings";
         if ("controls".equals(sectionId)) return "controller";
+        if ("controller-mapping".equals(sectionId)) return "controller";
         if ("app".equals(sectionId)) return "settings";
         if ("system".equals(sectionId)) return "console";
         if ("diagnostics".equals(sectionId)) return "info";
@@ -501,20 +502,6 @@ final class PageModels {
                 shared("cursor", "Touch cursor", values.settingValue("cursor"),
                         choices("Auto", "Auto", "Shown", "Shown", "Hidden", "Hidden"),
                         "touch cursor visibility", true),
-                shared("buttons", "A/B layout", values.settingValue("buttons"),
-                        choices("Nintendo", "Nintendo", "Xbox", "Xbox"),
-                        "a b button layout nintendo xbox", true),
-                shared("left_stick", "Left stick", values.settingValue("left_stick"),
-                        choices("Circle pad", "CirclePad", "D-pad", "Dpad",
-                                "Touch cursor", "Touch"),
-                        "left stick circle pad dpad touch cursor", true),
-                shared("dpad", "D-pad", values.settingValue("dpad"),
-                        choices("D-pad", "Dpad", "Circle pad", "CirclePad",
-                                "Touch cursor", "Touch"),
-                        "dpad circle pad touch cursor select", true),
-                shared("right_stick", "Right stick", values.settingValue("right_stick"),
-                        choices("C-stick + ZL/ZR", "CStick", "Touch cursor", "Cursor"),
-                        "right stick c-stick zl zr touch cursor r3 new 3ds", true),
                 shared("reverse_tilt_x", "Reverse tilt X",
                         values.settingValue("reverse_tilt_x"),
                         choices("Off", "false", "On", "true"), "reverse tilt horizontal l2", true),
@@ -545,7 +532,23 @@ final class PageModels {
                 shared("touch-controls", "Touch controls",
                         touchControlsValue(values.touchControls),
                         choices("Auto", "auto", "On", "true", "Off", "false"),
-                        "buttons circle pad c-stick zl zr gamepad auto", true),
+                        "buttons circle pad touch gamepad auto", true)));
+        sections.add(section("controller-mapping", "Controller mapping", "controller",
+                Copy.get("controller-mapping.section_summary"),
+                shared("buttons", "A/B layout", values.settingValue("buttons"),
+                        choices("Nintendo", "Nintendo", "Xbox", "Xbox"),
+                        "a b button layout nintendo xbox", true),
+                shared("left_stick", "Left stick", values.settingValue("left_stick"),
+                        choices("Circle pad", "CirclePad", "D-pad", "Dpad",
+                                "Touch cursor", "Touch"),
+                        "left stick circle pad dpad touch cursor", true),
+                shared("dpad", "D-pad", values.settingValue("dpad"),
+                        choices("D-pad", "Dpad", "Circle pad", "CirclePad",
+                                "Touch cursor", "Touch"),
+                        "dpad circle pad touch cursor select", true),
+                shared("right_stick", "Right stick", values.settingValue("right_stick"),
+                        choices("C-stick + ZL/ZR", "CStick", "Touch cursor", "Cursor"),
+                        "right stick c-stick zl zr touch cursor r3 new 3ds", true),
                 shared("panel-pad", "Controller: pause menu",
                         values.settingValue("panel_pad").isEmpty() ? "0" : values.settingValue("panel_pad"),
                         choices(

@@ -111,7 +111,8 @@ final class Copy {
   "display.section_summary.dual": "Both screens, orientation, and the companion",
   "display.section_summary.single": "Orientation, shape, and sharpness",
   "performance.section_summary": "Frame cap, power, and performance meters",
-  "controls.section_summary": "Camera, microphone, motion sensors, sticks, touch, and how to open pause",
+  "controls.section_summary": "Camera, microphone, motion sensors, and touch controls",
+  "controller-mapping.section_summary": "A/B layout, sticks, and controller shortcuts",
   "system.section_summary": "Console name and aes_keys for .cia",
   "app.section_summary": "Theme, updates, haptics, motion, pop-ups, Smooth Experience, menu tones, and how the launcher feels",
   "app.theme": "Classic is Orchard Mist. Pick Black, Paper, Contours, Game art, or Custom.",
@@ -288,7 +289,8 @@ final class Copy {
         map.put("display.section_summary.dual", "Both screens, orientation, and the companion");
         map.put("display.section_summary.single", "Orientation, shape, and sharpness");
         map.put("performance.section_summary", "Frame cap, power, and performance meters");
-        map.put("controls.section_summary", "Camera, microphone, motion sensors, sticks, touch, and how to open pause");
+        map.put("controls.section_summary", "Camera, microphone, motion sensors, and touch controls");
+        map.put("controller-mapping.section_summary", "A/B layout, sticks, and controller shortcuts");
         map.put("system.section_summary", "Console name and aes_keys for .cia");
         map.put("app.section_summary", "Theme, updates, haptics, motion, pop-ups, Smooth Experience, menu tones, and how the launcher feels");
         map.put("app.theme", "Classic is Orchard Mist. Pick Black, Paper, Contours, Game art, or Custom.");

@@ -42,8 +42,8 @@ public final class PageModelsTest {
                 "Selected game folder", false, serializedSettings));
 
         check(sectionIds(sections).equals(Arrays.asList(
-                "library", "storage", "display", "performance", "advanced", "controls", "system",
-                "app", "help", "about")),
+                "library", "storage", "display", "performance", "advanced", "controls",
+                "controller-mapping", "amiibo", "system", "app", "help", "about")),
                 "global settings hub includes Advanced, App, Help, and About");
         check(itemIds(sections, "advanced").containsAll(Arrays.asList(
                 "advanced:frame_skip", "advanced:skip_bottom", "advanced:fast", "advanced-reset")),
@@ -68,11 +68,14 @@ public final class PageModelsTest {
                 "show_building", "show_saving")),
                 "Performance exposes GPU backend/driver rows and supported serialized settings");
         check(itemIds(sections, "controls").equals(Arrays.asList(
-                "touch_speed", "cursor", "buttons", "left_stick", "dpad", "right_stick",
-                "reverse_tilt_x", "reverse_tilt_y", "camera_enabled", "microphone_enabled",
-                "motion_enabled", "gyro_sensitivity", "touch-controls", "panel-pad",
+                "touch_speed", "cursor", "reverse_tilt_x", "reverse_tilt_y",
+                "camera_enabled", "microphone_enabled", "motion_enabled", "gyro_sensitivity",
+                "touch-controls")),
+                "Controls exposes media, motion, gyro sensitivity, and touch controls");
+        check(itemIds(sections, "controller-mapping").equals(Arrays.asList(
+                "buttons", "left_stick", "dpad", "right_stick", "panel-pad",
                 "quick-menu-button")),
-                "Controls exposes media, motion, gyro sensitivity, touch, and pause controls");
+                "Controller mapping contains button layout, sticks, and controller shortcuts");
         setting(sections, "controls", "camera_enabled", "true", "true", "false");
         setting(sections, "controls", "microphone_enabled", "false", "true", "false");
         setting(sections, "controls", "motion_enabled", "true", "true", "false");
@@ -121,15 +124,15 @@ public final class PageModelsTest {
         check(saveReport.title.equals(GameHelp.actionTitle("save-report"))
                         && shareReport.title.equals(GameHelp.actionTitle("share-report")),
                 "device and per-game Help use consistent report action labels");
-        check(((PageModels.Setting) item(sections, "controls", "right_stick"))
+        check(((PageModels.Setting) item(sections, "controller-mapping", "right_stick"))
                         .description.toLowerCase().contains("zl"),
-                "Controls Right stick blurb names ZL/ZR");
+                "Controller mapping Right stick blurb names ZL/ZR");
         check(item(sections, "performance", "frame_cap").description
                         .equals(Copy.get("frame_cap")),
                 "Settings frame_cap help matches shared Copy catalog");
-        check(item(sections, "controls", "right_stick").description
+        check(item(sections, "controller-mapping", "right_stick").description
                         .equals(Copy.get("right_stick")),
-                "Settings right_stick help matches shared Copy catalog");
+                "Controller mapping right_stick help matches shared Copy catalog");
         check(item(sections, "library", "rescan-games").description
                         .equals(Copy.get("library.rescan")),
                 "Library rescan copy comes from the shared catalog");
@@ -316,9 +319,9 @@ public final class PageModelsTest {
                         PageModels.valueIcon("display", "paused-menu-screen", "bottom")),
                 "paused menu icon reflects the selected display");
         setting(sections, "controls", "touch-controls", "false", "auto", "true", "false");
-        setting(sections, "controls", "panel-pad", "0", "0", "1", "2", "3");
-        check(item(sections, "controls", "quick-menu-button") instanceof PageModels.Action,
-                "Controls has a Quick menu button action");
+        setting(sections, "controller-mapping", "panel-pad", "0", "0", "1", "2", "3");
+        check(item(sections, "controller-mapping", "quick-menu-button") instanceof PageModels.Action,
+                "Controller mapping has a Quick menu button action");
         setting(sections, "performance", "frame_cap", "60",
                 "15", "20", "30", "40", "45", "60");
         setting(sections, "performance", "power", "Performance",
@@ -329,11 +332,11 @@ public final class PageModelsTest {
         setting(sections, "performance", "show_saving", "false", "false", "true");
         setting(sections, "controls", "touch_speed", "Normal", "Slow", "Normal", "Fast");
         setting(sections, "controls", "cursor", "Auto", "Auto", "Shown", "Hidden");
-        setting(sections, "controls", "buttons", "Nintendo", "Nintendo", "Xbox");
-        setting(sections, "controls", "left_stick", "CirclePad",
+        setting(sections, "controller-mapping", "buttons", "Nintendo", "Nintendo", "Xbox");
+        setting(sections, "controller-mapping", "left_stick", "CirclePad",
                 "CirclePad", "Dpad", "Touch");
-        setting(sections, "controls", "dpad", "Dpad", "Dpad", "CirclePad", "Touch");
-        setting(sections, "controls", "right_stick", "CStick", "CStick", "Cursor");
+        setting(sections, "controller-mapping", "dpad", "Dpad", "Dpad", "CirclePad", "Touch");
+        setting(sections, "controller-mapping", "right_stick", "CStick", "CStick", "Cursor");
         setting(sections, "controls", "reverse_tilt_x", "false", "false", "true");
         setting(sections, "controls", "reverse_tilt_y", "true", "false", "true");
         check(!((PageModels.Setting) item(sections, "display", "bottom-screen")).enabled
