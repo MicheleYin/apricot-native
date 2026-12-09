@@ -784,7 +784,7 @@ pub fn write_safely(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::Settings;
+    use super::{Advanced, Settings};
 
     #[test]
     fn paused_menu_screen_defaults_to_main_and_loads_saved_choice() {

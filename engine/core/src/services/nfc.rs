@@ -486,30 +486,45 @@ fn load_application_area(system: &mut System, access_id: u32) -> Result<Option<V
 
 fn save_application_area(system: &System, access_id: u32, bytes: &[u8]) -> Result<(), u32> {
     let Some(path) = area_path(system, access_id) else {
-        return Ok(());
+        log::error!(
+            "Could not save Amiibo application area {access_id:08X}: active tag or game data directory is unavailable"
+        );
+        return Err(OPERATION_FAILED);
     };
     let Some(parent) = path.parent() else {
+        log::error!("Could not save Amiibo application-area file {}: no parent directory", path.display());
         return Err(OPERATION_FAILED);
     };
     if let Err(error) = fs::create_dir_all(parent).and_then(|()| fs::write(&path, bytes)) {
         log::error!("Could not save Amiibo application-area file {}: {error}", path.display());
         return Err(OPERATION_FAILED);
     }
+    log::info!(
+        "saved Amiibo application area {access_id:08X} ({} bytes) to {}",
+        bytes.len(),
+        path.display()
+    );
     Ok(())
 }
 
 fn open_application_area(system: &mut System, buffer: &CommandBuffer, command: u16) {
     let access_id = buffer.get(&mut system.memory, 1);
+    log::info!("opening Amiibo application area {access_id:08X}");
     if !tag_mounted(system) {
+        log::warn!("Amiibo application-area open rejected: no mounted tag");
         buffer.reply_error(&mut system.memory, command, INVALID_OPERATION);
         return;
     }
     match load_application_area(system, access_id) {
         Ok(Some(_)) => {
+            log::info!("opened existing Amiibo application area {access_id:08X}");
             system.services.nfc.open_application_area = Some(access_id);
             buffer.reply(&mut system.memory, command, &[]);
         }
-        Ok(None) => buffer.reply_error(&mut system.memory, command, NEED_CREATE),
+        Ok(None) => {
+            log::info!("Amiibo application area {access_id:08X} does not exist yet");
+            buffer.reply_error(&mut system.memory, command, NEED_CREATE);
+        }
         Err(result) => buffer.reply_error(&mut system.memory, command, result),
     }
 }
@@ -517,19 +532,27 @@ fn open_application_area(system: &mut System, buffer: &CommandBuffer, command: u
 fn create_application_area(system: &mut System, buffer: &CommandBuffer, command: u16) {
     let access_id = buffer.get(&mut system.memory, 1);
     let size = buffer.get(&mut system.memory, 2) as usize;
+    log::info!("creating Amiibo application area {access_id:08X} ({size} bytes)");
     if !tag_mounted(system) {
+        log::warn!("Amiibo application-area create rejected: no mounted tag");
         buffer.reply_error(&mut system.memory, command, INVALID_OPERATION);
         return;
     }
     if size > APPLICATION_AREA_SIZE {
+        log::warn!("Amiibo application-area create rejected: invalid size {size}");
         buffer.reply_error(&mut system.memory, command, INVALID_ARGUMENT);
         return;
     }
     let Some((_, source)) = read_static_buffer(system, buffer, 0) else {
+        log::warn!("Amiibo application-area create rejected: static buffer is unavailable");
         buffer.reply_error(&mut system.memory, command, INVALID_OPERATION);
         return;
     };
     if size > source.len() {
+        log::warn!(
+            "Amiibo application-area create rejected: requested {size} bytes from a {}-byte buffer",
+            source.len()
+        );
         buffer.reply_error(&mut system.memory, command, INVALID_ARGUMENT);
         return;
     }
@@ -571,27 +594,41 @@ fn read_application_area(system: &mut System, buffer: &CommandBuffer, command: u
 
 fn write_application_area(system: &mut System, buffer: &CommandBuffer, command: u16) {
     let size = buffer.get(&mut system.memory, 1) as usize;
-    let Some(access_id) = system.services.nfc.open_application_area else {
+    let access_id = system.services.nfc.open_application_area;
+    log::info!(
+        "writing Amiibo application area {} ({size} bytes)",
+        access_id.map_or_else(|| "not open".to_string(), |id| format!("{id:08X}"))
+    );
+    let Some(access_id) = access_id else {
+        log::warn!("Amiibo application-area write rejected: no area is open");
         buffer.reply_error(&mut system.memory, command, INVALID_OPERATION);
         return;
     };
     if !tag_mounted(system) {
+        log::warn!("Amiibo application-area write rejected: no mounted tag");
         buffer.reply_error(&mut system.memory, command, INVALID_OPERATION);
         return;
     }
     if size == 0 || size > APPLICATION_AREA_SIZE {
+        log::warn!("Amiibo application-area write rejected: invalid size {size}");
         buffer.reply_error(&mut system.memory, command, INVALID_ARGUMENT);
         return;
     }
     let Some((_, source)) = read_static_buffer(system, buffer, 1) else {
+        log::warn!("Amiibo application-area write rejected: static buffer is unavailable");
         buffer.reply_error(&mut system.memory, command, INVALID_OPERATION);
         return;
     };
     if size > source.len() {
+        log::warn!(
+            "Amiibo application-area write rejected: requested {size} bytes from a {}-byte buffer",
+            source.len()
+        );
         buffer.reply_error(&mut system.memory, command, INVALID_ARGUMENT);
         return;
     }
     let Some(mut area) = system.services.nfc.application_areas.get(&access_id).cloned() else {
+        log::warn!("Amiibo application-area write rejected: area {access_id:08X} was not created");
         buffer.reply_error(&mut system.memory, command, NEED_CREATE);
         return;
     };
