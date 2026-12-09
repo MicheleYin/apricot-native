@@ -1818,8 +1818,8 @@ mod tests {
 
         set(&folder, internal, "advanced:frame_skip", "default").unwrap();
         let encoded = snapshot(&folder, internal).unwrap();
-        let snapshot: Value = serde_json::from_str(&encoded).unwrap();
-        let rows = snapshot["rows"].as_array().unwrap();
+        let snapshot_json: Value = serde_json::from_str(&encoded).unwrap();
+        let rows = snapshot_json["rows"].as_array().unwrap();
         let frame_skip = rows
             .iter()
             .find(|row| row["id"] == "advanced:frame_skip")
@@ -1835,8 +1835,8 @@ mod tests {
 
         set(&folder, internal, "global:advanced:frame_skip", "1").unwrap();
         let encoded = snapshot(&folder, internal).unwrap();
-        let snapshot: Value = serde_json::from_str(&encoded).unwrap();
-        let frame_skip = snapshot["rows"]
+        let snapshot_json: Value = serde_json::from_str(&encoded).unwrap();
+        let frame_skip = snapshot_json["rows"]
             .as_array()
             .unwrap()
             .iter()
