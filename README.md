@@ -258,8 +258,8 @@ Orchard Mist tokens.
 | L1 / R1 | L / R |
 | D-pad | D-pad |
 | Left stick | Circle pad, or the D-pad or the touch cursor (**Controls > Left stick**) |
-| Right stick | C-stick by default (L2 / R2 as ZL / ZR); **R3** switches to the touch cursor |
-| R2 | ZR in C-stick mode; touches the bottom screen under the cursor in touch-cursor mode |
+| Right stick | New 3DS C-stick by default (L2 / R2 as ZL / ZR); **R3** switches to the touch cursor |
+| L2 / R2 | ZL / ZR in C-stick mode; L2 tilts and R2 touches in touch-cursor mode |
 | R3 | Switches the right stick between C-stick (ZL/ZR) and touch cursor |
 | Touch screen | Touches the bottom screen where it is shown (RG DS under ROCKNIX, Android) |
 | L2 held + right stick | Tilts the console when the stick is the touch cursor. On Android, tilting the device does too |
@@ -275,8 +275,9 @@ Orchard Mist tokens.
 
 On a handheld with no FN button, L3 does what FN does.
 
-**Controls > Button mapping** puts any of your handheld's buttons on each
-3DS button, for each game.
+**Controls > Button mapping** maps your handheld's buttons to each 3DS button,
+including New 3DS ZL and ZR. **Right stick for this game** selects the
+C-stick or touch cursor independently of the global default.
 
 On Android, the touch controls cover all of this, with a Menu button in
 place of FN, and a C-stick with ZL and ZR for New 3DS games. They hide

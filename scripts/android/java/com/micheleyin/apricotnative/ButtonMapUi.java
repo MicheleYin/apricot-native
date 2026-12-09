@@ -15,7 +15,7 @@ import android.widget.TextView;
  */
 final class ButtonMapUi {
     private static final String[] TARGETS = {
-            "A", "B", "X", "Y", "L", "R", "Start", "Select"
+            "A", "B", "X", "Y", "L", "R", "ZL", "ZR", "Start", "Select"
     };
 
     private ButtonMapUi() {}
@@ -115,10 +115,10 @@ final class ButtonMapUi {
             }
             if (Math.max(e.getAxisValue(MotionEvent.AXIS_LTRIGGER),
                     e.getAxisValue(MotionEvent.AXIS_BRAKE)) > 0.5f) {
-                take.accept("L");
+                take.accept("L2");
             } else if (Math.max(e.getAxisValue(MotionEvent.AXIS_RTRIGGER),
                     e.getAxisValue(MotionEvent.AXIS_GAS)) > 0.5f) {
-                take.accept("R");
+                take.accept("R2");
             }
             return true;
         });
@@ -135,6 +135,8 @@ final class ButtonMapUi {
             case KeyEvent.KEYCODE_BUTTON_Y: return "Y";
             case KeyEvent.KEYCODE_BUTTON_L1: return "L";
             case KeyEvent.KEYCODE_BUTTON_R1: return "R";
+            case KeyEvent.KEYCODE_BUTTON_L2: return "L2";
+            case KeyEvent.KEYCODE_BUTTON_R2: return "R2";
             case KeyEvent.KEYCODE_BUTTON_SELECT: return "Select";
             case KeyEvent.KEYCODE_BUTTON_START: return "Start";
             default: return null;

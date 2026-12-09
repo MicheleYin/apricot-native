@@ -3,10 +3,16 @@ package com.micheleyin.apricotnative;
 import android.app.AlertDialog;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
+import android.os.SystemClock;
 import android.view.Gravity;
+import android.view.InputDevice;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -40,6 +46,8 @@ final class PauseMenu {
     private static final AtomicBoolean OPEN = new AtomicBoolean(false);
     private static AlertDialog openDialog;
     private static AlertDialog rootDialog;
+    private static int controllerDirection;
+    private static long lastControllerStep;
 
     private PauseMenu() {}
 
@@ -177,6 +185,7 @@ final class PauseMenu {
         ScrollView scroll = new ScrollView(activity);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setFillViewport(false);
+        scroll.setFocusable(false);
         LinearLayout menuRows = PocketUi.column(activity);
         menuRows.setPadding(PocketUi.dp(activity, 10), PocketUi.dp(activity, 8),
                 PocketUi.dp(activity, 10), PocketUi.dp(activity, 8));
@@ -184,10 +193,11 @@ final class PauseMenu {
         panel.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
-        menuRows.addView(menuRow(activity, "play", "Back to the game", false, view -> {
+        View resumeRow = menuRow(activity, "play", "Back to the game", false, view -> {
             MenuFeel.select(view);
             finish(changed.get() ? ACTION_CHANGED : ACTION_RESUME, action, done);
-        }).view);
+        }).view;
+        menuRows.addView(resumeRow);
         if (folder != null) {
             menuRows.addView(menuRow(activity, "settings", "Game settings", true, view -> {
                 MenuFeel.select(view);
@@ -221,23 +231,22 @@ final class PauseMenu {
             openDialog = null;
             rootDialog = null;
             OPEN.set(false);
+            controllerDirection = 0;
+            lastControllerStep = 0;
             MenuFeel.back(panel);
             done.countDown();
         });
         openDialog = dialog;
         rootDialog = dialog;
         dialog.setOnShowListener(ignored -> {
+            controllerDirection = 0;
+            lastControllerStep = 0;
             Window window = dialog.getWindow();
             if (window != null) {
-                window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-                window.setDimAmount(0);
-                window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT);
-                window.setGravity(Gravity.TOP | Gravity.START);
                 panel.setTranslationX(-panelWidth);
                 panel.animate().translationX(0).setDuration(180).start();
-                MenuFeel.watch(window, panel);
             }
+            configureDialogWindow(dialog, panel, resumeRow, true);
             MenuFeel.open(panel);
         });
         dialog.show();
@@ -252,6 +261,151 @@ final class PauseMenu {
                 }
             }, "apricot-pause-cover").start();
         }
+    }
+
+    private static void configureDialogWindow(AlertDialog dialog, View focusRoot,
+            View initialFocus, boolean fullscreen) {
+        Window window = dialog.getWindow();
+        if (window == null) return;
+        window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN
+                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
+        window.setDecorFitsSystemWindows(false);
+        View decor = window.getDecorView();
+        decor.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                | View.SYSTEM_UI_FLAG_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        WindowInsetsController insets = window.getInsetsController();
+        if (insets != null) {
+            insets.setSystemBarsBehavior(
+                    WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            insets.hide(WindowInsets.Type.systemBars());
+        }
+        if (fullscreen) {
+            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            window.setDimAmount(0);
+            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT);
+            window.setGravity(Gravity.TOP | Gravity.START);
+        }
+        installControllerListener(dialog, decor);
+        if (focusRoot != null) MenuFeel.watch(window, focusRoot);
+        if (initialFocus != null) {
+            decor.post(() -> {
+                if (dialog.isShowing() && initialFocus.isShown()
+                        && !initialFocus.requestFocusFromTouch()) {
+                    initialFocus.requestFocus();
+                }
+            });
+        }
+    }
+
+    private static boolean handleControllerMotion(AlertDialog dialog, MotionEvent event) {
+        if (!OPEN.get() || (event.getSource() & InputDevice.SOURCE_JOYSTICK)
+                != InputDevice.SOURCE_JOYSTICK) {
+            return false;
+        }
+        if (event.getActionMasked() != MotionEvent.ACTION_MOVE) return false;
+
+        int direction = stickDirection(event.getAxisValue(MotionEvent.AXIS_HAT_X),
+                event.getAxisValue(MotionEvent.AXIS_HAT_Y), controllerDirection);
+        if (direction == 0) {
+            direction = stickDirection(event.getAxisValue(MotionEvent.AXIS_X),
+                    event.getAxisValue(MotionEvent.AXIS_Y), controllerDirection);
+        }
+        if (direction == 0) {
+            controllerDirection = 0;
+            return true;
+        }
+
+        long now = SystemClock.uptimeMillis();
+        if (direction != controllerDirection || now - lastControllerStep >= 260) {
+            controllerDirection = direction;
+            lastControllerStep = now;
+            moveFocus(dialog, direction);
+        }
+        return true;
+    }
+
+    private static int stickDirection(float x, float y, int held) {
+        float absX = Math.abs(x);
+        float absY = Math.abs(y);
+        float magnitude = Math.max(absX, absY);
+        if (held != 0) {
+            float heldAxis = held == View.FOCUS_UP ? -y
+                    : held == View.FOCUS_DOWN ? y
+                    : held == View.FOCUS_LEFT ? -x : x;
+            if (heldAxis > 0.35f) return held;
+        }
+        int direction = absX >= absY
+                ? (x < 0 ? View.FOCUS_LEFT : View.FOCUS_RIGHT)
+                : (y < 0 ? View.FOCUS_UP : View.FOCUS_DOWN);
+        return magnitude >= 0.6f ? direction : 0;
+    }
+
+    private static void installControllerListener(AlertDialog dialog, View root) {
+        root.setOnGenericMotionListener((view, event) ->
+                handleControllerMotion(dialog, event));
+        if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) root;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                installControllerListener(dialog, group.getChildAt(i));
+            }
+        }
+    }
+
+    private static void moveFocus(AlertDialog dialog, int direction) {
+        Window window = dialog.getWindow();
+        if (window == null) return;
+        View decor = window.getDecorView();
+        View focused = decor.findFocus();
+        if (focused == null) focused = firstFocusable(decor);
+        if (focused == null) return;
+        View next = focused.focusSearch(direction);
+        if (next != null && next != focused && next.isEnabled() && next.isShown()) {
+            if (!next.requestFocusFromTouch()) next.requestFocus();
+            MenuFeel.move(next);
+            return;
+        }
+        if (direction == View.FOCUS_UP || direction == View.FOCUS_DOWN) {
+            ScrollView scroll = findScrollView(decor);
+            if (scroll != null) {
+                int sign = direction == View.FOCUS_UP ? -1 : 1;
+                if (scroll.canScrollVertically(sign)) {
+                    scroll.smoothScrollBy(0, sign * Math.max(
+                            PocketUi.dp(scroll.getContext(), 96), scroll.getHeight() / 2));
+                    return;
+                }
+            }
+        }
+        MenuFeel.edge(focused);
+    }
+
+    private static View firstFocusable(View root) {
+        if (root == null || root.getVisibility() != View.VISIBLE || !root.isEnabled()) return null;
+        if (root.isFocusable()) return root;
+        if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) root;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View found = firstFocusable(group.getChildAt(i));
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static ScrollView findScrollView(View root) {
+        if (root instanceof ScrollView) return (ScrollView) root;
+        if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) root;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                ScrollView found = findScrollView(group.getChildAt(i));
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     private static void showSettingsSections(Game activity, File folder,
@@ -321,8 +475,8 @@ final class PauseMenu {
             });
             openDialog = sheet;
             PocketUi.onShow(sheet, ignored -> {
+                configureDialogWindow(sheet, page, firstFocusable(page), false);
                 MenuFeel.open(page);
-                MenuFeel.watch(sheet.getWindow(), page);
             });
             sheet.show();
         } catch (Exception error) {
@@ -398,8 +552,8 @@ final class PauseMenu {
         });
         openDialog = sheet;
         PocketUi.onShow(sheet, ignored -> {
+            configureDialogWindow(sheet, page, firstFocusable(page), false);
             MenuFeel.open(page);
-            MenuFeel.watch(sheet.getWindow(), page);
         });
         sheet.show();
     }
@@ -507,8 +661,8 @@ final class PauseMenu {
             });
             openDialog = sheet;
             PocketUi.onShow(sheet, ignored -> {
+                configureDialogWindow(sheet, page, firstFocusable(page), false);
                 MenuFeel.open(page);
-                MenuFeel.watch(sheet.getWindow(), page);
             });
             sheet.show();
         } catch (Exception error) {
@@ -630,6 +784,8 @@ final class PauseMenu {
     }
 
     private static void trackChildDialog(AlertDialog dialog, AlertDialog parent) {
+        configureDialogWindow(dialog, dialog.getWindow() == null
+                ? null : dialog.getWindow().getDecorView(), null, false);
         dialog.setOnDismissListener(ignored -> {
             if (openDialog == dialog) openDialog = parent;
         });

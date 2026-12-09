@@ -399,12 +399,15 @@ pub struct GameSettings {
     pub camera_enabled: Option<bool>,
     pub microphone_enabled: Option<bool>,
     pub gyro_sensitivity: Option<u16>,
+    /// the right stick as this game's C-stick or touch cursor; none follows
+    /// the global setting.
+    pub right_stick: Option<RightStick>,
     /// the game's own buttons: a 3DS button, by name, to the handheld's that
     /// presses it, the others as the controls set them.
     pub buttons: BTreeMap<String, Key>,
 }
 
-/// a handheld button in a game's mapping, or none.
+/// a handheld button or trigger in a game's mapping, or none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Key {
     A,
@@ -413,6 +416,8 @@ pub enum Key {
     Y,
     L,
     R,
+    L2,
+    R2,
     Select,
     Start,
     Off,
@@ -432,6 +437,7 @@ impl Default for GameSettings {
             camera_enabled: None,
             microphone_enabled: None,
             gyro_sensitivity: None,
+            right_stick: None,
             buttons: BTreeMap::new(),
         }
     }
