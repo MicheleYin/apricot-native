@@ -111,6 +111,10 @@ final class Amiibo3dsDb {
         return titleId == null ? null : gameNames.get(titleId.toUpperCase(Locale.ROOT));
     }
 
+    Amiibo byId(String id) {
+        return id == null ? null : amiiboById.get(id.toLowerCase(Locale.ROOT));
+    }
+
     List<Amiibo> fitting(String titleId) {
         Set<String> ids = titleId == null ? null : amiiboByGame.get(titleId.toUpperCase(Locale.ROOT));
         if (ids == null) return Collections.emptyList();

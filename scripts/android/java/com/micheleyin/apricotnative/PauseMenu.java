@@ -55,8 +55,19 @@ final class PauseMenu {
     private static AlertDialog openDialog;
     private static AlertDialog rootDialog;
     private static Amiibo3dsDb amiiboDatabase;
+    private static TextView amiiboStatusValue;
+    private static View amiiboRemoveRow;
     private static int controllerDirection;
     private static long lastControllerStep;
+
+    private static final class AmiiboChoiceRow {
+        final PocketUi.Setting setting;
+        Amiibo3dsDb.Amiibo amiibo;
+
+        AmiiboChoiceRow(PocketUi.Setting setting) {
+            this.setting = setting;
+        }
+    }
 
     private PauseMenu() {}
 
@@ -67,7 +78,18 @@ final class PauseMenu {
     static void gone(Game activity) {
         if (screen == activity) {
             screen = null;
+            amiiboStatusValue = null;
+            amiiboRemoveRow = null;
             MenuFeel.release();
+        }
+    }
+
+    static void amiiboStateChanged(Game activity) {
+        if (screen != activity || amiiboStatusValue == null) return;
+        String label = activity.activeAmiiboLabel();
+        amiiboStatusValue.setText(label == null ? "None loaded" : label);
+        if (amiiboRemoveRow != null) {
+            amiiboRemoveRow.setVisibility(label == null ? View.GONE : View.VISIBLE);
         }
     }
 
@@ -207,8 +229,6 @@ final class PauseMenu {
             finish(changed.get() ? ACTION_CHANGED : ACTION_RESUME, action, done);
         }).view;
         menuRows.addView(resumeRow);
-        menuRows.addView(PocketUi.section(activity, "NFC / Amiibo"),
-                PocketUi.gapTop(activity, PocketUi.SECTION_GAP));
         menuRows.addView(menuRow(activity, "game", "Amiibo", true, view -> {
             MenuFeel.select(view);
             showAmiiboOptions(activity, folder, changed, requestRestart, action, done,
@@ -284,6 +304,8 @@ final class PauseMenu {
             AtomicReference<String> action, CountDownLatch done,
             boolean secondAvailable, boolean dualActive) {
         LinearLayout page = PocketUi.page(activity);
+        TextView statusValue = null;
+        View removeAction = null;
         if (!activity.amiiboEnabled()) {
             page.addView(PocketUi.small(activity,
                     "Amiibo support is off. Enable it in Game settings and restart this title."));
@@ -296,7 +318,16 @@ final class PauseMenu {
             }
         } else {
             page.addView(PocketUi.small(activity,
-                    "Choose an Amiibo from the compatible library, load your own .bin dump, or remove the active Amiibo."));
+                    "Choose from the library or load a .bin dump. Your active Amiibo appears below."));
+            LinearLayout statusCard = PocketUi.listCard(activity);
+            PocketUi.Setting status = menuRow(activity, "game", "Currently loaded", false, null);
+            status.value("None loaded");
+            status.view.setClickable(false);
+            status.view.setFocusable(false);
+            statusCard.addView(status.view);
+            page.addView(statusCard, PocketUi.gapTop(activity, PocketUi.SPACE_2));
+            statusValue = status.value;
+
             LinearLayout options = PocketUi.listCard(activity);
             options.addView(menuRow(activity, "game", "Choose from Amiibo library", false, view -> {
                 MenuFeel.select(view);
@@ -312,12 +343,21 @@ final class PauseMenu {
                     activity.usePhysicalNfc();
                 }).view);
             }
-            options.addView(menuRow(activity, "close", "Remove Amiibo", false, view -> {
+            PocketUi.Setting remove = menuRow(activity, "close", "Remove Amiibo", false, view -> {
                 MenuFeel.select(view);
                 activity.stopAmiibo();
-            }).view);
+            });
+            remove.view.setVisibility(View.GONE);
+            removeAction = remove.view;
+            options.addView(remove.view);
             page.addView(options, PocketUi.gapTop(activity, PocketUi.SPACE_2));
         }
+
+        final TextView displayedStatus = statusValue;
+        final View displayedRemoveAction = removeAction;
+        amiiboStatusValue = displayedStatus;
+        amiiboRemoveRow = displayedRemoveAction;
+        amiiboStateChanged(activity);
 
         AlertDialog parent = openDialog;
         AlertDialog sheet = PocketUi.sheet(activity, "Amiibo", page)
@@ -325,6 +365,8 @@ final class PauseMenu {
                 .create();
         sheet.setOnDismissListener(ignored -> {
             if (openDialog == sheet) openDialog = parent;
+            if (amiiboStatusValue == displayedStatus) amiiboStatusValue = null;
+            if (amiiboRemoveRow == displayedRemoveAction) amiiboRemoveRow = null;
             MenuFeel.back(page);
         });
         openDialog = sheet;
@@ -366,28 +408,58 @@ final class PauseMenu {
                 + " compatible Amiibo listed for "
                 + (gameName == null ? folder.getName() : gameName) + ".");
         page.addView(resultCount);
-        EditText search = new EditText(activity);
-        search.setSingleLine(true);
-        search.setHint("Search by name or Amiibo ID");
+        EditText search = PocketUi.searchField(activity, "Search by name or Amiibo ID", "");
         page.addView(search, PocketUi.gapTop(activity, PocketUi.SPACE_2));
 
+        final AlertDialog[] sheetRef = new AlertDialog[1];
         ArrayAdapter<Amiibo3dsDb.Amiibo> adapter =
                 new ArrayAdapter<Amiibo3dsDb.Amiibo>(activity,
                         android.R.layout.simple_list_item_1, new ArrayList<>(compatible)) {
                     @Override public View getView(int position, View convertView, ViewGroup parent) {
-                        TextView row = (TextView) super.getView(position, convertView, parent);
-                        row.setTextColor(PocketUi.textColor(activity));
-                        row.setPadding(PocketUi.dp(activity, 12), PocketUi.dp(activity, 10),
-                                PocketUi.dp(activity, 12), PocketUi.dp(activity, 10));
-                        return row;
+                        AmiiboChoiceRow holder;
+                        if (convertView != null
+                                && convertView.getTag() instanceof AmiiboChoiceRow) {
+                            holder = (AmiiboChoiceRow) convertView.getTag();
+                        } else {
+                            PocketUi.Setting row = menuRow(activity, "game", "", false, view -> {
+                                MenuFeel.select(view);
+                                AmiiboChoiceRow choice = (AmiiboChoiceRow) view.getTag();
+                                if (choice.amiibo != null
+                                        && activity.placeVirtualAmiibo(choice.amiibo)
+                                        && sheetRef[0] != null) {
+                                    sheetRef[0].dismiss();
+                                }
+                            });
+                            holder = new AmiiboChoiceRow(row);
+                            row.view.setTag(holder);
+                        }
+                        holder.amiibo = getItem(position);
+                        holder.setting.title.setText(holder.amiibo.name);
+                        holder.setting.value(PocketUi.joined(
+                                holder.amiibo.amiiboSeries, holder.amiibo.id));
+                        holder.setting.view.setContentDescription(
+                                holder.amiibo.name + ", " + holder.amiibo.id);
+                        return holder.setting.view;
                     }
                 };
         ListView list = new ListView(activity);
         list.setAdapter(adapter);
+        list.setItemsCanFocus(true);
+        list.setDivider(new ColorDrawable(PocketUi.outlineColor(activity)));
+        list.setDividerHeight(Math.max(1, PocketUi.dp(activity, 1)));
+        list.setSelector(new ColorDrawable(Color.TRANSPARENT));
         int screenHeight = activity.getResources().getConfiguration().screenHeightDp;
         int listHeight = Math.max(120, Math.min(420, screenHeight - 220));
-        page.addView(list, new LinearLayout.LayoutParams(
+        LinearLayout results = PocketUi.listCard(activity);
+        results.addView(list, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, PocketUi.dp(activity, listHeight)));
+        TextView empty = PocketUi.small(activity, "No Amiibo match your search.");
+        empty.setGravity(Gravity.CENTER);
+        empty.setPadding(0, PocketUi.dp(activity, PocketUi.SPACE_4), 0,
+                PocketUi.dp(activity, PocketUi.SPACE_4));
+        results.addView(empty);
+        list.setEmptyView(empty);
+        page.addView(results, PocketUi.gapTop(activity, PocketUi.SPACE_2));
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence value, int start, int count,
                     int after) {}
@@ -399,32 +471,31 @@ final class PauseMenu {
             }
             @Override public void afterTextChanged(android.text.Editable value) {}
         });
+        PocketUi.hideImeOnSearch(search);
 
-        PocketUi.padDialog(page);
         AlertDialog parent = openDialog;
-        AlertDialog sheet = PocketUi.dialog(activity)
-                .setTitle("Choose compatible Amiibo")
-                .setView(page)
-                .setPositiveButton("Cancel", null)
+        AlertDialog sheet = PocketUi.sheet(activity, "Choose compatible Amiibo", page)
+                .setNegativeButton("Cancel", null)
                 .create();
+        sheetRef[0] = sheet;
         sheet.setOnDismissListener(ignored -> {
             if (openDialog == sheet) openDialog = parent;
             MenuFeel.back(page);
         });
-        list.setOnItemClickListener((ignored, row, position, itemId) -> {
-            Amiibo3dsDb.Amiibo selected = adapter.getItem(position);
-            if (selected != null && activity.placeVirtualAmiibo(selected)) sheet.dismiss();
-        });
         openDialog = sheet;
         PocketUi.onShow(sheet, ignored -> {
             configureDialogWindow(sheet, page, list, false);
+            Window window = sheet.getWindow();
+            if (window != null) {
+                window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            }
             MenuFeel.open(page);
             list.requestFocus();
         });
         sheet.show();
     }
 
-    private static Amiibo3dsDb amiiboDatabase(Game activity) throws IOException {
+    static synchronized Amiibo3dsDb amiiboDatabase(Game activity) throws IOException {
         if (amiiboDatabase != null) return amiiboDatabase;
         try (InputStream input = activity.getResources().openRawResource(R.raw.amiibo_3ds_db);
              InputStreamReader reader = new InputStreamReader(input, StandardCharsets.UTF_8)) {
@@ -993,6 +1064,7 @@ final class PauseMenu {
         });
         stop.view.setContentDescription("Stop the game. Return to your library.");
         area.addView(stop.view);
+        stop.view.requestFocus();
     }
 
     private static void showStopConfirmation(Game activity, LinearLayout area,
@@ -1003,14 +1075,18 @@ final class PauseMenu {
                 PocketUi.dp(activity, 10), PocketUi.dp(activity, 10));
         area.addView(prompt);
         LinearLayout choices = PocketUi.row(activity);
-        choices.addView(PocketUi.button(activity, "Keep playing", PocketUi.Kind.SOFT,
-                view -> showStopRow(activity, area, action, done)),
-                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        choices.addView(PocketUi.button(activity, "Stop game", PocketUi.Kind.DANGER, view -> {
+        View keepPlaying = PocketUi.button(activity, "Keep playing", PocketUi.Kind.SOFT,
+                view -> showStopRow(activity, area, action, done));
+        View stopGame = PocketUi.button(activity, "Stop game", PocketUi.Kind.DANGER, view -> {
             MenuFeel.select(view);
             finish(ACTION_QUIT, action, done);
-        }), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        });
+        choices.addView(keepPlaying,
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        choices.addView(stopGame,
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         area.addView(choices);
+        keepPlaying.requestFocus();
     }
 
     private static PocketUi.Setting menuRow(Game activity, String icon, String title,

@@ -28,6 +28,9 @@ public final class Amiibo3dsDbTest {
         check(fixture.amiiboCount() == 2 && fixture.gameCount() == 1, "catalog and title counts");
         check(fixture.usedBy(title) && "Super Smash Bros. for Nintendo 3DS".equals(
                 fixture.gameName(title)), "game lookup is case-insensitive");
+        check("Mario".equals(fixture.byId("0000000000000002").name)
+                        && fixture.byId("ffffffffffffffff") == null,
+                "Amiibo identity lookup is case-insensitive and handles unknown IDs");
         check(fitting.size() == 2 && "Dr. Mario".equals(fitting.get(0).name),
                 "compatible Amiibo are returned in name order");
         check(fitting.get(0).toString().contains("0000000000000003"),
