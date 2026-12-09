@@ -92,6 +92,7 @@ import org.json.JSONObject;
  */
 public final class Launcher extends Activity {
     private static final String GAME_SETTINGS_TRACE_TAG = "ApricotGameSettings";
+    private static final String RESET_AMIIBO_DATA_ACTION = "reset-amiibo-data-";
     private static final int PICK_KEYS = 4;
     private static final int SAVE_EXPORT = 5;
     private static final int SAVE_IMPORT = 6;
@@ -2422,6 +2423,9 @@ public final class Launcher extends Activity {
                 @Override public void onAction(String actionId) {
                     if ("browse-compatible-amiibo".equals(actionId)) {
                         showCompatibleAmiibo(folder);
+                    } else if (actionId.startsWith(RESET_AMIIBO_DATA_ACTION)) {
+                        resetAmiiboGameData(folder,
+                                actionId.substring(RESET_AMIIBO_DATA_ACTION.length()));
                     }
                 }
 
@@ -2518,26 +2522,27 @@ public final class Launcher extends Activity {
     }
 
     private void addAmiiboCompatibilityItems(File folder, List<PageModels.Item> items) {
+        Amiibo3dsDb database = null;
         try {
-            Amiibo3dsDb database = amiibo3dsDatabase();
+            database = amiibo3dsDatabase();
             List<Amiibo3dsDb.Amiibo> compatible = database.fitting(folder.getName());
             if (compatible.isEmpty()) {
                 items.add(new PageModels.Info("amiibo-database-empty",
                         "No Amiibo listed for this title",
                         "AmiiboAPI has no 3DS compatibility entries for this game. The game may still accept tags that are not listed.",
                         "amiibo compatibility unsupported unknown 3ds title"));
-                return;
+            } else {
+                String gameName = database.gameName(folder.getName());
+                String title = gameName == null ? "this game" : gameName;
+                items.add(new PageModels.Info("amiibo-database-summary",
+                        "AmiiboAPI compatibility",
+                        compatible.size() + " Amiibo are listed for " + title + " in the 3DS database.",
+                        "amiibo compatible database supported count 3ds"));
+                items.add(new PageModels.Action("browse-compatible-amiibo",
+                        "Browse compatible Amiibo",
+                        "Search the " + compatible.size() + " Amiibo listed for this 3DS title.",
+                        "amiibo compatibility supported list search name id", true));
             }
-            String gameName = database.gameName(folder.getName());
-            String title = gameName == null ? "this game" : gameName;
-            items.add(new PageModels.Info("amiibo-database-summary",
-                    "AmiiboAPI compatibility",
-                    compatible.size() + " Amiibo are listed for " + title + " in the 3DS database.",
-                    "amiibo compatible database supported count 3ds"));
-            items.add(new PageModels.Action("browse-compatible-amiibo",
-                    "Browse compatible Amiibo",
-                    "Search the " + compatible.size() + " Amiibo listed for this 3DS title.",
-                    "amiibo compatibility supported list search name id", true));
         } catch (IOException | RuntimeException error) {
             BuildTrace.mark(this, "Could not load the offline 3DS Amiibo catalog", error);
             items.add(new PageModels.Info("amiibo-database-unavailable",
@@ -2545,6 +2550,119 @@ public final class Launcher extends Activity {
                     "Apricot could not read its bundled AmiiboAPI database.",
                     "amiibo compatibility offline database error"));
         }
+
+        try {
+            List<AmiiboGameData.Saved> saved = AmiiboGameData.list(folder);
+            items.add(new PageModels.Subsection("used-amiibo-data",
+                    "Used in this game", "Amiibo with saved game data",
+                    "used amiibo game data"));
+            if (saved.isEmpty()) {
+                items.add(new PageModels.Info("no-used-amiibo-data",
+                        "No saved Amiibo data",
+                        "Amiibo application-area data saved by this game will appear here.",
+                        "no used amiibo saved data"));
+                return;
+            }
+            for (AmiiboGameData.Saved entry : saved) {
+                Amiibo3dsDb.Amiibo amiibo = database == null
+                        ? null : database.byId(entry.id);
+                String name = amiibo == null ? "Amiibo " + entry.id : amiibo.name;
+                String areaLabel = entry.areaCount == 1
+                        ? "1 saved game area" : entry.areaCount + " saved game areas";
+                items.add(new PageModels.Action(
+                        RESET_AMIIBO_DATA_ACTION + entry.key(),
+                        "Reset game data: " + name,
+                        areaLabel + " - UID " + entry.uid
+                                + ". Resets only this game's saved data for this Amiibo.",
+                        "amiibo reset game data used " + name + " " + entry.id + " " + entry.uid,
+                        true));
+            }
+        } catch (IOException | SecurityException error) {
+            BuildTrace.mark(this, "Could not list this game's saved Amiibo data", error);
+            items.add(new PageModels.Info("amiibo-data-unavailable",
+                    "Saved Amiibo data unavailable",
+                    "Apricot could not read the Amiibo data saved for this game.",
+                    "amiibo saved game data read error"));
+        }
+    }
+
+    private void resetAmiiboGameData(File folder, String key) {
+        if (titleIsRunning(folder)) {
+            Popups.warning(this, "Close this game before resetting its Amiibo game data",
+                    "close-game-amiibo-reset");
+            return;
+        }
+
+        final AmiiboGameData.Saved saved;
+        try {
+            saved = findSavedAmiibo(folder, key);
+        } catch (IOException | SecurityException error) {
+            BuildTrace.mark(this, "Could not read this game's saved Amiibo data", error);
+            Popups.warning(this, "Could not read this game's saved Amiibo data.",
+                    "amiibo-data-read");
+            return;
+        }
+        if (saved == null) {
+            Popups.info(this, "No saved game data was found for this Amiibo.", null);
+            refreshAmiiboSettings(folder);
+            return;
+        }
+
+        String name = "Amiibo " + saved.id;
+        try {
+            Amiibo3dsDb.Amiibo amiibo = amiibo3dsDatabase().byId(saved.id);
+            if (amiibo != null) name = amiibo.name;
+        } catch (IOException | RuntimeException error) {
+            BuildTrace.mark(this, "Could not identify the Amiibo selected for reset", error);
+        }
+        String amiiboName = name;
+        gameSettingsConfirmDialog = PocketUi.dialog(this)
+                .setTitle("Reset Amiibo game data?")
+                .setMessage("Delete " + saved.areaCount + " saved game area"
+                        + (saved.areaCount == 1 ? "" : "s") + " for " + amiiboName
+                        + " in this game pack? Other games and the Amiibo source are unchanged.")
+                .setPositiveButton("Reset", (dialog, which) -> {
+                    if (titleIsRunning(folder)) {
+                        Popups.warning(this,
+                                "Close this game before resetting its Amiibo game data",
+                                "close-game-amiibo-reset");
+                        return;
+                    }
+                    try {
+                        AmiiboGameData.Saved current = findSavedAmiibo(folder, key);
+                        if (current == null || AmiiboGameData.reset(folder, current) == 0) {
+                            Popups.info(this, "No saved game data was found for this Amiibo.", null);
+                        } else {
+                            Popups.success(this, amiiboName + " game data reset",
+                                    "amiibo-data-reset");
+                        }
+                        refreshAmiiboSettings(folder);
+                    } catch (IOException | SecurityException error) {
+                        BuildTrace.mark(this, "Could not reset saved Amiibo game data", error);
+                        Popups.warning(this, "Could not reset this Amiibo's game data: "
+                                + error.getMessage(), "amiibo-data-reset");
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .create();
+        gameSettingsConfirmDialog.setOnKeyListener((dialog, keyCode, event) ->
+                handleSettingsControllerKey(gameSettingsConfirmDialog, keyCode, event));
+        gameSettingsConfirmDialog.show();
+    }
+
+    private AmiiboGameData.Saved findSavedAmiibo(File folder, String key) throws IOException {
+        for (AmiiboGameData.Saved saved : AmiiboGameData.list(folder)) {
+            if (saved.key().equals(key)) return saved;
+        }
+        return null;
+    }
+
+    private void refreshAmiiboSettings(File folder) {
+        gameSettingsFocusId = "";
+        gameSettingsSectionName = "";
+        gameSettingsNavFocused = false;
+        activeGameSettingsArea = "";
+        showGameSettingsPage(folder, GamePage.AREA_AMIIBO);
     }
 
     private Amiibo3dsDb amiibo3dsDatabase() throws IOException {

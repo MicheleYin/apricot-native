@@ -7,6 +7,11 @@ Amiibo** to access tag-source actions.
 
 The **Amiibo** submenu contains:
 
+- **Used in this game** lists Amiibo with saved application-area data in this
+  game pack. Open one to use it again. To reset an Amiibo's data, close the
+  game and use **Game settings → NFC / Amiibo → Used in this game**. Reset
+  removes only that Amiibo's data from this game pack; it does not change the
+  Amiibo or its source dump.
 - **Choose from Amiibo library** selects an entry from the bundled 3DS catalog
   and presents its public identity as a virtual tag. No `.bin` dump or keys
   are needed. Game-written application-area data is stored locally for that

@@ -33,9 +33,11 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -317,6 +319,7 @@ final class PauseMenu {
                             secondAvailable, dualActive);
                 }).view, PocketUi.gapTop(activity, PocketUi.SPACE_2));
             }
+            showUsedAmiiboRows(activity, page, folder, action, done);
         } else {
             page.addView(PocketUi.small(activity,
                     "Choose from the library or load a .bin dump. Your active Amiibo appears below."));
@@ -329,6 +332,10 @@ final class PauseMenu {
             page.addView(statusCard, PocketUi.gapTop(activity, PocketUi.SPACE_2));
             statusValue = status.value;
 
+            showUsedAmiiboRows(activity, page, folder, action, done);
+
+            page.addView(PocketUi.small(activity, "Compatible with this game"),
+                    PocketUi.gapTop(activity, PocketUi.SPACE_3));
             LinearLayout options = PocketUi.listCard(activity);
             options.addView(menuRow(activity, "game", "Choose from Amiibo library", false, view -> {
                 MenuFeel.select(view);
@@ -378,6 +385,88 @@ final class PauseMenu {
         sheet.show();
     }
 
+    private static void showUsedAmiiboRows(Game activity, LinearLayout page, File folder,
+            AtomicReference<String> action, CountDownLatch done) {
+        if (folder == null) return;
+        page.addView(PocketUi.small(activity, "Used in this game"),
+                PocketUi.gapTop(activity, PocketUi.SPACE_3));
+        try {
+            List<AmiiboGameData.Saved> saved = AmiiboGameData.list(folder);
+            if (saved.isEmpty()) {
+                page.addView(PocketUi.small(activity,
+                        "Amiibo game data saved by this title will appear here."));
+                return;
+            }
+            Amiibo3dsDb database = null;
+            try {
+                database = amiiboDatabase(activity);
+            } catch (IOException | RuntimeException error) {
+                android.util.Log.e("ApricotNative",
+                        "Could not load Amiibo names for saved game data", error);
+            }
+            LinearLayout used = PocketUi.listCard(activity);
+            for (AmiiboGameData.Saved entry : saved) {
+                Amiibo3dsDb.Amiibo amiibo = database == null
+                        ? null : database.byId(entry.id);
+                String title = amiibo == null ? "Amiibo " + entry.id : amiibo.name;
+                String areaLabel = entry.areaCount == 1
+                        ? "1 saved game area" : entry.areaCount + " saved game areas";
+                PocketUi.Setting row = menuRow(activity, "game", title, true, view -> {
+                    MenuFeel.select(view);
+                    showUsedAmiiboDetails(activity, entry, amiibo);
+                });
+                row.value(areaLabel + " - UID " + entry.uid);
+                row.view.setContentDescription(title + ", " + areaLabel + ", UID " + entry.uid);
+                used.addView(row.view);
+            }
+            page.addView(used, PocketUi.gapTop(activity, PocketUi.SPACE_2));
+        } catch (IOException | SecurityException error) {
+            android.util.Log.e("ApricotNative",
+                    "Could not list Amiibo data saved for this game", error);
+            page.addView(PocketUi.small(activity,
+                    "Could not read the Amiibo data saved for this game."));
+        }
+    }
+
+    private static void showUsedAmiiboDetails(Game activity,
+            AmiiboGameData.Saved saved, Amiibo3dsDb.Amiibo amiibo) {
+        String title = amiibo == null ? "Amiibo " + saved.id : amiibo.name;
+        String areas = saved.areaCount == 1
+                ? "1 saved game area" : saved.areaCount + " saved game areas";
+        LinearLayout page = PocketUi.page(activity);
+        page.addView(PocketUi.small(activity, areas + " for this game. Data is stored in this "
+                + "game pack and does not change the Amiibo or its source dump."));
+        page.addView(PocketUi.small(activity,
+                "To reset this data, close the game and use Game Settings > NFC / Amiibo."),
+                PocketUi.gapTop(activity, PocketUi.SPACE_2));
+
+        if (amiibo != null) {
+            LinearLayout actions = PocketUi.listCard(activity);
+            final AlertDialog[] sheetRef = new AlertDialog[1];
+            actions.addView(menuRow(activity, "game", "Use this Amiibo", false, view -> {
+                MenuFeel.select(view);
+                selectAmiibo(activity, amiibo, sheetRef[0]);
+            }).view);
+            page.addView(actions, PocketUi.gapTop(activity, PocketUi.SPACE_2));
+        }
+
+        AlertDialog parent = openDialog;
+        AlertDialog sheet = PocketUi.sheet(activity, title, page)
+                .setPositiveButton("Done", null)
+                .create();
+        sheetRef[0] = sheet;
+        trackChildDialog(sheet, parent);
+        sheet.setOnDismissListener(ignored -> {
+            if (openDialog == sheet) openDialog = parent;
+            MenuFeel.back(page);
+        });
+        PocketUi.onShow(sheet, ignored -> {
+            configureDialogWindow(sheet, page, firstFocusable(page), false);
+            MenuFeel.open(page);
+        });
+        sheet.show();
+    }
+
     private static void showAmiiboCatalog(Game activity, File folder) {
         if (folder == null) {
             Popups.warning(activity, "Could not identify this game's 3DS title ID.",
@@ -387,19 +476,33 @@ final class PauseMenu {
 
         final Amiibo3dsDb database;
         final List<Amiibo3dsDb.Amiibo> compatible;
+        final List<Amiibo3dsDb.Amiibo> allCompatible;
         try {
             database = amiiboDatabase(activity);
-            compatible = database.fitting(folder.getName());
+            List<AmiiboGameData.Saved> saved = AmiiboGameData.list(folder);
+            Set<String> usedIds = new HashSet<>();
+            for (AmiiboGameData.Saved entry : saved) usedIds.add(entry.id);
+            allCompatible = database.fitting(folder.getName());
+            compatible = new ArrayList<>();
+            for (Amiibo3dsDb.Amiibo item : allCompatible) {
+                if (!usedIds.contains(item.id)) compatible.add(item);
+            }
         } catch (IOException | RuntimeException error) {
             android.util.Log.e("ApricotNative", "Could not load the offline Amiibo catalog", error);
-            Popups.warning(activity, "Could not load the offline Amiibo catalog.",
+            Popups.warning(activity, "Could not load the Amiibo catalog or saved Amiibo data.",
                     "amiibo-catalog-read");
             return;
         }
         if (compatible.isEmpty()) {
-            Popups.info(activity,
-                    "The catalog has no listed 3DS-compatible Amiibo for this title. You can still load a .bin file or use physical NFC.",
-                    null);
+            if (!allCompatible.isEmpty()) {
+                Popups.info(activity,
+                        "All listed compatible Amiibo have already been used. Choose one from the Used in this game section.",
+                        null);
+            } else {
+                Popups.info(activity,
+                        "The catalog has no listed 3DS-compatible Amiibo for this title. You can still load a .bin file or use physical NFC.",
+                        null);
+            }
             return;
         }
 
