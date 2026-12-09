@@ -179,7 +179,7 @@ Rotation** turns the picture for a panel mounted sideways.
 | BananaOS | Played by testers on the RG DS and the RG DS Plus. Both panels are lit since 0.6.0, the picture stacked as under ROCKNIX |
 | TrimUI's own firmware | Draws on the PowerVR GPU since 0.6.0 |
 | nuubOS | Its desktop keeps the panel while a port runs, so the screens go to a Wayland window there instead, slowly so far |
-| Android 11 or newer, 64-bit | Primary test platform is the **AYN Thor**; also works on phones and the RG DS, with one screen or two. The device's motion sensors stand in for the console's, and the app can build games itself on a phone with 4 GB of memory or more (8 GB for big games) |
+| Android 11 or newer, 64-bit | Primary test platform is the **AYN Thor**; also works on phones and the RG DS, with one screen or two. The device's motion sensors stand in for the console's, and the app can build games itself on a phone with 4 GB of memory or more (8 GB for big games). Build workers are limited by currently available memory, though Android can still stop a large build when the device is under pressure |
 | AmberELEC | Not yet |
 
 ### The RG DS under ROCKNIX

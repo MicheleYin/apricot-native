@@ -4800,9 +4800,18 @@ public final class Launcher extends Activity {
     // ---- building games on the phone
 
     private static final int PROGRESS = 1, GAME_DONE = 2, FINISHED = 3;
+    private static final long BUILDER_START_GRACE_MS = 30_000;
+    private static final long BUILDER_MISSING_GRACE_MS = 5_000;
+    private final Handler builderWatchHandler = new Handler(Looper.getMainLooper());
+    private final Runnable builderWatch = this::checkBuilderProcess;
     /** how many files a build compiles at once, from the phone check. */
     private int buildJobs = 1;
     private boolean building;
+    private boolean buildProcessFailure;
+    private long builderRunStartedAtMs;
+    private long builderRunStartedElapsedMs;
+    private long builderMissingSinceElapsedMs;
+    private String pendingBuilderFailureMessage = "";
     /** Active build job entries (usually one pack from Manage / game page). */
     private final List<File> buildQueue = new ArrayList<>();
     private String buildCurrentStatus = "";
@@ -4940,6 +4949,7 @@ public final class Launcher extends Activity {
             return;
         }
         building = true;
+        buildProcessFailure = false;
         syncKeepScreenOnForBuild();
         buildTargetKeys.clear();
         buildTargetKeys.addAll(keys);
@@ -4957,6 +4967,7 @@ public final class Launcher extends Activity {
         buildCurrentStage = BuildSteps.PREPARING;
         buildCurrentStagePercent = -1;
         buildStartedAtMs = System.currentTimeMillis();
+        startBuilderWatch();
         libraryFilter = LibraryReadiness.FILTER_BUILDING;
         updateGameList();
         if (gameOverviewVisible) {
@@ -5057,7 +5068,9 @@ public final class Launcher extends Activity {
             } else if (code == FINISHED) {
                 BuildTrace.mark(Launcher.this, "progress FINISHED built=" + data.getInt("built")
                         + " of " + count);
+                stopBuilderWatch();
                 building = false;
+                buildProcessFailure = false;
                 syncKeepScreenOnForBuild();
                 int built = data.getInt("built");
                 buildCurrentIndeterminate = false;
@@ -5237,11 +5250,13 @@ public final class Launcher extends Activity {
     }
 
     private int liveBuildPercent() {
+        if (buildProcessFailure) return -1;
         if (buildCurrentIndeterminate) return -1;
         return Math.max(0, Math.min(100, buildCurrentProgress / 10));
     }
 
     private String buildingCountLabel() {
+        if (buildProcessFailure) return "Build stopped";
         int n = remainingBuildCount();
         if (n <= 0) {
             return busyBuilding() ? "Building in the background" : "Nothing building";
@@ -5290,7 +5305,93 @@ public final class Launcher extends Activity {
                         : "Live progress also stays on this card if you leave Build.");
         String percentLabel = percent >= 0 ? percent + " %" : "";
         return new LibraryPage.BuildProgress(title, status, body, percentLabel,
-                Math.max(0, percent), buildCurrentIndeterminate || percent < 0, iconPath);
+                Math.max(0, percent), !buildProcessFailure
+                        && (buildCurrentIndeterminate || percent < 0), iconPath);
+    }
+
+    private void startBuilderWatch() {
+        builderRunStartedAtMs = System.currentTimeMillis();
+        builderRunStartedElapsedMs = android.os.SystemClock.elapsedRealtime();
+        builderMissingSinceElapsedMs = 0;
+        pendingBuilderFailureMessage = "";
+        builderWatchHandler.removeCallbacks(builderWatch);
+        builderWatchHandler.postDelayed(builderWatch, 2_000);
+    }
+
+    private void stopBuilderWatch() {
+        builderWatchHandler.removeCallbacks(builderWatch);
+        builderRunStartedAtMs = 0;
+        builderRunStartedElapsedMs = 0;
+        builderMissingSinceElapsedMs = 0;
+    }
+
+    private void checkBuilderProcess() {
+        builderWatchHandler.removeCallbacks(builderWatch);
+        if (!building || builderRunStartedElapsedMs == 0) return;
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (now - builderRunStartedElapsedMs < BUILDER_START_GRACE_MS) {
+            builderWatchHandler.postDelayed(builderWatch, 2_000);
+            return;
+        }
+        if (busyBuilding()) {
+            builderMissingSinceElapsedMs = 0;
+        } else if (builderMissingSinceElapsedMs == 0) {
+            builderMissingSinceElapsedMs = now;
+        } else if (now - builderMissingSinceElapsedMs >= BUILDER_MISSING_GRACE_MS) {
+            reportBuilderProcessEnded();
+            return;
+        }
+        builderWatchHandler.postDelayed(builderWatch, 2_000);
+    }
+
+    private String builderProcessFailureMessage(long startedAtMs) {
+        String processName = getPackageName() + ":builder";
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            ActivityManager manager = getSystemService(ActivityManager.class);
+            List<android.app.ApplicationExitInfo> exits =
+                    manager.getHistoricalProcessExitReasons(getPackageName(), 0, 10);
+            if (exits != null) {
+                for (android.app.ApplicationExitInfo exit : exits) {
+                    if (!processName.equals(exit.getProcessName())
+                            || exit.getTimestamp() < startedAtMs) {
+                        continue;
+                    }
+                    if (exit.getReason() == android.app.ApplicationExitInfo.REASON_LOW_MEMORY) {
+                        return "Android stopped the build to free memory. Close other apps and retry; the compiler now limits parallel work based on available RAM. Any partial details may be in build.log beside the game packs.";
+                    }
+                    return "The build process ended before reporting completion ("
+                            + exitReasonName(exit.getReason())
+                            + "). Check build.log beside the game packs for any partial details.";
+                }
+            }
+        }
+        return "The build process ended before reporting completion. Check build.log beside the game packs for any partial details.";
+    }
+
+    private void reportBuilderProcessEnded() {
+        if (!building) return;
+        String message = builderProcessFailureMessage(builderRunStartedAtMs);
+        BuildTrace.mark(this, "builder process ended unexpectedly: " + message);
+        stopBuilderWatch();
+        building = false;
+        buildProcessFailure = true;
+        buildCurrentStatus = "Build stopped";
+        buildProgressNote = message;
+        buildFailures += message + "\n";
+        buildCurrentIndeterminate = false;
+        buildTotalStatus = "";
+        buildStartedAtMs = 0;
+        syncKeepScreenOnForBuild();
+        publishLiveBuildProgress(true);
+        pendingBuilderFailureMessage = message;
+        showPendingBuilderFailure();
+    }
+
+    private void showPendingBuilderFailure() {
+        if (!launcherResumed || pendingBuilderFailureMessage.isEmpty() || isFinishing()) return;
+        String message = pendingBuilderFailureMessage;
+        pendingBuilderFailureMessage = "";
+        Popups.warning(this, message, "builder-process-ended");
     }
 
     /** whether the builder's process is up, building. */
@@ -5319,15 +5420,8 @@ public final class Launcher extends Activity {
                             ? "null" : activeGamePageFolder.getName()));
         }
         launcherResumed = true;
-        // a builder that died never said it finished
-        if (building && !busyBuilding()) {
-            building = false;
-            buildTargetKeys.clear();
-            buildActiveIndex = -1;
-            buildCurrentStatus = "The build process ended before reporting completion.";
-            updateGameList();
-            updateLauncherSecondDisplay();
-        }
+        checkBuilderProcess();
+        showPendingBuilderFailure();
         syncKeepScreenOnForBuild();
         syncScreensOffUi();
         // while the page builds, it takes each game in as it is done
@@ -5363,6 +5457,7 @@ public final class Launcher extends Activity {
 
     @Override
     protected void onDestroy() {
+        builderWatchHandler.removeCallbacks(builderWatch);
         ScreensOff.setAfterHide(null);
         ScreensOff.hide();
         if (launcherSecondDisplay != null) {
