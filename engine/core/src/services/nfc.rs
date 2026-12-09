@@ -381,23 +381,30 @@ fn reply_payload(system: &mut System, buffer: &CommandBuffer, command: u16, resu
     system.memory.write_bytes(buffer.address() + 8, &padded);
 }
 
-fn read_static_buffer(system: &mut System, buffer: &CommandBuffer, id: u32) -> Option<(u32, Vec<u8>)> {
+fn read_static_buffer(
+    system: &mut System,
+    buffer: &CommandBuffer,
+    index: u32,
+) -> Option<(u32, Vec<u8>)> {
     let header = buffer.header(&mut system.memory);
     let mut at = 1 + header.normal_params();
     let end = at + header.translate_params();
+    let mut static_buffer_index = 0;
     while at < end {
         let descriptor = buffer.get(&mut system.memory, at);
         match Descriptor::parse(descriptor) {
-            Descriptor::StaticBuffer { size, buffer_id } => {
+            Descriptor::StaticBuffer { size, .. } => {
                 if at + 1 >= end {
+                    log::warn!("NFC request has a truncated static-buffer descriptor");
                     return None;
                 }
                 let address = buffer.get(&mut system.memory, at + 1);
-                if buffer_id == id {
+                if static_buffer_index == index {
                     let mut bytes = vec![0; size as usize];
                     system.memory.read_bytes(address, &mut bytes);
                     return Some((address, bytes));
                 }
+                static_buffer_index += 1;
                 at += 2;
             }
             Descriptor::Handles { count, .. } => at += 1 + count,
@@ -405,6 +412,11 @@ fn read_static_buffer(system: &mut System, buffer: &CommandBuffer, id: u32) -> O
             Descriptor::CurrentProcessId | Descriptor::Unknown(_) => at += 1,
         }
     }
+    log::warn!(
+        "NFC request static-buffer argument {index} is unavailable ({} normal words, {} translate words, {static_buffer_index} static buffers)",
+        header.normal_params(),
+        header.translate_params()
+    );
     None
 }
 
@@ -787,13 +799,13 @@ mod tests {
         buffer.set(
             &mut system.memory,
             2,
-            Descriptor::static_buffer(tag_info.len() as u32, 0),
+            Descriptor::static_buffer(tag_info.len() as u32, 3),
         );
         buffer.set(&mut system.memory, 3, tag_info_address);
         buffer.set(
             &mut system.memory,
             4,
-            Descriptor::static_buffer(area.len() as u32, 1),
+            Descriptor::static_buffer(area.len() as u32, 7),
         );
         buffer.set(&mut system.memory, 5, area_address);
 
