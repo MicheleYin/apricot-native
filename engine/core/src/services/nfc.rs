@@ -50,8 +50,8 @@ pub struct NfcState {
     events: Option<[ObjectId; 2]>,
 }
 
-/// Whether bytes are one of the common Amiibo dumps and contain the public
-/// UID and Amiibo ID fields needed by the keyless virtual-reader path.
+/// Whether bytes contain the public UID and Amiibo ID fields needed by the
+/// keyless reader. Accepts common dumps and catalog-generated identity buffers.
 pub fn validate_amiibo(bytes: &[u8]) -> bool {
     parse_amiibo(bytes).is_some()
 }
@@ -62,7 +62,7 @@ pub fn validate_amiibo(bytes: &[u8]) -> bool {
 pub fn set_tag(system: &mut System, bytes: Option<Vec<u8>>) -> Result<(), &'static str> {
     let tag = bytes
         .as_deref()
-        .map(|bytes| parse_amiibo(bytes).ok_or("the selected file is not a supported Amiibo dump"))
+        .map(|bytes| parse_amiibo(bytes).ok_or("the supplied data has no supported Amiibo identity"))
         .transpose()?;
 
     let changed = match (&system.services.nfc.tag, &tag) {
@@ -695,7 +695,7 @@ mod tests {
         let mut bytes = dump(540);
         bytes[..8].copy_from_slice(&[4, 1, 2, 0x07, 3, 4, 5, 6]);
         bytes[0x54..0x5C].copy_from_slice(&[1, 2, 3, 4, 5, 6, 7, 2]);
-        let tag = parse_amiibo(&bytes).expect("a valid Amiibo dump");
+        let tag = parse_amiibo(&bytes).expect("valid Amiibo identity data");
         assert_eq!(tag.uid, [4, 1, 2, 3, 4, 5, 6]);
         assert_eq!(tag.id, [1, 2, 3, 4, 5, 6, 7, 2]);
     }
