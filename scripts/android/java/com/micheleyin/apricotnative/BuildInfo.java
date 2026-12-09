@@ -13,7 +13,7 @@ package com.micheleyin.apricotnative;
  */
 final class BuildInfo {
     /** Apricot Native / workspace crate version (Cargo.toml). Fork line. */
-    static final String CARGO = "0.8.16";
+    static final String CARGO = "0.8.17";
     /**
      * Upstream [Pocket Native](https://github.com/whovian64/pocket-native)
      * version this Apricot tree is based on.
