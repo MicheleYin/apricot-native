@@ -233,7 +233,8 @@ The library discovers **packs** (settled title folders with `game.3ds`) and
 cover opens Manage → **Build**. While a title compiles, progress stays on the
 cover and under the **Building** filter; **Open Builds** (cover, pin, Manage,
 game page, or the build notification) opens **Builds** with a Now tab (stages
-+ Up next) and a History tab (Retry on failures). After a dump builds,
+ Up next) and a History tab (Retry on failures). Build failures also show a
+launcher popup; full diagnostics remain in History. After a dump builds,
 **Settings › Library › Free up space** can delete the original to reclaim
 storage. Hold a tile or press **Y** for options, including **Pin shortcut**.
 **Settings > Library** has **Rescan game packs**. **Settings > Storage ›

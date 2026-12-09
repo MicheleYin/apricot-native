@@ -477,6 +477,7 @@ pub fn generate_with_to(
     emit!(tables, "RECOMP_EXPORT const uint32_t recomp_module_count = {};", units.len() - 1);
     emit!(tables, "RECOMP_EXPORT const Module recomp_modules[] = {{\n{modules}}};");
     write_file("entries.c", tables)?;
+    sources.push("entries.c".to_owned());
     if !overrides.is_empty() {
         let mut header = String::from("/* what overrides include, see docs/overrides.md. */\n\n#include \"recomp.h\"\n");
         for included in &original_headers {
@@ -634,6 +635,7 @@ mod tests {
         .unwrap();
         assert_eq!(streamed, expected);
         assert!(sources.iter().any(|name| name == "code000.c"));
+        assert!(sources.iter().any(|name| name == "entries.c"));
     }
 
     #[test]

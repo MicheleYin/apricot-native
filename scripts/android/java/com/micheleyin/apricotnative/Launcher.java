@@ -5071,6 +5071,8 @@ public final class Launcher extends Activity {
                 }
                 if (error != null) {
                     buildFailures += name + ": " + error + "\n";
+                    Popups.warning(Launcher.this,
+                            name + " failed to build. See Builds > History for details.", null);
                 } else if (warning != null && !warning.isEmpty()) {
                     buildFailures += name + " (warning): " + warning + "\n";
                     buildProgressNote = warning;
