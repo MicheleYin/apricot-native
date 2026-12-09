@@ -133,7 +133,7 @@ final class Copy {
   "popups_time": "How long each pop-up stays before it slides away.",
   "popups_size": "Text size of pop-up cards.",
   "popups_at_once": "How many pop-ups can show together before the rest wait.",
-  "help.shortcuts": "Pause: Back/Menu or Select+Start.\\nC-stick: R3 toggles cursor; L2/R2 act as ZL/ZR.\\nFN/L3 + L1 swaps screens; R1 enlarges; Select changes D-pad.\\nTouch: R2 taps; L2 swaps screens; hold L2 + right stick to tilt.\\nQuit from pause › Quit.",
+  "help.shortcuts": "Pause: Back/Menu or Select+Start.\nC-stick: R3 toggles cursor; L2/R2 act as ZL/ZR.\nFN/L3 + L1 swaps screens; R1 enlarges; Select changes D-pad.\nTouch: R2 taps; L2 swaps screens; hold L2 + right stick to tilt.\nQuit from pause › Quit.",
   "help.ready": "Ready games have built packs; Build needed games still need building. After a build, only the pack remains listed. Free originals in Settings › Library › Free up space.",
   "help.back": "Back/B returns one page. Quit games from pause › Quit.",
   "help.save_report": "Choose where to save the latest diagnostic report.",
@@ -311,7 +311,7 @@ final class Copy {
         map.put("popups_time", "How long each pop-up stays before it slides away.");
         map.put("popups_size", "Text size of pop-up cards.");
         map.put("popups_at_once", "How many pop-ups can show together before the rest wait.");
-        map.put("help.shortcuts", "Pause: Back/Menu or Select+Start.\\nC-stick: R3 toggles cursor; L2/R2 act as ZL/ZR.\\nFN/L3 + L1 swaps screens; R1 enlarges; Select changes D-pad.\\nTouch: R2 taps; L2 swaps screens; hold L2 + right stick to tilt.\\nQuit from pause › Quit.");
+        map.put("help.shortcuts", "Pause: Back/Menu or Select+Start.\nC-stick: R3 toggles cursor; L2/R2 act as ZL/ZR.\nFN/L3 + L1 swaps screens; R1 enlarges; Select changes D-pad.\nTouch: R2 taps; L2 swaps screens; hold L2 + right stick to tilt.\nQuit from pause › Quit.");
         map.put("help.ready", "Ready games have built packs; Build needed games still need building. After a build, only the pack remains listed. Free originals in Settings › Library › Free up space.");
         map.put("help.back", "Back/B returns one page. Quit games from pause › Quit.");
         map.put("help.save_report", "Choose where to save the latest diagnostic report.");
