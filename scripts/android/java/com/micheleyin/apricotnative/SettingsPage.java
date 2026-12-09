@@ -48,6 +48,15 @@ final class SettingsPage {
         }
     }
 
+    private static final class SectionBlock {
+        final LinearLayout container;
+        final List<PageModels.Item> items = new ArrayList<>();
+
+        SectionBlock(LinearLayout container) {
+            this.container = container;
+        }
+    }
+
     interface Callbacks {
         void onAction(String actionId);
         void onSettingChanged(String sectionId, String settingId, String value);
@@ -158,6 +167,7 @@ final class SettingsPage {
     private final LinearLayout content;
     private final TextView noResults;
     private final Map<String, LinearLayout> sectionViews = new LinkedHashMap<>();
+    private final Map<String, List<SectionBlock>> sectionBlocks = new LinkedHashMap<>();
     private final Map<String, View> itemViews = new LinkedHashMap<>();
     private final Map<String, PocketUi.Setting> settingRows = new LinkedHashMap<>();
     private final List<String> visibleSectionIds = new ArrayList<>();
@@ -246,17 +256,7 @@ final class SettingsPage {
                 if (model.sections.size() > 1) {
                     group.addView(PocketUi.section(context, section.title));
                 }
-                LinearLayout card = PocketUi.listCard(context);
-                for (PageModels.Item item : section.items) {
-                    View row = createItem(section, item);
-                    itemViews.put(section.id + ":" + item.id, row);
-                    card.addView(row);
-                }
-                if (model.sections.size() > 1) {
-                    group.addView(card, PocketUi.gapTop(context, PocketUi.SPACE_2));
-                } else {
-                    group.addView(card);
-                }
+                addSectionItems(group, section, model.sections.size() > 1);
                 sectionViews.put(section.id, group);
                 if (model.sections.size() > 1) {
                     content.addView(group, PocketUi.gapBottom(context, PocketUi.SECTION_GAP));
@@ -272,13 +272,7 @@ final class SettingsPage {
                 if (shell == SettingsShell.Mode.HUB || shell == SettingsShell.Mode.NONE) {
                     group.addView(PocketUi.section(context, section.title));
                 }
-                LinearLayout card = PocketUi.listCard(context);
-                for (PageModels.Item item : section.items) {
-                    View row = createItem(section, item);
-                    itemViews.put(section.id + ":" + item.id, row);
-                    card.addView(row);
-                }
-                group.addView(card, PocketUi.gapTop(context, PocketUi.SPACE_2));
+                addSectionItems(group, section, true);
                 sectionViews.put(section.id, group);
                 content.addView(group, PocketUi.gapBottom(context, PocketUi.SECTION_GAP));
             }
@@ -407,6 +401,53 @@ final class SettingsPage {
                 refreshSectionChrome();
             }
         }
+    }
+
+    private void addSectionItems(LinearLayout group, PageModels.Section section,
+            boolean addTopGap) {
+        List<SectionBlock> blocks = new ArrayList<>();
+        LinearLayout card = null;
+        SectionBlock current = null;
+        for (PageModels.Item item : section.items) {
+            if (item instanceof PageModels.Subsection) {
+                if (current != null && current.container == card && !current.items.isEmpty()) {
+                    group.addView(card, addTopGap
+                            ? PocketUi.gapTop(context, PocketUi.SPACE_2)
+                            : new LinearLayout.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.WRAP_CONTENT));
+                }
+                LinearLayout subsection = new LinearLayout(context);
+                subsection.setOrientation(LinearLayout.VERTICAL);
+                TextView heading = PocketUi.section(context, item.title);
+                card = PocketUi.listCard(context);
+                subsection.addView(heading);
+                subsection.addView(card, PocketUi.gapTop(context, PocketUi.SPACE_2));
+                group.addView(subsection, PocketUi.gapBottom(context, PocketUi.SECTION_GAP));
+                current = new SectionBlock(subsection);
+                current.items.add(item);
+                blocks.add(current);
+                itemViews.put(key(section.id, item.id), heading);
+                continue;
+            }
+            if (current == null) {
+                card = PocketUi.listCard(context);
+                current = new SectionBlock(card);
+                blocks.add(current);
+            }
+            View row = createItem(section, item);
+            itemViews.put(key(section.id, item.id), row);
+            card.addView(row);
+            current.items.add(item);
+        }
+        if (current != null && current.container == card && !current.items.isEmpty()) {
+            group.addView(card, addTopGap
+                    ? PocketUi.gapTop(context, PocketUi.SPACE_2)
+                    : new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        sectionBlocks.put(section.id, blocks);
     }
 
     static SettingsPage bind(Context context, Model model, Callbacks callbacks) {
@@ -1194,25 +1235,31 @@ final class SettingsPage {
         for (PageModels.Section section : model.sections) {
             LinearLayout group = sectionViews.get(section.id);
             boolean sectionHasMatch = false;
-            LinearLayout card = null;
-            for (int i = 0; i < group.getChildCount(); i++) {
-                if (group.getChildAt(i) instanceof LinearLayout) {
-                    card = (LinearLayout) group.getChildAt(i);
-                    break;
+            List<SectionBlock> blocks = sectionBlocks.get(section.id);
+            if (blocks == null) blocks = Collections.emptyList();
+            for (SectionBlock block : blocks) {
+                boolean subsectionMatched = false;
+                for (PageModels.Item item : block.items) {
+                    if (item instanceof PageModels.Subsection && matches(item, needle)) {
+                        subsectionMatched = true;
+                        break;
+                    }
                 }
+                boolean blockHasMatch = false;
+                for (PageModels.Item item : block.items) {
+                    View view = itemViews.get(key(section.id, item.id));
+                    if (item instanceof PageModels.Subsection) {
+                        view.setVisibility(View.VISIBLE);
+                    } else {
+                        boolean matches = subsectionMatched || matches(item, needle);
+                        view.setVisibility(matches ? View.VISIBLE : View.GONE);
+                        blockHasMatch |= matches;
+                    }
+                }
+                block.container.setVisibility(blockHasMatch ? View.VISIBLE : View.GONE);
+                sectionHasMatch |= blockHasMatch;
             }
-            for (PageModels.Item item : section.items) {
-                boolean matches = matches(item, needle);
-                View view = itemViews.get(section.id + ":" + item.id);
-                view.setVisibility(matches ? View.VISIBLE : View.GONE);
-                sectionHasMatch |= matches;
-            }
-            if (card != null && !model.inlineSections) {
-                card.setVisibility(sectionHasMatch ? View.VISIBLE : View.GONE);
-            }
-            if (!model.inlineSections) {
-                group.setVisibility(sectionHasMatch ? View.VISIBLE : View.GONE);
-            }
+            if (!model.inlineSections) group.setVisibility(sectionHasMatch ? View.VISIBLE : View.GONE);
             if (sectionHasMatch) visibleSectionIds.add(section.id);
             if (model.inlineSections) {
                 group.setVisibility(sectionHasMatch ? View.VISIBLE : View.GONE);

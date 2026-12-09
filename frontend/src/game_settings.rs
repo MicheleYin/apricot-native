@@ -63,7 +63,7 @@ fn requires_restart(id: &str) -> bool {
         | "camera_enabled"
         | "microphone_enabled"
         | "amiibo_enabled"
-        | "global:resolution"
+        | "resolution"
         | "advanced-reset"
         | "global:advanced-reset" => true,
         _ if id.starts_with("advanced:") => advanced_key_needs_restart(&id["advanced:".len()..]),
@@ -372,9 +372,9 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
 
     rows.push(row(
         "Picture",
-        "global:aspect",
+        "aspect",
         "Aspect ratio",
-        match global.aspect {
+        match game.aspect.unwrap_or(global.aspect) {
             Aspect::Original => "Original",
             Aspect::Integer => "Integer",
             Aspect::FourThree => "FourThree",
@@ -383,17 +383,19 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
             Aspect::Stretch => "Stretch",
             Aspect::Crop => "Crop",
         },
-        false,
-        vec![
-            choice("Original", "Original"),
-            choice("Integer scale", "Integer"),
-            choice("4:3", "FourThree"),
-            choice("16:10", "SixteenTen"),
-            choice("16:9", "SixteenNine"),
-            // Distinct from Stretch panels: fills the layout area, not per-display.
-            choice("Stretch to fill", "Stretch"),
-            choice("Crop (4:3 middle)", "Crop"),
-        ],
+        game.aspect.is_none(),
+        std::iter::once(choice("Default (global)", "default"))
+            .chain([
+                choice("Original", "Original"),
+                choice("Integer scale", "Integer"),
+                choice("4:3", "FourThree"),
+                choice("16:10", "SixteenTen"),
+                choice("16:9", "SixteenNine"),
+                // Distinct from Stretch panels: fills the layout area, not per-display.
+                choice("Stretch to fill", "Stretch"),
+                choice("Crop (4:3 middle)", "Crop"),
+            ])
+            .collect(),
     ));
     // Dual-screen only (PauseMenu hides when no companion): letterbox vs stretch each panel.
     rows.push(row(
@@ -414,74 +416,94 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
             choice("Both panels", "Both"),
         ],
     ));
-    let resolution = if (global.resolution - 1.0).abs() < 0.01 {
+    let resolution = game.resolution.unwrap_or(global.resolution);
+    let resolution = if (resolution - 1.0).abs() < 0.01 {
         "1.0".into()
     } else {
-        format!("{}", global.resolution)
+        format!("{resolution}")
     };
     rows.push(row(
         "Picture",
-        "global:resolution",
+        "resolution",
         "Render resolution",
         resolution,
-        false,
-        [
+        game.resolution.is_none(),
+        std::iter::once(choice("Default (global)", "default"))
+            .chain([
             1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75, 3.0, 3.25, 3.5, 3.75, 4.0,
-        ]
-        .into_iter()
-        .map(|scale: f32| {
-            let value = if (scale - 1.0).abs() < 0.01 {
-                "1.0".into()
-            } else {
-                format!("{scale}")
-            };
-            let label = if (scale - 1.0).abs() < 0.01 {
-                "Native".into()
-            } else {
-                format!("{scale}x")
-            };
-            choice(label, value)
-        })
-        .collect(),
+            ]
+            .into_iter()
+            .map(|scale: f32| {
+                let value = if (scale - 1.0).abs() < 0.01 {
+                    "1.0".into()
+                } else {
+                    format!("{scale}")
+                };
+                let label = if (scale - 1.0).abs() < 0.01 {
+                    "Native".into()
+                } else {
+                    format!("{scale}x")
+                };
+                choice(label, value)
+            }))
+            .collect(),
     ));
     rows.push(row(
         "Picture",
-        "global:smooth",
+        "smooth",
         "Smooth filtering",
-        if global.smooth { "true" } else { "false" },
-        false,
-        vec![
-            choice("On (softer)", "true"),
-            choice("Off (sharp pixels)", "false"),
-        ],
+        if game.smooth.unwrap_or(global.smooth) {
+            "true"
+        } else {
+            "false"
+        },
+        game.smooth.is_none(),
+        std::iter::once(choice("Default (global)", "default"))
+            .chain([
+                choice("On (softer)", "true"),
+                choice("Off (sharp pixels)", "false"),
+            ])
+            .collect(),
     ));
     rows.push(row(
         "Picture",
-        "global:interpolate_to",
+        "interpolate_to",
         "Frame interpolation",
-        global.interpolate_to.to_string(),
-        false,
-        vec![
-            choice("Off", "0"),
-            choice("Up to 30 fps", "30"),
-            choice("Up to 60 fps", "60"),
-        ],
+        game.interpolate_to
+            .unwrap_or(global.interpolate_to)
+            .to_string(),
+        game.interpolate_to.is_none(),
+        std::iter::once(choice("Default (global)", "default"))
+            .chain([
+                choice("Off", "0"),
+                choice("Up to 30 fps", "30"),
+                choice("Up to 60 fps", "60"),
+            ])
+            .collect(),
     ));
     rows.push(row(
         "Picture",
-        "global:show_building",
+        "show_building",
         "Shader popup",
-        if global.show_building { "true" } else { "false" },
-        false,
-        vec![choice("Off", "false"), choice("On", "true")],
+        if game.show_building.unwrap_or(global.show_building) {
+            "true"
+        } else {
+            "false"
+        },
+        game.show_building.is_none(),
+        bool_override_choices(),
     ));
     rows.push(row(
         "Picture",
-        "global:show_saving",
+        "show_saving",
         "Saving popup",
-        if global.show_saving { "true" } else { "false" },
-        false,
-        vec![choice("Off", "false"), choice("On", "true")],
+        if game.show_saving.unwrap_or(global.show_saving) {
+            "true"
+        } else {
+            "false"
+        },
+        game.show_saving.is_none(),
+        bool_override_choices(),
     ));
 
     let cap = game.frame_cap.unwrap_or(global.frame_cap);
@@ -505,88 +527,104 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
     ));
     rows.push(row(
         "Speed",
-        "global:power",
+        "power",
         "Power",
-        format!("{:?}", global.power),
-        false,
-        vec![
-            choice("Saver", "Saver"),
-            choice("Balanced", "Balanced"),
-            choice("Performance", "Performance"),
-        ],
+        format!("{:?}", game.power.unwrap_or(global.power)),
+        game.power.is_none(),
+        std::iter::once(choice("Default (global)", "default"))
+            .chain([
+                choice("Saver", "Saver"),
+                choice("Balanced", "Balanced"),
+                choice("Performance", "Performance"),
+            ])
+            .collect(),
     ));
     rows.push(row(
         "Speed",
-        "global:show_performance",
+        "show_performance",
         "Performance HUD",
-        if global.show_performance { "true" } else { "false" },
-        false,
-        vec![choice("Off", "false"), choice("On", "true")],
+        if game.show_performance.unwrap_or(global.show_performance) {
+            "true"
+        } else {
+            "false"
+        },
+        game.show_performance.is_none(),
+        bool_override_choices(),
     )); // FPS, battery and clock are drawn on this pill — no separate toggles.
 
     rows.push(row(
         "Controls",
-        "global:touch_speed",
+        "touch_speed",
         "Touch cursor speed",
-        format!("{:?}", global.touch_speed),
-        false,
-        vec![
-            choice("Slow", "Slow"),
-            choice("Normal", "Normal"),
-            choice("Fast", "Fast"),
-        ],
+        format!("{:?}", game.touch_speed.unwrap_or(global.touch_speed)),
+        game.touch_speed.is_none(),
+        std::iter::once(choice("Default (global)", "default"))
+            .chain([
+                choice("Slow", "Slow"),
+                choice("Normal", "Normal"),
+                choice("Fast", "Fast"),
+            ])
+            .collect(),
     ));
     rows.push(row(
         "Controls",
-        "global:cursor",
+        "cursor",
         "Touch cursor",
-        format!("{:?}", global.cursor),
-        false,
-        vec![
-            choice("Auto", "Auto"),
-            choice("Shown", "Shown"),
-            choice("Hidden", "Hidden"),
-        ],
+        format!("{:?}", game.cursor.unwrap_or(global.cursor)),
+        game.cursor.is_none(),
+        std::iter::once(choice("Default (global)", "default"))
+            .chain([
+                choice("Auto", "Auto"),
+                choice("Shown", "Shown"),
+                choice("Hidden", "Hidden"),
+            ])
+            .collect(),
     ));
     rows.push(row(
         "Controls",
-        "global:buttons",
+        "buttons_layout",
         "A/B layout",
-        format!("{:?}", global.buttons),
-        false,
-        vec![choice("Nintendo", "Nintendo"), choice("Xbox", "Xbox")],
+        format!("{:?}", game.buttons_layout.unwrap_or(global.buttons)),
+        game.buttons_layout.is_none(),
+        std::iter::once(choice("Default (global)", "default"))
+            .chain([choice("Nintendo", "Nintendo"), choice("Xbox", "Xbox")])
+            .collect(),
     ));
     rows.push(row(
         "Controls",
-        "global:left_stick",
+        "left_stick",
         "Left stick",
-        match global.left_stick {
+        match game.left_stick.unwrap_or(global.left_stick) {
             Stick::CirclePad => "CirclePad",
             Stick::Dpad => "Dpad",
             Stick::Touch => "Touch",
         },
-        false,
-        vec![
-            choice("Circle pad", "CirclePad"),
-            choice("D-pad", "Dpad"),
-            choice("Touch cursor", "Touch"),
-        ],
+        game.left_stick.is_none(),
+        std::iter::once(choice("Default (global)", "default"))
+            .chain([
+                choice("Circle pad", "CirclePad"),
+                choice("D-pad", "Dpad"),
+                choice("Touch cursor", "Touch"),
+            ])
+            .collect(),
     ));
     rows.push(row(
         "Controls",
-        "global:dpad",
+        "dpad",
         "D-pad",
-        match global.dpad {
+        match game.dpad.unwrap_or(global.dpad) {
             Dpad::Dpad => "Dpad",
             Dpad::CirclePad => "CirclePad",
             Dpad::Touch => "Touch",
         },
-        false,
-        vec![
-            choice("D-pad", "Dpad"),
-            choice("Circle pad", "CirclePad"),
-            choice("Touch cursor", "Touch"),
-        ],
+        game.dpad.is_none(),
+        std::iter::once(choice("Default (global)", "default"))
+            .chain([
+                choice("D-pad", "Dpad"),
+                choice("Circle pad", "CirclePad"),
+                choice("Touch cursor", "Touch"),
+            ])
+            .collect(),
     ));
     rows.push(row(
         "Controls",
@@ -787,6 +825,7 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
         let selected = game
             .buttons
             .get(name)
+            .or_else(|| global.button_mapping.get(name))
             .map(|key| format!("{key:?}"))
             .unwrap_or_else(|| "Default".into());
         let button_choices = std::iter::once(choice("Default", "default"))
@@ -873,6 +912,76 @@ pub fn set(folder: &Path, internal: &Path, id: &str, value: &str) -> Result<(), 
                 return Err("unknown screen layout".into());
             }
         }
+        "aspect" => {
+            game.aspect = if value == "default" {
+                None
+            } else {
+                Some(match value {
+                    "Original" => Aspect::Original,
+                    "Integer" => Aspect::Integer,
+                    "FourThree" => Aspect::FourThree,
+                    "SixteenTen" => Aspect::SixteenTen,
+                    "SixteenNine" => Aspect::SixteenNine,
+                    "Stretch" => Aspect::Stretch,
+                    "Crop" => Aspect::Crop,
+                    _ => return Err("unknown aspect".into()),
+                })
+            };
+        }
+        "resolution" => {
+            game.resolution = if value == "default" {
+                None
+            } else {
+                let scale = value.parse::<f32>().map_err(|_| "invalid resolution")?;
+                if !(1.0..=4.0).contains(&scale) {
+                    return Err("invalid resolution".into());
+                }
+                Some(scale)
+            };
+        }
+        "smooth" => {
+            game.smooth = if value == "default" {
+                None
+            } else {
+                Some(value.parse::<bool>().map_err(|_| "invalid smooth value")?)
+            };
+        }
+        "interpolate_to" => {
+            game.interpolate_to = if value == "default" {
+                None
+            } else {
+                let fps = value.parse::<u32>().map_err(|_| "invalid interpolate_to")?;
+                if fps != 0 && fps != 30 && fps != 60 {
+                    return Err("invalid interpolate_to".into());
+                }
+                Some(fps)
+            };
+        }
+        "show_performance" => {
+            game.show_performance = if value == "default" {
+                None
+            } else {
+                Some(
+                    value
+                        .parse::<bool>()
+                        .map_err(|_| "invalid show_performance")?,
+                )
+            };
+        }
+        "show_building" => {
+            game.show_building = if value == "default" {
+                None
+            } else {
+                Some(value.parse::<bool>().map_err(|_| "invalid show_building")?)
+            };
+        }
+        "show_saving" => {
+            game.show_saving = if value == "default" {
+                None
+            } else {
+                Some(value.parse::<bool>().map_err(|_| "invalid show_saving")?)
+            };
+        }
         "frame_cap" => {
             game.frame_cap = if value == "default" {
                 None
@@ -882,6 +991,77 @@ pub fn set(folder: &Path, internal: &Path, id: &str, value: &str) -> Result<(), 
                     return Err("invalid frame cap".into());
                 }
                 Some(cap)
+            };
+        }
+        "power" => {
+            game.power = if value == "default" {
+                None
+            } else {
+                Some(match value {
+                    "Saver" => Power::Saver,
+                    "Balanced" => Power::Balanced,
+                    "Performance" => Power::Performance,
+                    _ => return Err("unknown power".into()),
+                })
+            };
+        }
+        "touch_speed" => {
+            game.touch_speed = if value == "default" {
+                None
+            } else {
+                Some(match value {
+                    "Slow" => Speed::Slow,
+                    "Normal" => Speed::Normal,
+                    "Fast" => Speed::Fast,
+                    _ => return Err("unknown touch_speed".into()),
+                })
+            };
+        }
+        "cursor" => {
+            game.cursor = if value == "default" {
+                None
+            } else {
+                Some(match value {
+                    "Auto" => Cursor::Auto,
+                    "Shown" => Cursor::Shown,
+                    "Hidden" => Cursor::Hidden,
+                    _ => return Err("unknown cursor".into()),
+                })
+            };
+        }
+        "buttons_layout" => {
+            game.buttons_layout = if value == "default" {
+                None
+            } else {
+                Some(match value {
+                    "Nintendo" => Buttons::Nintendo,
+                    "Xbox" => Buttons::Xbox,
+                    _ => return Err("unknown buttons layout".into()),
+                })
+            };
+        }
+        "left_stick" => {
+            game.left_stick = if value == "default" {
+                None
+            } else {
+                Some(match value {
+                    "CirclePad" => Stick::CirclePad,
+                    "Dpad" => Stick::Dpad,
+                    "Touch" => Stick::Touch,
+                    _ => return Err("unknown left_stick".into()),
+                })
+            };
+        }
+        "dpad" => {
+            game.dpad = if value == "default" {
+                None
+            } else {
+                Some(match value {
+                    "Dpad" => Dpad::Dpad,
+                    "CirclePad" => Dpad::CirclePad,
+                    "Touch" => Dpad::Touch,
+                    _ => return Err("unknown dpad".into()),
+                })
             };
         }
         "camera_enabled" => {
@@ -1455,7 +1635,15 @@ pub fn reset_category(folder: &Path, category: &str) -> Result<(), String> {
         "graphics" => {
             game.layout = None;
             game.swapped = None;
+            game.aspect = None;
+            game.resolution = None;
+            game.smooth = None;
+            game.interpolate_to = None;
+            game.show_performance = None;
+            game.show_building = None;
+            game.show_saving = None;
             game.frame_cap = None;
+            game.power = None;
         }
         "options" => {
             game.language = None;
@@ -1464,6 +1652,11 @@ pub fn reset_category(folder: &Path, category: &str) -> Result<(), String> {
         }
         "controls" => {
             game.buttons.clear();
+            game.touch_speed = None;
+            game.cursor = None;
+            game.buttons_layout = None;
+            game.left_stick = None;
+            game.dpad = None;
             game.right_stick = None;
             game.camera_enabled = None;
             game.microphone_enabled = None;
@@ -1761,6 +1954,107 @@ mod tests {
     }
 
     #[test]
+    fn shared_settings_inherit_global_values_and_reset_by_category() {
+        let fixture = Fixture::new();
+        let folder = fixture.folder();
+        let internal = &fixture.0;
+        let ids = [
+            "aspect",
+            "resolution",
+            "smooth",
+            "interpolate_to",
+            "show_performance",
+            "show_building",
+            "show_saving",
+            "power",
+            "touch_speed",
+            "cursor",
+            "buttons_layout",
+            "left_stick",
+            "dpad",
+        ];
+        let global_values = [
+            ("aspect", "Integer"),
+            ("resolution", "2.0"),
+            ("smooth", "false"),
+            ("interpolate_to", "60"),
+            ("show_performance", "true"),
+            ("show_building", "false"),
+            ("show_saving", "true"),
+            ("power", "Saver"),
+            ("touch_speed", "Fast"),
+            ("cursor", "Hidden"),
+            ("buttons", "Xbox"),
+            ("left_stick", "Dpad"),
+            ("dpad", "CirclePad"),
+        ];
+        for (id, value) in global_values {
+            set(&folder, internal, &format!("global:{id}"), value).unwrap();
+        }
+
+        let read_row = |id: &str| {
+            let encoded = snapshot(&folder, internal).unwrap();
+            let snapshot: Value = serde_json::from_str(&encoded).unwrap();
+            snapshot["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["id"] == id)
+                .unwrap()
+                .clone()
+        };
+        for id in ids {
+            let row = read_row(id);
+            assert_eq!(row["followsDefault"], true, "{id}");
+            assert_eq!(row["choices"][0]["value"], "default", "{id}");
+        }
+        assert_eq!(read_row("resolution")["value"], "2");
+        assert_eq!(read_row("global:screens")["label"], "Secondary display");
+
+        let overrides = [
+            ("aspect", "Crop"),
+            ("resolution", "3.0"),
+            ("smooth", "true"),
+            ("interpolate_to", "30"),
+            ("show_performance", "false"),
+            ("show_building", "true"),
+            ("show_saving", "false"),
+            ("power", "Performance"),
+            ("touch_speed", "Slow"),
+            ("cursor", "Shown"),
+            ("buttons_layout", "Nintendo"),
+            ("left_stick", "Touch"),
+            ("dpad", "Touch"),
+        ];
+        for (id, value) in overrides {
+            set(&folder, internal, id, value).unwrap();
+            assert_eq!(read_row(id)["followsDefault"], false, "{id}");
+        }
+        assert_eq!(read_row("resolution")["value"], "3");
+
+        reset_category(&folder, "graphics").unwrap();
+        for id in [
+            "aspect",
+            "resolution",
+            "smooth",
+            "interpolate_to",
+            "show_performance",
+            "show_building",
+            "show_saving",
+            "power",
+        ] {
+            assert_eq!(read_row(id)["followsDefault"], true, "{id}");
+        }
+        assert_eq!(read_row("touch_speed")["followsDefault"], false);
+
+        reset_category(&folder, "controls").unwrap();
+        for id in ["touch_speed", "cursor", "buttons_layout", "left_stick", "dpad"] {
+            assert_eq!(read_row(id)["followsDefault"], true, "{id}");
+        }
+        fixture.drop_fixture();
+    }
+
+    #[test]
     fn title_profile_options_use_general_defaults_then_allow_game_reset() {
         let fixture = Fixture::new();
         let folder = fixture.folder();
@@ -1927,7 +2221,7 @@ mod tests {
         );
         assert_eq!(
             rows.iter()
-                .find(|row| row["id"] == "global:resolution")
+                .find(|row| row["id"] == "resolution")
                 .unwrap()["requiresRestart"],
             true
         );
@@ -1957,13 +2251,13 @@ mod tests {
         );
         assert_eq!(
             rows.iter()
-                .find(|row| row["id"] == "global:smooth")
+                .find(|row| row["id"] == "smooth")
                 .unwrap()["label"],
             "Smooth filtering"
         );
         assert_eq!(
             rows.iter()
-                .find(|row| row["id"] == "global:resolution")
+                .find(|row| row["id"] == "resolution")
                 .unwrap()["label"],
             "Render resolution"
         );
