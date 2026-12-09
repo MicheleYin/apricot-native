@@ -99,7 +99,7 @@ public final class Launcher extends Activity {
     private static final int SAVE_REPORT = 9;
     private static final String[] DEVICE_SECTIONS = {
         "Library", "Storage", "Screen & display", "Performance", "Advanced", "Controls",
-        "Controller mapping", "3DS system", "Game defaults", "App", "Help", "About"
+        "3DS system", "App", "Help", "About"
     };
 
     private static final class DeviceSettingsData {
@@ -1571,8 +1571,8 @@ public final class Launcher extends Activity {
                 }
                 return LauncherSecondDisplay.State.explain("Settings",
                         "Choose a section",
-                        "Open Library, Storage, Screen, Performance, Controls, Controller mapping, "
-                                + "3DS system, Game defaults, App, Help or About.",
+                        "Open Library, Storage, Screen, Performance, Controls, 3DS system, "
+                                + "App, Help or About.",
                         "", "", null, dimmed);
             }
             int section = Math.max(0, Math.min(deviceSection, DEVICE_SECTIONS.length - 1));
@@ -6716,7 +6716,7 @@ public final class Launcher extends Activity {
     }
 
     private String deviceSectionId() {
-        if ("controller-mapping".equals(deviceFocusSectionId)) return "controller-mapping";
+        if ("controller-mapping".equals(deviceFocusSectionId)) return "controls";
         switch (Math.max(0, Math.min(deviceSection, DEVICE_SECTIONS.length - 1))) {
             case 0: return "library";
             case 1: return "storage";

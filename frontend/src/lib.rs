@@ -213,33 +213,108 @@ fn reload_pause_settings(
     game_path: &std::path::Path,
     settings: &mut Settings,
     game: &mut GameSettings,
+    global_settings: &mut Settings,
 ) {
     let reloaded: Settings = settings::load(settings_path);
+    *global_settings = reloaded.clone();
     let reloaded_game: GameSettings = settings::load(game_path);
     *settings = reloaded;
-    (settings.layout, settings.swapped) = (
-        reloaded_game.layout.unwrap_or(settings.layout),
-        reloaded_game.swapped.unwrap_or(settings.swapped),
-    );
-    settings.frame_cap = reloaded_game.frame_cap.unwrap_or(settings.frame_cap);
     *game = reloaded_game;
+    apply_game_settings(settings, game);
 }
 
-fn save_settings(settings_path: &std::path::Path, settings: &Settings, global_controls: (Layout, bool, u32)) {
+fn apply_game_settings(settings: &mut Settings, game: &GameSettings) {
+    settings.layout = game.layout.unwrap_or(settings.layout);
+    settings.swapped = game.swapped.unwrap_or(settings.swapped);
+    settings.aspect = game.aspect.unwrap_or(settings.aspect);
+    settings.resolution = game.resolution.unwrap_or(settings.resolution);
+    settings.smooth = game.smooth.unwrap_or(settings.smooth);
+    settings.interpolate_to = game.interpolate_to.unwrap_or(settings.interpolate_to);
+    settings.show_performance = game.show_performance.unwrap_or(settings.show_performance);
+    settings.show_building = game.show_building.unwrap_or(settings.show_building);
+    settings.show_saving = game.show_saving.unwrap_or(settings.show_saving);
+    settings.frame_cap = game.frame_cap.unwrap_or(settings.frame_cap);
+    settings.power = game.power.unwrap_or(settings.power);
+    settings.touch_speed = game.touch_speed.unwrap_or(settings.touch_speed);
+    settings.cursor = game.cursor.unwrap_or(settings.cursor);
+    settings.buttons = game.buttons_layout.unwrap_or(settings.buttons);
+    settings.left_stick = game.left_stick.unwrap_or(settings.left_stick);
+    settings.dpad = game.dpad.unwrap_or(settings.dpad);
+}
+
+fn save_settings(
+    settings_path: &std::path::Path,
+    settings: &Settings,
+    global_settings: &Settings,
+) {
     let mut global = settings.clone();
-    (global.layout, global.swapped, global.frame_cap) = global_controls;
+    global.layout = global_settings.layout;
+    global.swapped = global_settings.swapped;
+    global.aspect = global_settings.aspect;
+    global.resolution = global_settings.resolution;
+    global.smooth = global_settings.smooth;
+    global.interpolate_to = global_settings.interpolate_to;
+    global.show_performance = global_settings.show_performance;
+    global.show_building = global_settings.show_building;
+    global.show_saving = global_settings.show_saving;
+    global.frame_cap = global_settings.frame_cap;
+    global.power = global_settings.power;
+    global.touch_speed = global_settings.touch_speed;
+    global.cursor = global_settings.cursor;
+    global.buttons = global_settings.buttons;
+    global.left_stick = global_settings.left_stick;
+    global.dpad = global_settings.dpad;
     settings::save(settings_path, &global);
 }
 
-fn save_game_controls(game: &mut GameSettings, settings: &Settings, initial: (Layout, bool, u32)) {
-    if game.layout.is_some() || settings.layout != initial.0 {
+fn save_game_controls(game: &mut GameSettings, settings: &Settings, global: &Settings) {
+    if game.layout.is_some() || settings.layout != global.layout {
         game.layout = Some(settings.layout);
     }
-    if game.swapped.is_some() || settings.swapped != initial.1 {
+    if game.swapped.is_some() || settings.swapped != global.swapped {
         game.swapped = Some(settings.swapped);
     }
-    if game.frame_cap.is_some() || settings.frame_cap != initial.2 {
+    if game.aspect.is_some() || settings.aspect != global.aspect {
+        game.aspect = Some(settings.aspect);
+    }
+    if game.resolution.is_some() || settings.resolution != global.resolution {
+        game.resolution = Some(settings.resolution);
+    }
+    if game.smooth.is_some() || settings.smooth != global.smooth {
+        game.smooth = Some(settings.smooth);
+    }
+    if game.interpolate_to.is_some() || settings.interpolate_to != global.interpolate_to {
+        game.interpolate_to = Some(settings.interpolate_to);
+    }
+    if game.show_performance.is_some() || settings.show_performance != global.show_performance {
+        game.show_performance = Some(settings.show_performance);
+    }
+    if game.show_building.is_some() || settings.show_building != global.show_building {
+        game.show_building = Some(settings.show_building);
+    }
+    if game.show_saving.is_some() || settings.show_saving != global.show_saving {
+        game.show_saving = Some(settings.show_saving);
+    }
+    if game.frame_cap.is_some() || settings.frame_cap != global.frame_cap {
         game.frame_cap = Some(settings.frame_cap);
+    }
+    if game.power.is_some() || settings.power != global.power {
+        game.power = Some(settings.power);
+    }
+    if game.touch_speed.is_some() || settings.touch_speed != global.touch_speed {
+        game.touch_speed = Some(settings.touch_speed);
+    }
+    if game.cursor.is_some() || settings.cursor != global.cursor {
+        game.cursor = Some(settings.cursor);
+    }
+    if game.buttons_layout.is_some() || settings.buttons != global.buttons {
+        game.buttons_layout = Some(settings.buttons);
+    }
+    if game.left_stick.is_some() || settings.left_stick != global.left_stick {
+        game.left_stick = Some(settings.left_stick);
+    }
+    if game.dpad.is_some() || settings.dpad != global.dpad {
+        game.dpad = Some(settings.dpad);
     }
 }
 
@@ -291,6 +366,7 @@ pub fn run_with_media(
     let mut game: GameSettings = settings::load(&game_path);
     let settings_path = settings::config_dir().join("settings.toml");
     let mut settings: Settings = settings::load(&settings_path);
+    let mut global_settings = settings.clone();
     // a game made only for Europe or Australia starts on a console of its own region
     let default_region = if game.region.is_none()
         && settings.region.is_none()
@@ -307,13 +383,12 @@ pub fn run_with_media(
     }
     let advanced = Advanced::of(&game, &profile, &settings.advanced);
     advanced.export();
-    let global_controls = (settings.layout, settings.swapped, settings.frame_cap);
     // the old default, which games put in every name field
     if settings.name == "Zakuro" {
         settings.name = "Player".into();
     }
-    // the layout this game was left in, over the one used last
-    (settings.layout, settings.swapped) = (game.layout.unwrap_or(settings.layout), game.swapped.unwrap_or(settings.swapped));
+    // Apply this game's overrides over the global settings snapshot.
+    apply_game_settings(&mut settings, &game);
     // Azahar-style secondary display: when dual is on and this game has no
     // explicit swap, Top/Bottom pick which 3DS screen sits on the companion.
     if game.swapped.is_none() {
@@ -323,8 +398,6 @@ pub fn run_with_media(
             settings::SecondaryDisplay::Off => {}
         }
     }
-    settings.frame_cap = game.frame_cap.unwrap_or(settings.frame_cap);
-    let initial_game_controls = (settings.layout, settings.swapped, settings.frame_cap);
     // the menu's rotation over ZAKURO_PANEL_ROTATE, before the panel starts
     let rotate = match settings.rotation {
         Rotation::Auto => None,
@@ -603,7 +676,7 @@ pub fn run_with_media(
                         if button == 1 {
                             system.config.user_name = text.clone();
                             settings.name = text;
-                            save_settings(&settings_path, &settings, global_controls);
+                            save_settings(&settings_path, &settings, &global_settings);
                         }
                         (naming, menu_drawn) = (false, false);
                     } else {
@@ -662,6 +735,7 @@ pub fn run_with_media(
                                     &game_path,
                                     &mut settings,
                                     &mut game,
+                                    &mut global_settings,
                                 );
                                 break;
                             }
@@ -671,12 +745,13 @@ pub fn run_with_media(
                                     &game_path,
                                     &mut settings,
                                     &mut game,
+                                    &mut global_settings,
                                 );
                                 exit_code = RESET;
                                 break;
                             }
                             "edit_controls" => {
-                                save_settings(&settings_path, &settings, global_controls);
+                                save_settings(&settings_path, &settings, &global_settings);
                                 (overlay, status) = (None, None);
                                 controls.start_editing();
                                 continue;
@@ -687,6 +762,7 @@ pub fn run_with_media(
                                     &game_path,
                                     &mut settings,
                                     &mut game,
+                                    &mut global_settings,
                                 );
                                 apply_options(&mut system, &game, &profile, &base_drops, &settings);
                                 let advanced = Advanced::of(&game, &profile, &settings.advanced);
@@ -695,15 +771,15 @@ pub fn run_with_media(
                                     advanced.shown_only,
                                 );
                                 apply_power(settings.power);
-                                save_settings(&settings_path, &settings, global_controls);
-                                save_game_controls(&mut game, &settings, initial_game_controls);
+                                save_settings(&settings_path, &settings, &global_settings);
+                                save_game_controls(&mut game, &settings, &global_settings);
                                 settings::save(&game_path, &game);
                                 (overlay, status, next) = (None, None, Instant::now());
                                 continue;
                             }
                             _ => {
-                                save_settings(&settings_path, &settings, global_controls);
-                                save_game_controls(&mut game, &settings, initial_game_controls);
+                                save_settings(&settings_path, &settings, &global_settings);
+                                save_game_controls(&mut game, &settings, &global_settings);
                                 settings::save(&game_path, &game);
                                 (overlay, status, next) = (None, None, Instant::now());
                                 continue;
@@ -741,8 +817,8 @@ pub fn run_with_media(
                     menu_drawn = false;
                 }
                 Action::Resume => {
-                    save_settings(&settings_path, &settings, global_controls);
-                    save_game_controls(&mut game, &settings, initial_game_controls);
+                    save_settings(&settings_path, &settings, &global_settings);
+                    save_game_controls(&mut game, &settings, &global_settings);
                     settings::save(&game_path, &game);
                     (overlay, status, next) = (None, None, Instant::now());
                 }
@@ -751,7 +827,7 @@ pub fn run_with_media(
                     break;
                 }
                 Action::EditControls => {
-                    save_settings(&settings_path, &settings, global_controls);
+                    save_settings(&settings_path, &settings, &global_settings);
                     (overlay, status) = (None, None);
                     controls.start_editing();
                     continue;
@@ -769,7 +845,7 @@ pub fn run_with_media(
                         if button == request.buttons.len().saturating_sub(1) {
                             system.config.user_name = text.clone();
                             settings.name = text;
-                            save_settings(&settings_path, &settings, global_controls);
+                            save_settings(&settings_path, &settings, &global_settings);
                         }
                         menu_drawn = false;
                         continue;
@@ -844,7 +920,7 @@ pub fn run_with_media(
                 settings::save(&game_path, &game);
             } else {
                 settings.right_stick = right_stick;
-                save_settings(&settings_path, &settings, global_controls);
+                save_settings(&settings_path, &settings, &global_settings);
             }
             note = Some((said, Instant::now()));
         }
@@ -1129,10 +1205,16 @@ pub fn run_with_media(
     // data/settings.toml (and may update config/settings.toml). Prefer disk
     // over this process's copy so a Restart/Quit after in-game edits keeps them.
     if PAUSE_UI_HANDLER.get().is_some() {
-        reload_pause_settings(&settings_path, &game_path, &mut settings, &mut game);
+        reload_pause_settings(
+            &settings_path,
+            &game_path,
+            &mut settings,
+            &mut game,
+            &mut global_settings,
+        );
     }
-    save_settings(&settings_path, &settings, global_controls);
-    save_game_controls(&mut game, &settings, initial_game_controls);
+    save_settings(&settings_path, &settings, &global_settings);
+    save_game_controls(&mut game, &settings, &global_settings);
     settings::save(&game_path, &game);
     system.stop_gpu();
     if let Some(before) = BEFORE_EXIT.get() {

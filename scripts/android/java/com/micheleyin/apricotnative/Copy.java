@@ -41,11 +41,12 @@ final class Copy {
   "buttons": "Nintendo or Xbox face-button layout for the same physical pads.",
   "left_stick": "Circle pad by default, or D-pad / touch cursor on one-stick handhelds.",
   "dpad": "D-pad, circle pad, or touch cursor. FN+Select (or L3+Select) cycles this in game.",
-  "right_stick": "Use the right stick as the New 3DS C-stick (L2/R2 default to ZL/ZR) or as a touch cursor. R3 toggles modes; a game can override the global default.",
+  "right_stick": "Use as New 3DS C-stick (L2/R2 map to ZL/ZR) or touch cursor. R3 switches modes; games can override.",
   "reverse_tilt_x": "Touch-cursor mode: hold L2 + right stick to tilt. On reverses left/right. (C-stick mode: L2 is ZL.)",
   "reverse_tilt_y": "Touch-cursor mode: hold L2 + right stick to tilt. On reverses up/down.",
   "camera_enabled": "Allow this game to use the device camera. Android permission is still required; changing this takes effect after restarting the game.",
   "microphone_enabled": "Allow this game to use the device microphone. Android permission is still required; changing this takes effect after restarting the game.",
+  "amiibo_enabled": "Allow this game to use Amiibo from the compatible offline catalog, simulated .bin files, or physical NFC. Choose Default to follow global Settings; changing this takes effect after restarting the game.",
   "motion_enabled": "Allow this game to use the device accelerometer and gyroscope. Motion input can be changed while playing.",
   "gyro_sensitivity": "Scale this game's gyroscope rotation input. Choose Default to follow the global Controls setting.",
   "touch_controls": "On-screen pad with C-stick, ZL and ZR. Auto hides while a gamepad is used. Edit from pause.",
@@ -111,8 +112,7 @@ final class Copy {
   "display.section_summary.dual": "Both screens, orientation, and the companion",
   "display.section_summary.single": "Orientation, shape, and sharpness",
   "performance.section_summary": "Frame cap, power, and performance meters",
-  "controls.section_summary": "Camera, microphone, motion sensors, and touch controls",
-  "controller-mapping.section_summary": "A/B layout, sticks, and default 3DS button mappings",
+  "controls.section_summary": "Camera, microphone, motion sensors, sticks, touch, and how to open pause",
   "system.section_summary": "Game language, region, console name, and aes_keys for .cia",
   "app.section_summary": "Theme, updates, haptics, motion, pop-ups, Smooth Experience, menu tones, and how the launcher feels",
   "app.theme": "Classic is Orchard Mist. Pick Black, Paper, Contours, Game art, or Custom.",
@@ -219,11 +219,12 @@ final class Copy {
         map.put("buttons", "Nintendo or Xbox face-button layout for the same physical pads.");
         map.put("left_stick", "Circle pad by default, or D-pad / touch cursor on one-stick handhelds.");
         map.put("dpad", "D-pad, circle pad, or touch cursor. FN+Select (or L3+Select) cycles this in game.");
-        map.put("right_stick", "Use the right stick as the New 3DS C-stick (L2/R2 default to ZL/ZR) or as a touch cursor. R3 toggles modes; a game can override the global default.");
+        map.put("right_stick", "Use as New 3DS C-stick (L2/R2 map to ZL/ZR) or touch cursor. R3 switches modes; games can override.");
         map.put("reverse_tilt_x", "Touch-cursor mode: hold L2 + right stick to tilt. On reverses left/right. (C-stick mode: L2 is ZL.)");
         map.put("reverse_tilt_y", "Touch-cursor mode: hold L2 + right stick to tilt. On reverses up/down.");
         map.put("camera_enabled", "Allow this game to use the device camera. Android permission is still required; changing this takes effect after restarting the game.");
         map.put("microphone_enabled", "Allow this game to use the device microphone. Android permission is still required; changing this takes effect after restarting the game.");
+        map.put("amiibo_enabled", "Allow this game to use Amiibo from the compatible offline catalog, simulated .bin files, or physical NFC. Choose Default to follow global Settings; changing this takes effect after restarting the game.");
         map.put("motion_enabled", "Allow this game to use the device accelerometer and gyroscope. Motion input can be changed while playing.");
         map.put("gyro_sensitivity", "Scale this game's gyroscope rotation input. Choose Default to follow the global Controls setting.");
         map.put("touch_controls", "On-screen pad with C-stick, ZL and ZR. Auto hides while a gamepad is used. Edit from pause.");
@@ -289,8 +290,7 @@ final class Copy {
         map.put("display.section_summary.dual", "Both screens, orientation, and the companion");
         map.put("display.section_summary.single", "Orientation, shape, and sharpness");
         map.put("performance.section_summary", "Frame cap, power, and performance meters");
-        map.put("controls.section_summary", "Camera, microphone, motion sensors, and touch controls");
-        map.put("controller-mapping.section_summary", "A/B layout, sticks, and default 3DS button mappings");
+        map.put("controls.section_summary", "Camera, microphone, motion sensors, sticks, touch, and how to open pause");
         map.put("system.section_summary", "Game language, region, console name, and aes_keys for .cia");
         map.put("app.section_summary", "Theme, updates, haptics, motion, pop-ups, Smooth Experience, menu tones, and how the launcher feels");
         map.put("app.theme", "Classic is Orchard Mist. Pick Black, Paper, Contours, Game art, or Custom.");

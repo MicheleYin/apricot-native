@@ -61,19 +61,12 @@ public final class PageModelsTest {
                         "Originals folder", false, true, true, "No console keys",
                         "No games hidden", new LinkedHashMap<>(), "grid",
                         Arrays.asList(titleDefault)));
-        PageModels.Item titleDefaultRow = item(profileDefaultSections, "game-defaults",
-                "profile_option:0004000001234567:test_option");
-        check(titleDefaultRow instanceof PageModels.Setting
-                        && ((PageModels.Setting) titleDefaultRow).followsDefault
-                        && PageModels.selectedChoiceIndex(
-                                ((PageModels.Setting) titleDefaultRow).choices,
-                                ((PageModels.Setting) titleDefaultRow).value,
-                                ((PageModels.Setting) titleDefaultRow).followsDefault) == 0,
-                "title profile defaults are listed in General and select their Default choice");
+        check(!sectionIds(profileDefaultSections).contains("game-defaults"),
+                "title profile defaults are omitted from the device Settings sections");
 
         check(sectionIds(sections).equals(Arrays.asList(
                 "library", "storage", "display", "performance", "advanced", "controls",
-                "controller-mapping", "amiibo", "system", "app", "help", "about")),
+                "amiibo", "system", "app", "help", "about")),
                 "global settings hub includes Advanced, App, Help, and About");
         check(itemIds(sections, "advanced").containsAll(Arrays.asList(
                 "advanced:frame_skip", "advanced:skip_bottom", "advanced:fast", "advanced-reset")),
@@ -100,14 +93,14 @@ public final class PageModelsTest {
         check(itemIds(sections, "controls").equals(Arrays.asList(
                 "touch_speed", "cursor", "reverse_tilt_x", "reverse_tilt_y",
                 "camera_enabled", "microphone_enabled", "motion_enabled", "gyro_sensitivity",
-                "touch-controls")),
-                "Controls exposes media, motion, gyro sensitivity, and touch controls");
-        check(itemIds(sections, "controller-mapping").equals(Arrays.asList(
+                "touch-controls", "controller-mapping",
                 "buttons", "left_stick", "dpad", "right_stick", "panel-pad",
                 "quick-menu-button", "button:A", "button:B", "button:X", "button:Y",
                 "button:L", "button:R", "button:ZL", "button:ZR", "button:Start",
                 "button:Select")),
-                "Controller mapping contains global defaults for every remappable 3DS button");
+                "Controls separates the touch and controller-mapping subsections");
+        check(item(sections, "controls", "controller-mapping") instanceof PageModels.Subsection,
+                "Controller mapping is a subsection within Controls");
         setting(sections, "controls", "camera_enabled", "true", "true", "false");
         setting(sections, "controls", "microphone_enabled", "false", "true", "false");
         setting(sections, "controls", "motion_enabled", "true", "true", "false");
@@ -156,13 +149,13 @@ public final class PageModelsTest {
         check(saveReport.title.equals(GameHelp.actionTitle("save-report"))
                         && shareReport.title.equals(GameHelp.actionTitle("share-report")),
                 "device and per-game Help use consistent report action labels");
-        check(((PageModels.Setting) item(sections, "controller-mapping", "right_stick"))
+        check(((PageModels.Setting) item(sections, "controls", "right_stick"))
                         .description.toLowerCase().contains("zl"),
                 "Controller mapping Right stick blurb names ZL/ZR");
         check(item(sections, "performance", "frame_cap").description
                         .equals(Copy.get("frame_cap")),
                 "Settings frame_cap help matches shared Copy catalog");
-        check(item(sections, "controller-mapping", "right_stick").description
+        check(item(sections, "controls", "right_stick").description
                         .equals(Copy.get("right_stick")),
                 "Controller mapping right_stick help matches shared Copy catalog");
         check(item(sections, "library", "rescan-games").description
@@ -351,8 +344,8 @@ public final class PageModelsTest {
                         PageModels.valueIcon("display", "paused-menu-screen", "bottom")),
                 "paused menu icon reflects the selected display");
         setting(sections, "controls", "touch-controls", "false", "auto", "true", "false");
-        setting(sections, "controller-mapping", "panel-pad", "0", "0", "1", "2", "3");
-        check(item(sections, "controller-mapping", "quick-menu-button") instanceof PageModels.Action,
+        setting(sections, "controls", "panel-pad", "0", "0", "1", "2", "3");
+        check(item(sections, "controls", "quick-menu-button") instanceof PageModels.Action,
                 "Controller mapping has a Quick menu button action");
         setting(sections, "performance", "frame_cap", "60",
                 "15", "20", "30", "40", "45", "60");
@@ -364,12 +357,12 @@ public final class PageModelsTest {
         setting(sections, "performance", "show_saving", "false", "false", "true");
         setting(sections, "controls", "touch_speed", "Normal", "Slow", "Normal", "Fast");
         setting(sections, "controls", "cursor", "Auto", "Auto", "Shown", "Hidden");
-        setting(sections, "controller-mapping", "buttons", "Nintendo", "Nintendo", "Xbox");
-        setting(sections, "controller-mapping", "left_stick", "CirclePad",
+        setting(sections, "controls", "buttons", "Nintendo", "Nintendo", "Xbox");
+        setting(sections, "controls", "left_stick", "CirclePad",
                 "CirclePad", "Dpad", "Touch");
-        setting(sections, "controller-mapping", "dpad", "Dpad", "Dpad", "CirclePad", "Touch");
-        setting(sections, "controller-mapping", "right_stick", "CStick", "CStick", "Cursor");
-        setting(sections, "controller-mapping", "button:A", "default", "default",
+        setting(sections, "controls", "dpad", "Dpad", "Dpad", "CirclePad", "Touch");
+        setting(sections, "controls", "right_stick", "CStick", "CStick", "Cursor");
+        setting(sections, "controls", "button:A", "default", "default",
                 "A", "B", "X", "Y", "L", "R", "L2", "R2", "Select", "Start", "Off");
         setting(sections, "system", "language", "default", "default",
                 "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11");

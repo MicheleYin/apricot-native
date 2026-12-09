@@ -7,6 +7,7 @@ import android.os.SystemClock;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.InputDevice;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -424,11 +425,7 @@ final class PauseMenu {
                             PocketUi.Setting row = menuRow(activity, "game", "", false, view -> {
                                 MenuFeel.select(view);
                                 AmiiboChoiceRow choice = (AmiiboChoiceRow) view.getTag();
-                                if (choice.amiibo != null
-                                        && activity.placeVirtualAmiibo(choice.amiibo)
-                                        && sheetRef[0] != null) {
-                                    sheetRef[0].dismiss();
-                                }
+                                selectAmiibo(activity, choice.amiibo, sheetRef[0]);
                             });
                             holder = new AmiiboChoiceRow(row);
                             row.view.setTag(holder);
@@ -444,10 +441,29 @@ final class PauseMenu {
                 };
         ListView list = new ListView(activity);
         list.setAdapter(adapter);
-        list.setItemsCanFocus(true);
+        list.setItemsCanFocus(false);
         list.setDivider(new ColorDrawable(PocketUi.outlineColor(activity)));
         list.setDividerHeight(Math.max(1, PocketUi.dp(activity, 1)));
-        list.setSelector(new ColorDrawable(Color.TRANSPARENT));
+        list.setSelector(PadFocus.frame(activity));
+        list.setSelection(0);
+        list.setOnKeyListener((view, keyCode, event) -> {
+            if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
+            if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT
+                    || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) return true;
+            if (keyCode == KeyEvent.KEYCODE_BUTTON_A
+                    || keyCode == KeyEvent.KEYCODE_DPAD_CENTER
+                    || keyCode == KeyEvent.KEYCODE_ENTER
+                    || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER) {
+                if (event.getRepeatCount() > 0) return true;
+                int position = list.getSelectedItemPosition();
+                if (position >= 0 && position < adapter.getCount()) {
+                    MenuFeel.select(list);
+                    selectAmiibo(activity, adapter.getItem(position), sheetRef[0]);
+                }
+                return true;
+            }
+            return false;
+        });
         int screenHeight = activity.getResources().getConfiguration().screenHeightDp;
         int listHeight = Math.max(120, Math.min(420, screenHeight - 220));
         LinearLayout results = PocketUi.listCard(activity);
@@ -465,9 +481,11 @@ final class PauseMenu {
                     int after) {}
             @Override public void onTextChanged(CharSequence value, int start, int before,
                     int charCount) {
-                adapter.getFilter().filter(value, matched -> resultCount.setText(
-                        matched + " of " + compatible.size() + " Amiibo "
-                                + (matched == 1 ? "match." : "matches.")));
+                adapter.getFilter().filter(value, matched -> {
+                    resultCount.setText(matched + " of " + compatible.size() + " Amiibo "
+                            + (matched == 1 ? "match." : "matches."));
+                    if (matched > 0) list.setSelection(0);
+                });
             }
             @Override public void afterTextChanged(android.text.Editable value) {}
         });
@@ -604,6 +622,10 @@ final class PauseMenu {
         View focused = decor.findFocus();
         if (focused == null) focused = firstFocusable(decor);
         if (focused == null) return;
+        if (focused instanceof ListView) {
+            moveListFocus((ListView) focused, direction);
+            return;
+        }
         View next = focused.focusSearch(direction);
         if (next != null && next != focused && next.isEnabled() && next.isShown()) {
             if (!next.requestFocusFromTouch()) next.requestFocus();
@@ -622,6 +644,32 @@ final class PauseMenu {
             }
         }
         MenuFeel.edge(focused);
+    }
+
+    private static void moveListFocus(ListView list, int direction) {
+        if (direction != View.FOCUS_UP && direction != View.FOCUS_DOWN) {
+            MenuFeel.edge(list);
+            return;
+        }
+        int count = list.getCount();
+        int selected = list.getSelectedItemPosition();
+        int next = selected < 0
+                ? (direction == View.FOCUS_DOWN ? 0 : count - 1)
+                : selected + (direction == View.FOCUS_DOWN ? 1 : -1);
+        if (next < 0 || next >= count) {
+            MenuFeel.edge(list);
+            return;
+        }
+        list.setSelection(next);
+        list.requestFocus();
+        MenuFeel.move(list);
+    }
+
+    private static void selectAmiibo(Game activity, Amiibo3dsDb.Amiibo amiibo,
+            AlertDialog sheet) {
+        if (amiibo != null && activity.placeVirtualAmiibo(amiibo) && sheet != null) {
+            sheet.dismiss();
+        }
     }
 
     private static View firstFocusable(View root) {

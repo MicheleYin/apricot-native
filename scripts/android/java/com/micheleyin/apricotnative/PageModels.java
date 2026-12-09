@@ -221,6 +221,12 @@ final class PageModels {
         }
     }
 
+    static final class Subsection extends Item {
+        Subsection(String id, String title, String description, String searchTerms) {
+            super(id, title, description, searchTerms, true);
+        }
+    }
+
     static final class Section {
         final String id;
         final String title;
@@ -530,8 +536,7 @@ final class PageModels {
 
         sections.add(advancedSection(values));
 
-        sections.add(section("controls", "Controls", "controller",
-                Copy.get("controls.section_summary"),
+        List<Item> controls = new ArrayList<>(Arrays.asList(
                 shared("touch_speed", "Touch cursor speed",
                         values.settingValue("touch_speed"),
                         choices("Slow", "Slow", "Normal", "Normal", "Fast", "Fast"),
@@ -570,22 +575,24 @@ final class PageModels {
                         touchControlsValue(values.touchControls),
                         choices("Auto", "auto", "On", "true", "Off", "false"),
                         "buttons circle pad touch gamepad auto", true)));
-        List<Item> controllerMapping = new ArrayList<>();
-        controllerMapping.add(shared("buttons", "A/B layout", values.settingValue("buttons"),
+        controls.add(new Subsection("controller-mapping", "Controller mapping",
+                "Map a controller's buttons and sticks to 3DS controls.",
+                "controller mapping gamepad buttons layout"));
+        controls.add(shared("buttons", "A/B layout", values.settingValue("buttons"),
                         choices("Nintendo", "Nintendo", "Xbox", "Xbox"),
                         "a b button layout nintendo xbox", true));
-        controllerMapping.add(shared("left_stick", "Left stick", values.settingValue("left_stick"),
+        controls.add(shared("left_stick", "Left stick", values.settingValue("left_stick"),
                         choices("Circle pad", "CirclePad", "D-pad", "Dpad",
                                 "Touch cursor", "Touch"),
                         "left stick circle pad dpad touch cursor", true));
-        controllerMapping.add(shared("dpad", "D-pad", values.settingValue("dpad"),
+        controls.add(shared("dpad", "D-pad", values.settingValue("dpad"),
                         choices("D-pad", "Dpad", "Circle pad", "CirclePad",
                                 "Touch cursor", "Touch"),
                         "dpad circle pad touch cursor select", true));
-        controllerMapping.add(shared("right_stick", "Right stick", values.settingValue("right_stick"),
+        controls.add(shared("right_stick", "Right stick", values.settingValue("right_stick"),
                         choices("C-stick + ZL/ZR", "CStick", "Touch cursor", "Cursor"),
                         "right stick c-stick zl zr touch cursor r3 new 3ds", true));
-        controllerMapping.add(shared("panel-pad", "Controller: pause menu",
+        controls.add(shared("panel-pad", "Controller: pause menu",
                         values.settingValue("panel_pad").isEmpty() ? "0" : values.settingValue("panel_pad"),
                         choices(
                                 "Home / Back, or hold Select and Start", "0",
@@ -593,13 +600,13 @@ final class PageModels {
                                 "Hold Select and Start only", "2",
                                 "Off", "3"),
                         "controller pause menu home select start hold", true));
-        controllerMapping.add(new Action("quick-menu-button", "Quick menu button",
+        controls.add(new Action("quick-menu-button", "Quick menu button",
                         Copy.get("quick-menu-button"),
                         "quick menu button controller thor pause", true));
         for (String name : new String[] {
                 "A", "B", "X", "Y", "L", "R", "ZL", "ZR", "Start", "Select"
         }) {
-            controllerMapping.add(setting("button:" + name, "3DS " + name,
+            controls.add(setting("button:" + name, "3DS " + name,
                     "Default handheld mapping for the 3DS " + name
                             + " button. Individual games can override it.",
                     values.settingValue("button:" + name),
@@ -609,8 +616,8 @@ final class PageModels {
                             "Off", "Off"),
                     "3ds " + name + " button mapping controller input", true));
         }
-        sections.add(new Section("controller-mapping", "Controller mapping", "controller",
-                Copy.get("controller-mapping.section_summary"), controllerMapping));
+        sections.add(new Section("controls", "Controls", "controller",
+                Copy.get("controls.section_summary"), controls));
         sections.add(section("amiibo", "NFC & Amiibo", "game",
                 "Choose whether games can use Amiibo tags.",
                 shared("amiibo_enabled", "Amiibo support",
@@ -647,22 +654,6 @@ final class PageModels {
                 new Action("add-console-keys", "Console keys",
                         values.consoleKeysStatus,
                         "aes_keys.txt console keys cia encrypted games", true)));
-        if (!values.profileOptions.isEmpty()) {
-            List<Item> profileDefaults = new ArrayList<>();
-            for (ProfileOptionDefault option : values.profileOptions) {
-                String title = option.gameTitle.isEmpty()
-                        ? option.label : option.gameTitle + " · " + option.label;
-                String description = option.description.isEmpty()
-                        ? "General default for this title profile option; games can override it."
-                        : option.description + " This value is the general default; games can override it.";
-                profileDefaults.add(new Setting(option.id, title,
-                        description, title + " " + description,
-                        option.value, option.choices, true, option.followsDefault));
-            }
-            sections.add(new Section("game-defaults", "Game defaults", "game",
-                    "Default values inherited by games unless overridden in their settings.",
-                    profileDefaults));
-        }
         boolean hapticsOn = !"false".equalsIgnoreCase(values.settingValue("haptics"));
         boolean motionOn = !"false".equalsIgnoreCase(values.settingValue("motion"));
         boolean menuTones = "true".equalsIgnoreCase(values.settingValue("menu_tones"));

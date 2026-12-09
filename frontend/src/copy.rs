@@ -128,7 +128,7 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "right_stick",
-        "Use the right stick as the New 3DS C-stick (L2/R2 default to ZL/ZR) or as a touch cursor. R3 toggles modes; a game can override the global default.",
+        "Use as New 3DS C-stick (L2/R2 map to ZL/ZR) or touch cursor. R3 switches modes; games can override.",
     ),
     (
         "reverse_tilt_x",
