@@ -65,22 +65,118 @@ pub fn handle(
         },
 
         // -- Installed titles -----------------------------------------------
-        // DLC is still absent. A baked pack update answers GetPatchTitleInfos.
+        // Baked updates and DLC are reported as installed for this title.
         "am:app" => match command {
-            // GetDLCContentInfoCount, FindDLCContentInfos, ListDLCContentInfos,
-            // GetDLCTitleInfos, GetDLCOrLicenseNumTickets
-            0x1001 | 0x1002 | 0x1003 | 0x1005 | 0x1006 => {
+            // GetDLCContentInfoCount(media type, title id)
+            0x1001 => {
+                let title_id = read_u64(system, buffer, 2);
+                match system.dlc.iter().find(|dlc| dlc.title_id == title_id) {
+                    Some(dlc) => buffer.reply(
+                        &mut system.memory,
+                        command,
+                        &[dlc.contents.len() as u32],
+                    ),
+                    None => buffer.reply_error(&mut system.memory, command, TITLE_NOT_FOUND),
+                }
+                true
+            }
+            // FindDLCContentInfos(media type, title id, count, indices, output)
+            0x1002 => {
+                let title_id = read_u64(system, buffer, 2);
+                let count = buffer.get(&mut system.memory, 4);
+                let (indices, out) = (
+                    buffer.get(&mut system.memory, 6),
+                    buffer.get(&mut system.memory, 8),
+                );
+                let Some(dlc) = system.dlc.iter().find(|dlc| dlc.title_id == title_id) else {
+                    buffer.reply_error(&mut system.memory, command, TITLE_NOT_FOUND);
+                    return true;
+                };
+                for i in 0..count {
+                    use zakuro_cpu::Bus;
+                    let index = system.memory.read16(indices + i * 2);
+                    if let Some(content) = dlc.contents.iter().find(|content| content.index == index) {
+                        write_content_info(system, out + i * CONTENT_INFO_SIZE, content);
+                    }
+                }
+                buffer.reply(&mut system.memory, command, &[]);
+                true
+            }
+            // ListDLCContentInfos(count, media type, title id, first, output)
+            0x1003 => {
+                let count = buffer.get(&mut system.memory, 1) as usize;
+                let title_id = read_u64(system, buffer, 3);
+                let first = buffer.get(&mut system.memory, 5) as usize;
+                let out = buffer.get(&mut system.memory, 7);
+                let Some(dlc) = system.dlc.iter().find(|dlc| dlc.title_id == title_id) else {
+                    buffer.reply_error(&mut system.memory, command, TITLE_NOT_FOUND);
+                    return true;
+                };
+                let contents: Vec<_> = dlc.contents.iter().skip(first).take(count).copied().collect();
+                for (i, content) in contents.iter().enumerate() {
+                    write_content_info(system, out + i as u32 * CONTENT_INFO_SIZE, content);
+                }
+                buffer.reply(&mut system.memory, command, &[contents.len() as u32]);
+                true
+            }
+            // GetDLCTitleInfos(media type, count, title ids, output)
+            0x1005 => {
+                let count = buffer.get(&mut system.memory, 2);
+                let (ids, out) = (buffer.get(&mut system.memory, 4), buffer.get(&mut system.memory, 6));
+                for i in 0..count {
+                    use zakuro_cpu::Bus;
+                    let title_id = system.memory.read32(ids + i * 8) as u64
+                        | (system.memory.read32(ids + i * 8 + 4) as u64) << 32;
+                    if !zakuro_fs::title_id::is_dlc(title_id) {
+                        reply_with_mapped(system, buffer, header, INVALID_TID_IN_LIST);
+                        return true;
+                    }
+                    let Some(dlc) = system.dlc.iter().find(|dlc| dlc.title_id == title_id) else {
+                        reply_with_mapped(system, buffer, header, TITLE_NOT_FOUND);
+                        return true;
+                    };
+                    let mut info = [0u8; TITLE_INFO_SIZE];
+                    info[0..8].copy_from_slice(&title_id.to_le_bytes());
+                    info[16..18].copy_from_slice(&dlc.version.to_le_bytes());
+                    info[20..24].copy_from_slice(&0x40u32.to_le_bytes());
+                    system.memory.write_bytes(out + i * TITLE_INFO_SIZE as u32, &info);
+                }
+                buffer.reply(&mut system.memory, command, &[]);
+                true
+            }
+            // GetDLCOrLicenseNumTickets is not backed by a real ticket store.
+            0x1006 => {
                 buffer.reply_error(&mut system.memory, command, TITLE_NOT_FOUND);
                 true
             }
-            // ListDataTitleTicketInfos, no tickets
+            // ListDataTitleTicketInfos(count, title id, first, output)
             0x1007 => {
-                buffer.reply(&mut system.memory, command, &[0]);
+                let count = buffer.get(&mut system.memory, 1);
+                let title_id = read_u64(system, buffer, 2);
+                let first = buffer.get(&mut system.memory, 4);
+                let out = buffer.get(&mut system.memory, 6);
+                match system.dlc.iter().find(|dlc| dlc.title_id == title_id) {
+                    Some(dlc) if first == 0 && count > 0 => {
+                        use zakuro_cpu::Bus;
+                        for (offset, word) in [
+                            (0, title_id as u32),
+                            (4, (title_id >> 32) as u32),
+                            (8, 0),
+                            (12, 0),
+                            (16, dlc.version as u32),
+                            (20, 0),
+                        ] {
+                            system.memory.write32(out + offset, word);
+                        }
+                        buffer.reply(&mut system.memory, command, &[1]);
+                    }
+                    _ => buffer.reply(&mut system.memory, command, &[0]),
+                }
                 true
             }
-            // IsDLCTitleInUse — no DLC
+            // IsDLCTitleInUse is not modeled as a ticket-backed install state.
             0x1009 => {
-                buffer.reply(&mut system.memory, command, &[0]);
+                buffer.reply_error(&mut system.memory, command, TITLE_NOT_FOUND);
                 true
             }
             // GetPatchTitleInfos
@@ -139,6 +235,30 @@ pub fn handle(
         },
 
         _ => false,
+    }
+}
+
+const CONTENT_INFO_SIZE: u32 = 0x18;
+
+fn read_u64(system: &mut System, buffer: &CommandBuffer, index: u32) -> u64 {
+    buffer.get(&mut system.memory, index) as u64
+        | (buffer.get(&mut system.memory, index + 1) as u64) << 32
+}
+
+fn write_content_info(system: &mut System, at: u32, content: &zakuro_fs::CiaContent) {
+    use zakuro_cpu::Bus;
+    const OWNED: u32 = 0x02;
+    const DOWNLOADED: u32 = 0x01;
+    let ownership = OWNED | if content.offset.is_some() { DOWNLOADED } else { 0 };
+    for (offset, word) in [
+        (0, content.index as u32 | (content.flags as u32) << 16),
+        (4, content.id),
+        (8, content.size as u32),
+        (12, (content.size >> 32) as u32),
+        (16, ownership),
+        (20, 0),
+    ] {
+        system.memory.write32(at + offset, word);
     }
 }
 

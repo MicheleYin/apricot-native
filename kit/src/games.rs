@@ -75,8 +75,10 @@ fn header(path: &Path) -> (Option<u64>, Option<(NcchHeader, u64)>) {
         (Some(ncsd.media_id), ncch)
     } else if Cia::detect(data) {
         let Ok(cia) = Cia::parse(data) else { return (None, None) };
-        let at = cia.executable.0 as usize;
-        let ncch = data.get(at..).and_then(|rest| NcchHeader::parse(rest).ok()).map(|header| (header, cia.executable.0));
+        let Some((at, _)) = cia.executable else {
+            return (Some(cia.title_id), None);
+        };
+        let ncch = data.get(at as usize..).and_then(|rest| NcchHeader::parse(rest).ok()).map(|header| (header, at));
         (Some(cia.title_id), ncch)
     } else if NcchHeader::detect(data) {
         let ncch = NcchHeader::parse(data).ok();

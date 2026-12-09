@@ -42,6 +42,11 @@ pub fn update_matches_base(update_title_id: u64, base_title_id: u64) -> bool {
     is_update(update_title_id) && low(update_title_id) == low(base_title_id)
 }
 
+/// True when DLC title id belongs to the base title.
+pub fn dlc_matches_base(dlc_title_id: u64, base_title_id: u64) -> bool {
+    is_dlc(dlc_title_id) && low(dlc_title_id) == low(base_title_id)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

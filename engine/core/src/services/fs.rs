@@ -26,6 +26,7 @@ pub const ARCHIVE_NCCH: u32 = 0x2345_678A;
 
 /// media the NCCH archive's path can select.
 const MEDIA_NAND: u8 = 0;
+const MEDIA_SDMC: u8 = 1;
 const MEDIA_GAMECARD: u8 = 2;
 
 /// high title IDs of the two NAND archives a game reads shared data from.
@@ -103,6 +104,7 @@ const DIRECTORY_ENTRY_SIZE: u32 = 0x228;
 pub enum RomSource {
     Base,
     Update,
+    Dlc(usize),
 }
 
 /// an open file, and where its bytes come from.
@@ -135,6 +137,7 @@ impl RomSource {
         match self {
             RomSource::Base => Some(system.title.as_ref()?.image().data()),
             RomSource::Update => Some(system.title_update.as_ref()?.image().data()),
+            RomSource::Dlc(index) => Some(system.dlc.get(*index)?.image().data()),
         }
     }
 }
@@ -1008,6 +1011,14 @@ fn open_file(
             let archive_path = archive_path.unwrap_or_default();
             match archive_path.media_type {
                 MEDIA_NAND => open_system_archive(system, archive_path),
+                MEDIA_SDMC => {
+                    use zakuro_cpu::Bus;
+                    let content_index = system.memory.read32(path_ptr + 4) as u16;
+                    let kind = system.memory.read32(path_ptr + 8);
+                    let title_id = (archive_path.high_program_id as u64) << 32
+                        | archive_path.low_program_id as u64;
+                    open_sd_title(system, title_id, content_index, kind)
+                }
                 MEDIA_GAMECARD => {
                     let kind = system.memory.read32(path_ptr + 8);
                     open_ncch_kind(system, kind)
@@ -1126,6 +1137,62 @@ fn open_ncch_kind(system: &mut System, kind: u32) -> Option<u32> {
             None
         }
     }
+}
+
+/// Opens the game, its update, or one content NCCH of an installed DLC title.
+fn open_sd_title(
+    system: &mut System,
+    title_id: u64,
+    content_index: u16,
+    kind: u32,
+) -> Option<u32> {
+    let base_id = system.title.as_ref()?.program_id();
+    if title_id == base_id {
+        return open_ncch_kind(system, kind);
+    }
+    if system
+        .title_update
+        .as_ref()
+        .is_some_and(|update| update.update_title_id() == title_id)
+    {
+        return open_ncch_kind(
+            system,
+            if kind == SELF_NCCH_ROMFS {
+                SELF_NCCH_UPDATE_ROMFS
+            } else {
+                kind
+            },
+        );
+    }
+    let Some((index, dlc)) = system
+        .dlc
+        .iter()
+        .enumerate()
+        .find(|(_, dlc)| dlc.title_id == title_id)
+    else {
+        log::warn!("fs: SD title {title_id:016X} is not installed");
+        return None;
+    };
+    if kind != SELF_NCCH_ROMFS {
+        log::warn!("fs: DLC {title_id:016X} opened as path type {kind}, which DLC does not have");
+        return None;
+    }
+    let Some((offset, size)) = dlc.romfs(content_index) else {
+        log::warn!("fs: DLC {title_id:016X} has no readable content {content_index}");
+        return None;
+    };
+    log::debug!(
+        "fs: opened DLC {title_id:016X} content {content_index}, {} KiB",
+        size / 1024
+    );
+    Some(system.services.fs.add_file(OpenFile {
+        path: format!("dlc:/{content_index}"),
+        backing: FileBacking::RomImage {
+            offset,
+            size,
+            source: RomSource::Dlc(index),
+        },
+    }))
 }
 
 fn open_base_romfs(system: &mut System) -> Option<u32> {

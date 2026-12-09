@@ -82,7 +82,7 @@ save interop, and docs:
 | Zakuro GPU sources | Single Android-oriented GPU crate | Upstream **`zakuro-gpu-standard`** (Vulkan / OpenGL / JIT) is vendored separately; the app renderer uses `zakuro-gpu` + GLES |
 | Build UX | Upstream builder | Live cover progress (no flash), Building-only pin, **Builds** Now/History page, keep screen on while building, FGS opens Builds |
 | Title updates | — | **Bake update CIAs into packs at build time**; update code is recompiled, so applying an update requires a rebuild ([docs/title-updates.md](docs/title-updates.md)) |
-| DLC | — | DLC CIAs are detected and reported during build, but **DLC content is not applied yet** |
+| DLC | — | **Bake decrypted DLC CIAs into packs** and expose content indexes to the game at runtime |
 | Camera / microphone | — | Android camera and microphone capture can feed the guest services when enabled; Android permissions are required |
 | Motion sensors | Upstream device input | Android accelerometer and gyroscope provide motion input; motion can be enabled and gyro sensitivity adjusted |
 | NFC / Amiibo | — | Bundled 3DS Amiibo catalog, user-provided `.bin` tags, and physical NFC where available; keyless support has compatibility limits ([docs/amiibo-nfc.md](docs/amiibo-nfc.md)) |

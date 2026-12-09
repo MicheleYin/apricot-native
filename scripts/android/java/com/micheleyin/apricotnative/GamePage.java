@@ -97,7 +97,7 @@ final class GamePage {
                 String buildStatus, boolean ready, boolean settingsEnabled, boolean foldersEnabled,
                 boolean moveEnabled) {
             this(id, title, fileSize, launchStatus, location, buildStatus, buildStatus,
-                    "Present", "None", "None · DLC is not applied yet",
+                    "Present", "None", "None found",
                     ready, false, false, -1, false, "", settingsEnabled, foldersEnabled,
                     moveEnabled, null);
         }
@@ -106,7 +106,7 @@ final class GamePage {
                 String buildStatus, boolean ready, boolean settingsEnabled, boolean foldersEnabled,
                 boolean moveEnabled, String iconPath) {
             this(id, title, fileSize, launchStatus, location, buildStatus, buildStatus,
-                    "Present", "None", "None · DLC is not applied yet",
+                    "Present", "None", "None found",
                     ready, false, false, -1, false, "", settingsEnabled, foldersEnabled,
                     moveEnabled, iconPath);
         }
@@ -117,7 +117,7 @@ final class GamePage {
                 String buildDetail, boolean settingsEnabled, boolean foldersEnabled,
                 boolean moveEnabled, String iconPath) {
             this(id, title, fileSize, launchStatus, location, buildStatus, updateStatus,
-                    "Present", "None", "None · DLC is not applied yet",
+                    "Present", "None", "None found",
                     ready, building, updateAvailable, buildPercent, buildIndeterminate,
                     buildDetail, settingsEnabled, foldersEnabled, moveEnabled, iconPath);
         }
@@ -178,7 +178,7 @@ final class GamePage {
             this.updateStatus = or(updateStatus, this.buildStatus);
             this.contentBase = or(contentBase, "Present");
             this.contentGameUpdate = or(contentGameUpdate, "None");
-            this.contentDlc = or(contentDlc, "None · DLC is not applied yet");
+            this.contentDlc = or(contentDlc, "None found");
             this.ready = ready;
             this.building = building;
             this.updateAvailable = updateAvailable;

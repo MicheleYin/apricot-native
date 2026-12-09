@@ -324,6 +324,76 @@ pub fn decrypt(input: &Path, output: &Path, keys: Option<&Keys>) -> Result<(), S
     dst.seek(SeekFrom::Start(0)).and_then(|_| dst.write_all(&ncsd)).and_then(|_| dst.set_len(to)).map_err(io)
 }
 
+/// Decrypts a CIA's present NCCH contents while retaining its TMD/content
+/// indexes, so the runtime can mount DLC content by its original index.
+pub fn decrypt_cia(input: &Path, output: &Path, keys: Option<&Keys>) -> Result<(), String> {
+    let io = |error: std::io::Error| format!("decrypting CIA, {error}");
+    if std::fs::canonicalize(input).ok() == std::fs::canonicalize(output).ok() && output.exists() {
+        return Err("refusing to write over the CIA being decrypted".into());
+    }
+    let mut src = File::open(input).map_err(|e| format!("{}, {e}", input.display()))?;
+    let mut dst = File::create(output).map_err(|e| format!("{}, {e}", output.display()))?;
+    let mut header = [0u8; 0x2020];
+    src.read_at(0, &mut header).map_err(io)?;
+    if u32::from_le_bytes(header[..4].try_into().unwrap()) != 0x2020 {
+        return Err("the DLC is not a CIA".into());
+    }
+
+    let align = |at: u64| at.next_multiple_of(0x40);
+    let certificates = word(&header, 0x08);
+    let ticket_size = word(&header, 0x0C);
+    let tmd_size = word(&header, 0x10);
+    let ticket_at = align(align(0x2020) + certificates);
+    let tmd_at = align(ticket_at + ticket_size);
+    let mut tmd = vec![0u8; tmd_size as usize];
+    src.read_at(tmd_at, &mut tmd).map_err(io)?;
+    let ticket = {
+        let mut bytes = vec![0u8; ticket_size as usize];
+        src.read_at(ticket_at, &mut bytes).map_err(io)?;
+        bytes
+    };
+    let entries = contents(&tmd)?;
+    let tmd_body = body(&tmd)?;
+    let mut offset = align(tmd_at + tmd_size);
+    let mut decrypted_title_key = None;
+    let input_size = src.metadata().map_err(io)?.len();
+    copy_region(&mut src, 0, &mut dst, 0, input_size, None).map_err(io)?;
+
+    for (record_index, &(_id, index, kind, size)) in entries.iter().enumerate() {
+        let present_byte = header.get(0x20 + index as usize / 8).copied().unwrap_or(0);
+        if present_byte & (0x80 >> (index % 8)) == 0 {
+            continue;
+        }
+        let end = offset.checked_add(size).ok_or("CIA content range overflows")?;
+        if end > input_size {
+            return Err(format!("CIA content {index} is cut short"));
+        }
+        let encrypted = kind & 1 != 0;
+        if encrypted && decrypted_title_key.is_none() {
+            decrypted_title_key = Some(title_key(&ticket, keys)?);
+        }
+        if encrypted {
+            let mut opened = Opened {
+                file: &mut src,
+                base: offset,
+                key: decrypted_title_key.as_ref().unwrap().clone(),
+                index,
+            };
+            ncch(&mut opened, offset, &mut dst, offset, size, keys, true)?;
+            let flags_at = tmd_body + 0x9C4 + record_index * 0x30 + 6;
+            tmd[flags_at..flags_at + 2].copy_from_slice(&(kind & !1).to_be_bytes());
+        } else {
+            ncch(&mut src, offset, &mut dst, offset, size, keys, true)?;
+        }
+        offset = align(end);
+    }
+
+    dst.seek(SeekFrom::Start(tmd_at))
+        .and_then(|_| dst.write_all(&tmd))
+        .map_err(io)?;
+    dst.sync_all().map_err(io)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -350,5 +420,68 @@ mod tests {
         let key = Aes128::new(&GenericArray::from([0u8; 16]));
         let ctr = Ctr::new(&key, 0x0004000000054000, 2, 0x400);
         assert_eq!(ctr.counter.to_be_bytes(), [0x00, 0x04, 0x00, 0x00, 0x00, 0x05, 0x40, 0x00, 0x02, 0, 0, 0, 0, 0, 0, 0x40]);
+    }
+
+    #[test]
+    fn decrypting_a_dlc_cia_preserves_tmd_content_indexes() {
+        let directory = temp_dir();
+        let input = directory.join("input.cia");
+        let output = directory.join("output.cia");
+        let data = dlc_cia_fixture();
+        std::fs::write(&input, &data).unwrap();
+        decrypt_cia(&input, &output, None).unwrap();
+
+        let baked = std::fs::read(&output).unwrap();
+        let tmd_at = 0x2040 + 0xA00 + 0x380;
+        let body = tmd_at + 0x140;
+        let records = body + 0xC4 + 64 * 0x24;
+        assert_eq!(u16::from_be_bytes(baked[body + 0x9E..body + 0xA0].try_into().unwrap()), 2);
+        assert_eq!(u16::from_be_bytes(baked[records + 4..records + 6].try_into().unwrap()), 2);
+        assert_eq!(u16::from_be_bytes(baked[records + 0x30 + 4..records + 0x30 + 6].try_into().unwrap()), 5);
+        assert_eq!(baked[0x20], 0x24);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    fn dlc_cia_fixture() -> Vec<u8> {
+        let certificates = 0xA00usize;
+        let ticket = 0x350usize;
+        let content_records = 0xC4 + 64 * 0x24;
+        let tmd_size = 0x140 + content_records + 2 * 0x30;
+        let tmd_at = 0x2040 + certificates + 0x380;
+        let content_at = (tmd_at + tmd_size).next_multiple_of(0x40);
+        let mut data = vec![0; content_at + 2 * 0x200];
+        data[0..4].copy_from_slice(&0x2020u32.to_le_bytes());
+        data[0x08..0x0C].copy_from_slice(&(certificates as u32).to_le_bytes());
+        data[0x0C..0x10].copy_from_slice(&(ticket as u32).to_le_bytes());
+        data[0x10..0x14].copy_from_slice(&(tmd_size as u32).to_le_bytes());
+        data[0x20] = 0x24;
+        data[tmd_at..tmd_at + 4].copy_from_slice(&0x0001_0004u32.to_be_bytes());
+        let body = tmd_at + 0x140;
+        data[body + 0x4C..body + 0x54]
+            .copy_from_slice(&0x0004_008C_0016_4800u64.to_be_bytes());
+        data[body + 0x9E..body + 0xA0].copy_from_slice(&2u16.to_be_bytes());
+        let records = body + content_records;
+        for (i, index) in [2u16, 5].into_iter().enumerate() {
+            let record = records + i * 0x30;
+            data[record..record + 4].copy_from_slice(&(0x1000 + i as u32).to_be_bytes());
+            data[record + 4..record + 6].copy_from_slice(&index.to_be_bytes());
+            data[record + 8..record + 16].copy_from_slice(&0x200u64.to_be_bytes());
+            let content = content_at + i * 0x200;
+            data[content + 0x100..content + 0x104].copy_from_slice(b"NCCH");
+            data[content + 0x18F] = 4;
+        }
+        data
+    }
+
+    fn temp_dir() -> std::path::PathBuf {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let directory = std::env::temp_dir().join(format!(
+            "recomp-dlc-test-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::create_dir_all(&directory).unwrap();
+        directory
     }
 }

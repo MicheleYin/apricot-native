@@ -55,11 +55,11 @@ public final class TitleUpdateDumpTest {
                 remove(nowhere);
             }
 
-            // Free up space: delete baked update with the dump; keep unbaked / DLC.
+            // Free up space: delete only add-ons baked into this pack.
             File freeDir = Files.createTempDirectory("apricot-free-up-addons").toFile();
             try {
                 File freeDump = new File(freeDir, "Kart.3ds");
-                check(freeDump.createNewFile() || freeDump.isFile(), "create free-up dump");
+                writeNcsd(freeDump, 0x0004_0000_000F_F400L);
                 File freeUpdate = writeCia(freeDir, "update.cia", 0x0004_000E_000F_F400L);
                 File freeDlc = writeCia(freeDir, "dlc.cia", 0x0004_008C_000F_F400L);
                 File packNoBake = Files.createTempDirectory("apricot-pack-no-bake").toFile();
@@ -74,12 +74,17 @@ public final class TitleUpdateDumpTest {
                 check(new File(packBaked, "game.3ds").createNewFile()
                         && new File(packBaked, "update.cia").createNewFile(),
                         "pack with baked update.cia");
+                File bakedDlcDir = new File(packBaked, "dlc");
+                check(bakedDlcDir.mkdir()
+                        && new File(bakedDlcDir, "0004008C000FF400.cia").createNewFile(),
+                        "pack with baked DLC");
                 java.util.List<File> remove = TitleUpdateDump.cleanupAddons(freeDump, packBaked);
                 check(remove.contains(freeUpdate), "baked update is deleted with Free up");
-                check(!remove.contains(freeDlc), "DLC is kept until DLC bake exists");
+                check(remove.contains(freeDlc), "baked DLC is deleted with Free up");
                 String bakedSummary = TitleUpdateDump.cleanupSummary(freeDump, packBaked);
                 check(bakedSummary.contains("Also deletes"), "summary lists baked delete: " + bakedSummary);
-                check(bakedSummary.contains("DLC"), "summary notes DLC kept: " + bakedSummary);
+                check(bakedSummary.contains("dlc.cia"),
+                        "summary includes baked DLC cleanup: " + bakedSummary);
                 remove(packNoBake);
                 remove(packBaked);
             } finally {
@@ -120,6 +125,20 @@ public final class TitleUpdateDumpTest {
             out.write(data);
         }
         return file;
+    }
+
+    private static void writeNcsd(File file, long titleId) throws IOException {
+        byte[] data = new byte[0x200];
+        data[0x100] = 'N';
+        data[0x101] = 'C';
+        data[0x102] = 'S';
+        data[0x103] = 'D';
+        for (int i = 0; i < 8; i++) {
+            data[0x108 + i] = (byte) (titleId >>> (i * 8));
+        }
+        try (FileOutputStream out = new FileOutputStream(file)) {
+            out.write(data);
+        }
     }
 
     private static void putU16be(byte[] data, int at, int value) {

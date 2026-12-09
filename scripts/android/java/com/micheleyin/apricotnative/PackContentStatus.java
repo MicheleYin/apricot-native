@@ -36,7 +36,7 @@ final class PackContentStatus {
      */
     static Summary forPack(File folder, File linkedDump) {
         if (folder == null || !folder.isDirectory()) {
-            return new Summary("Missing", "None", "None · DLC is not applied yet");
+            return new Summary("Missing", "None", "None found");
         }
         File game = new File(folder, "game.3ds");
         String base = game.isFile()
@@ -69,20 +69,20 @@ final class PackContentStatus {
             }
         }
 
-        return new Summary(base, gameUpdate, describeDlc(folder, linkedDump));
+        return new Summary(base, gameUpdate, describeDlc(folder, linkedDump, true));
     }
 
     /** Loose dump under originals — shows sibling update/DLC that Build will bake. */
     static Summary forDump(File rom) {
         if (rom == null || !rom.isFile()) {
-            return new Summary("Missing", "None", "None · DLC is not applied yet");
+            return new Summary("Missing", "None", "None found");
         }
         String base = "Original dump · " + StorageUsage.format(rom.length());
         TitleUpdateDump.Search search = TitleUpdateDump.searchBeside(rom, rom.getName());
         String gameUpdate = search.update != null && search.update.isFile()
                 ? "Will bake on Build · " + describeUpdateFile(search.update, null, false)
                 : "None · " + shortenSearch(search.detail);
-        return new Summary(base, gameUpdate, describeDlc(rom.getParentFile(), rom));
+        return new Summary(base, gameUpdate, describeDlc(rom.getParentFile(), rom, false));
     }
 
     /** Keep Manage rows readable when the search detail is long. */
@@ -141,19 +141,33 @@ final class PackContentStatus {
         return text.toString();
     }
 
-    private static String describeDlc(File folder, File dumpHint) {
+    private static String describeDlc(File folder, File dumpHint, boolean isPack) {
+        if (isPack && folder != null) {
+            File bakedFolder = new File(folder, "dlc");
+            File[] baked = bakedFolder.listFiles((directory, name) ->
+                    name.toLowerCase(Locale.ROOT).endsWith(".cia"));
+            if (baked != null && baked.length > 0) {
+                long bytes = 0;
+                for (File file : baked) {
+                    bytes += file.length();
+                }
+                return "Baked · " + baked.length + " DLC title"
+                        + (baked.length == 1 ? "" : "s")
+                        + " · " + StorageUsage.format(bytes);
+            }
+        }
         File found = findDlcFile(folder);
         if (found == null && dumpHint != null) {
             found = findDlcFile(dumpHint.getParentFile());
         }
         if (found == null) {
-            return "None · DLC is not applied yet";
+            return "None found";
         }
         Long id = TitleUpdateDump.tryReadCiaTitleId(found);
         String label = id != null
                 ? String.format(Locale.ROOT, "%016X", id)
                 : found.getName();
-        return "Found · not applied yet · " + label
+        return "Found · rebuild to bake · " + label
                 + " · " + StorageUsage.format(found.length());
     }
 

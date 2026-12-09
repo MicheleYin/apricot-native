@@ -210,8 +210,8 @@ final class TitleUpdateDump {
     /**
      * Loose update / DLC dumps beside {@code dump} that Free up space may
      * delete with the base dump. Updates are included only when the pack
-     * already baked {@code update.cia}; DLC is included only when a future
-     * baked marker exists (DLC is not applied yet, so never deleted here).
+     * already baked {@code update.cia}; DLC is included only when the pack
+     * contains baked DLC CIAs.
      */
     static List<File> cleanupAddons(File dump, File pack) {
         List<File> remove = new ArrayList<>();
@@ -243,11 +243,14 @@ final class TitleUpdateDump {
                 }
             }
         }
-        // DLC is not baked yet — keep those dumps so Free up does not erase them.
-        boolean dlcBaked = pack != null && new File(pack, "dlc.cia").isFile();
-        if (dlcBaked) {
+        if (hasBakedDlc(pack)) {
+            Long baseId = tryReadBaseTitleId(dump);
+            int low = baseId == null ? 0 : (int) (baseId & 0xFFFF_FFFFL);
             for (File dlc : listDlcCias(parent)) {
-                if (!dlc.equals(dump) && !remove.contains(dlc)) {
+                Long id = tryReadCiaTitleId(dlc);
+                if (!dlc.equals(dump) && !remove.contains(dlc) && baseId != null
+                        && id != null && (id >>> 32) == TID_HIGH_DLC
+                        && (int) (id & 0xFFFF_FFFFL) == low) {
                     remove.add(dlc);
                 }
             }
@@ -274,15 +277,23 @@ final class TitleUpdateDump {
             text.append("Keeps ").append(update.getName())
                     .append(" — game update was not baked into the pack.");
         }
-        if (!dlc.isEmpty() && (pack == null || !new File(pack, "dlc.cia").isFile())) {
+        if (!dlc.isEmpty() && !hasBakedDlc(pack)) {
             if (text.length() > 0) {
                 text.append(' ');
             }
             text.append("Keeps DLC dump")
                     .append(dlc.size() == 1 ? " " + dlc.get(0).getName() : "s")
-                    .append(" — DLC is not applied yet.");
+                    .append(" — DLC was not baked into the pack.");
         }
+
         return text.toString();
+    }
+
+    private static boolean hasBakedDlc(File pack) {
+        File directory = pack == null ? null : new File(pack, "dlc");
+        File[] files = directory == null ? null : directory.listFiles((dir, name) ->
+                name.toLowerCase(Locale.ROOT).endsWith(".cia"));
+        return files != null && files.length > 0;
     }
 
     private static String namesOf(List<File> files) {

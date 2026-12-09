@@ -20,11 +20,11 @@ public final class BuildAddonWarningsTest {
         check(emptyDetail != null && emptyDetail.contains("could not decrypt"),
                 "empty detail after colon falls back");
 
-        check(BuildAddonWarnings.dlcNotBaked(null) == null, "null DLC names");
-        check(BuildAddonWarnings.dlcNotBaked("") == null, "empty DLC names");
-        String dlc = BuildAddonWarnings.dlcNotBaked("DLC.cia");
-        check(dlc != null && dlc.contains("DLC.cia") && dlc.contains("not applied"),
-                "DLC toast names the dump: " + dlc);
+        String dlc = BuildAddonWarnings.fromBuildLine(
+                "== skipping DLC 0004008C00164800: missing title key");
+        check(dlc != null && dlc.contains("DLC could not be baked")
+                        && dlc.contains("missing title key"),
+                "DLC skip toast keeps the reason: " + dlc);
 
         System.out.println("BuildAddonWarningsTest passed");
     }

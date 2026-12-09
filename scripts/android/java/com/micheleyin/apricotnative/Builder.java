@@ -381,7 +381,7 @@ public final class Builder extends Service {
     private boolean precache = true;
     private volatile int index, count;
     private volatile String name = "";
-    /** Soft warning for Launcher (update skipped / DLC not applied). */
+    /** Soft warning for Launcher when optional add-on content cannot be baked. */
     private volatile String addonWarning = "";
 
     private Bundle said() {
@@ -449,8 +449,6 @@ public final class Builder extends Service {
                 if (new StatFs(out.getPath()).getAvailableBytes() < game.length()) {
                     return "not enough free space beside this game to rebuild it; free space in its folder and retry";
                 }
-                // DLC beside a pack is rare; still warn if a loose DLC CIA is there.
-                warnAboutDlcBeside(folder);
             } else {
                 // First-time build from a loose dump (file path or SAF content URI).
                 String kind = name.contains(".") ? name.substring(name.lastIndexOf('.')).toLowerCase() : ".3ds";
@@ -489,7 +487,7 @@ public final class Builder extends Service {
                     expectedUpdateName = updateSearch.update.getName();
                 }
                 if (fileRom != null) {
-                    warnAboutDlcBeside(fileRom.getParentFile());
+                    stageDlcBeside(fileRom.getParentFile(), work);
                 }
             }
             String[] paths = {game.getPath(), out.getPath(), getFilesDir().getPath(), new File(work, "kit").getPath(), keys == null ? "" : keys, tools.getPath()};
@@ -680,7 +678,7 @@ public final class Builder extends Service {
         }
         String skipWarning = BuildAddonWarnings.fromBuildLine(line);
         if (skipWarning != null) {
-            // Kit soft-skip (encrypted update / missing keys): build continues.
+            // Kit soft-skips encrypted optional add-ons when keys are missing.
             warnAddon(skipWarning);
         }
         if (line.startsWith("== ")) {
@@ -688,19 +686,18 @@ public final class Builder extends Service {
         }
     }
 
-    private void warnAboutDlcBeside(File directory) {
+    private void stageDlcBeside(File directory, File work) throws IOException {
         if (directory == null || !directory.isDirectory()) {
             return;
         }
         java.util.List<File> dlc = TitleUpdateDump.listDlcCias(directory);
-        if (dlc.isEmpty()) {
-            return;
+        for (File source : dlc) {
+            File target = new File(work, source.getName());
+            try (InputStream in = new java.io.FileInputStream(source)) {
+                Launcher.copyFile(in, target);
+            }
+            note("== staged DLC input " + source.getName());
         }
-        String names = dlc.get(0).getName();
-        if (dlc.size() > 1) {
-            names = dlc.size() + " DLC dumps";
-        }
-        warnAddon(BuildAddonWarnings.dlcNotBaked(names));
     }
 
     private synchronized void warnAddon(String message) {

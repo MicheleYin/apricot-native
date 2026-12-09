@@ -3,6 +3,7 @@
 //! .code.
 
 pub mod cia;
+pub mod dlc;
 pub mod exefs;
 pub mod lz77;
 pub mod ncch;
@@ -17,7 +18,8 @@ use std::path::{Path, PathBuf};
 
 use memmap2::Mmap;
 
-pub use cia::Cia;
+pub use cia::{Cia, CiaContent};
+pub use dlc::Dlc;
 pub use exefs::ExeFs;
 pub use ncch::{n3ds_application_memory, CodeSetInfo, ExHeader, MemoryType, NcchHeader, SystemMode};
 pub use ncsd::Ncsd;
@@ -59,6 +61,9 @@ pub enum FsError {
         "update title {update:016X} does not match base game {base:016X}"
     )]
     UpdateMismatch { update: u64, base: u64 },
+
+    #[error("DLC title {dlc:016X} does not match base game {base:016X}")]
+    DlcMismatch { dlc: u64, base: u64 },
 
     #[error("malformed CIA: {0}")]
     BadCia(&'static str),
@@ -143,7 +148,7 @@ impl Title {
         } else if Cia::detect(data) {
             let cia = Cia::parse(data)?;
             log::info!("CIA archive, title {:016X}", cia.title_id);
-            cia.executable.0
+            cia.executable.ok_or(FsError::NoExecutablePartition)?.0
         } else if NcchHeader::detect(data) {
             0
         } else {

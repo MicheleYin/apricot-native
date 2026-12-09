@@ -7,14 +7,14 @@ package com.micheleyin.apricotnative;
 final class BuildAddonWarnings {
     private BuildAddonWarnings() {}
 
-    /**
-     * Soft-skip line from the kit when an encrypted update cannot be baked
-     * ({@code == skipping title update …}).
-     *
-     * @return toast text, or null when the line is not a skip warning
-     */
+    /** Soft-skip line from the kit when an encrypted update or DLC cannot be baked. */
     static String fromBuildLine(String line) {
-        if (line == null || !line.contains("skipping title update")) {
+        if (line == null) {
+            return null;
+        }
+        boolean update = line.contains("skipping title update");
+        boolean dlc = line.contains("skipping DLC ");
+        if (!update && !dlc) {
             return null;
         }
         int colon = line.indexOf(':');
@@ -24,14 +24,8 @@ final class BuildAddonWarnings {
         if (detail.isEmpty()) {
             detail = "could not decrypt";
         }
-        return "Game update could not be baked (" + detail + "). Built base game only.";
-    }
-
-    /** Toast when DLC dumps sit beside a base but DLC bake is not supported yet. */
-    static String dlcNotBaked(String names) {
-        if (names == null || names.isEmpty()) {
-            return null;
-        }
-        return "DLC " + names + " was found but is not applied yet.";
+        return update
+                ? "Game update could not be baked (" + detail + "). Built base game only."
+                : "DLC could not be baked (" + detail + "). Rebuild after checking aes_keys.txt.";
     }
 }
