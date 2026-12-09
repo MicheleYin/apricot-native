@@ -440,9 +440,9 @@ final class PauseMenu {
                 "To reset this data, close the game and use Game Settings > NFC / Amiibo."),
                 PocketUi.gapTop(activity, PocketUi.SPACE_2));
 
+        final AlertDialog[] sheetRef = new AlertDialog[1];
         if (amiibo != null) {
             LinearLayout actions = PocketUi.listCard(activity);
-            final AlertDialog[] sheetRef = new AlertDialog[1];
             actions.addView(menuRow(activity, "game", "Use this Amiibo", false, view -> {
                 MenuFeel.select(view);
                 selectAmiibo(activity, amiibo, sheetRef[0]);
