@@ -21,16 +21,17 @@
 
 mod builder;
 
+use std::collections::VecDeque;
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicPtr, AtomicU8, Ordering};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use android_activity::input::{Axis, InputEvent, KeyAction, Keycode, MotionAction};
 use android_activity::{AndroidApp, InputStatus, MainEvent, PollEvent};
-use jni::objects::{JClass, JFloatArray, JObject, JString, JValue};
-use jni::sys::{jboolean, jfloat, jint, jstring, JNI_TRUE};
+use jni::objects::{JByteArray, JClass, JFloatArray, JObject, JString, JValue};
+use jni::sys::{jboolean, jbyteArray, jfloat, jint, jstring, JNI_TRUE};
 use jni::{JNIEnv, JavaVM, NativeMethod};
 
 use pocket_native::input::{self, Pad, A, B, DOWN, FN, L1, L2, L3, LEFT, R1, R2, R3, RIGHT, SELECT, START, UP, X, Y};
@@ -389,20 +390,34 @@ fn android_main(app: AndroidApp) {
     pocket_native::set_stats_ui_handler(android_stats_ui);
     pocket_native::set_pause_ui_handler(android_pause_ui);
     let _ = pocket_native::BEFORE_EXIT.set(finish);
-    {
+    MOTION_ENABLED.store(true, Ordering::Relaxed);
+    MOTION_STOP.store(false, Ordering::Relaxed);
+    let motion = {
         let pad = pad.clone();
-        let _ = std::thread::Builder::new().name("motion".into()).spawn(move || read_motion(&pad));
+        std::thread::Builder::new().name("motion".into()).spawn(move || read_motion(&pad))
+    };
+    if let Err(error) = &motion {
+        log::error!("could not start the Android motion sensor thread: {error}");
     }
     let rom = folder.join("game.3ds").to_string_lossy().into_owned();
-    let game = std::thread::Builder::new().name("game".into()).spawn(move || pocket_native::run(vec![rom])).expect("a thread for the game");
+    let game = std::thread::Builder::new()
+        .name("game".into())
+        .spawn(move || pocket_native::run_with_media(vec![rom], Some(Box::new(AndroidCamera)), Some(Box::new(AndroidMicrophone { phase: 0.0 }))))
+        .expect("a thread for the game");
 
     let mut window = Some(window);
     let mut last_size = None;
     loop {
         app.poll_events(Some(Duration::from_millis(8)), |event| match event {
             // the app away holds the game still, back it goes on
-            PollEvent::Main(MainEvent::Pause) => input::PAUSED.store(true, Ordering::Relaxed),
-            PollEvent::Main(MainEvent::Resume { .. }) => input::PAUSED.store(false, Ordering::Relaxed),
+            PollEvent::Main(MainEvent::Pause) => {
+                input::PAUSED.store(true, Ordering::Relaxed);
+                MOTION_ENABLED.store(false, Ordering::Relaxed);
+            }
+            PollEvent::Main(MainEvent::Resume { .. }) => {
+                input::PAUSED.store(false, Ordering::Relaxed);
+                MOTION_ENABLED.store(true, Ordering::Relaxed);
+            }
             // its window goes while it is away, the renderer letting go of it
             // first, and a new one comes back
             PollEvent::Main(MainEvent::TerminateWindow { .. }) => {
@@ -416,7 +431,10 @@ fn android_main(app: AndroidApp) {
                 }
             }
             // closed for good, which ends the game as quitting from the menu does
-            PollEvent::Main(MainEvent::Destroy) => input::QUIT.store(true, Ordering::Relaxed),
+            PollEvent::Main(MainEvent::Destroy) => {
+                input::QUIT.store(true, Ordering::Relaxed);
+                MOTION_STOP.store(true, Ordering::Relaxed);
+            }
             _ => {}
         });
         // the window's size now, which turns with the phone
@@ -435,6 +453,12 @@ fn android_main(app: AndroidApp) {
         poll_panel_hold(&pad);
         // run only returns when it panicked, it ends the process otherwise
         if game.is_finished() {
+            MOTION_STOP.store(true, Ordering::Relaxed);
+            if let Ok(motion) = motion {
+                if motion.join().is_err() {
+                    log::error!("the Android motion sensor thread panicked");
+                }
+            }
             finish(1);
             std::process::exit(1);
         }
@@ -979,6 +1003,196 @@ extern "system" fn touched(_env: JNIEnv, _class: JClass, pressed: jboolean, x: j
 /// its sensors' axes keep to, and whether the window is upright.
 static ROTATION: AtomicU8 = AtomicU8::new(0);
 static PORTRAIT: AtomicBool = AtomicBool::new(false);
+static MOTION_ENABLED: AtomicBool = AtomicBool::new(true);
+static MOTION_STOP: AtomicBool = AtomicBool::new(false);
+
+#[derive(Default)]
+struct HostMedia {
+    frames: [Option<pocket_native::HostCameraFrame>; 2],
+    samples: VecDeque<f32>,
+}
+
+static HOST_MEDIA: OnceLock<Mutex<HostMedia>> = OnceLock::new();
+
+fn host_media() -> &'static Mutex<HostMedia> {
+    HOST_MEDIA.get_or_init(|| Mutex::new(HostMedia::default()))
+}
+
+struct AndroidCamera;
+
+impl pocket_native::HostCamera for AndroidCamera {
+    fn capturing(&mut self, port: usize, on: bool) {
+        if (0..2).contains(&port) {
+            match host_media().lock() {
+                Ok(mut media) => media.frames[port] = None,
+                Err(error) => log::error!("Android camera frame store is unavailable: {error}"),
+            }
+            call_media_method("setCameraCapture", "(IZ)V", &[JValue::Int(port as i32), JValue::Bool(on as u8)]);
+        }
+    }
+
+    fn frame(&mut self, port: usize) -> Option<pocket_native::HostCameraFrame> {
+        match host_media().lock() {
+            Ok(media) => media.frames.get(port)?.clone(),
+            Err(error) => {
+                log::error!("Android camera frame store is unavailable: {error}");
+                None
+            }
+        }
+    }
+}
+
+struct AndroidMicrophone {
+    phase: f64,
+}
+
+impl pocket_native::HostMicrophone for AndroidMicrophone {
+    fn sampling(&mut self, on: bool) {
+        if !on {
+            if let Ok(mut media) = host_media().lock() {
+                media.samples.clear();
+            }
+            self.phase = 0.0;
+        }
+        call_media_method("setMicrophoneCapture", "(Z)V", &[JValue::Bool(on as u8)]);
+    }
+
+    fn read(&mut self, rate: f64, out: &mut [f32]) {
+        let mut media = match host_media().lock() {
+            Ok(media) => media,
+            Err(error) => {
+                log::error!("Android microphone sample queue is unavailable: {error}");
+                out.fill(0.0);
+                return;
+            }
+        };
+        out.fill(0.0);
+        let step = (48_000.0 / rate.max(1.0)).max(1.0);
+        for sample in out.iter_mut() {
+            let first = self.phase.floor() as usize;
+            if first + 1 >= media.samples.len() {
+                *sample = 0.0;
+                media.samples.clear();
+                self.phase = 0.0;
+                break;
+            }
+            let fraction = (self.phase - first as f64) as f32;
+            let a = media.samples[first];
+            let b = media.samples[first + 1];
+            *sample = a + (b - a) * fraction;
+            self.phase += step;
+        }
+        let consumed = (self.phase.floor() as usize).min(media.samples.len());
+        media.samples.drain(..consumed);
+        self.phase -= consumed as f64;
+    }
+}
+
+fn call_media_method(name: &str, signature: &str, args: &[JValue<'_, '_>]) {
+    let vm_ptr = VM.load(Ordering::Relaxed);
+    let activity_ptr = ACTIVITY.load(Ordering::Relaxed);
+    if vm_ptr.is_null() || activity_ptr.is_null() {
+        log::warn!("cannot call Android media method {name}: game activity is unavailable");
+        return;
+    }
+    // SAFETY: android_main stores the VM and activity for the activity lifetime.
+    let Ok(vm) = (unsafe { JavaVM::from_raw(vm_ptr.cast()) }) else {
+        log::error!("could not attach to Android VM for {name}");
+        return;
+    };
+    let Ok(mut env) = vm.attach_current_thread_permanently() else {
+        log::error!("could not attach thread to Android VM for {name}");
+        return;
+    };
+    let activity = unsafe { JObject::from_raw(activity_ptr.cast()) };
+    if let Err(error) = env.call_method(&activity, name, signature, args) {
+        log::error!("Android media method {name} failed: {error}");
+    }
+    if env.exception_check().unwrap_or(false) {
+        let _ = env.exception_describe();
+        let _ = env.exception_clear();
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_micheleyin_apricotnative_Game_nativeCameraFrame(
+    mut env: JNIEnv,
+    _class: JClass,
+    port: jint,
+    width: jint,
+    height: jint,
+    bytes: jbyteArray,
+) {
+    let (Ok(port), Ok(width), Ok(height)) = (usize::try_from(port), u32::try_from(width), u32::try_from(height)) else {
+        log::warn!("Android camera frame has negative dimensions or port");
+        return;
+    };
+    if port >= 2 || width == 0 || height == 0 || width > 1920 || height > 1080 {
+        log::warn!("Android camera frame has invalid dimensions or port");
+        return;
+    }
+    let Ok(bytes) = env.convert_byte_array(unsafe { &JByteArray::from_raw(bytes) }) else {
+        log::warn!("could not read Android camera frame");
+        return;
+    };
+    let expected = (width as usize).checked_mul(height as usize).and_then(|pixels| pixels.checked_mul(3));
+    if !expected.is_some_and(|expected| bytes.len() >= expected) {
+        log::warn!("Android camera frame has an invalid RGB buffer");
+        return;
+    }
+    match host_media().lock() {
+        Ok(mut media) => {
+            media.frames[port] = Some(pocket_native::HostCameraFrame { width, height, rgb: bytes });
+        }
+        Err(error) => log::error!("Android camera frame store is unavailable: {error}"),
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_micheleyin_apricotnative_Game_nativeCameraUnavailable(
+    _env: JNIEnv,
+    _class: JClass,
+    port: jint,
+) {
+    if let Ok(port) = usize::try_from(port) {
+        if port < 2 {
+            match host_media().lock() {
+                Ok(mut media) => media.frames[port] = None,
+                Err(error) => log::error!("Android camera frame store is unavailable: {error}"),
+            }
+        } else {
+            log::warn!("Android camera unavailable callback has invalid port {port}");
+        }
+    } else {
+        log::warn!("Android camera unavailable callback has negative port");
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_micheleyin_apricotnative_Game_nativeMicrophoneSamples(
+    mut env: JNIEnv,
+    _class: JClass,
+    samples: JFloatArray,
+) {
+    let Ok(length) = env.get_array_length(&samples) else {
+        log::warn!("could not read Android microphone sample count");
+        return;
+    };
+    let mut values = vec![0.0; length as usize];
+    if let Err(error) = env.get_float_array_region(&samples, 0, &mut values) {
+        log::warn!("could not read Android microphone samples: {error}");
+        return;
+    }
+    match host_media().lock() {
+        Ok(mut media) => {
+            media.samples.extend(values.into_iter().map(|sample| sample.clamp(-1.0, 1.0)));
+            while media.samples.len() > 96_000 {
+                media.samples.pop_front();
+            }
+        }
+        Err(error) => log::error!("Android microphone sample queue is unavailable: {error}"),
+    }
+}
 
 /// the display's rotation, Display.getRotation, 0 when it cannot be asked.
 fn display_rotation(app: &AndroidApp) -> u8 {
@@ -997,9 +1211,7 @@ fn display_rotation(app: &AndroidApp) -> u8 {
     rotation.unwrap_or(0) as u8
 }
 
-/// the device's accelerometer and gyroscope into the pad, on the 3DS's axes,
-/// as long as the app runs: the game's motion sensors read them in place of
-/// tilting with L2 and the right stick. Nothing happens on a device without.
+/// the device's accelerometer and gyroscope into the pad, on the 3DS's axes.
 fn read_motion(pad: &std::sync::Mutex<Pad>) {
     use android_activity::ndk_sys as sys;
     // SAFETY: the NDK's sensor calls on a looper of this thread's own, the
@@ -1015,38 +1227,68 @@ fn read_motion(pad: &std::sync::Mutex<Pad>) {
         if queue.is_null() {
             return;
         }
-        let mut found = 0;
+        let mut sensors = Vec::new();
         for kind in [sys::ASENSOR_TYPE_ACCELEROMETER, sys::ASENSOR_TYPE_GYROSCOPE] {
             let sensor = sys::ASensorManager_getDefaultSensor(manager, kind as i32);
-            if !sensor.is_null() && sys::ASensorEventQueue_registerSensor(queue, sensor, sys::ASensor_getMinDelay(sensor).max(10_000), 0) >= 0 {
-                found += 1;
+            if !sensor.is_null() {
+                sensors.push(sensor);
             }
         }
-        log::info!("motion sensors: {found} of the accelerometer and gyroscope");
-        if found == 0 {
+        log::info!("motion sensors: {} of the accelerometer and gyroscope", sensors.len());
+        if sensors.is_empty() {
+            sys::ASensorManager_destroyEventQueue(manager, queue);
             return;
         }
         let (mut acceleration, mut rotation) = ([0.0, -1.0, 0.0], [0.0; 3]);
+        let (mut enabled, mut have_acceleration, mut have_rotation) = (false, false, false);
         let mut event: sys::ASensorEvent = std::mem::zeroed();
-        loop {
+        while !MOTION_STOP.load(Ordering::Relaxed) {
+            let should_enable = MOTION_ENABLED.load(Ordering::Relaxed);
+            if should_enable != enabled {
+                for sensor in &sensors {
+                    if should_enable {
+                        let period = sys::ASensor_getMinDelay(*sensor).max(10_000);
+                        if sys::ASensorEventQueue_registerSensor(queue, *sensor, period, 0) < 0 {
+                            log::warn!("could not enable an Android motion sensor");
+                            continue;
+                        }
+                    } else {
+                        let _ = sys::ASensorEventQueue_disableSensor(queue, *sensor);
+                    }
+                }
+                enabled = should_enable;
+                if !enabled {
+                    have_acceleration = false;
+                    have_rotation = false;
+                    pad.lock().unwrap().motion = None;
+                }
+            }
             sys::ALooper_pollOnce(100, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
+            if !enabled {
+                continue;
+            }
             let (turned, portrait) = (ROTATION.load(Ordering::Relaxed), PORTRAIT.load(Ordering::Relaxed));
-            let mut changed = false;
             while sys::ASensorEventQueue_getEvents(queue, &mut event, 1) > 0 {
                 let [x, y, z, ..] = event.__bindgen_anon_1.__bindgen_anon_1.data;
                 let axes = input::to_3ds([x, y, z], turned, portrait);
                 if event.type_ == sys::ASENSOR_TYPE_ACCELEROMETER as i32 {
                     // m/s² to g, the reaction to gravity the other way round
                     acceleration = axes.map(|c| c / -sys::ASENSOR_STANDARD_GRAVITY as f32);
-                    changed = true;
+                    have_acceleration = true;
                 } else if event.type_ == sys::ASENSOR_TYPE_GYROSCOPE as i32 {
                     rotation = axes.map(f32::to_degrees);
-                    changed = true;
+                    have_rotation = true;
                 }
             }
-            if changed {
+            if have_acceleration || have_rotation {
+                let acceleration = if have_acceleration { acceleration } else { [0.0, -1.0, 0.0] };
+                let rotation = if have_rotation { rotation } else { [0.0; 3] };
                 pad.lock().unwrap().motion = Some((acceleration, rotation));
             }
         }
+        for sensor in sensors {
+            let _ = sys::ASensorEventQueue_disableSensor(queue, sensor);
+        }
+        sys::ASensorManager_destroyEventQueue(manager, queue);
     }
 }
