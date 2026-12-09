@@ -34,6 +34,10 @@ final class SettingsDefaults {
             case "right_stick": return "C-stick + ZL/ZR";
             case "reverse_tilt_x":
             case "reverse_tilt_y": return "Off";
+            case "camera_enabled":
+            case "microphone_enabled":
+            case "motion_enabled": return "On";
+            case "gyro_sensitivity": return "1.0x (100%)";
             case "touch-controls": return "Auto";
             case "panel-pad": return "Home / Back, or hold Select and Start";
             case "haptics": return "On";

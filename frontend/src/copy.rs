@@ -139,6 +139,22 @@ const ENTRIES: &[(&str, &str)] = &[
         "Touch-cursor mode: hold L2 + right stick to tilt. On reverses up/down.",
     ),
     (
+        "camera_enabled",
+        "Allow this game to use the device camera. Android permission is still required; changing this takes effect after restarting the game.",
+    ),
+    (
+        "microphone_enabled",
+        "Allow this game to use the device microphone. Android permission is still required; changing this takes effect after restarting the game.",
+    ),
+    (
+        "motion_enabled",
+        "Allow this game to use the device accelerometer and gyroscope. Motion input can be changed while playing.",
+    ),
+    (
+        "gyro_sensitivity",
+        "Scale this game's gyroscope rotation input. Choose Default to follow the global Controls setting.",
+    ),
+    (
         "touch_controls",
         "On-screen pad with C-stick, ZL and ZR. Auto hides while a gamepad is used. Edit from pause.",
     ),
@@ -397,7 +413,7 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "controls.section_summary",
-        "C-stick / ZL / ZR, sticks, touch, and how to open pause",
+        "Camera, microphone, motion sensors, sticks, touch, and how to open pause",
     ),
     (
         "system.section_summary",

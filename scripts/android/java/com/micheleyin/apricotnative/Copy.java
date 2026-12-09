@@ -44,6 +44,10 @@ final class Copy {
   "right_stick": "Default C-stick (L2/R2 = ZL/ZR). Touch cursor for bottom-screen pointing; R3 toggles while playing.",
   "reverse_tilt_x": "Touch-cursor mode: hold L2 + right stick to tilt. On reverses left/right. (C-stick mode: L2 is ZL.)",
   "reverse_tilt_y": "Touch-cursor mode: hold L2 + right stick to tilt. On reverses up/down.",
+  "camera_enabled": "Allow this game to use the device camera. Android permission is still required; changing this takes effect after restarting the game.",
+  "microphone_enabled": "Allow this game to use the device microphone. Android permission is still required; changing this takes effect after restarting the game.",
+  "motion_enabled": "Allow this game to use the device accelerometer and gyroscope. Motion input can be changed while playing.",
+  "gyro_sensitivity": "Scale this game's gyroscope rotation input. Choose Default to follow the global Controls setting.",
   "touch_controls": "On-screen pad with C-stick, ZL and ZR. Auto hides while a gamepad is used. Edit from pause.",
   "panel-pad": "How a gamepad opens pause: Back/Home, hold Select+Start, both, or neither.",
   "quick-menu-button": "Extra pad button that opens pause (handy on AYN Thor when Home/Back is awkward).",
@@ -107,7 +111,7 @@ final class Copy {
   "display.section_summary.dual": "Both screens, orientation, and the companion",
   "display.section_summary.single": "Orientation, shape, and sharpness",
   "performance.section_summary": "Frame cap, power, and performance meters",
-  "controls.section_summary": "C-stick / ZL / ZR, sticks, touch, and how to open pause",
+  "controls.section_summary": "Camera, microphone, motion sensors, sticks, touch, and how to open pause",
   "system.section_summary": "Console name and aes_keys for .cia",
   "app.section_summary": "Theme, updates, haptics, motion, pop-ups, Smooth Experience, menu tones, and how the launcher feels",
   "app.theme": "Classic is Orchard Mist. Pick Black, Paper, Contours, Game art, or Custom.",
@@ -128,7 +132,7 @@ final class Copy {
   "popups_time": "How long each pop-up stays before it slides away.",
   "popups_size": "Text size of pop-up cards.",
   "popups_at_once": "How many pop-ups can show together before the rest wait.",
-  "help.shortcuts": "Pause: Back/Menu or Select+Start.\nC-stick: R3 toggles cursor; L2/R2 act as ZL/ZR.\nFN/L3 + L1 swaps screens; R1 enlarges; Select changes D-pad.\nTouch: R2 taps; L2 swaps screens; hold L2 + right stick to tilt.\nQuit from pause › Quit.",
+  "help.shortcuts": "Pause: Back/Menu or Select+Start.\\nC-stick: R3 toggles cursor; L2/R2 act as ZL/ZR.\\nFN/L3 + L1 swaps screens; R1 enlarges; Select changes D-pad.\\nTouch: R2 taps; L2 swaps screens; hold L2 + right stick to tilt.\\nQuit from pause › Quit.",
   "help.ready": "Ready games have built packs; Build needed games still need building. After a build, only the pack remains listed. Free originals in Settings › Library › Free up space.",
   "help.back": "Back/B returns one page. Quit games from pause › Quit.",
   "help.save_report": "Choose where to save the latest diagnostic report.",
@@ -217,6 +221,10 @@ final class Copy {
         map.put("right_stick", "Default C-stick (L2/R2 = ZL/ZR). Touch cursor for bottom-screen pointing; R3 toggles while playing.");
         map.put("reverse_tilt_x", "Touch-cursor mode: hold L2 + right stick to tilt. On reverses left/right. (C-stick mode: L2 is ZL.)");
         map.put("reverse_tilt_y", "Touch-cursor mode: hold L2 + right stick to tilt. On reverses up/down.");
+        map.put("camera_enabled", "Allow this game to use the device camera. Android permission is still required; changing this takes effect after restarting the game.");
+        map.put("microphone_enabled", "Allow this game to use the device microphone. Android permission is still required; changing this takes effect after restarting the game.");
+        map.put("motion_enabled", "Allow this game to use the device accelerometer and gyroscope. Motion input can be changed while playing.");
+        map.put("gyro_sensitivity", "Scale this game's gyroscope rotation input. Choose Default to follow the global Controls setting.");
         map.put("touch_controls", "On-screen pad with C-stick, ZL and ZR. Auto hides while a gamepad is used. Edit from pause.");
         map.put("panel-pad", "How a gamepad opens pause: Back/Home, hold Select+Start, both, or neither.");
         map.put("quick-menu-button", "Extra pad button that opens pause (handy on AYN Thor when Home/Back is awkward).");
@@ -280,7 +288,7 @@ final class Copy {
         map.put("display.section_summary.dual", "Both screens, orientation, and the companion");
         map.put("display.section_summary.single", "Orientation, shape, and sharpness");
         map.put("performance.section_summary", "Frame cap, power, and performance meters");
-        map.put("controls.section_summary", "C-stick / ZL / ZR, sticks, touch, and how to open pause");
+        map.put("controls.section_summary", "Camera, microphone, motion sensors, sticks, touch, and how to open pause");
         map.put("system.section_summary", "Console name and aes_keys for .cia");
         map.put("app.section_summary", "Theme, updates, haptics, motion, pop-ups, Smooth Experience, menu tones, and how the launcher feels");
         map.put("app.theme", "Classic is Orchard Mist. Pick Black, Paper, Contours, Game art, or Custom.");
@@ -301,7 +309,7 @@ final class Copy {
         map.put("popups_time", "How long each pop-up stays before it slides away.");
         map.put("popups_size", "Text size of pop-up cards.");
         map.put("popups_at_once", "How many pop-ups can show together before the rest wait.");
-        map.put("help.shortcuts", "Pause: Back/Menu or Select+Start.\nC-stick: R3 toggles cursor; L2/R2 act as ZL/ZR.\nFN/L3 + L1 swaps screens; R1 enlarges; Select changes D-pad.\nTouch: R2 taps; L2 swaps screens; hold L2 + right stick to tilt.\nQuit from pause › Quit.");
+        map.put("help.shortcuts", "Pause: Back/Menu or Select+Start.\\nC-stick: R3 toggles cursor; L2/R2 act as ZL/ZR.\\nFN/L3 + L1 swaps screens; R1 enlarges; Select changes D-pad.\\nTouch: R2 taps; L2 swaps screens; hold L2 + right stick to tilt.\\nQuit from pause › Quit.");
         map.put("help.ready", "Ready games have built packs; Build needed games still need building. After a build, only the pack remains listed. Free originals in Settings › Library › Free up space.");
         map.put("help.back", "Back/B returns one page. Quit games from pause › Quit.");
         map.put("help.save_report", "Choose where to save the latest diagnostic report.");

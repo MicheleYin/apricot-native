@@ -27,6 +27,10 @@ public final class PageModelsTest {
         serializedSettings.put("right_stick", "CStick");
         serializedSettings.put("reverse_tilt_x", "false");
         serializedSettings.put("reverse_tilt_y", "true");
+        serializedSettings.put("camera_enabled", "true");
+        serializedSettings.put("microphone_enabled", "false");
+        serializedSettings.put("motion_enabled", "true");
+        serializedSettings.put("gyro_sensitivity", "150");
         serializedSettings.put("name", "Player");
         serializedSettings.put("advanced_override", "true");
         serializedSettings.put("advanced:frame_skip", "2");
@@ -65,9 +69,18 @@ public final class PageModelsTest {
                 "Performance exposes GPU backend/driver rows and supported serialized settings");
         check(itemIds(sections, "controls").equals(Arrays.asList(
                 "touch_speed", "cursor", "buttons", "left_stick", "dpad", "right_stick",
-                "reverse_tilt_x", "reverse_tilt_y", "touch-controls", "panel-pad",
+                "reverse_tilt_x", "reverse_tilt_y", "camera_enabled", "microphone_enabled",
+                "motion_enabled", "gyro_sensitivity", "touch-controls", "panel-pad",
                 "quick-menu-button")),
-                "Controls keeps Touch Auto/On/Off, pause chords, and quick-menu button");
+                "Controls exposes media, motion, gyro sensitivity, touch, and pause controls");
+        setting(sections, "controls", "camera_enabled", "true", "true", "false");
+        setting(sections, "controls", "microphone_enabled", "false", "true", "false");
+        setting(sections, "controls", "motion_enabled", "true", "true", "false");
+        setting(sections, "controls", "gyro_sensitivity", "150",
+                "50", "75", "100", "125", "150", "200");
+        check(item(sections, "controls", "gyro_sensitivity").title
+                        .equals("Gyroscope sensitivity"),
+                "Controls names gyro sensitivity explicitly");
         check(itemIds(sections, "library").equals(Arrays.asList(
                 "game-discovery", "rescan-games", "free-up-space",
                 "hidden-games-summary", "manage-hidden-games", "build_precache")),

@@ -24,7 +24,7 @@ import android.util.Log;
 import android.widget.Toast;
 import java.nio.ByteBuffer;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicBooleanArray;
+import java.util.concurrent.atomic.AtomicIntegerArray;
 
 /** Android capture adapters used only while a guest camera or microphone is active. */
 final class HostCapture {
@@ -34,7 +34,7 @@ final class HostCapture {
     private final Activity activity;
     private final HandlerThread cameraThread = new HandlerThread("ApricotCamera");
     private final Handler cameraHandler;
-    private final AtomicBooleanArray cameraRequested = new AtomicBooleanArray(2);
+    private final AtomicIntegerArray cameraRequested = new AtomicIntegerArray(2);
     private final CameraDevice[] cameras = new CameraDevice[2];
     private final CameraCaptureSession[] sessions = new CameraCaptureSession[2];
     private final ImageReader[] imageReaders = new ImageReader[2];
@@ -54,7 +54,7 @@ final class HostCapture {
 
     void setCameraCapture(int port, boolean on) {
         if (port < 0 || port >= cameraRequested.length()) return;
-        cameraRequested.set(port, on);
+        cameraRequested.set(port, on ? 1 : 0);
         if (!on) {
             cameraHandler.post(() -> stopCamera(port));
         } else if (!paused) {
@@ -90,11 +90,11 @@ final class HostCapture {
             cameraPermissionPending = false;
             if (granted && !paused) {
                 for (int port = 0; port < cameraRequested.length(); port++) {
-                    if (cameraRequested.get(port)) startCamera(port);
+                    if (cameraRequested.get(port) != 0) startCamera(port);
                 }
             } else if (!granted) {
                 for (int port = 0; port < cameraRequested.length(); port++) {
-                    if (cameraRequested.get(port)) Game.nativeCameraUnavailable(port);
+                    if (cameraRequested.get(port) != 0) Game.nativeCameraUnavailable(port);
                 }
                 explain(Manifest.permission.CAMERA);
             }
@@ -121,7 +121,7 @@ final class HostCapture {
         paused = false;
         if (microphoneRequested) setMicrophoneCapture(true);
         for (int port = 0; port < cameraRequested.length(); port++) {
-            if (cameraRequested.get(port)) setCameraCapture(port, true);
+            if (cameraRequested.get(port) != 0) setCameraCapture(port, true);
         }
     }
 
@@ -130,7 +130,7 @@ final class HostCapture {
         microphoneRequested = false;
         for (int port = 0; port < cameraRequested.length(); port++) {
             int index = port;
-            cameraRequested.set(index, false);
+            cameraRequested.set(index, 0);
             cameraHandler.post(() -> stopCamera(index));
         }
         stopMicrophone();
@@ -142,9 +142,9 @@ final class HostCapture {
     }
 
     private void startCamera(int port) {
-        if (!cameraRequested.get(port) || paused) return;
+        if (cameraRequested.get(port) == 0 || paused) return;
         cameraHandler.post(() -> {
-            if (!cameraRequested.get(port) || paused || cameras[port] != null) return;
+            if (cameraRequested.get(port) == 0 || paused || cameras[port] != null) return;
             try {
                 CameraManager manager = (CameraManager) activity.getSystemService(Context.CAMERA_SERVICE);
                 String id = cameraId(manager, port);
@@ -165,7 +165,7 @@ final class HostCapture {
                 imageReaders[port] = reader;
                 manager.openCamera(id, new CameraDevice.StateCallback() {
                     @Override public void onOpened(CameraDevice camera) {
-                        if (!cameraRequested.get(port) || paused) {
+                        if (cameraRequested.get(port) == 0 || paused) {
                             camera.close();
                             return;
                         }
@@ -173,7 +173,7 @@ final class HostCapture {
                         try {
                             camera.createCaptureSession(List.of(reader.getSurface()), new CameraCaptureSession.StateCallback() {
                                 @Override public void onConfigured(CameraCaptureSession session) {
-                                    if (!cameraRequested.get(port) || paused) {
+                                    if (cameraRequested.get(port) == 0 || paused) {
                                         session.close();
                                         return;
                                     }

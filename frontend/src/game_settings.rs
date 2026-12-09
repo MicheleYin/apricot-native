@@ -8,6 +8,7 @@ use crate::profile::{self, Profile};
 use crate::settings::{
     self, Advanced, Aspect, Buttons, Cursor, Dpad, GameSettings, Key, Layout, Power, RightStick,
     SecondaryDisplay, Settings, Speed, Stick, Stretch, TouchControls, FRAME_CAPS,
+    GYRO_SENSITIVITY_PERCENT,
 };
 
 #[derive(Clone)]
@@ -23,12 +24,44 @@ fn choice(label: impl Into<String>, value: impl Into<String>) -> Choice {
     }
 }
 
+fn bool_override_choices() -> Vec<Choice> {
+    vec![
+        choice("Default (global)", "default"),
+        choice("Off", "false"),
+        choice("On", "true"),
+    ]
+}
+
+fn sensitivity_label(percent: u16) -> &'static str {
+    match percent {
+        50 => "0.5x",
+        75 => "0.75x",
+        100 => "1.0x",
+        125 => "1.25x",
+        150 => "1.5x",
+        200 => "2.0x",
+        _ => "Custom",
+    }
+}
+
+fn sensitivity_choices() -> Vec<Choice> {
+    std::iter::once(choice("Default (global)", "default"))
+        .chain(
+            GYRO_SENSITIVITY_PERCENT
+                .iter()
+                .map(|&percent| choice(sensitivity_label(percent), percent.to_string())),
+        )
+        .collect()
+}
+
 /// Matches the in-game Advanced menu: only a few advanced flags apply live;
 /// language / region / resolution / the rest need a game restart.
 fn requires_restart(id: &str) -> bool {
     match id {
         "language"
         | "region"
+        | "camera_enabled"
+        | "microphone_enabled"
         | "global:resolution"
         | "advanced-reset"
         | "global:advanced-reset" => true,
@@ -568,6 +601,47 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
             choice("Touch cursor", "Cursor"),
         ],
     ));
+    for (id, label, enabled) in [
+        (
+            "camera_enabled",
+            "Camera",
+            game.camera_enabled.unwrap_or(global.camera_enabled),
+        ),
+        (
+            "microphone_enabled",
+            "Microphone",
+            game.microphone_enabled.unwrap_or(global.microphone_enabled),
+        ),
+        (
+            "motion_enabled",
+            "Motion sensors",
+            game.motion_enabled.unwrap_or(global.motion_enabled),
+        ),
+    ] {
+        rows.push(row(
+            "Controls",
+            id,
+            label,
+            if enabled { "true" } else { "false" },
+            match id {
+                "camera_enabled" => game.camera_enabled.is_none(),
+                "microphone_enabled" => game.microphone_enabled.is_none(),
+                _ => game.motion_enabled.is_none(),
+            },
+            bool_override_choices(),
+        ));
+    }
+    let gyro_sensitivity = game
+        .gyro_sensitivity
+        .unwrap_or(global.gyro_sensitivity);
+    rows.push(row(
+        "Controls",
+        "gyro_sensitivity",
+        "Gyroscope sensitivity",
+        gyro_sensitivity.to_string(),
+        game.gyro_sensitivity.is_none(),
+        sensitivity_choices(),
+    ));
 
     let language_names = [
         "Japanese",
@@ -745,6 +819,48 @@ pub fn set(folder: &Path, internal: &Path, id: &str, value: &str) -> Result<(), 
                     return Err("invalid frame cap".into());
                 }
                 Some(cap)
+            };
+        }
+        "camera_enabled" => {
+            game.camera_enabled = if value == "default" {
+                None
+            } else {
+                Some(value.parse::<bool>().map_err(|_| "invalid camera setting")?)
+            };
+        }
+        "microphone_enabled" => {
+            game.microphone_enabled = if value == "default" {
+                None
+            } else {
+                Some(
+                    value
+                        .parse::<bool>()
+                        .map_err(|_| "invalid microphone setting")?,
+                )
+            };
+        }
+        "motion_enabled" => {
+            game.motion_enabled = if value == "default" {
+                None
+            } else {
+                Some(
+                    value
+                        .parse::<bool>()
+                        .map_err(|_| "invalid motion setting")?,
+                )
+            };
+        }
+        "gyro_sensitivity" => {
+            game.gyro_sensitivity = if value == "default" {
+                None
+            } else {
+                let percent = value
+                    .parse::<u16>()
+                    .map_err(|_| "invalid gyro sensitivity")?;
+                if !GYRO_SENSITIVITY_PERCENT.contains(&percent) {
+                    return Err("invalid gyro sensitivity".into());
+                }
+                Some(percent)
             };
         }
         "language" => {
@@ -984,6 +1100,30 @@ fn set_global(internal: &Path, id: &str, value: &str) -> Result<(), String> {
                 _ => return Err("unknown right_stick".into()),
             };
         }
+        "camera_enabled" => {
+            settings.camera_enabled = value
+                .parse::<bool>()
+                .map_err(|_| "invalid camera setting")?;
+        }
+        "microphone_enabled" => {
+            settings.microphone_enabled = value
+                .parse::<bool>()
+                .map_err(|_| "invalid microphone setting")?;
+        }
+        "motion_enabled" => {
+            settings.motion_enabled = value
+                .parse::<bool>()
+                .map_err(|_| "invalid motion setting")?;
+        }
+        "gyro_sensitivity" => {
+            let percent = value
+                .parse::<u16>()
+                .map_err(|_| "invalid gyro sensitivity")?;
+            if !GYRO_SENSITIVITY_PERCENT.contains(&percent) {
+                return Err("invalid gyro sensitivity".into());
+            }
+            settings.gyro_sensitivity = percent;
+        }
         "stretched" => {
             settings.stretched = match value {
                 "Off" => Stretch::Off,
@@ -1060,7 +1200,13 @@ pub fn reset_category(folder: &Path, category: &str) -> Result<(), String> {
             game.region = None;
             game.options.clear();
         }
-        "controls" => game.buttons.clear(),
+        "controls" => {
+            game.buttons.clear();
+            game.camera_enabled = None;
+            game.microphone_enabled = None;
+            game.motion_enabled = None;
+            game.gyro_sensitivity = None;
+        }
         "advanced" => game.advanced = None,
         _ => return Err(format!("unknown game settings category: {category}")),
     }
@@ -1125,6 +1271,60 @@ mod tests {
         let settings: Settings = settings::load(&fixture.0.join("config/settings.toml"));
         assert_eq!(settings.resolution, 4.0);
         assert!(set(&folder, &fixture.0, "global:resolution", "4.25").is_err());
+        fixture.drop_fixture();
+    }
+
+    #[test]
+    fn media_and_motion_controls_inherit_validate_and_persist() {
+        let fixture = Fixture::new();
+        let folder = fixture.folder();
+        let internal = &fixture.0;
+        set(&folder, internal, "global:camera_enabled", "false").unwrap();
+        set(&folder, internal, "global:microphone_enabled", "true").unwrap();
+        set(&folder, internal, "global:motion_enabled", "false").unwrap();
+        set(&folder, internal, "global:gyro_sensitivity", "150").unwrap();
+        assert!(set(&folder, internal, "global:gyro_sensitivity", "80").is_err());
+
+        let before: Value =
+            serde_json::from_str(&snapshot(&folder, internal).unwrap()).unwrap();
+        let rows = before["rows"].as_array().unwrap();
+        let row = |id: &str| rows.iter().find(|row| row["id"] == id).unwrap();
+        assert_eq!(row("camera_enabled")["value"], "false");
+        assert_eq!(row("camera_enabled")["followsDefault"], true);
+        assert_eq!(row("camera_enabled")["requiresRestart"], true);
+        assert_eq!(row("microphone_enabled")["value"], "true");
+        assert_eq!(row("microphone_enabled")["requiresRestart"], true);
+        assert_eq!(row("motion_enabled")["value"], "false");
+        assert_eq!(row("gyro_sensitivity")["value"], "150");
+        assert_eq!(row("gyro_sensitivity")["followsDefault"], true);
+
+        set(&folder, internal, "camera_enabled", "true").unwrap();
+        set(&folder, internal, "microphone_enabled", "false").unwrap();
+        set(&folder, internal, "motion_enabled", "true").unwrap();
+        set(&folder, internal, "gyro_sensitivity", "75").unwrap();
+        assert!(set(&folder, internal, "gyro_sensitivity", "80").is_err());
+        assert!(set(&folder, internal, "microphone_enabled", "sometimes").is_err());
+
+        let after: Value =
+            serde_json::from_str(&snapshot(&folder, internal).unwrap()).unwrap();
+        let rows = after["rows"].as_array().unwrap();
+        let row = |id: &str| rows.iter().find(|row| row["id"] == id).unwrap();
+        assert_eq!(row("camera_enabled")["value"], "true");
+        assert_eq!(row("camera_enabled")["followsDefault"], false);
+        assert_eq!(row("motion_enabled")["value"], "true");
+        assert_eq!(row("gyro_sensitivity")["value"], "75");
+
+        set(&folder, internal, "camera_enabled", "default").unwrap();
+        set(&folder, internal, "gyro_sensitivity", "default").unwrap();
+        let inherited: Value =
+            serde_json::from_str(&snapshot(&folder, internal).unwrap()).unwrap();
+        let rows = inherited["rows"].as_array().unwrap();
+        let row = |id: &str| rows.iter().find(|row| row["id"] == id).unwrap();
+        assert_eq!(row("camera_enabled")["value"], "false");
+        assert_eq!(row("camera_enabled")["followsDefault"], true);
+        assert_eq!(row("gyro_sensitivity")["value"], "150");
+        assert_eq!(row("gyro_sensitivity")["followsDefault"], true);
+
         fixture.drop_fixture();
     }
 
@@ -1489,6 +1689,10 @@ mod tests {
         game.region = Some(2);
         game.options.insert("example".into(), true);
         game.buttons.insert("A".into(), Key::B);
+        game.camera_enabled = Some(false);
+        game.microphone_enabled = Some(false);
+        game.motion_enabled = Some(false);
+        game.gyro_sensitivity = Some(150);
         game.advanced = Some(Advanced::default());
         std::fs::write(&game_settings, toml::to_string(&game).unwrap()).unwrap();
 
@@ -1514,6 +1718,10 @@ mod tests {
         reset_category(&folder, "controls").unwrap();
         let game: GameSettings = settings::load(&game_settings);
         assert!(game.buttons.is_empty());
+        assert!(game.camera_enabled.is_none());
+        assert!(game.microphone_enabled.is_none());
+        assert!(game.motion_enabled.is_none());
+        assert!(game.gyro_sensitivity.is_none());
         assert!(game.advanced.is_some());
 
         reset_category(&folder, "advanced").unwrap();
