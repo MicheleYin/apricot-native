@@ -18,5 +18,14 @@ pub fn set_android_vulkan_window(
     android_vulkan::set_window(window, width, height)
 }
 
+#[cfg(all(target_os = "android", feature = "android-vulkan"))]
+pub fn set_android_vulkan_companion_window(
+    window: *mut std::ffi::c_void,
+    width: i32,
+    height: i32,
+) -> Result<(), String> {
+    android_vulkan::set_companion_window(window, width, height)
+}
+
 #[cfg(target_os = "macos")]
 pub use macos::run;

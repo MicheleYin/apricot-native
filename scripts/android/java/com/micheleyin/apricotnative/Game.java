@@ -31,8 +31,6 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -124,39 +122,60 @@ public class Game extends NativeActivity {
     }
 
     static boolean usesVulkan(Context context, String gameFolder) {
-        File setting = rendererSetting(context, gameFolder);
-        if (setting == null || !setting.isFile()) return false;
-        try (BufferedReader reader = new BufferedReader(
-                new InputStreamReader(new FileInputStream(setting), StandardCharsets.UTF_8))) {
-            return "vulkan".equals(reader.readLine());
-        } catch (IOException error) {
+        try {
+            String encoded = GameSettingsBridge.snapshot(
+                    gameFolder, context.getFilesDir().getAbsolutePath());
+            JSONObject snapshot = new JSONObject(encoded);
+            JSONArray rows = snapshot.optJSONArray("rows");
+            if (rows == null) return false;
+            for (int i = 0; i < rows.length(); i++) {
+                JSONObject row = rows.optJSONObject(i);
+                if (row == null || !"gpu_backend".equals(row.optString("id"))) continue;
+                migrateLegacyRendererSetting(context, gameFolder, row);
+                return "vulkan".equals(row.optString("value"));
+            }
+        } catch (JSONException | LinkageError | RuntimeException error) {
             Log.w("ApricotNative", "Could not read the graphics backend setting", error);
+            return false;
+        }
+        return false;
+    }
+
+    static boolean setUsesVulkan(Context context, String gameFolder, boolean enabled) {
+        try {
+            boolean saved = GameSettingsBridge.set(gameFolder,
+                    context.getFilesDir().getAbsolutePath(), "gpu_backend",
+                    enabled ? "vulkan" : "gles");
+            if (saved) {
+                File legacy = rendererSetting(context, gameFolder);
+                if (legacy != null && legacy.exists() && !legacy.delete()) {
+                    Log.w("ApricotNative", "Could not remove the migrated graphics backend setting");
+                }
+            }
+            return saved;
+        } catch (LinkageError | RuntimeException error) {
+            Log.e("ApricotNative", "Could not save the graphics backend setting", error);
             return false;
         }
     }
 
-    static boolean setUsesVulkan(Context context, String gameFolder, boolean enabled) {
-        File setting = rendererSetting(context, gameFolder);
-        if (setting == null) return false;
-        File directory = setting.getParentFile();
-        File temporary = new File(directory, setting.getName() + ".tmp");
-        try {
-            if (!directory.isDirectory() && !directory.mkdirs()) {
-                throw new IOException("could not create the renderer settings directory");
+    private static void migrateLegacyRendererSetting(Context context, String gameFolder,
+            JSONObject row) {
+        File legacy = rendererSetting(context, gameFolder);
+        if (legacy == null || !legacy.isFile() || !row.optBoolean("followsDefault")) return;
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(new FileInputStream(legacy), StandardCharsets.UTF_8))) {
+            String value = reader.readLine();
+            if (!"gles".equals(value) && !"vulkan".equals(value)) return;
+            if (GameSettingsBridge.set(gameFolder, context.getFilesDir().getAbsolutePath(),
+                    "gpu_backend", value)) {
+                if (!legacy.delete()) {
+                    Log.w("ApricotNative", "Could not remove the migrated graphics backend setting");
+                }
+                row.put("value", value);
             }
-            try (FileOutputStream output = new FileOutputStream(temporary)) {
-                output.write((enabled ? "vulkan" : "gles").getBytes(StandardCharsets.UTF_8));
-                output.getFD().sync();
-            }
-            Files.move(temporary.toPath(), setting.toPath(),
-                    StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            return true;
-        } catch (IOException error) {
-            Log.e("ApricotNative", "Could not save the graphics backend setting", error);
-            if (temporary.exists() && !temporary.delete()) {
-                Log.w("ApricotNative", "Could not remove a partial graphics backend setting");
-            }
-            return false;
+        } catch (IOException | JSONException | LinkageError | RuntimeException error) {
+            Log.w("ApricotNative", "Could not migrate the graphics backend setting", error);
         }
     }
 

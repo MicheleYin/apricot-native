@@ -19,6 +19,9 @@ fn stretch(settings: &crate::settings::Settings) -> Stretch {
 /// window to show one by itself, the other filling the panel and the one
 /// there the whole of its own size, which the second window fills.
 pub fn shown(settings: &crate::settings::Settings) -> [Option<[i32; 4]>; 2] {
+    #[cfg(all(target_os = "android", feature = "android-vulkan"))]
+    let size = crate::android_vulkan::layout_size().unwrap_or_else(zakuro_gpu::layout_size);
+    #[cfg(not(all(target_os = "android", feature = "android-vulkan")))]
     let size = zakuro_gpu::layout_size();
     // the second window's screens keep the 3DS's shapes
     zakuro_gpu::set_top_crop(if zakuro_gpu::second_window() && !zakuro_gpu::stacked() { 0.0 } else { settings.aspect.crop() });

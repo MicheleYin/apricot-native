@@ -52,6 +52,17 @@ pub(super) fn vk_fail(context: &str) -> impl Fn(vk::Result) -> PresentError + '_
     move |error| PresentError::Backend(format!("{context}: {error}"))
 }
 
+fn swapchain_pre_transform(
+    supported: vk::SurfaceTransformFlagsKHR,
+    current: vk::SurfaceTransformFlagsKHR,
+) -> vk::SurfaceTransformFlagsKHR {
+    if supported.contains(vk::SurfaceTransformFlagsKHR::IDENTITY) {
+        vk::SurfaceTransformFlagsKHR::IDENTITY
+    } else {
+        current
+    }
+}
+
 /// everything that belongs to one emulated screen
 struct Screen {
     width: u32,
@@ -477,6 +488,14 @@ impl VulkanPresenter {
             log::info!("presenting in {} mode, of {}", name(present_mode), all.join(", "));
         }
 
+        let pre_transform =
+            swapchain_pre_transform(capabilities.supported_transforms, capabilities.current_transform);
+        if pre_transform != vk::SurfaceTransformFlagsKHR::IDENTITY {
+            log::warn!(
+                "Vulkan surface does not support identity transform; using 0x{:X}, which may rotate presentation",
+                pre_transform.as_raw()
+            );
+        }
         let old = self.swapchain;
         let info = vk::SwapchainCreateInfoKHR::default()
             .surface(self.surface)
@@ -487,7 +506,7 @@ impl VulkanPresenter {
             .image_array_layers(1)
             .image_usage(vk::ImageUsageFlags::COLOR_ATTACHMENT)
             .image_sharing_mode(vk::SharingMode::EXCLUSIVE)
-            .pre_transform(capabilities.current_transform)
+            .pre_transform(pre_transform)
             .composite_alpha(vk::CompositeAlphaFlagsKHR::OPAQUE)
             .present_mode(present_mode)
             .clipped(true)
@@ -1542,5 +1561,30 @@ impl Screen {
             device.free_memory(self.staging_memory, None);
         }
         let _ = self.staging_size;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn swapchain_uses_identity_when_supported() {
+        let supported =
+            vk::SurfaceTransformFlagsKHR::IDENTITY | vk::SurfaceTransformFlagsKHR::ROTATE_90;
+        assert!(
+            swapchain_pre_transform(supported, vk::SurfaceTransformFlagsKHR::ROTATE_90)
+                == vk::SurfaceTransformFlagsKHR::IDENTITY
+        );
+    }
+
+    #[test]
+    fn swapchain_uses_current_transform_without_identity_support() {
+        assert!(
+            swapchain_pre_transform(
+                vk::SurfaceTransformFlagsKHR::ROTATE_90,
+                vk::SurfaceTransformFlagsKHR::ROTATE_90
+            ) == vk::SurfaceTransformFlagsKHR::ROTATE_90
+        );
     }
 }

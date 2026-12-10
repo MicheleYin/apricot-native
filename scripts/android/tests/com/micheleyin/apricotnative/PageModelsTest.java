@@ -96,7 +96,23 @@ public final class PageModelsTest {
         check(itemIds(sections, "performance").equals(Arrays.asList(
                 "frame_cap", "power", "interpolate_to", "show_performance",
                 "show_building", "show_saving")),
-                "Performance exposes GPU backend/driver rows and supported serialized settings");
+                "non-Vulkan builds hide renderer and custom-driver settings");
+        PageModels.DeviceValues vulkanValues = new PageModels.DeviceValues(
+                "auto", "Original", "1.0", "true", "bottom", "main", "auto",
+                "No packs folder", "No game data measured yet", "Packs folder", false,
+                serializedSettings);
+        vulkanValues.vulkanAvailable = true;
+        vulkanValues.gpuDriverChoices = Arrays.asList(
+                new PageModels.Choice("System driver", "system"),
+                new PageModels.Choice("Turnip", "turnip"));
+        List<PageModels.Section> vulkanSections = PageModels.deviceSettings(vulkanValues);
+        check(itemIds(vulkanSections, "performance").equals(Arrays.asList(
+                "gpu_backend", "gpu_driver", "import-gpu-driver", "remove-gpu-driver",
+                "frame_cap", "power", "interpolate_to", "show_performance",
+                "show_building", "show_saving")),
+                "Vulkan builds expose backend selection and custom-driver management");
+        check("gpu_driver".equals(item(vulkanSections, "performance", "gpu_driver").id),
+                "Vulkan driver selection is a first-class Performance setting");
         check(itemIds(sections, "controls").equals(Arrays.asList(
                 "input", "touch_speed", "cursor", "reverse_tilt_x", "reverse_tilt_y",
                 "camera_enabled", "microphone_enabled", "motion_enabled", "gyro_sensitivity",

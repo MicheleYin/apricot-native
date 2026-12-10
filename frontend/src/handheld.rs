@@ -1158,7 +1158,15 @@ pub fn run_with_media(
                 shown_overlays.push(controls.clone());
             }
             #[cfg(all(target_os = "android", feature = "android-vulkan"))]
-            if let Err(error) = android_vulkan::present(&mut system, areas, pointer, settings.smooth, &shown_overlays) {
+            if let Err(error) = android_vulkan::present(
+                &mut system,
+                areas,
+                pointer,
+                settings.smooth,
+                zakuro_gpu::second_window() && !zakuro_gpu::stacked(),
+                settings.swapped,
+                &shown_overlays,
+            ) {
                 log::warn!("{error}");
             }
             #[cfg(not(all(target_os = "android", feature = "android-vulkan")))]

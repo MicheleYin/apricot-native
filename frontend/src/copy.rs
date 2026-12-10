@@ -41,6 +41,14 @@ const ENTRIES: &[(&str, &str)] = &[
         "Filters pixels when scaling to the panel. Off keeps sharp (sometimes uneven) pixels.",
     ),
     (
+        "gpu_backend",
+        "Choose OpenGL ES or Vulkan for games that support it. This takes effect the next time a game starts; Automatic uses OpenGL ES unless a game overrides it.",
+    ),
+    (
+        "gpu_driver",
+        "Choose Android's system Vulkan driver or an imported Turnip/Mesa ZIP. Driver changes apply the next time a Vulkan game starts.",
+    ),
+    (
         "interpolate_to",
         "Fills in pictures halfway between a game's, up to 30 or 60 a second.",
     ),

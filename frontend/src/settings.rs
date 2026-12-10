@@ -191,6 +191,36 @@ pub enum Rotation {
     Off,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum GpuBackend {
+    #[serde(rename = "auto")]
+    #[default]
+    Auto,
+    #[serde(rename = "gles")]
+    OpenGlEs,
+    #[serde(rename = "vulkan")]
+    Vulkan,
+}
+
+impl GpuBackend {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            GpuBackend::Auto => "auto",
+            GpuBackend::OpenGlEs => "gles",
+            GpuBackend::Vulkan => "vulkan",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "auto" => Some(GpuBackend::Auto),
+            "gles" => Some(GpuBackend::OpenGlEs),
+            "vulkan" => Some(GpuBackend::Vulkan),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -198,6 +228,9 @@ pub struct Settings {
     /// the bottom screen in the top one's place.
     pub swapped: bool,
     pub smooth: bool,
+    /// the graphics renderer used at the next game start.
+    #[serde(default)]
+    pub gpu_backend: GpuBackend,
     /// with a screen on each display, which of them fill their displays
     /// rather than keep their shape with bars.
     pub stretched: Stretch,
@@ -287,6 +320,7 @@ impl Default for Settings {
             layout: Layout::BigTop,
             swapped: false,
             smooth: true,
+            gpu_backend: GpuBackend::Auto,
             stretched: Stretch::Off,
             secondary_display: SecondaryDisplay::Bottom,
             aspect: Aspect::Original,
@@ -418,6 +452,8 @@ pub struct GameSettings {
     pub aspect: Option<Aspect>,
     pub resolution: Option<f32>,
     pub smooth: Option<bool>,
+    /// optional per-game graphics renderer; none follows the global setting.
+    pub gpu_backend: Option<GpuBackend>,
     pub interpolate_to: Option<u32>,
     pub show_performance: Option<bool>,
     pub show_building: Option<bool>,
@@ -474,6 +510,7 @@ impl Default for GameSettings {
             aspect: None,
             resolution: None,
             smooth: None,
+            gpu_backend: None,
             interpolate_to: None,
             show_performance: None,
             show_building: None,

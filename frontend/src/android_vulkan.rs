@@ -37,10 +37,16 @@ impl HasWindowHandle for AndroidWindow {
 }
 
 #[derive(Default)]
-struct PresenterState {
+struct Surface {
     window: Option<usize>,
     size: (u32, u32),
     presenter: Option<SharedPresenter>,
+}
+
+#[derive(Default)]
+struct PresenterState {
+    primary: Surface,
+    companion: Surface,
 }
 
 static PRESENTER: OnceLock<Mutex<PresenterState>> = OnceLock::new();
@@ -53,10 +59,30 @@ pub fn set_window(window: *mut c_void, width: i32, height: i32) -> Result<(), St
     let mut state = presenter_state()
         .lock()
         .map_err(|_| "Android Vulkan presenter lock is poisoned".to_owned())?;
+    set_surface(&mut state.primary, window, width, height)
+}
+
+pub fn set_companion_window(
+    window: *mut c_void,
+    width: i32,
+    height: i32,
+) -> Result<(), String> {
+    let mut state = presenter_state()
+        .lock()
+        .map_err(|_| "Android Vulkan presenter lock is poisoned".to_owned())?;
+    set_surface(&mut state.companion, window, width, height)
+}
+
+fn set_surface(
+    surface: &mut Surface,
+    window: *mut c_void,
+    width: i32,
+    height: i32,
+) -> Result<(), String> {
     if window.is_null() {
-        state.presenter = None;
-        state.window = None;
-        state.size = (0, 0);
+        surface.presenter = None;
+        surface.window = None;
+        surface.size = (0, 0);
         return Ok(());
     }
 
@@ -68,12 +94,12 @@ pub fn set_window(window: *mut c_void, width: i32, height: i32) -> Result<(), St
         return Err("Android Vulkan surface has an empty size".into());
     }
 
-    if state.window == Some(window as usize) {
-        if state.size != size {
-            if let Some(presenter) = &mut state.presenter {
+    if surface.window == Some(window as usize) {
+        if surface.size != size {
+            if let Some(presenter) = &mut surface.presenter {
                 presenter.0.resize(size.0, size.1);
             }
-            state.size = size;
+            surface.size = size;
         }
         return Ok(());
     }
@@ -82,10 +108,17 @@ pub fn set_window(window: *mut c_void, width: i32, height: i32) -> Result<(), St
     let mut presenter = VulkanPresenter::new(&native, size).map_err(|error| error.to_string())?;
     presenter.set_layout(ScreenLayout::Stacked);
     presenter.set_scaling(ScreenFilter::Pixels, false);
-    state.presenter = Some(SharedPresenter(presenter));
-    state.window = Some(window as usize);
-    state.size = size;
+    surface.presenter = Some(SharedPresenter(presenter));
+    surface.window = Some(window as usize);
+    surface.size = size;
     Ok(())
+}
+
+pub fn layout_size() -> Option<(u32, u32)> {
+    presenter_state()
+        .lock()
+        .ok()
+        .and_then(|state| (state.primary.size != (0, 0)).then_some(state.primary.size))
 }
 
 pub fn present(
@@ -93,55 +126,74 @@ pub fn present(
     areas: [Option<[i32; 4]>; 2],
     _cursor: Option<(i32, i32)>,
     smooth: bool,
+    dual_screen: bool,
+    companion_shows_top: bool,
     overlays: &[std::sync::Arc<zakuro_gpu::Overlay>],
 ) -> Result<(), String> {
     let (top, top_width, top_height) = system.read_screen_scaled(zakuro_common::Screen::Top);
     let (bottom, bottom_width, bottom_height) = system.read_screen_scaled(zakuro_common::Screen::Bottom);
-    let overlay = convert_overlays(overlays);
     let mut state = presenter_state()
         .lock()
         .map_err(|_| "Android Vulkan presenter lock is poisoned".to_owned())?;
-    let presenter = state
+    let dual_screen = dual_screen && state.companion.presenter.is_some();
+    let primary_size = state.primary.size;
+    let companion_size = state.companion.size;
+    let primary = state
+        .primary
         .presenter
         .as_mut()
         .ok_or_else(|| "Android Vulkan presenter has no active surface".to_owned())?;
     let (layout, reverse) = presentation_layout(areas);
-    presenter.0.set_layout(layout);
-    presenter.0.set_scaling(
-        if smooth {
-            ScreenFilter::Smooth
-        } else {
-            ScreenFilter::Pixels
-        },
-        false,
-    );
     let started = Instant::now();
-    let (first, first_width, first_height, second, second_width, second_height) = if reverse {
+    let filter = if smooth { ScreenFilter::Smooth } else { ScreenFilter::Pixels };
+    let (first, first_width, first_height, second, second_width, second_height) =
+        if reverse && !dual_screen {
         (&bottom, bottom_width, bottom_height, &top, top_width, top_height)
     } else {
         (&top, top_width, top_height, &bottom, bottom_width, bottom_height)
     };
-    let result = presenter.0.present(
-        ScreenImage {
-            width: first_width,
-            height: first_height,
-            pixels: first.as_slice(),
-            gpu: None,
-        },
-        ScreenImage {
-            width: second_width,
-            height: second_height,
-            pixels: second.as_slice(),
-            gpu: None,
-        },
-        ScreenImage {
-            width: 0,
-            height: 0,
-            pixels: &[],
-            gpu: None,
-        },
+    let (primary_layout, primary_bottom) = if dual_screen {
+        (
+            if companion_shows_top { ScreenLayout::BottomOnly } else { ScreenLayout::TopOnly },
+            companion_shows_top,
+        )
+    } else {
+        (layout, false)
+    };
+    primary.0.set_layout(primary_layout);
+    primary.0.set_scaling(filter, false);
+    let overlay = convert_overlays(
+        overlays,
+        primary_bottom,
+        dual_screen,
+        false,
+        primary_size,
+    );
+    let result = primary.0.present(
+        ScreenImage { width: first_width, height: first_height, pixels: first.as_slice(), gpu: None },
+        ScreenImage { width: second_width, height: second_height, pixels: second.as_slice(), gpu: None },
+        ScreenImage { width: 0, height: 0, pixels: &[], gpu: None },
         &overlay,
     );
+    if dual_screen {
+        let companion = state.companion.presenter.as_mut().expect("checked above");
+        let companion_bottom = !companion_shows_top;
+        companion.0.set_layout(if companion_bottom { ScreenLayout::BottomOnly } else { ScreenLayout::TopOnly });
+        companion.0.set_scaling(filter, false);
+        let overlay = convert_overlays(
+            overlays,
+            companion_bottom,
+            true,
+            true,
+            companion_size,
+        );
+        companion.0.present(
+            ScreenImage { width: first_width, height: first_height, pixels: first.as_slice(), gpu: None },
+            ScreenImage { width: second_width, height: second_height, pixels: second.as_slice(), gpu: None },
+            ScreenImage { width: 0, height: 0, pixels: &[], gpu: None },
+            &overlay,
+        ).map_err(|error| format!("Android Vulkan companion presentation failed: {error}"))?;
+    }
     if started.elapsed().as_millis() > 100 {
         log::debug!("Android Vulkan presentation took {:.1} ms", started.elapsed().as_secs_f64() * 1000.0);
     }
@@ -170,9 +222,20 @@ fn presentation_layout(areas: [Option<[i32; 4]>; 2]) -> (ScreenLayout, bool) {
     }
 }
 
-fn convert_overlays(overlays: &[std::sync::Arc<zakuro_gpu::Overlay>]) -> Overlay {
+fn convert_overlays(
+    overlays: &[std::sync::Arc<zakuro_gpu::Overlay>],
+    show_bottom: bool,
+    dual_screen: bool,
+    companion: bool,
+    (width, height): (u32, u32),
+) -> Overlay {
     let mut converted = Overlay::default();
     for source in overlays {
+        if dual_screen
+            && ((companion && source.whole) || (!source.whole && source.bottom != show_bottom))
+        {
+            continue;
+        }
         converted
             .textures
             .extend(source.textures.iter().map(|texture| OverlayTexture {
@@ -182,19 +245,41 @@ fn convert_overlays(overlays: &[std::sync::Arc<zakuro_gpu::Overlay>]) -> Overlay
                 pixels: texture.pixels.clone(),
                 linear: texture.linear,
             }));
-        converted.meshes.extend(source.meshes.iter().map(|mesh| OverlayMesh {
-            texture: mesh.texture,
-            clip: mesh.clip,
-            vertices: mesh
-                .vertices
-                .iter()
-                .map(|vertex| OverlayVertex {
-                    position: vertex.position,
-                    uv: vertex.uv,
-                    color: vertex.color,
-                })
-                .collect(),
-            indices: mesh.indices.clone(),
+        let scale = (width as f32 / 640.0).min(height as f32 / 480.0);
+        let offset = [
+            (width as f32 - 640.0 * scale) / 2.0,
+            (height as f32 - 480.0 * scale) / 2.0,
+        ];
+        converted.meshes.extend(source.meshes.iter().map(|mesh| {
+            let [left, top, right, bottom] = mesh.clip;
+            let point = |x: u32, y: u32| [
+                (x as f32 * scale + offset[0]).round() as u32,
+                (y as f32 * scale + offset[1]).round() as u32,
+            ];
+            let clip_left_top = point(left, top);
+            let clip_right_bottom = point(right, bottom);
+            OverlayMesh {
+                texture: mesh.texture,
+                clip: [
+                    clip_left_top[0].min(width),
+                    clip_left_top[1].min(height),
+                    clip_right_bottom[0].min(width),
+                    clip_right_bottom[1].min(height),
+                ],
+                vertices: mesh
+                    .vertices
+                    .iter()
+                    .map(|vertex| OverlayVertex {
+                        position: [
+                            vertex.position[0] * scale + offset[0],
+                            vertex.position[1] * scale + offset[1],
+                        ],
+                        uv: vertex.uv,
+                        color: vertex.color,
+                    })
+                    .collect(),
+                indices: mesh.indices.clone(),
+            }
         }));
         converted.free.extend_from_slice(&source.free);
     }

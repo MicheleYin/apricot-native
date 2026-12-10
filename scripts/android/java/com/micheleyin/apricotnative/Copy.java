@@ -20,6 +20,8 @@ final class Copy {
   "stretched": "With a screen on each display: letterbox to keep shape, or stretch one/both panels to fill (no bars, out of shape).",
   "resolution": "How sharp the 3D is drawn, times the 3DS's own. Higher takes more GPU. Restart after changing.",
   "smooth": "Filters pixels when scaling to the panel. Off keeps sharp (sometimes uneven) pixels.",
+  "gpu_backend": "Choose OpenGL ES or Vulkan for games that support it. This takes effect the next time a game starts; Automatic uses OpenGL ES unless a game overrides it.",
+  "gpu_driver": "Choose Android's system Vulkan driver or an imported Turnip/Mesa ZIP. Driver changes apply the next time a Vulkan game starts.",
   "interpolate_to": "Fills in pictures halfway between a game's, up to 30 or 60 a second.",
   "orientation": "How games are held. Auto turns with the device.",
   "screens": "Off keeps both screens on the main panel (layouts apply). Bottom or Top sends that screen to the companion display.",
@@ -198,6 +200,8 @@ final class Copy {
         map.put("stretched", "With a screen on each display: letterbox to keep shape, or stretch one/both panels to fill (no bars, out of shape).");
         map.put("resolution", "How sharp the 3D is drawn, times the 3DS's own. Higher takes more GPU. Restart after changing.");
         map.put("smooth", "Filters pixels when scaling to the panel. Off keeps sharp (sometimes uneven) pixels.");
+        map.put("gpu_backend", "Choose OpenGL ES or Vulkan for games that support it. This takes effect the next time a game starts; Automatic uses OpenGL ES unless a game overrides it.");
+        map.put("gpu_driver", "Choose Android's system Vulkan driver or an imported Turnip/Mesa ZIP. Driver changes apply the next time a Vulkan game starts.");
         map.put("interpolate_to", "Fills in pictures halfway between a game's, up to 30 or 60 a second.");
         map.put("orientation", "How games are held. Auto turns with the device.");
         map.put("screens", "Off keeps both screens on the main panel (layouts apply). Bottom or Top sends that screen to the companion display.");

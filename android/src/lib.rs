@@ -336,6 +336,11 @@ fn android_main(app: AndroidApp) {
         // started without a game, from a shortcut to this activity
         _ => std::process::exit(2),
     };
+    match activity_extra(&app, "gpu_driver") {
+        Ok(Some(path)) if path != "system" => std::env::set_var("ZAKURO_VK_DRIVER", path),
+        Ok(_) => std::env::remove_var("ZAKURO_VK_DRIVER"),
+        Err(error) => log::warn!("could not read the selected Vulkan driver: {error}"),
+    }
     let data = folder.join("data");
     let save = activity_extra(&app, "save").ok().flatten().map(PathBuf::from);
     let shader_data = activity_extra(&app, "shader_data").ok().flatten().map(PathBuf::from);
@@ -1004,25 +1009,56 @@ extern "system" fn surface_ready(env: JNIEnv, _class: JClass, surface: JObject) 
     if window.is_null() {
         return;
     }
+    let (width, height) = unsafe {
+        (
+            android_activity::ndk_sys::ANativeWindow_getWidth(window),
+            android_activity::ndk_sys::ANativeWindow_getHeight(window),
+        )
+    };
     let old = SECOND.swap(window.cast(), Ordering::AcqRel);
     if old == window.cast() {
-        // the same window again, a size or format change the renderer finds itself
+        #[cfg(feature = "android-vulkan")]
+        if let Err(error) = pocket_native::set_android_vulkan_companion_window(
+            window.cast(),
+            width,
+            height,
+        ) {
+            log::warn!("could not resize the Vulkan companion surface: {error}");
+        }
         // SAFETY: the reference fromSurface added
         unsafe { android_activity::ndk_sys::ANativeWindow_release(window) };
         return;
     }
     if !old.is_null() {
         zakuro_gpu::set_second_window(std::ptr::null_mut());
+        #[cfg(feature = "android-vulkan")]
+        if let Err(error) =
+            pocket_native::set_android_vulkan_companion_window(std::ptr::null_mut(), 0, 0)
+        {
+            log::warn!("could not release the Vulkan companion surface: {error}");
+        }
         // SAFETY: the window acquired for it before, which the renderer let go
         unsafe { android_activity::ndk_sys::ANativeWindow_release(old.cast()) };
     }
     zakuro_gpu::set_second_window(window.cast());
+    #[cfg(feature = "android-vulkan")]
+    if let Err(error) =
+        pocket_native::set_android_vulkan_companion_window(window.cast(), width, height)
+    {
+        log::warn!("could not create the Vulkan companion presenter: {error}");
+    }
 }
 
 /// SecondScreen's surface going away: the renderer lets go of it first.
 extern "system" fn surface_gone(_env: JNIEnv, _class: JClass) {
     let old = SECOND.swap(std::ptr::null_mut(), Ordering::AcqRel);
     zakuro_gpu::set_second_window(std::ptr::null_mut());
+    #[cfg(feature = "android-vulkan")]
+    if let Err(error) =
+        pocket_native::set_android_vulkan_companion_window(std::ptr::null_mut(), 0, 0)
+    {
+        log::warn!("could not release the Vulkan companion surface: {error}");
+    }
     if !old.is_null() {
         // SAFETY: as in surface_ready
         unsafe { android_activity::ndk_sys::ANativeWindow_release(old.cast()) };
