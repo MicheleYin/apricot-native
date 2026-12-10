@@ -309,9 +309,37 @@ final class PauseMenu {
         LinearLayout page = PocketUi.page(activity);
         TextView statusValue = null;
         View removeAction = null;
+        boolean hasCatalogEntries = false;
+        String catalogNotice = null;
+        if (folder == null) {
+            catalogNotice = "Could not identify this game's title ID, so compatible Amiibo "
+                    + "cannot be listed.";
+        } else {
+            try {
+                Amiibo3dsDb database = amiiboDatabase(activity);
+                hasCatalogEntries = !database.fitting(folder.getName()).isEmpty();
+                if (!hasCatalogEntries) {
+                    String status = database.usedBy(folder.getName())
+                            ? "No compatible Amiibo are listed for this game."
+                            : "This game is not listed as Amiibo-compatible.";
+                    catalogNotice = status + " There is nothing to select from the library. "
+                            + "You can still load a dump or try physical NFC if this game "
+                            + "supports it.";
+                }
+            } catch (IOException | RuntimeException error) {
+                android.util.Log.e("ApricotNative", "Could not check Amiibo compatibility", error);
+                catalogNotice = "Could not check this game's Amiibo compatibility. Library "
+                        + "selection is unavailable; you can still load a dump or try physical "
+                        + "NFC.";
+            }
+        }
         if (!activity.amiiboEnabled()) {
             page.addView(PocketUi.small(activity,
                     "Amiibo support is off. Enable it in Game settings and restart this title."));
+            if (catalogNotice != null) {
+                page.addView(PocketUi.small(activity, catalogNotice),
+                        PocketUi.gapTop(activity, PocketUi.SPACE_2));
+            }
             if (folder != null) {
                 page.addView(menuRow(activity, "settings", "Game settings", true, view -> {
                     MenuFeel.select(view);
@@ -322,7 +350,11 @@ final class PauseMenu {
             showUsedAmiiboRows(activity, page, folder, action, done);
         } else {
             page.addView(PocketUi.small(activity,
-                    "Choose from the library or load a .bin dump. Your active Amiibo appears below."));
+                    "Load a .bin dump or use physical NFC. Your active Amiibo appears below."));
+            if (catalogNotice != null) {
+                page.addView(PocketUi.small(activity, catalogNotice),
+                        PocketUi.gapTop(activity, PocketUi.SPACE_2));
+            }
             LinearLayout statusCard = PocketUi.listCard(activity);
             PocketUi.Setting status = menuRow(activity, "game", "Currently loaded", false, null);
             status.value("None loaded");
@@ -334,13 +366,15 @@ final class PauseMenu {
 
             showUsedAmiiboRows(activity, page, folder, action, done);
 
-            page.addView(PocketUi.small(activity, "Compatible with this game"),
+            page.addView(PocketUi.small(activity, "Amiibo options"),
                     PocketUi.gapTop(activity, PocketUi.SPACE_3));
             LinearLayout options = PocketUi.listCard(activity);
-            options.addView(menuRow(activity, "game", "Choose from Amiibo library", false, view -> {
-                MenuFeel.select(view);
-                showAmiiboCatalog(activity, folder);
-            }).view);
+            if (hasCatalogEntries) {
+                options.addView(menuRow(activity, "game", "Choose from Amiibo library", false, view -> {
+                    MenuFeel.select(view);
+                    showAmiiboCatalog(activity, folder);
+                }).view);
+            }
             options.addView(menuRow(activity, "settings", "Load Amiibo dump (.bin)", false, view -> {
                 MenuFeel.select(view);
                 activity.pickAmiiboFile();
@@ -1173,8 +1207,9 @@ final class PauseMenu {
     }
 
     private static void trackChildDialog(AlertDialog dialog, AlertDialog parent) {
+        ListView choices = dialog.getListView();
         configureDialogWindow(dialog, dialog.getWindow() == null
-                ? null : dialog.getWindow().getDecorView(), null, false);
+                ? null : dialog.getWindow().getDecorView(), choices, false);
         dialog.setOnDismissListener(ignored -> {
             if (openDialog == dialog) openDialog = parent;
         });
