@@ -21,9 +21,9 @@ use zakuro_common::memory_map::*;
 use zakuro_common::ConsoleModel;
 use zakuro_cpu::{Cpu, Exit};
 use zakuro_fs::Title;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", all(target_os = "android", feature = "android-vulkan")))]
 pub(crate) use zakuro_gpu_standard as runtime_gpu;
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", all(target_os = "android", feature = "android-vulkan"))))]
 pub(crate) use zakuro_gpu as runtime_gpu;
 use runtime_gpu::{Gpu, GpuMemory, Renderer, SoftwareRenderer};
 
@@ -152,7 +152,7 @@ pub struct System {
     /// the panel's layout, cursor, blanking, filtering and overlay at the
     /// last presentation, and the presentations since one was made whether
     /// anything changed or not.
-    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    #[cfg_attr(any(target_os = "macos", all(target_os = "android", feature = "android-vulkan")), allow(dead_code))]
     panel: (Option<([Option<[i32; 4]>; 2], Option<(i32, i32)>, bool, bool, usize)>, u32),
     /// the buffers the screens were given last, as virtual addresses.
     screen_buffers: Vec<u32>,
@@ -1044,7 +1044,7 @@ impl System {
 
     /// lets the GPU's threads finish, for the process to end.
     pub fn stop_gpu(&mut self) {
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(not(any(target_os = "macos", all(target_os = "android", feature = "android-vulkan"))))]
         self.gpu_work(&[], |gpu, _, _| gpu.stop_hardware());
         self.wait_gpu();
     }
@@ -1090,32 +1090,32 @@ impl System {
     /// it will not be shown and the title makes a picture every frame, never
     /// more than most of the title's pictures in a row.
     pub fn skip_frames(&mut self, behind: bool, unshown: bool, most: u32) {
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(not(any(target_os = "macos", all(target_os = "android", feature = "android-vulkan"))))]
         self.gpu_work(&[], move |gpu, _, _| gpu.next_frame(behind, unshown, most));
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", all(target_os = "android", feature = "android-vulkan")))]
         let _ = (behind, unshown, most);
     }
 
     /// draws the bottom screen with every picture while it changes, rather
     /// than every other one.
     pub fn set_bottom_full_rate(&mut self, full: bool) {
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(not(any(target_os = "macos", all(target_os = "android", feature = "android-vulkan"))))]
         self.gpu_work(&[], move |gpu, _, _| gpu.bottom_full_rate = full);
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", all(target_os = "android", feature = "android-vulkan")))]
         let _ = full;
     }
 
     pub fn set_skip_bottom(&mut self, skip: bool) {
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(not(any(target_os = "macos", all(target_os = "android", feature = "android-vulkan"))))]
         self.gpu_work(&[], move |gpu, _, _| gpu.skip_bottom = skip);
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", all(target_os = "android", feature = "android-vulkan")))]
         let _ = skip;
     }
 
     pub fn set_skip_right_eye(&mut self, skip: bool) {
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(not(any(target_os = "macos", all(target_os = "android", feature = "android-vulkan"))))]
         self.gpu_work(&[], move |gpu, _, _| gpu.skip_right_eye = skip);
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", all(target_os = "android", feature = "android-vulkan")))]
         let _ = skip;
     }
 
@@ -1129,27 +1129,27 @@ impl System {
     /// how many pictures the title finished for the top screen.
     pub fn top_pictures(&mut self) -> u64 {
         self.wait_gpu();
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", all(target_os = "android", feature = "android-vulkan")))]
         return self.gpu.transfers;
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(not(any(target_os = "macos", all(target_os = "android", feature = "android-vulkan"))))]
         self.gpu.top_pictures
     }
 
     /// how many bottom screen pictures were drawn.
     pub fn bottom_pictures(&mut self) -> u64 {
         self.wait_gpu();
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", all(target_os = "android", feature = "android-vulkan")))]
         return self.gpu.transfers;
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(not(any(target_os = "macos", all(target_os = "android", feature = "android-vulkan"))))]
         self.gpu.bottom_pictures
     }
 
     /// how many times the panel showed the screens.
     pub fn shown(&mut self) -> u64 {
         self.wait_gpu();
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", all(target_os = "android", feature = "android-vulkan")))]
         return 0;
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(not(any(target_os = "macos", all(target_os = "android", feature = "android-vulkan"))))]
         self.gpu.shown
     }
 
@@ -1205,9 +1205,9 @@ impl System {
             linear_base,
             memory: &mut self.memory,
         };
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(not(any(target_os = "macos", all(target_os = "android", feature = "android-vulkan"))))]
         self.gpu.sync_memory_for(&mut guest, addr, len, from);
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", all(target_os = "android", feature = "android-vulkan")))]
         self.gpu.sync_memory(&mut guest, addr, len);
     }
 
@@ -1218,9 +1218,9 @@ impl System {
         self.wait_gpu();
         let linear_base = self.kernel.linear_base;
         let mut guest = GuestMemory { linear_base, memory: &mut self.memory };
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(not(any(target_os = "macos", all(target_os = "android", feature = "android-vulkan"))))]
         self.gpu.before_overwrite(&mut guest, addr, len);
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", all(target_os = "android", feature = "android-vulkan")))]
         self.gpu.sync_memory(&mut guest, addr, len);
     }
 
@@ -1233,7 +1233,7 @@ impl System {
         self.memory.read_bytes(source, &mut data);
         self.memory.write_bytes(dest, &data);
         // a title may copy its picture into a screen's buffer this way
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(not(any(target_os = "macos", all(target_os = "android", feature = "android-vulkan"))))]
         {
             self.gpu.pictures += 1;
         }
@@ -1349,7 +1349,7 @@ impl System {
     /// for a screen left off, the overlays over them and the top screen
     /// filtered when smooth. the GPU thread shows them once it drew them,
     /// the title going on with the next frame meanwhile.
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", all(target_os = "android", feature = "android-vulkan"))))]
     pub fn present_panel(&mut self, areas: [Option<[i32; 4]>; 2], cursor: Option<(i32, i32)>, overlays: Vec<std::sync::Arc<runtime_gpu::Overlay>>, smooth: bool, interpolate: bool) {
         let black = self.lcd_force_black;
         // the screens go up again when a picture reached one, the buffers
@@ -1403,6 +1403,17 @@ impl System {
 
     #[cfg(target_os = "macos")]
     pub fn present_panel(&mut self, _: [Option<[i32; 4]>; 2], _: Option<(i32, i32)>, _: Vec<std::sync::Arc<runtime_gpu::Overlay>>, _: bool, _: bool) {}
+
+    #[cfg(all(target_os = "android", feature = "android-vulkan"))]
+    pub fn present_panel(
+        &mut self,
+        _: [Option<[i32; 4]>; 2],
+        _: Option<(i32, i32)>,
+        _: Vec<std::sync::Arc<zakuro_gpu::Overlay>>,
+        _: bool,
+        _: bool,
+    ) {
+    }
 
     /// reads one screen into a straight RGBA8 buffer for presentation.
     pub fn read_screen(&mut self, screen: zakuro_common::Screen) -> Vec<u8> {
@@ -1597,9 +1608,9 @@ fn screen_pixels(gpu: &mut Gpu, guest: &mut GuestMemory, screen: zakuro_common::
 
     let base = guest.translate(address);
     let source_len = (stride * width) as usize;
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", all(target_os = "android", feature = "android-vulkan"))))]
     gpu.sync_memory_for(guest, base, source_len as u32, "sync to show a screen");
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", all(target_os = "android", feature = "android-vulkan")))]
     gpu.sync_memory(guest, base, source_len as u32);
     let mut source = vec![0u8; source_len];
     guest.read(base, &mut source);
@@ -1691,7 +1702,7 @@ struct GpuQueue {
     pending: Arc<AtomicUsize>,
     done: Arc<std::sync::Mutex<Vec<services::gsp::InterruptId>>>,
     finished: Arc<AtomicUsize>,
-    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    #[cfg_attr(any(target_os = "macos", all(target_os = "android", feature = "android-vulkan")), allow(dead_code))]
     presents: Arc<AtomicUsize>,
     waiter: Arc<Waiter>,
 }

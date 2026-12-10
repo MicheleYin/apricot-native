@@ -4,6 +4,9 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+android-vulkan = ["dep:zakuro-gpu-standard"]
+
 [dependencies]
 symphonia-codec-aac = "0.6"
 symphonia-core = "0.6"
@@ -25,6 +28,9 @@ zakuro-gpu = { workspace = true, features = ["gles"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 zakuro-gpu-standard = { workspace = true, features = ["vulkan"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+zakuro-gpu-standard = { workspace = true, features = ["vulkan"], optional = true }
 
 [dev-dependencies]
 libloading = "0.8"

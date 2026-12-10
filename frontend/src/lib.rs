@@ -3,8 +3,20 @@
 #[cfg(not(target_os = "macos"))]
 include!("handheld.rs");
 
+#[cfg(all(target_os = "android", feature = "android-vulkan"))]
+mod android_vulkan;
+
 #[cfg(target_os = "macos")]
 mod macos;
+
+#[cfg(all(target_os = "android", feature = "android-vulkan"))]
+pub fn set_android_vulkan_window(
+    window: *mut std::ffi::c_void,
+    width: i32,
+    height: i32,
+) -> Result<(), String> {
+    android_vulkan::set_window(window, width, height)
+}
 
 #[cfg(target_os = "macos")]
 pub use macos::run;

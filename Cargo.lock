@@ -3003,6 +3003,7 @@ dependencies = [
  "libloading",
  "log",
  "ndk 0.9.0",
+ "raw-window-handle",
  "serde",
  "serde_json",
  "toml",

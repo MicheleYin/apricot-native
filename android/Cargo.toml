@@ -6,6 +6,9 @@ edition.workspace = true
 license.workspace = true
 publish = false
 
+[features]
+android-vulkan = ["pocket-native/android-vulkan"]
+
 # the shared library the game's NativeActivity loads, libapricotnative.so,
 # empty anywhere but Android
 [lib]

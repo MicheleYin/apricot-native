@@ -1,19 +1,19 @@
-//! Apricot Native: a recompiled Nintendo 3DS game on a handheld without a
-//! window system, an R36S under ArkOS: the screens on the panel through KMS,
-//! the buttons from evdev, the sound through ALSA.
-//!
-//! ZAKURO_KMS=1 ZAKURO_RECOMPILED=title.so ZAKURO_DATA=dir pocket-native <rom>
-//!
-//! A tap of FN, or L3 and R2 together, opens the menu, FN+Start quits (Select+Start on the RG351P/M), a tap
-//! of L2 or FN+L1 swaps the screens, FN+R1 shows both or one big, FN+Select
-//! turns the d-pad into the circle pad or the touch cursor, L3 doing for FN
-//! in these, the right stick moves the touch cursor and R2 touches, or tilts
-//! the console with L2 held, and R3 makes it the C-stick with L2 and R2 as
-//! ZL and ZR, and back. Reset in the menu exits with 3, for the
-//! launcher to start the game again.
-//!
-//! pocket-native --probe <rom> [frames] tries a game as fast as it runs and
-//! writes a report of how it went, see probe.rs.
+// Apricot Native: a recompiled Nintendo 3DS game on a handheld without a
+// window system, an R36S under ArkOS: the screens on the panel through KMS,
+// the buttons from evdev, the sound through ALSA.
+//
+// ZAKURO_KMS=1 ZAKURO_RECOMPILED=title.so ZAKURO_DATA=dir pocket-native <rom>
+//
+// A tap of FN, or L3 and R2 together, opens the menu, FN+Start quits (Select+Start on the RG351P/M), a tap
+// of L2 or FN+L1 swaps the screens, FN+R1 shows both or one big, FN+Select
+// turns the d-pad into the circle pad or the touch cursor, L3 doing for FN
+// in these, the right stick moves the touch cursor and R2 touches, or tilts
+// the console with L2 held, and R3 makes it the C-stick with L2 and R2 as
+// ZL and ZR, and back. Reset in the menu exits with 3, for the
+// launcher to start the game again.
+//
+// pocket-native --probe <rom> [frames] tries a game as fast as it runs and
+// writes a report of how it went, see probe.rs.
 
 mod busy;
 mod crash;
@@ -451,6 +451,15 @@ pub fn run_with_media(
     // a Citra or Azahar texture pack in the game's data folder, what the pack
     // puts in load/textures/<title id>/
     let pack_dir = data.join("textures");
+    #[cfg(all(target_os = "android", feature = "android-vulkan"))]
+    if let Some(pack) = zakuro_gpu_standard::pack::Pack::open(&pack_dir) {
+        if system.gpu.set_texture_pack(Some(std::sync::Arc::new(pack))) {
+            log::info!("texture pack from {}", pack_dir.display());
+        } else {
+            log::warn!("a texture pack in {} needs the GPU drawing", pack_dir.display());
+        }
+    }
+    #[cfg(not(all(target_os = "android", feature = "android-vulkan")))]
     if let Some(pack) = zakuro_gpu::pack::Pack::open(&pack_dir) {
         if system.gpu.set_texture_pack(Some(std::sync::Arc::new(pack))) {
             log::info!("texture pack from {}", pack_dir.display());
@@ -1151,6 +1160,11 @@ pub fn run_with_media(
             if let Some(controls) = &controls_overlay {
                 shown_overlays.push(controls.clone());
             }
+            #[cfg(all(target_os = "android", feature = "android-vulkan"))]
+            if let Err(error) = android_vulkan::present(&mut system, areas, pointer, settings.smooth, &shown_overlays) {
+                log::warn!("{error}");
+            }
+            #[cfg(not(all(target_os = "android", feature = "android-vulkan")))]
             system.present_panel(areas, pointer, shown_overlays, settings.smooth, interpolating);
         }
 

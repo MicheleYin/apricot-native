@@ -1,7 +1,8 @@
 #!/bin/bash
 # build.sh [--out dir] [--test]: builds Apricot Native's Android app,
 # apricot-native.apk in the output directory (build/ by default), inside a
-# container (podman or docker). --test makes com.micheleyin.apricotnative.test,
+# container (podman or docker). --vulkan opts into the experimental Vulkan
+# renderer; --test makes com.micheleyin.apricotnative.test,
 # signed with a test key, which installs beside the real app. The real app is
 # signed with the keystore in KEYSTORE (its password in KEYSTORE_PASS), kept
 # by whoever releases it. LLVM_ZIP names the compiler the app builds games
@@ -9,15 +10,19 @@
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
-out="$repo/build" test=0
+out="$repo/build" test=0 android_vulkan=0 out_explicit=0
 while [ $# -gt 0 ]; do
     case "$1" in
-        --out) out="$(realpath -m "$2")"; shift 2 ;;
+        --out) out="$(realpath -m "$2")"; out_explicit=1; shift 2 ;;
         --test) test=1; shift ;;
+        --vulkan) android_vulkan=1; shift ;;
         -h|--help) sed -n '2,8p' "$0"; exit 0 ;;
         *) echo "unknown option $1"; exit 2 ;;
     esac
 done
+if [ "$android_vulkan" = 1 ] && [ "$out_explicit" = 0 ]; then
+    out="$repo/build/android-vulkan"
+fi
 engine=$(command -v podman || command -v docker) || { echo "the build needs podman or docker"; exit 1; }
 image=pocket-native-android:$(sha256sum "$repo/scripts/android/Containerfile" | cut -c1-12)
 if ! "$engine" image inspect "$image" >/dev/null 2>&1; then
@@ -49,6 +54,6 @@ else
     mounts+=(-v "$(dirname "$(realpath "$KEYSTORE")"):/keys")
     args=(/out/apricot-native.apk "/keys/$(basename "$KEYSTORE")")
 fi
-"$engine" run --rm "${user[@]}" "${mounts[@]}" -e CARGO_HOME=/work/cargo -e CARGO_TARGET_DIR=/work/target -e HOME=/work \
+"$engine" run --rm "${user[@]}" "${mounts[@]}" -e CARGO_HOME=/work/cargo -e CARGO_TARGET_DIR=/work/target -e HOME=/work -e ANDROID_VULKAN="$android_vulkan" \
     -e KEYSTORE_PASS="${KEYSTORE_PASS:-android}" "$image" bash /src/scripts/android/inside.sh "${args[@]}"
 echo "== $out/$(basename "${args[0]}")"

@@ -369,7 +369,16 @@ fn android_main(app: AndroidApp) {
     // DS, where the app's own is 640x480. A phone held upright is taller still
     let stacked = window_height * 2 == window_width * 3;
     zakuro_gpu::set_stacked(stacked);
+    #[cfg(not(feature = "android-vulkan"))]
     zakuro_gpu::set_window(window.ptr().as_ptr().cast());
+    #[cfg(feature = "android-vulkan")]
+    if let Err(error) = pocket_native::set_android_vulkan_window(
+        window.ptr().as_ptr().cast(),
+        window_width,
+        window_height,
+    ) {
+        log::error!("could not create the Android Vulkan presenter: {error}");
+    }
     for axis in [Axis::Z, Axis::Rz, Axis::Rx, Axis::Ry, Axis::HatX, Axis::HatY, Axis::Ltrigger, Axis::Rtrigger, Axis::Gas, Axis::Brake] {
         app.enable_motion_axis(axis);
     }
@@ -428,13 +437,29 @@ fn android_main(app: AndroidApp) {
             // its window goes while it is away, the renderer letting go of it
             // first, and a new one comes back
             PollEvent::Main(MainEvent::TerminateWindow { .. }) => {
+                #[cfg(feature = "android-vulkan")]
+                if let Err(error) =
+                    pocket_native::set_android_vulkan_window(std::ptr::null_mut(), 0, 0)
+                {
+                    log::warn!("could not release the Android Vulkan surface: {error}");
+                }
+                #[cfg(not(feature = "android-vulkan"))]
                 zakuro_gpu::set_window(std::ptr::null_mut());
                 window = None;
             }
             PollEvent::Main(MainEvent::InitWindow { .. }) => {
                 window = app.native_window();
                 if let Some(window) = &window {
+                    #[cfg(not(feature = "android-vulkan"))]
                     zakuro_gpu::set_window(window.ptr().as_ptr().cast());
+                    #[cfg(feature = "android-vulkan")]
+                    if let Err(error) = pocket_native::set_android_vulkan_window(
+                        window.ptr().as_ptr().cast(),
+                        window.width(),
+                        window.height(),
+                    ) {
+                        log::error!("could not recreate the Android Vulkan presenter: {error}");
+                    }
                 }
             }
             // closed for good, which ends the game as quitting from the menu does
@@ -451,6 +476,16 @@ fn android_main(app: AndroidApp) {
             last_size = size;
             PORTRAIT.store(height > width, Ordering::Relaxed);
             ROTATION.store(display_rotation(&app), Ordering::Relaxed);
+            #[cfg(feature = "android-vulkan")]
+            if let Some(window) = &window {
+                if let Err(error) = pocket_native::set_android_vulkan_window(
+                    window.ptr().as_ptr().cast(),
+                    width,
+                    height,
+                ) {
+                    log::warn!("could not resize the Android Vulkan presenter: {error}");
+                }
+            }
         }
         if let (Ok(mut events), Some(size)) = (app.input_events_iter(), size) {
             while events.next(|event| handle(event, &pad, size)) {}

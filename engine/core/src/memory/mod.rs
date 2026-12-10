@@ -126,13 +126,13 @@ impl Memory {
     /// tells the GPU's journal physical memory was written, a service or
     /// the kernel writing what the GPU may read.
     fn note_physical(&self, paddr: u32, len: u32) {
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", all(target_os = "android", feature = "android-vulkan")))]
         let _ = (paddr, len);
         if paddr >= FCRAM_PADDR {
-            #[cfg(not(target_os = "macos"))]
+            #[cfg(not(any(target_os = "macos", all(target_os = "android", feature = "android-vulkan"))))]
             zakuro_gpu::journal::note(self.linear_base.wrapping_add(paddr - FCRAM_PADDR), len);
         } else if (VRAM_PADDR..VRAM_PADDR + VRAM_SIZE).contains(&paddr) {
-            #[cfg(not(target_os = "macos"))]
+            #[cfg(not(any(target_os = "macos", all(target_os = "android", feature = "android-vulkan"))))]
             zakuro_gpu::journal::note(VRAM_VADDR + (paddr - VRAM_PADDR), len);
         }
     }
@@ -373,7 +373,7 @@ impl Memory {
     /// write_bytes without noting faults, false when a page was unmapped.
     pub fn write_bytes_quiet(&mut self, vaddr: VAddr, data: &[u8]) -> bool {
         if self.gpu_reads(vaddr) {
-            #[cfg(not(target_os = "macos"))]
+            #[cfg(not(any(target_os = "macos", all(target_os = "android", feature = "android-vulkan"))))]
             zakuro_gpu::journal::note(vaddr, data.len() as u32);
         }
         let mut mapped = true;

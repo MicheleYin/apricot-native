@@ -5,7 +5,11 @@
 set -euo pipefail
 out="$1" keystore="$2" package="${3:-com.micheleyin.apricotnative}"
 cd /src
-cargo build --release --locked --target aarch64-linux-android -p pocket-native-android
+features=()
+if [ "${ANDROID_VULKAN:-0}" = 1 ]; then
+    features+=(--features pocket-native-android/android-vulkan)
+fi
+cargo build --release --locked --target aarch64-linux-android -p pocket-native-android "${features[@]}"
 "$NDK_BIN/llvm-strip" -o /work/libapricotnative.so "$CARGO_TARGET_DIR/aarch64-linux-android/release/libapricotnative.so"
 # the titles: profiles, and the overrides and shader lists a game built
 # on the phone takes

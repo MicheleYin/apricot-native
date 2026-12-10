@@ -176,7 +176,7 @@ pub fn load(path: impl AsRef<std::path::Path>, mut config: Config) -> Result<Sys
         }
     }
 
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", all(target_os = "android", feature = "android-vulkan")))]
     if system.config.hardware_renderer {
         let scale = system.config.resolution.round().clamp(1.0, 4.0) as u32;
         match system.gpu.enable_hardware_renderer(scale, None, None) {
@@ -185,7 +185,7 @@ pub fn load(path: impl AsRef<std::path::Path>, mut config: Config) -> Result<Sys
         }
     }
 
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", all(target_os = "android", feature = "android-vulkan"))))]
     if system.config.hardware_renderer && system.config.software_draws {
         match system.gpu.enable_panel() {
             Ok(()) => log::info!("switch: drawing in software, the screens shown through OpenGL ES"),
