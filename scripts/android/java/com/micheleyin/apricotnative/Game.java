@@ -1,6 +1,7 @@
 package com.micheleyin.apricotnative;
 
 import android.app.NativeActivity;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.database.Cursor;
@@ -23,9 +24,12 @@ import org.json.JSONException;
 import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -37,7 +41,8 @@ import java.util.concurrent.atomic.AtomicReference;
  * full screen and in the orientation the launcher asks for. The game's folder
  * comes in the "game" extra, which android_main reads.
  */
-public final class Game extends NativeActivity {
+public class Game extends NativeActivity {
+    private static final String RENDERER_DIR = "game-renderers";
     private static final int PICK_AMIIBO = 5104;
     private static final int MAX_AMIIBO_BYTES = 1024;
     private static native void nativePadConnected(boolean connected);
@@ -62,6 +67,8 @@ public final class Game extends NativeActivity {
 
     @Override
     protected void onCreate(Bundle state) {
+        GameSettingsBridge.loadLibrary(this instanceof VulkanGame
+                ? "apricotnative_vulkan" : "apricotnative");
         String orientation = getIntent().getStringExtra("orientation");
         if ("portrait".equals(orientation)) {
             setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT);
@@ -100,6 +107,62 @@ public final class Game extends NativeActivity {
             nativePadConnected(Pads.connected(this));
         } catch (UnsatisfiedLinkError ignored) {
         }
+    }
+
+    static boolean vulkanBuildAvailable(Context context) {
+        try (InputStream ignored = context.getAssets().open("vulkan-enabled")) {
+            return true;
+        } catch (FileNotFoundException error) {
+            return false;
+        } catch (IOException error) {
+            Log.w("ApricotNative", "Could not check whether this build includes Vulkan", error);
+            return false;
+        }
+    }
+
+    static boolean usesVulkan(Context context, String gameFolder) {
+        File setting = rendererSetting(context, gameFolder);
+        if (setting == null || !setting.isFile()) return false;
+        try {
+            return "vulkan".equals(Files.readString(setting.toPath(), StandardCharsets.UTF_8));
+        } catch (IOException error) {
+            Log.w("ApricotNative", "Could not read the graphics backend setting", error);
+            return false;
+        }
+    }
+
+    static boolean setUsesVulkan(Context context, String gameFolder, boolean enabled) {
+        File setting = rendererSetting(context, gameFolder);
+        if (setting == null) return false;
+        File directory = setting.getParentFile();
+        File temporary = new File(directory, setting.getName() + ".tmp");
+        try {
+            if (!directory.isDirectory() && !directory.mkdirs()) {
+                throw new IOException("could not create the renderer settings directory");
+            }
+            try (FileOutputStream output = new FileOutputStream(temporary)) {
+                output.write((enabled ? "vulkan" : "gles").getBytes(StandardCharsets.UTF_8));
+                output.getFD().sync();
+            }
+            Files.move(temporary.toPath(), setting.toPath(),
+                    StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            return true;
+        } catch (IOException error) {
+            Log.e("ApricotNative", "Could not save the graphics backend setting", error);
+            if (temporary.exists() && !temporary.delete()) {
+                Log.w("ApricotNative", "Could not remove a partial graphics backend setting");
+            }
+            return false;
+        }
+    }
+
+    private static File rendererSetting(Context context, String gameFolder) {
+        String titleId = new File(gameFolder).getName();
+        if (!titleId.matches("[A-Za-z0-9._-]+")) {
+            Log.w("ApricotNative", "Cannot store a renderer setting for an invalid game folder name");
+            return null;
+        }
+        return new File(new File(context.getFilesDir(), RENDERER_DIR), titleId + ".txt");
     }
 
     public Bundle requestTextInput(String hint, String initial, int maxLength, String[] buttons,

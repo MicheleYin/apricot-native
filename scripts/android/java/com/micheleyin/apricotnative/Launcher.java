@@ -4845,7 +4845,10 @@ public final class Launcher extends Activity {
             Popups.warning(this, "Could not locate this game's save: " + error.getMessage(), null);
             return;
         }
-        Intent intent = new Intent(this, Game.class);
+        Class<? extends Game> gameActivity = Game.vulkanBuildAvailable(this)
+                && Game.usesVulkan(this, folder.getAbsolutePath())
+                ? VulkanGame.class : Game.class;
+        Intent intent = new Intent(this, gameActivity);
         intent.putExtra("game", folder.getAbsolutePath());
         intent.putExtra("panel_pad", ControllerPrefs.panelPad(this));
         intent.putExtra("quick_key", ControllerPrefs.quickKey(this));

@@ -243,6 +243,16 @@ final class PauseMenu {
                 showSettingsSections(activity, folder, changed, requestRestart, action,
                         done, secondAvailable, dualActive);
             }).view);
+            if (Game.vulkanBuildAvailable(activity)) {
+                PocketUi.Setting renderer = menuRow(activity, "display", "Graphics backend",
+                        true, view -> {
+                            MenuFeel.select(view);
+                            showRendererOptions(activity, folder, action, done);
+                        });
+                renderer.value(Game.usesVulkan(activity, folder.getAbsolutePath())
+                        ? "Vulkan (experimental)" : "OpenGL ES (default)");
+                menuRows.addView(renderer.view);
+            }
         }
         menuRows.addView(menuRow(activity, "controller", "Edit touch controls", false, view -> {
             MenuFeel.select(view);
@@ -300,6 +310,31 @@ final class PauseMenu {
                 }
             }, "apricot-pause-cover").start();
         }
+    }
+
+    private static void showRendererOptions(Game activity, File folder,
+            AtomicReference<String> action, CountDownLatch done) {
+        boolean current = Game.usesVulkan(activity, folder.getAbsolutePath());
+        String[] choices = {"OpenGL ES (default)", "Vulkan (experimental)"};
+        AlertDialog picker = PocketUi.choose(activity, "Graphics backend",
+                "Vulkan is experimental. Changing this setting restarts the game.",
+                choices, current ? 1 : 0, selected -> {
+                    boolean useVulkan = selected == 1;
+                    if (useVulkan == current) return;
+                    activity.getWindow().getDecorView().post(() ->
+                            confirmDanger(activity, Copy.get("pause.restart_apply.title"),
+                                    Copy.get("pause.restart_apply.body"), "Restart", () -> {
+                                        if (!Game.setUsesVulkan(activity,
+                                                folder.getAbsolutePath(), useVulkan)) {
+                                            Popups.warning(activity,
+                                                    "Could not save the graphics backend setting.",
+                                                    "gpu-backend-save");
+                                            return;
+                                        }
+                                        finish(ACTION_RESET, action, done);
+                                    }));
+                });
+        trackChildDialog(picker, openDialog);
     }
 
     private static void showAmiiboOptions(Game activity, File folder,

@@ -77,7 +77,7 @@ save interop, and docs:
 | Controllers | Upstream pads | Peanuts-like **Select+Start** hold and QuickButton timing (no rumble); **unbuffered joystick** dispatch so sticks are not a frame late |
 | In-game pause | Rust GPU overlay menu | Android **PocketUi pause Settings sheet** (Orchard Mist cards, MenuFeel); Rust overlay kept for Linux / fallback; stick + D-pad nav; settings kept across Restart/Quit |
 | Performance HUD | Upstream overlay / second-display stats | One **Performance HUD** toggle: Peanuts-style dark **pill** (FPS, level bars, 1%L, temp, battery, clock) while playing |
-| GPU rendering | Android GLES host path | GLES remains the default; an experimental Vulkan APK is available as a separate build option. Custom-driver loading is not supported — see [GPU rendering](docs/gpu-backends.md) |
+| GPU rendering | Android GLES host path | GLES remains the default; a test APK can include an experimental Vulkan option in the in-game Java pause menu. Custom-driver loading is not supported — see [GPU rendering](docs/gpu-backends.md) |
 | Advanced defaults | Per-game / profile only | **Global Advanced defaults** that each game inherits until overridden |
 | Zakuro GPU sources | Single Android-oriented GPU crate | Normal Android APK uses `zakuro-gpu` + GLES; experimental Vulkan builds use vendored upstream **`zakuro-gpu-standard`** for the main Android surface |
 | Build UX | Upstream builder | Live cover progress (no flash), Building-only pin, **Builds** Now/History page, keep screen on while building, FGS opens Builds |

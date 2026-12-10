@@ -67,6 +67,16 @@
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density">
             <meta-data android:name="android.app.lib_name" android:value="apricotnative" />
         </activity>
+        <activity
+            android:name="com.micheleyin.apricotnative.VulkanGame"
+            android:exported="false"
+            android:process=":game"
+            android:taskAffinity="@PACKAGE@.game"
+            android:resizeableActivity="false"
+            android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density">
+            <meta-data android:name="android.app.lib_name" android:value="apricotnative_vulkan" />
+        </activity>
         <service
             android:name="com.micheleyin.apricotnative.Builder"
             android:exported="false"

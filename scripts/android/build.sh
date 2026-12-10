@@ -1,8 +1,9 @@
 #!/bin/bash
 # build.sh [--out dir] [--test]: builds Apricot Native's Android app,
 # apricot-native.apk in the output directory (build/ by default), inside a
-# container (podman or docker). --vulkan opts into the experimental Vulkan
-# renderer; --test makes com.micheleyin.apricotnative.test,
+# container (podman or docker). --vulkan includes the experimental renderer
+# beside GLES and enables its in-game selector; --test makes
+# com.micheleyin.apricotnative.test,
 # signed with a test key, which installs beside the real app. The real app is
 # signed with the keystore in KEYSTORE (its password in KEYSTORE_PASS), kept
 # by whoever releases it. LLVM_ZIP names the compiler the app builds games
