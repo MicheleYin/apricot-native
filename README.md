@@ -81,11 +81,11 @@ save interop, and docs:
 | Advanced defaults | Per-game / profile only | **Global Advanced defaults** that each game inherits until overridden |
 | Zakuro GPU sources | Single Android-oriented GPU crate | Upstream **`zakuro-gpu-standard`** (Vulkan / OpenGL / JIT) is vendored separately; the app renderer uses `zakuro-gpu` + GLES |
 | Build UX | Upstream builder | Live cover progress (no flash), Building-only pin, **Builds** Now/History page, keep screen on while building, FGS opens Builds |
-| Title updates | — | **Bake update CIAs into packs at build time**; update code is recompiled, so applying an update requires a rebuild ([docs/title-updates.md](docs/title-updates.md)) |
-| DLC | — | **Bake decrypted DLC CIAs into packs** and expose content indexes to the game at runtime |
+| Title updates | — | **Stage matching update CIAs from the configured Originals folder** during builds and rebuilds; update code is recompiled, so applying an update requires a rebuild ([docs/title-updates.md](docs/title-updates.md)) |
+| DLC | — | **Stage and bake matching DLC CIAs from Originals**; expose DLC content metadata and RomFS at runtime. Ticket/license queries remain unsupported ([docs/title-updates.md](docs/title-updates.md)) |
 | Camera / microphone | — | Android camera and microphone capture can feed the guest services when enabled; Android permissions are required |
 | Motion sensors | Upstream device input | Android accelerometer and gyroscope provide motion input; motion can be enabled and gyro sensitivity adjusted |
-| NFC / Amiibo | — | Bundled 3DS Amiibo catalog, user-provided `.bin` tags, and physical NFC where available; keyless support has compatibility limits ([docs/amiibo-nfc.md](docs/amiibo-nfc.md)) |
+| NFC / Amiibo | — | Opt-in Amiibo catalog, user-provided `.bin` tags, and physical NFC where available; keyless support has compatibility limits ([docs/amiibo-nfc.md](docs/amiibo-nfc.md)) |
 | Second display | Upstream companion | Launcher companion card (cover, Play/Details), paused menu on bottom screen, and handoff so the game can own both panels (Thor-oriented) |
 | Storage / folders | Upstream paths | **Choose folders** for packs root, optional save and build/shader roots; per-game folder overrides; **Move game** copies a pack elsewhere |
 | Docs / About | Pocket Native README | Fork notice, **AOT** wording, credits for Pocket Native + Peanuts + Zakuro versions (no upstream Ko-fi links) |
@@ -253,10 +253,20 @@ but not unpacked yet — see [docs/save-interop.md](docs/save-interop.md).
 built-in). Advanced rows inherit **global Advanced defaults** until you
 override them.
 
-The in-game **NFC / Amiibo → Amiibo** menu can choose a compatible Amiibo from
-the bundled library, load a user-provided `.bin` dump, remove the active tag,
-or use Android's physical NFC reader when the device has one. See
-[NFC & Amiibo](docs/amiibo-nfc.md) for the current keyless-mode limits.
+**Title updates and DLC** are read from the configured Originals (ROMs)
+folder during first builds and pack rebuilds. Keep each CIA beside its base
+ROM, or put matching add-ons directly in the Originals root. Updates are
+recompiled into the pack; DLC is baked into it and exposed to the game at
+runtime. Encrypted CIAs need the required keys. See
+[Title updates and DLC](docs/title-updates.md) for matching rules and current
+runtime limits.
+
+**Amiibo support is off by default**; enable it globally or per game. The
+in-game **NFC / Amiibo → Amiibo** menu can choose a compatible Amiibo from
+the bundled 3DS catalog, load a user-provided `.bin` dump, or use Android's
+physical NFC reader when available. Keyless virtual tags provide public
+identity data only, so games requiring encrypted tag data may not work. See
+[NFC & Amiibo](docs/amiibo-nfc.md) for details.
 
 Package: `com.micheleyin.apricotnative`. See
 [`design/apricot-native/README.md`](design/apricot-native/README.md) for
