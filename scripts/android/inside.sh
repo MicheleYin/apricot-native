@@ -30,7 +30,7 @@ else
 fi
 cp LICENSE CREDITS.md assets/fonts/OFL.txt /work/assets/
 if [ "${ANDROID_VULKAN:-0}" = 1 ]; then
-    : > /work/assets/vulkan-enabled
+    printf 'enabled\n' > /work/assets/vulkan-enabled
 fi
 # the compiler a game is built with on the phone
 llvm_version=$(sed -n 's/.*String LLVM = "\(.*\)";/\1/p' scripts/android/java/com/micheleyin/apricotnative/Builder.java)

@@ -76,15 +76,15 @@ jobs:
       - name: Set the Android LLVM compiler path
         run: echo "LLVM_ZIP=$RUNNER_TEMP/pocket-native-llvm/llvm-${{ needs.build-llvm.outputs.version }}-android.zip" >> "$GITHUB_ENV"
 
-      - name: Build the test APK
+      - name: Build the GLES and Vulkan test APK
         # Containerfile apt steps can still flake on mirror outages; one workflow-level
         # retry covers a full rebuild after the image tag changes.
         run: |
           set -euo pipefail
-          if ! bash scripts/android/build.sh --test --out "$RUNNER_TEMP/pocket-native-apk"; then
+          if ! bash scripts/android/build.sh --test --vulkan --out "$RUNNER_TEMP/pocket-native-apk"; then
             echo "== APK build failed once; retrying after a short wait"
             sleep 20
-            bash scripts/android/build.sh --test --out "$RUNNER_TEMP/pocket-native-apk"
+            bash scripts/android/build.sh --test --vulkan --out "$RUNNER_TEMP/pocket-native-apk"
           fi
 
       - name: Upload the test APK

@@ -15,6 +15,8 @@ the normal app. While a game is paused, open **Graphics backend**, choose
 game; GLES remains the default. Omit `--test` to build a release-signed APK
 with the usual `KEYSTORE` and `KEYSTORE_PASS` environment variables. Pass
 `--out DIR` to select a different output directory.
+The menu entry is hidden in builds made without `--vulkan`, because those
+APKs do not contain the Vulkan engine library.
 
 Including Vulkan is a build-time opt-in; choosing between the included
 renderers is an in-game setting that takes effect after restart. The Vulkan
