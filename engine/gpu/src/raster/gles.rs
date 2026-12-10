@@ -4222,7 +4222,7 @@ impl Gles {
         link(&self.gl, vertex, fragment)
     }
 
-    pub(crate) fn present(&mut self, shown: [Option<(crate::PanelImage, [i32; 4])>; 2], cursor: Option<(i32, i32)>, overlays: Vec<Arc<crate::Overlay>>, smooth: bool, interpolate: bool, frames: u32) {
+    pub(crate) fn present(&mut self, shown: [Option<(crate::PanelImage, [i32; 4])>; 2], cursor: Option<(i32, i32)>, overlays: Vec<Arc<crate::Overlay>>, smooth: bool, interpolate: bool, frames: u32, generated: bool) {
         if self.precache.is_some() {
             self.precache_some(std::time::Duration::from_millis(100));
         }
@@ -4275,7 +4275,7 @@ impl Gles {
             // once: held for even pacing, it would hold up the title, which
             // then skips frames and stays behind, Pokémon X at 16 fps
             let frames = if presenting.load(std::sync::atomic::Ordering::Acquire) >= 2 { 1 } else { frames };
-            if let Err(error) = show(gl, parts, frames) {
+            if let Err(error) = show(gl, parts, frames, generated) {
                 log::error!("could not show the screens, {error}");
             }
             presenting.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);

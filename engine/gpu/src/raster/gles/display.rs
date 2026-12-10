@@ -1152,7 +1152,7 @@ pub(super) unsafe fn draw_parts(
     Ok(())
 }
 
-pub(super) fn show(gl: GlRef, parts: Vec<Part>, frames: u32) -> Result<(), String> {
+pub(super) fn show(gl: GlRef, parts: Vec<Part>, frames: u32, generated: bool) -> Result<(), String> {
     disturb();
     PANEL.with(|panel| {
         let mut panel = panel.borrow_mut();
@@ -1323,12 +1323,19 @@ pub(super) fn show(gl: GlRef, parts: Vec<Part>, frames: u32) -> Result<(), Strin
             if panel.egl.egl.SwapBuffers(panel.egl.display, panel.egl.surface()) == 0 {
                 return Err("could not swap the panel's buffers".into());
             }
+            if !matches!(&panel.output, Output::Kms(_)) {
+                crate::presentation::record_present(generated);
+            }
             if let Some((surface, size)) = second {
                 draw_second(&gl, panel, program, linear, empty, surface, size, second_parts)?;
             }
         }
         match &mut panel.output {
-            Output::Kms(kms) => kms.flip(frames),
+            Output::Kms(kms) => {
+                kms.flip(frames)?;
+                crate::presentation::record_present(generated);
+                Ok(())
+            }
             Output::Fbdev(_) | Output::Window(_) | Output::Wayland(_) | Output::Offscreen(_) => Ok(()),
         }
     })

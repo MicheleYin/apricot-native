@@ -1,5 +1,5 @@
-//! Live performance HUD: Peanuts overlay look (dark peanut pill, level-coloured
-//! frame bars, FPS / 1%L / optional SoC temp) drawn into the GLES overlay.
+//! Live performance HUD: level-coloured frame bars and FPS / 1%L / optional
+//! SoC temperature in a compact native overlay.
 
 use std::collections::VecDeque;
 use std::fs;
@@ -25,11 +25,10 @@ const WHITE: [u8; 3] = [255, 255, 255];
 const GREY: [u8; 3] = [168, 154, 140];
 const SECONDARY: [u8; 3] = [214, 205, 194];
 const SEP: [u8; 3] = [217, 160, 102];
-/// Peanuts PillBg fill (dark peanut brown ~72% opacity).
-const FILL_TOP: [u8; 3] = [64, 44, 24];
-const FILL_BODY: [u8; 3] = [20, 13, 7];
-const PILL_ALPHA: u8 = 184;
-const RIM: [u8; 3] = [217, 160, 102];
+/// Dark neutral surface used by the in-game HUD mock.
+const FILL_BODY: [u8; 3] = [16, 24, 18];
+const PILL_ALPHA: u8 = 196;
+const RIM: [u8; 3] = [255, 255, 255];
 
 #[derive(Default)]
 pub struct FrameHistory {
@@ -52,6 +51,13 @@ impl FrameHistory {
         self.samples.len()
     }
 
+    pub fn replace_samples(&mut self, samples: &[f32]) {
+        self.samples.clear();
+        for &sample in samples.iter().rev().take(HISTORY_LIMIT).rev() {
+            self.record_ms(sample);
+        }
+    }
+
     pub fn median_ms(&self) -> Option<f32> {
         self.percentile_ms(0.5)
     }
@@ -70,7 +76,8 @@ impl FrameHistory {
         &self,
         canvas: &mut Canvas,
         size: (u32, u32),
-        fps: u32,
+        game_fps: u32,
+        presented_fps: u32,
         target_fps: u32,
         temp_c: Option<i32>,
     ) {
@@ -113,7 +120,11 @@ impl FrameHistory {
             },
             255,
         );
-        let fps_text = format!("{fps}");
+        let fps_text = if game_fps != presented_fps {
+            format!("{game_fps}→{presented_fps}")
+        } else {
+            format!("{game_fps}")
+        };
         canvas.text(BIG, &fps_text, x, text_y - 1.0, fps_color, false);
         x += canvas.measure(BIG, &fps_text) + 4.0;
         canvas.text(SMALL, "fps", x, text_y + 1.0, rgba(GREY, 255), false);
@@ -332,23 +343,32 @@ fn secondary_rgb(level: i32) -> [u8; 3] {
 }
 
 fn draw_pill(canvas: &mut Canvas, left: f32, top: f32, right: f32, bottom: f32) {
-    let height = bottom - top;
-    let radius = height * 0.5;
-    let fill = rgba(FILL_BODY, PILL_ALPHA);
-    let sheen = rgba(FILL_TOP, PILL_ALPHA);
-    canvas.fill([left + radius, top, right - radius, bottom], fill);
-    canvas.fill(
-        [left + radius, top, right - radius, top + height * 0.45],
-        sheen,
+    let radius = 8.0f32.min((bottom - top) * 0.5);
+    rounded_rect(
+        canvas,
+        [left, top, right, bottom],
+        radius,
+        rgba(RIM, 64),
     );
-    canvas.disc([left + radius, top + radius], radius, sheen);
-    canvas.disc([right - radius, top + radius], radius, fill);
-    // Soft peanut rim (Peanuts PillBg #D9A066).
-    canvas.outline(
+    rounded_rect(
+        canvas,
         [left + 1.0, top + 1.0, right - 1.0, bottom - 1.0],
-        1.0,
-        rgba(RIM, 77),
+        (radius - 1.0).max(0.0),
+        rgba(FILL_BODY, PILL_ALPHA),
     );
+}
+
+fn rounded_rect(canvas: &mut Canvas, [left, top, right, bottom]: [f32; 4], radius: f32, color: [u8; 4]) {
+    canvas.fill([left + radius, top, right - radius, bottom], color);
+    canvas.fill([left, top + radius, right, bottom - radius], color);
+    for (x, y) in [
+        (left + radius, top + radius),
+        (right - radius, top + radius),
+        (left + radius, bottom - radius),
+        (right - radius, bottom - radius),
+    ] {
+        canvas.disc([x, y], radius, color);
+    }
 }
 
 fn draw_histogram(

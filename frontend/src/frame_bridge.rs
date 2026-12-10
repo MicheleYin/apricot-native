@@ -27,6 +27,7 @@ static RING: Mutex<Ring> = Mutex::new(Ring {
     samples: Vec::new(),
 });
 static FPS: AtomicU32 = AtomicU32::new(0);
+static PRESENTED_FPS: AtomicU32 = AtomicU32::new(0);
 static TARGET_FPS: AtomicU32 = AtomicU32::new(60);
 static STARTED_MS: AtomicU64 = AtomicU64::new(0);
 
@@ -49,8 +50,21 @@ pub fn record_ms(ms: f32) {
     ring.samples.push(ms);
 }
 
-pub fn set_rates(fps: u32, target_fps: u32) {
+pub fn replace_times(samples: &[f32]) {
+    let Ok(mut ring) = RING.lock() else {
+        return;
+    };
+    ring.samples.clear();
+    for &ms in samples.iter().skip(samples.len().saturating_sub(HISTORY_LIMIT)) {
+        if ms.is_finite() && ms > 0.0 {
+            ring.samples.push(ms);
+        }
+    }
+}
+
+pub fn set_rates(fps: u32, presented_fps: u32, target_fps: u32) {
     FPS.store(fps, Ordering::Relaxed);
+    PRESENTED_FPS.store(presented_fps, Ordering::Relaxed);
     TARGET_FPS.store(target_fps, Ordering::Relaxed);
 }
 
@@ -70,6 +84,10 @@ pub fn copy_times(out: &mut [f32]) -> usize {
 
 pub fn fps() -> u32 {
     FPS.load(Ordering::Relaxed)
+}
+
+pub fn presented_fps() -> u32 {
+    PRESENTED_FPS.load(Ordering::Relaxed)
 }
 
 pub fn target_fps() -> u32 {
@@ -93,13 +111,14 @@ pub fn snapshot_json() -> String {
         }
     }
     let fps = fps();
+    let presented_fps = presented_fps();
     let target = target_fps();
     let median = history.median_ms();
     let one_low = history.one_percent_low_fps();
-    let on_pace = performance::on_pace(fps as f32, target);
+    let on_pace = performance::on_pace(presented_fps as f32, target);
     let sample_count = history.len();
     format!(
-        "{{\"fps\":{fps},\"targetFps\":{target},\"medianMs\":{},\"onePercentLowFps\":{},\"onPace\":{},\"sampleCount\":{sample_count},\"runElapsedMs\":{}}}",
+        "{{\"fps\":{fps},\"presentedFps\":{presented_fps},\"targetFps\":{target},\"medianMs\":{},\"onePercentLowFps\":{},\"onPace\":{},\"sampleCount\":{sample_count},\"runElapsedMs\":{}}}",
         median.map(|ms| format!("{ms:.4}")).unwrap_or_else(|| "null".into()),
         one_low
             .map(|fps| format!("{fps:.4}"))
@@ -132,5 +151,16 @@ mod tests {
         let mut out = [0.0; 3];
         assert_eq!(copy_times(&mut out), 3);
         assert_eq!(out, [3.0, 4.0, 5.0]);
+    }
+
+    #[test]
+    fn replacing_samples_uses_the_latest_valid_output_intervals() {
+        if let Ok(mut ring) = RING.lock() {
+            ring.samples.clear();
+        }
+        replace_times(&[16.0, f32::NAN, 17.0, 18.0]);
+        let mut out = [0.0; 3];
+        assert_eq!(copy_times(&mut out), 3);
+        assert_eq!(out, [16.0, 17.0, 18.0]);
     }
 }
