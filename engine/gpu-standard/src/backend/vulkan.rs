@@ -56,10 +56,124 @@ fn swapchain_pre_transform(
     supported: vk::SurfaceTransformFlagsKHR,
     current: vk::SurfaceTransformFlagsKHR,
 ) -> vk::SurfaceTransformFlagsKHR {
+    if matches!(
+        current,
+        vk::SurfaceTransformFlagsKHR::ROTATE_90
+            | vk::SurfaceTransformFlagsKHR::ROTATE_180
+            | vk::SurfaceTransformFlagsKHR::ROTATE_270
+    ) && supported.contains(current)
+    {
+        return current;
+    }
     if supported.contains(vk::SurfaceTransformFlagsKHR::IDENTITY) {
         vk::SurfaceTransformFlagsKHR::IDENTITY
     } else {
         current
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum SurfaceRotation {
+    #[default]
+    Identity,
+    Rotate90,
+    Rotate180,
+    Rotate270,
+}
+
+impl SurfaceRotation {
+    fn from_vk(transform: vk::SurfaceTransformFlagsKHR) -> Self {
+        if transform == vk::SurfaceTransformFlagsKHR::ROTATE_90 {
+            Self::Rotate90
+        } else if transform == vk::SurfaceTransformFlagsKHR::ROTATE_180 {
+            Self::Rotate180
+        } else if transform == vk::SurfaceTransformFlagsKHR::ROTATE_270 {
+            Self::Rotate270
+        } else {
+            Self::Identity
+        }
+    }
+
+    fn clockwise_degrees(self) -> i32 {
+        match self {
+            Self::Identity => 0,
+            Self::Rotate90 => 90,
+            Self::Rotate180 => 180,
+            Self::Rotate270 => 270,
+        }
+    }
+
+    fn display_extent(self, extent: vk::Extent2D) -> vk::Extent2D {
+        match self {
+            Self::Rotate90 | Self::Rotate270 => vk::Extent2D {
+                width: extent.height,
+                height: extent.width,
+            },
+            Self::Identity | Self::Rotate180 => extent,
+        }
+    }
+
+    // Viewports and overlay geometry are expressed in the display's orientation;
+    // swapchain images use the surface's panel orientation.
+    fn viewport(self, viewport: Viewport, extent: vk::Extent2D) -> Viewport {
+        let Viewport { x, y, width, height } = viewport;
+        let (surface_width, surface_height) = (extent.width as f32, extent.height as f32);
+        match self {
+            Self::Identity => viewport,
+            Self::Rotate90 => Viewport {
+                x: surface_width - y - height,
+                y: x,
+                width: height,
+                height: width,
+            },
+            Self::Rotate180 => Viewport {
+                x: surface_width - x - width,
+                y: surface_height - y - height,
+                width,
+                height,
+            },
+            Self::Rotate270 => Viewport {
+                x: y,
+                y: surface_height - x - width,
+                width: height,
+                height: width,
+            },
+        }
+    }
+
+    pub(super) fn point(self, point: [f32; 2], extent: vk::Extent2D) -> [f32; 2] {
+        let (x, y) = (point[0], point[1]);
+        match self {
+            Self::Identity => point,
+            Self::Rotate90 => [extent.width as f32 - y, x],
+            Self::Rotate180 => [extent.width as f32 - x, extent.height as f32 - y],
+            Self::Rotate270 => [y, extent.height as f32 - x],
+        }
+    }
+
+    pub(super) fn clip(self, clip: [u32; 4], extent: vk::Extent2D) -> [u32; 4] {
+        let [left, top, right, bottom] = clip;
+        match self {
+            Self::Identity => clip,
+            Self::Rotate90 => [
+                extent.width.saturating_sub(bottom),
+                left,
+                extent.width.saturating_sub(top),
+                right,
+            ],
+            Self::Rotate180 => [
+                extent.width.saturating_sub(right),
+                extent.height.saturating_sub(bottom),
+                extent.width.saturating_sub(left),
+                extent.height.saturating_sub(top),
+            ],
+            Self::Rotate270 => [
+                top,
+                extent.height.saturating_sub(right),
+                bottom,
+                extent.height.saturating_sub(left),
+            ],
+        }
     }
 }
 
@@ -99,6 +213,7 @@ pub struct VulkanPresenter {
     swapchain: vk::SwapchainKHR,
     surface_format: vk::SurfaceFormatKHR,
     extent: vk::Extent2D,
+    surface_rotation: SurfaceRotation,
     image_views: Vec<vk::ImageView>,
     framebuffers: Vec<vk::Framebuffer>,
 
@@ -144,6 +259,11 @@ pub struct VulkanPresenter {
 }
 
 impl VulkanPresenter {
+    pub fn display_size(&self) -> (u32, u32) {
+        let extent = self.surface_rotation.display_extent(self.extent);
+        (extent.width, extent.height)
+    }
+
     pub fn new(
         window: &(impl HasDisplayHandle + HasWindowHandle),
         size: (u32, u32),
@@ -388,6 +508,7 @@ impl VulkanPresenter {
                 width: size.0,
                 height: size.1,
             },
+            surface_rotation: SurfaceRotation::Identity,
             image_views: Vec::new(),
             framebuffers: Vec::new(),
             render_pass,
@@ -490,12 +611,20 @@ impl VulkanPresenter {
 
         let pre_transform =
             swapchain_pre_transform(capabilities.supported_transforms, capabilities.current_transform);
-        if pre_transform != vk::SurfaceTransformFlagsKHR::IDENTITY {
+        let surface_rotation = SurfaceRotation::from_vk(pre_transform);
+        if pre_transform != vk::SurfaceTransformFlagsKHR::IDENTITY && surface_rotation == SurfaceRotation::Identity {
             log::warn!(
-                "Vulkan surface does not support identity transform; using 0x{:X}, which may rotate presentation",
+                "Vulkan surface uses unsupported presentation transform 0x{:X}; panel rotation is not compensated",
                 pre_transform.as_raw()
             );
         }
+        let display_extent = surface_rotation.display_extent(extent);
+        log::info!(
+            "Vulkan surface pre-transform 0x{:X}, display extent {}x{}",
+            pre_transform.as_raw(),
+            display_extent.width,
+            display_extent.height
+        );
         let old = self.swapchain;
         let info = vk::SwapchainCreateInfoKHR::default()
             .surface(self.surface)
@@ -522,6 +651,7 @@ impl VulkanPresenter {
 
         self.swapchain = swapchain;
         self.extent = extent;
+        self.surface_rotation = surface_rotation;
 
         let images = unsafe { self.swapchain_device.get_swapchain_images(swapchain) }
             .map_err(vk_fail("getting swapchain images"))?;
@@ -692,7 +822,15 @@ impl VulkanPresenter {
                 )
                 .expect("begin command buffer");
         }
-        painter.upload(device, &self.memory_properties, command_buffer, self.frame, overlay)?;
+        painter.upload(
+            device,
+            &self.memory_properties,
+            command_buffer,
+            self.frame,
+            overlay,
+            self.surface_rotation,
+            self.extent,
+        )?;
         unsafe {
 
             for screen in &self.screens {
@@ -782,7 +920,17 @@ impl VulkanPresenter {
                     Some((self.gpu_sets[self.frame][index], [x, y, width, height, left, top, right, bottom]))
                 }
             };
-            let places = place(self.extent.width, self.extent.height, self.arrangement, self.orientation, self.top_width, self.integer, self.stereo, right);
+            let display_extent = self.surface_rotation.display_extent(self.extent);
+            let places = place(
+                display_extent.width,
+                display_extent.height,
+                self.arrangement,
+                self.orientation,
+                self.top_width,
+                self.integer,
+                self.stereo,
+                right,
+            );
             for (viewport, shown) in places {
                 let index = match shown {
                     Shown::Top | Shown::Both => 0,
@@ -804,15 +952,28 @@ impl VulkanPresenter {
                 } else {
                     (self.pipeline, self.pipeline_layout, descriptor)
                 };
-                set_viewport(device, command_buffer, viewport, self.extent);
+                set_viewport(
+                    device,
+                    command_buffer,
+                    self.surface_rotation.viewport(viewport, self.extent),
+                    self.extent,
+                );
                 device.cmd_bind_pipeline(command_buffer, vk::PipelineBindPoint::GRAPHICS, pipeline);
                 device.cmd_bind_descriptor_sets(command_buffer, vk::PipelineBindPoint::GRAPHICS, layout, 0, &[set], &[]);
-                device.cmd_push_constants(command_buffer, layout, vk::ShaderStageFlags::VERTEX, VERT_CONSTANTS_OFFSET, &self.orientation.clockwise_angle().to_le_bytes());
+                let angle = (self.orientation.clockwise_angle() + self.surface_rotation.clockwise_degrees()) % 360;
+                device.cmd_push_constants(command_buffer, layout, vk::ShaderStageFlags::VERTEX, VERT_CONSTANTS_OFFSET, &angle.to_le_bytes());
                 device.cmd_push_constants(command_buffer, layout, vk::ShaderStageFlags::FRAGMENT, FRAG_CONSTANTS_OFFSET, &constants);
                 device.cmd_draw(command_buffer, 3, 1, 0, 0);
             }
 
-            painter.draw(device, command_buffer, self.frame, overlay, self.extent);
+            painter.draw(
+                device,
+                command_buffer,
+                self.frame,
+                overlay,
+                self.extent,
+                self.surface_rotation,
+            );
             device.cmd_end_render_pass(command_buffer);
             device.end_command_buffer(command_buffer).expect("end command buffer");
         }
@@ -1569,11 +1730,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn swapchain_uses_identity_when_supported() {
+    fn swapchain_uses_current_rotation_when_supported() {
         let supported =
             vk::SurfaceTransformFlagsKHR::IDENTITY | vk::SurfaceTransformFlagsKHR::ROTATE_90;
         assert!(
             swapchain_pre_transform(supported, vk::SurfaceTransformFlagsKHR::ROTATE_90)
+                == vk::SurfaceTransformFlagsKHR::ROTATE_90
+        );
+    }
+
+    #[test]
+    fn swapchain_uses_identity_for_unrotated_surfaces() {
+        let supported =
+            vk::SurfaceTransformFlagsKHR::IDENTITY | vk::SurfaceTransformFlagsKHR::ROTATE_90;
+        assert!(
+            swapchain_pre_transform(supported, vk::SurfaceTransformFlagsKHR::IDENTITY)
                 == vk::SurfaceTransformFlagsKHR::IDENTITY
         );
     }
@@ -1586,5 +1757,23 @@ mod tests {
                 vk::SurfaceTransformFlagsKHR::ROTATE_90
             ) == vk::SurfaceTransformFlagsKHR::ROTATE_90
         );
+    }
+
+    #[test]
+    fn surface_rotation_maps_display_viewport_to_swapchain_image() {
+        let extent = vk::Extent2D { width: 800, height: 600 };
+        let viewport = Viewport { x: 10.0, y: 20.0, width: 100.0, height: 200.0 };
+        let display_extent = SurfaceRotation::Rotate90.display_extent(extent);
+        assert!(display_extent.width == 600 && display_extent.height == 800);
+        assert_eq!(
+            SurfaceRotation::Rotate90.viewport(viewport, extent),
+            Viewport { x: 580.0, y: 10.0, width: 200.0, height: 100.0 }
+        );
+        assert_eq!(
+            SurfaceRotation::Rotate270.viewport(viewport, extent),
+            Viewport { x: 20.0, y: 490.0, width: 200.0, height: 100.0 }
+        );
+        assert!(SurfaceRotation::Rotate90.point([20.0, 30.0], extent) == [770.0, 20.0]);
+        assert!(SurfaceRotation::Rotate90.clip([10, 20, 110, 220], extent) == [580, 10, 780, 110]);
     }
 }

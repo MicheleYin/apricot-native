@@ -409,9 +409,7 @@ pub fn run_with_media(
         std::env::set_var("ZAKURO_PANEL_ROTATE", rotate);
     }
     #[cfg(all(target_os = "android", feature = "android-vulkan"))]
-    let gpu_device = if game
-        .gpu_screen_transfer
-        .unwrap_or_default()
+    let gpu_device = if game.gpu_screen_transfer.unwrap_or_default()
         == crate::settings::GpuScreenTransfer::Direct
     {
         match android_vulkan::shared_device() {

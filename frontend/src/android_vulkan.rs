@@ -120,10 +120,16 @@ pub fn layout_size() -> Option<(u32, u32)> {
     presenter_state()
         .lock()
         .ok()
-        .and_then(|state| (state.primary.size != (0, 0)).then_some(state.primary.size))
+        .and_then(|state| {
+            let size = state
+                .primary
+                .presenter
+                .as_ref()
+                .map_or(state.primary.size, |presenter| presenter.0.display_size());
+            (size != (0, 0)).then_some(size)
+        })
 }
 
-#[cfg(not(feature = "android-vulkan-cpu-copyback"))]
 pub fn shared_device() -> Result<Option<std::sync::Arc<zakuro_gpu_standard::SharedDevice>>, String> {
     let state = presenter_state()
         .lock()
@@ -145,8 +151,16 @@ pub fn present(
         .lock()
         .map_err(|_| "Android Vulkan presenter lock is poisoned".to_owned())?;
     let dual_screen = dual_screen && state.companion.presenter.is_some();
-    let primary_size = state.primary.size;
-    let companion_size = state.companion.size;
+    let primary_size = state
+        .primary
+        .presenter
+        .as_ref()
+        .map_or(state.primary.size, |presenter| presenter.0.display_size());
+    let companion_size = state
+        .companion
+        .presenter
+        .as_ref()
+        .map_or(state.companion.size, |presenter| presenter.0.display_size());
     let presenter_device = state
         .primary
         .presenter

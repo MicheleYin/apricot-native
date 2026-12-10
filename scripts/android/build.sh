@@ -18,7 +18,7 @@ while [ $# -gt 0 ]; do
         --out) out="$(realpath -m "$2")"; out_explicit=1; shift 2 ;;
         --test) test=1; shift ;;
         --vulkan) android_vulkan=1; shift ;;
-        -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
         *) echo "unknown option $1"; exit 2 ;;
     esac
 done

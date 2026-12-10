@@ -6,9 +6,9 @@ use serde_json::{json, Value};
 
 use crate::profile::{self, Profile};
 use crate::settings::{
-    self, Advanced, Aspect, Buttons, Cursor, Dpad, GameSettings, GpuBackend,
-    GpuScreenTransfer, Key, Layout, Power, RightStick, SecondaryDisplay, Settings, Speed, Stick,
-    Stretch, TouchControls, FRAME_CAPS, GYRO_SENSITIVITY_PERCENT,
+    self, Advanced, Aspect, Buttons, Cursor, Dpad, FRAME_CAPS, GYRO_SENSITIVITY_PERCENT,
+    GameSettings, GpuBackend, GpuScreenTransfer, Key, Layout, Power, RightStick, SecondaryDisplay,
+    Settings, Speed, Stick, Stretch, TouchControls,
 };
 
 #[derive(Clone)]
@@ -966,10 +966,7 @@ pub fn set(folder: &Path, internal: &Path, id: &str, value: &str) -> Result<(), 
             game.gpu_screen_transfer = if value == "default" {
                 None
             } else {
-                Some(
-                    GpuScreenTransfer::parse(value)
-                        .ok_or("unknown Vulkan screen transfer mode")?,
-                )
+                Some(GpuScreenTransfer::parse(value).ok_or("unknown Vulkan screen transfer mode")?)
             };
         }
         "layout" => {
