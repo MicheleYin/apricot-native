@@ -65,6 +65,21 @@ public final class GameLibraryScanTest {
                     && TitleUpdateDump.isSiblingName("Mario.update.cia")
                     && !TitleUpdateDump.isSiblingName("Zelda.cia"),
                     "sibling update names are recognized");
+
+            File roms = new File(work, "roms");
+            File packs = new File(work, "packs");
+            File originalTitle = new File(roms, "0004000000001234");
+            File packTitle = new File(packs, "0004000000001234");
+            check(originalTitle.mkdirs() && packTitle.mkdirs(), "create separate ROM and pack roots");
+            File originalRom = new File(originalTitle, "game.3ds");
+            File packRom = new File(packTitle, "game.3ds");
+            writeNcsd(originalRom, 0x0004_0000_0000_1234L);
+            writeNcsd(packRom, 0x0004_0000_0000_1234L);
+            check(originalRom.equals(GameLibraryScan.findRomForTitle(
+                            roms, 0x0004_0000_0000_1234L, packRom)),
+                    "rebuild can find the matching original in a separate ROM root");
+            check(GameLibraryScan.findRomForTitle(packs, 0x0004_0000_0000_1234L, packRom) == null,
+                    "matching lookup excludes the pack ROM itself");
         } finally {
             remove(work);
         }
@@ -74,6 +89,20 @@ public final class GameLibraryScanTest {
     private static void write(File file, String value) throws IOException {
         try (FileOutputStream out = new FileOutputStream(file)) {
             out.write(value.getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
+    private static void writeNcsd(File file, long titleId) throws IOException {
+        byte[] header = new byte[0x200];
+        header[0x100] = 'N';
+        header[0x101] = 'C';
+        header[0x102] = 'S';
+        header[0x103] = 'D';
+        for (int i = 0; i < 8; i++) {
+            header[0x108 + i] = (byte) (titleId >>> (i * 8));
+        }
+        try (FileOutputStream out = new FileOutputStream(file)) {
+            out.write(header);
         }
     }
 

@@ -449,6 +449,7 @@ public final class Builder extends Service {
                 if (new StatFs(out.getPath()).getAvailableBytes() < game.length()) {
                     return "not enough free space beside this game to rebuild it; free space in its folder and retry";
                 }
+                expectedUpdateName = stageBuildAddons(game, name, work, null, games);
             } else {
                 // First-time build from a loose dump (file path or SAF content URI).
                 String kind = name.contains(".") ? name.substring(name.lastIndexOf('.')).toLowerCase() : ".3ds";
@@ -471,24 +472,7 @@ public final class Builder extends Service {
                 if (copyError != null) {
                     return copyError;
                 }
-                // Bake-at-build: copy a sibling title-update CIA into work as
-                // update.cia so the kit finds it beside the dump. Match by
-                // conventional name or by TMD title id (0004000E + base low word).
-                TitleUpdateDump.Search updateSearch =
-                        TitleUpdateDump.searchBeside(fileRom, name);
-                BuildTrace.mark(this, "title-update search: " + updateSearch.detail);
-                note("== title update: " + updateSearch.detail);
-                if (updateSearch.update != null && updateSearch.update.isFile()) {
-                    File baked = new File(work, "update.cia");
-                    try (InputStream in = new java.io.FileInputStream(updateSearch.update)) {
-                        Launcher.copyFile(in, baked);
-                    }
-                    note("== baking title update from " + updateSearch.update.getName());
-                    expectedUpdateName = updateSearch.update.getName();
-                }
-                if (fileRom != null) {
-                    stageDlcBeside(fileRom.getParentFile(), work);
-                }
+                expectedUpdateName = stageBuildAddons(game, name, work, fileRom, games);
             }
             String[] paths = {game.getPath(), out.getPath(), getFilesDir().getPath(), new File(work, "kit").getPath(), keys == null ? "" : keys, tools.getPath()};
             String error = build(paths, jobs, precache, this);
@@ -686,16 +670,113 @@ public final class Builder extends Service {
         }
     }
 
-    private void stageDlcBeside(File directory, File work) throws IOException {
+    private String stageBuildAddons(File baseRom, String displayName, File work,
+                                    File preferredRom, File packsRoot) throws IOException {
+        File originalsRoot = FolderLocations.originalsRoot(
+                getSharedPreferences("launcher", MODE_PRIVATE));
+        Long baseId = TitleUpdateDump.tryReadBaseTitleId(baseRom);
+        File sourceRom = preferredRom;
+        if ((sourceRom == null || sameLocation(sourceRom, baseRom)) && baseId != null) {
+            File found = GameLibraryScan.findRomForTitle(originalsRoot, baseId, baseRom);
+            if (found != null) {
+                sourceRom = found;
+            }
+        }
+        File sourceDirectory = sourceRom == null ? null : sourceRom.getParentFile();
+        List<File> directories = addonDirectories(sourceDirectory, originalsRoot, packsRoot);
+
+        TitleUpdateDump.Search updateSearch = new TitleUpdateDump.Search(
+                null, "no matching update found in the configured ROM or packs folders");
+        for (int i = 0; i < directories.size(); i++) {
+            File directory = directories.get(i);
+            TitleUpdateDump.Search search = i == 0 && sourceRom != null
+                    && sameLocation(directory, sourceDirectory)
+                    ? TitleUpdateDump.searchBeside(sourceRom, displayName)
+                    : TitleUpdateDump.searchMatchingInDirectory(baseRom, displayName, directory);
+            updateSearch = search;
+            if (search.update != null && search.update.isFile()) {
+                stageUpdateInput(search.update, work);
+                note("== baking title update from " + search.update.getName()
+                        + " in " + directory.getPath());
+                break;
+            }
+        }
+        BuildTrace.mark(this, "title-update search: " + updateSearch.detail);
+        note("== title update: " + updateSearch.detail);
+
+        for (int i = 0; i < directories.size(); i++) {
+            stageDlcBeside(directories.get(i), work, baseRom, "input" + i);
+        }
+        return updateSearch.update == null ? null : updateSearch.update.getName();
+    }
+
+    private List<File> addonDirectories(File... candidates) {
+        List<File> directories = new ArrayList<>();
+        for (File candidate : candidates) {
+            if (candidate == null || !candidate.isDirectory()) {
+                continue;
+            }
+            boolean duplicate = false;
+            for (File existing : directories) {
+                if (sameLocation(candidate, existing)) {
+                    duplicate = true;
+                    break;
+                }
+            }
+            if (!duplicate) {
+                directories.add(candidate);
+            }
+        }
+        return directories;
+    }
+
+    private boolean sameLocation(File first, File second) {
+        if (first == null || second == null) {
+            return false;
+        }
+        try {
+            return first.getCanonicalFile().equals(second.getCanonicalFile());
+        } catch (IOException error) {
+            return first.getAbsoluteFile().equals(second.getAbsoluteFile());
+        }
+    }
+
+    private void stageUpdateInput(File source, File work) throws IOException {
+        String stagedName = source.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".zcia")
+                ? "update.zcia" : "update.cia";
+        stageAddonInput(source, work, stagedName);
+    }
+
+    private void stageAddonInput(File source, File work) throws IOException {
+        stageAddonInput(source, work, source.getName());
+    }
+
+    private void stageAddonInput(File source, File work, String stagedName) throws IOException {
+        File inputs = new File(work, "inputs");
+        if (!inputs.isDirectory() && !inputs.mkdirs()) {
+            throw new IOException("could not create add-on staging folder " + inputs);
+        }
+        File target = new File(inputs, stagedName);
+        try (InputStream in = new java.io.FileInputStream(source)) {
+            Launcher.copyFile(in, target);
+        }
+    }
+
+    private void stageDlcBeside(File directory, File work, File baseRom, String sourceTag)
+            throws IOException {
         if (directory == null || !directory.isDirectory()) {
             return;
         }
+        Long baseId = TitleUpdateDump.tryReadBaseTitleId(baseRom);
         java.util.List<File> dlc = TitleUpdateDump.listDlcCias(directory);
         for (File source : dlc) {
-            File target = new File(work, source.getName());
-            try (InputStream in = new java.io.FileInputStream(source)) {
-                Launcher.copyFile(in, target);
+            Long titleId = TitleUpdateDump.tryReadCiaTitleId(source);
+            if (titleId != null && ((titleId >>> 32) != TitleUpdateDump.TID_HIGH_DLC
+                    || (baseId != null
+                    && (int) (titleId & 0xFFFF_FFFFL) != (int) (baseId & 0xFFFF_FFFFL)))) {
+                continue;
             }
+            stageAddonInput(source, work, sourceTag + "." + source.getName());
             note("== staged DLC input " + source.getName());
         }
     }

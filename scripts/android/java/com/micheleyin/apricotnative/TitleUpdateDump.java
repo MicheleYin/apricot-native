@@ -134,6 +134,51 @@ final class TitleUpdateDump {
                 + ". Rename the matching one to update.cia");
     }
 
+    /**
+     * Finds an update in a shared sibling directory without accepting a
+     * conventional {@code update.cia} that belongs to another pack.
+     */
+    static Search searchMatchingInDirectory(File fileRom, String displayName, File directory) {
+        if (fileRom == null) {
+            return new Search(null, "no base dump path");
+        }
+        if (directory == null || !directory.isDirectory()) {
+            return new Search(null, "no sibling folder beside " + fileRom.getName());
+        }
+        Long baseId = tryReadBaseTitleId(fileRom);
+        if (baseId == null) {
+            return new Search(null, "could not read base title id from " + fileRom.getName());
+        }
+        int low = (int) (baseId & 0xFFFF_FFFFL);
+        List<File> updates = listUpdateCias(directory);
+        for (File candidate : updates) {
+            Long id = tryReadCiaTitleId(candidate);
+            if (id != null && (id >>> 32) == TID_HIGH_UPDATE
+                    && (int) (id & 0xFFFF_FFFFL) == low) {
+                return new Search(candidate, "matched sibling TMD "
+                        + String.format(Locale.ROOT, "%016X", id)
+                        + " (" + candidate.getName() + ") in " + directory.getPath());
+            }
+        }
+
+        String stem = displayName == null ? "" : displayName;
+        int dot = stem.lastIndexOf('.');
+        if (dot > 0) {
+            stem = stem.substring(0, dot);
+        }
+        if (!stem.isEmpty()) {
+            File compressed = new File(directory, stem + ".update.zcia");
+            if (compressed.isFile()) {
+                return new Search(compressed, "matched sibling name " + compressed.getName()
+                        + " in " + directory.getPath());
+            }
+        }
+        return new Search(null, "no matching update CIA in " + directory.getPath()
+                + " for " + String.format(Locale.ROOT, "%016X", baseId)
+                + (updates.isEmpty() ? "" : "; found " + updates.size()
+                + " other update CIA(s): " + namesOf(updates)));
+    }
+
     /** Base application title id from a dump ({@code .3ds}/{@code .cia}), or null. */
     static Long tryReadBaseTitleId(File rom) {
         if (rom == null || !rom.isFile()) {

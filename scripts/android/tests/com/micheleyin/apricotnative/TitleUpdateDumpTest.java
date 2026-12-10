@@ -38,6 +38,24 @@ public final class TitleUpdateDumpTest {
             check(named.equals(mismatch.update), "still picks matching low word among several");
             check(other.delete() && named.delete(), "clean oddly named CIAs");
 
+            File pack = new File(work, "pack");
+            File shared = new File(work, "shared");
+            check(pack.mkdir() && shared.mkdir(), "create pack and sibling folders");
+            File packGame = new File(pack, "game.3ds");
+            writeNcsd(packGame, 0x0004_0000_0016_4800L);
+            File wrongSibling = writeCia(shared, "update.cia", 0x0004_000E_000F_F400L);
+            File matchingSibling = writeCia(shared, "0004000E00164800.cia", 0x0004_000E_0016_4800L);
+            TitleUpdateDump.Search siblingSearch =
+                    TitleUpdateDump.searchMatchingInDirectory(packGame, "Game", shared);
+            check(matchingSibling.equals(siblingSearch.update),
+                    "shared sibling lookup matches the pack title id, not generic update.cia");
+            check(wrongSibling.delete() && matchingSibling.delete(), "clean sibling update CIAs");
+            File namedCompressed = new File(shared, "Game.update.zcia");
+            check(namedCompressed.createNewFile(), "create named compressed sibling update");
+            check(namedCompressed.equals(
+                    TitleUpdateDump.searchMatchingInDirectory(packGame, "Game", shared).update),
+                    "shared sibling lookup accepts game-specific compressed update names");
+
             File alone = writeCia(work, "lonely-patch.cia", 0x0004_000E_00AB_CDEFL);
             File emptyBase = new File(work, "Encrypted.3ds");
             check(emptyBase.createNewFile() || emptyBase.isFile(), "empty .3ds has no readable id");

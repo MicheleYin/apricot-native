@@ -285,6 +285,8 @@ final class LibraryPage {
     private ProgressBar pinnedBar;
     private LinearLayout selectedShelfFacts;
     private LinearLayout selectedShelfActions;
+    private TextView selectedShelfStatus;
+    private TextView selectedShelfDetail;
     private boolean shelfFactsBeside;
     private boolean showShelfActions;
     private LinearLayout shelfStage;
@@ -1024,6 +1026,8 @@ final class LibraryPage {
         pinnedBar = null;
         selectedShelfFacts = null;
         selectedShelfActions = null;
+        selectedShelfStatus = null;
+        selectedShelfDetail = null;
         list.removeAllViews();
         shelfStage = null;
         shelfFitFallback = false;
@@ -1474,6 +1478,8 @@ final class LibraryPage {
     private void updateShelfDetails(GameItem game) {
         if (selectedShelfFacts == null || selectedShelfActions == null) return;
         selectedShelfFacts.removeAllViews();
+        selectedShelfStatus = null;
+        selectedShelfDetail = null;
         TextView title = PocketUi.text(context, game.title, shelfFactsBeside ? 20 : 22,
                 PocketUi.textColor(context), 800);
         title.setMaxLines(shelfFactsBeside ? 1 : 2);
@@ -1490,6 +1496,7 @@ final class LibraryPage {
         TextView status = PocketUi.status(context, state, stateColor);
         status.setSingleLine(true);
         status.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        selectedShelfStatus = status;
         LinearLayout statusRow = PocketUi.row(context);
         boolean carousel = model != null && model.view == HomeViews.CAROUSEL;
         int detailGravity = carousel ? Gravity.CENTER_HORIZONTAL : Gravity.START;
@@ -1516,12 +1523,14 @@ final class LibraryPage {
         LinearLayout.LayoutParams statusRowParams = PocketUi.wrap();
         statusRowParams.topMargin = PocketUi.dp(context, PocketUi.SPACE_1);
         selectedShelfFacts.addView(statusRow, statusRowParams);
-        if (game.building && !game.buildDetail.isEmpty()) {
-            TextView detail = PocketUi.caption(context, game.buildDetail);
+        if (game.building) {
+            TextView detail = PocketUi.caption(context,
+                    game.buildDetail.isEmpty() ? state : game.buildDetail);
             detail.setMaxLines(1);
             detail.setEllipsize(android.text.TextUtils.TruncateAt.END);
             detail.setGravity(detailGravity);
             selectedShelfFacts.addView(detail, PocketUi.gapTop(context, PocketUi.SPACE_1));
+            selectedShelfDetail = detail;
         }
 
         selectedShelfActions.removeAllViews();
@@ -1911,6 +1920,16 @@ final class LibraryPage {
                 && activeGameId.equalsIgnoreCase(selectedId)) {
             PocketUi.status(splitStatus, statusLabel, PocketUi.accentColor(context));
             if (splitPrimary != null) splitPrimary.setText("Progress");
+        }
+        if (activeGameId != null && activeGameId.equalsIgnoreCase(selectedId)) {
+            if (selectedShelfStatus != null) {
+                PocketUi.status(selectedShelfStatus, statusLabel,
+                        PocketUi.accentColor(context));
+            }
+            if (selectedShelfDetail != null) {
+                selectedShelfDetail.setText(detail == null || detail.isEmpty()
+                        ? statusLabel : detail);
+            }
         }
         View card = activeGameId == null ? null : gameCards.get(activeGameId);
         if (card == null) return;

@@ -57,10 +57,14 @@ highest TMD version is kept. Encrypted DLC requires the same keys as other
 eShop CIAs. When required keys are missing, that DLC is skipped with a
 build-log warning while the base game still builds.
 
-For Android builds, keep DLC beside the original dump when you first
-build. Rebuilding a pack uses the copies in its `dlc/` folder. Manage
-reports the baked DLC count, and Free up space removes matching original
-DLC only after the pack has a baked copy.
+For Android builds, matching updates and DLC are staged from the configured
+originals (ROMs) folder during both first builds and pack rebuilds. A rebuild
+matches the pack's base title ID to its original ROM when present; add-ons
+directly under the originals root are also checked. Matching files are staged
+temporarily and are not copied into the pack as source CIAs. Existing baked
+add-ons in the pack remain available when no matching original input is found.
+Manage reports the baked DLC count, and Free up space removes matching
+original DLC only after the pack has a baked copy.
 
 Update and DLC CIAs are **not** listed as their own library covers (by
 sibling name or by TMD title-id high word `0004000E` / `0004008C`). Only
