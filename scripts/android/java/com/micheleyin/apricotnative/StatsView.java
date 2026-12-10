@@ -141,9 +141,12 @@ final class StatsView {
     private static void refresh(Context context, TextView fpsLine, TextView pace,
             FrameGraphView graph, LinearLayout tiles, StatsConfig config) {
         GameStats stats = GameStats.poll();
+        String measuredFps = stats.fps == stats.presentedFps
+                ? String.valueOf(stats.fps)
+                : stats.fps + "→" + stats.presentedFps;
         fpsLine.setText(stats.targetFps > 0
-                ? stats.fps + " / " + stats.targetFps + " FPS"
-                : stats.fps + " FPS");
+                ? measuredFps + " / " + stats.targetFps + " FPS"
+                : measuredFps + " FPS");
         pace.setText(stats.onPace ? "ON PACE" : "BEHIND");
         graph.setSamples(stats.frameTimes, FrameStats.aimMs(stats.targetFps));
 

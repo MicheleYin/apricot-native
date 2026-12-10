@@ -22,9 +22,9 @@ struct Glyph {
     y: u16,
     width: u16,
     height: u16,
-    left: i16,
-    top: i16,
-    advance: u16,
+    left: f32,
+    top: f32,
+    advance: f32,
 }
 
 pub struct Face {
@@ -35,6 +35,7 @@ pub struct Face {
 pub struct Font {
     pub faces: Vec<Face>,
     size: [u32; 2],
+    scale: f32,
     /// the atlas as premultiplied white.
     pixels: Arc<Vec<u8>>,
     /// the disc as premultiplied white, its edge smoothed.
@@ -49,24 +50,32 @@ fn read<const N: usize>(data: &[u8], at: &mut usize) -> [u8; N] {
 
 impl Font {
     pub fn load() -> Font {
-        assert_eq!(&FONT[..4], b"PNF1", "the menu font is not one tools/bake_font.py made");
+        assert_eq!(&FONT[..4], b"PNF2", "the menu font is not one tools/bake_font.py made");
         let mut at = 4;
         let u16_at = |at: &mut usize| u16::from_le_bytes(read(FONT, at));
-        let (width, height, count) = (u16_at(&mut at), u16_at(&mut at), u16_at(&mut at));
+        let (width, height, count, scale) = (
+            u16_at(&mut at),
+            u16_at(&mut at),
+            u16_at(&mut at),
+            u16_at(&mut at),
+        );
         let mut faces = Vec::new();
         for _ in 0..count {
-            let (_, _, ascent, glyphs) = (u16_at(&mut at), u16_at(&mut at), u16_at(&mut at), u16_at(&mut at));
+            let _ = (u16_at(&mut at), u16_at(&mut at));
+            let ascent = f32::from_le_bytes(read(FONT, &mut at));
+            let glyphs = u16_at(&mut at);
             let mut table = HashMap::new();
             for _ in 0..glyphs {
                 let code = u32::from_le_bytes(read(FONT, &mut at));
                 let [x, y, w, h] = [0; 4].map(|_| u16_at(&mut at));
-                let (left, top) = (i16::from_le_bytes(read(FONT, &mut at)), i16::from_le_bytes(read(FONT, &mut at)));
-                let advance = u16_at(&mut at);
+                let left = f32::from_le_bytes(read(FONT, &mut at));
+                let top = f32::from_le_bytes(read(FONT, &mut at));
+                let advance = f32::from_le_bytes(read(FONT, &mut at));
                 if let Some(char) = char::from_u32(code) {
                     table.insert(char, Glyph { x, y, width: w, height: h, left, top, advance });
                 }
             }
-            faces.push(Face { glyphs: table, ascent: ascent as f32 });
+            faces.push(Face { glyphs: table, ascent });
         }
         let pixels = FONT[at..at + width as usize * height as usize].iter().flat_map(|&alpha| [alpha; 4]).collect();
         let middle = DISC_SIZE as f32 / 2.0;
@@ -76,7 +85,13 @@ impl Font {
                 [((middle - x.hypot(y)).clamp(0.0, 1.0) * 255.0) as u8; 4]
             })
             .collect();
-        Font { faces, size: [width as u32, height as u32], pixels: Arc::new(pixels), disc: Arc::new(disc) }
+        Font {
+            faces,
+            size: [width as u32, height as u32],
+            scale: scale as f32,
+            pixels: Arc::new(pixels),
+            disc: Arc::new(disc),
+        }
     }
 }
 
@@ -149,12 +164,21 @@ impl<'a> Canvas<'a> {
             let Some(&glyph) = face.glyphs.get(&char) else { continue };
             if glyph.width > 0 {
                 let left = (pen + glyph.left as f32).round();
-                let top = baseline + glyph.top as f32;
+                let top = baseline + glyph.top;
                 let (u, v) = (glyph.x as f32 / width, glyph.y as f32 / height);
                 let (du, dv) = (glyph.width as f32 / width, glyph.height as f32 / height);
-                quad(&mut self.text, [left, top, left + glyph.width as f32, top + glyph.height as f32], [u, v, u + du, v + dv], color);
+                let (glyph_width, glyph_height) = (
+                    glyph.width as f32 / self.font.scale,
+                    glyph.height as f32 / self.font.scale,
+                );
+                quad(
+                    &mut self.text,
+                    [left, top, left + glyph_width, top + glyph_height],
+                    [u, v, u + du, v + dv],
+                    color,
+                );
             }
-            pen += glyph.advance as f32;
+            pen += glyph.advance;
         }
     }
 
@@ -174,7 +198,7 @@ impl<'a> Canvas<'a> {
     pub fn finish(self) -> Overlay {
         let mut textures = vec![
             OverlayTexture { id: WHITE, offset: None, size: [1, 1], pixels: vec![255; 4], linear: false },
-            OverlayTexture { id: ATLAS, offset: None, size: self.font.size, pixels: self.font.pixels.to_vec(), linear: false },
+            OverlayTexture { id: ATLAS, offset: None, size: self.font.size, pixels: self.font.pixels.to_vec(), linear: true },
             OverlayTexture { id: DISC, offset: None, size: [DISC_SIZE; 2], pixels: self.font.disc.to_vec(), linear: true },
         ];
         let mut meshes = vec![self.boxes, self.discs, self.text];
@@ -184,5 +208,27 @@ impl<'a> Canvas<'a> {
             meshes.push(logo);
         }
         Overlay { textures, meshes, free: Vec::new(), whole: false, bottom: false }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn high_density_glyphs_keep_logical_size_and_use_linear_filtering() {
+        let font = Font::load();
+        let glyph_width = font.faces[0].glyphs[&'A'].width as f32;
+        let mut canvas = Canvas::new(&font, (640, 480));
+        canvas.text(0, "A", 0.0, 0.0, [255; 4], false);
+
+        let vertices = &canvas.text.vertices;
+        let drawn_width = vertices[1].position[0] - vertices[0].position[0];
+        let bitmap_width = (vertices[1].uv[0] - vertices[0].uv[0]) * font.size[0] as f32;
+        assert!((drawn_width - glyph_width / font.scale).abs() < 0.01);
+        assert!((bitmap_width / drawn_width - font.scale).abs() < 0.01);
+
+        let overlay = canvas.finish();
+        assert!(overlay.textures.iter().any(|texture| texture.id == ATLAS && texture.linear));
     }
 }
