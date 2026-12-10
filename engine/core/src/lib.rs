@@ -155,6 +155,8 @@ pub struct System {
     /// the scaled picture each screen had at the last presentation, which
     /// goes up at the next, once the GPU had a frame's time to draw it.
     showing: [Option<runtime_gpu::ScreenRef>; 2],
+    #[cfg(target_os = "macos")]
+    direct_presented: Option<(u64, u32, u32)>,
     /// the panel's layout, cursor, blanking, filtering and overlay at the
     /// last presentation, and the presentations since one was made whether
     /// anything changed or not.
@@ -265,6 +267,8 @@ impl System {
             lcd_force_black: false,
             realtime_gpu: false,
             showing: [None, None],
+            #[cfg(target_os = "macos")]
+            direct_presented: None,
             panel: (None, 0),
             screen_buffers: Vec::new(),
             cro: cro::CroManager::default(),
@@ -1347,6 +1351,22 @@ impl System {
             .map(|image| (image, width * scale, height * scale))
     }
 
+    /// whether a direct Vulkan presenter needs a new frame; periodically
+    /// refresh unchanged frames because some titles update screen buffers on the CPU.
+    #[cfg(target_os = "macos")]
+    pub fn direct_panel_changed(&mut self) -> bool {
+        let state = Some((
+            self.gpu.transfers,
+            self.gpu.framebuffers[0].address_left(),
+            self.gpu.framebuffers[1].address_left(),
+        ));
+        let forced = self.panel.1 >= 5;
+        let present = frame_needs_present(self.direct_presented, state, forced);
+        self.direct_presented = state;
+        self.panel.1 = if present { 0 } else { self.panel.1 + 1 };
+        present
+    }
+
     /// the picture the host's GPU drew scaled for a screen, when it is still
     /// what the screen shows.
     fn scaled_screen(&mut self, screen: zakuro_common::Screen) -> Option<Screen> {
@@ -1401,7 +1421,7 @@ impl System {
             // a halfway picture went up for something new, which goes up next
             let new = gpu.presented != state;
             let again = interpolate && std::mem::replace(&mut gpu.presented_new, new);
-            if !forced && !new && !again {
+            if !frame_needs_present(gpu.presented, state, forced) && !again {
                 if let Some((presents, waiter)) = presents {
                     if presents.fetch_sub(1, Ordering::SeqCst) == 1 {
                         waiter.wake();
@@ -1612,6 +1632,15 @@ fn shown_address(gpu: &Gpu, index: usize) -> u32 {
     gpu.framebuffers[index].address_left()
 }
 
+#[cfg(any(test, not(all(target_os = "android", feature = "android-vulkan"))))]
+fn frame_needs_present(
+    previous: Option<(u64, u32, u32)>,
+    current: Option<(u64, u32, u32)>,
+    forced: bool,
+) -> bool {
+    forced || previous != current
+}
+
 /// one screen as a straight RGBA8 buffer.
 fn screen_pixels(gpu: &mut Gpu, guest: &mut GuestMemory, screen: zakuro_common::Screen, black: bool) -> Vec<u8> {
     let index = match screen {
@@ -1750,6 +1779,15 @@ mod tests {
     use kernel::object::KObject;
     use kernel::thread::ThreadStatus;
     use zakuro_cpu::Bus;
+
+    #[test]
+    fn unchanged_panel_frames_are_skipped_unless_forced_or_changed() {
+        let previous = Some((4, 0x1000, 0x2000));
+        assert!(!frame_needs_present(previous, previous, false));
+        assert!(frame_needs_present(previous, Some((5, 0x1000, 0x2000)), false));
+        assert!(frame_needs_present(previous, Some((4, 0x3000, 0x2000)), false));
+        assert!(frame_needs_present(previous, previous, true));
+    }
 
     fn mutex_state(system: &System, handle: u32) -> (Option<ThreadId>, u32) {
         let object = system.kernel.handles.resolve(handle).expect("a mutex handle");

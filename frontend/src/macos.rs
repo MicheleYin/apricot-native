@@ -20,6 +20,161 @@ use zakuro_gpu_standard::{
 
 const AUDIO_RATE: f64 = 32_768.0;
 const FRAME_TIME: Duration = Duration::from_nanos(16_666_667);
+const CONSOLE_FPS: f64 = 60.0;
+const PERF_INTERVAL: Duration = Duration::from_secs(5);
+
+#[derive(Clone, Copy)]
+struct FrameSample {
+    events: Duration,
+    emulation: Duration,
+    readback: Duration,
+    readback_bytes: u64,
+    present: Duration,
+    work: Duration,
+    direct_gpu: bool,
+    skipped_present: bool,
+}
+
+struct PerfWindow {
+    started: Instant,
+    samples: Vec<FrameSample>,
+    missed_budget: usize,
+    direct_gpu_frames: usize,
+    skipped_present_frames: usize,
+    readback_bytes: u64,
+}
+
+impl PerfWindow {
+    fn new(now: Instant) -> Self {
+        Self {
+            started: now,
+            samples: Vec::with_capacity(360),
+            missed_budget: 0,
+            direct_gpu_frames: 0,
+            skipped_present_frames: 0,
+            readback_bytes: 0,
+        }
+    }
+
+    fn record(&mut self, sample: FrameSample) {
+        if sample.work > FRAME_TIME {
+            self.missed_budget += 1;
+        }
+        if sample.direct_gpu {
+            self.direct_gpu_frames += 1;
+        }
+        if sample.skipped_present {
+            self.skipped_present_frames += 1;
+        }
+        self.readback_bytes = self.readback_bytes.saturating_add(sample.readback_bytes);
+        self.samples.push(sample);
+    }
+
+    fn report_if_due(&mut self, now: Instant) {
+        let elapsed = now.duration_since(self.started);
+        if elapsed < PERF_INTERVAL || self.samples.is_empty() {
+            return;
+        }
+
+        let count = self.samples.len();
+        let fps = count as f64 / elapsed.as_secs_f64();
+        let console_speed = fps / CONSOLE_FPS;
+        let (events_avg, events_p95) = summarize(&self.samples, |sample| sample.events);
+        let (emulation_avg, emulation_p95) = summarize(&self.samples, |sample| sample.emulation);
+        let (readback_avg, readback_p95) = summarize(&self.samples, |sample| sample.readback);
+        let (present_avg, present_p95) = summarize(&self.samples, |sample| sample.present);
+        let (work_avg, work_p95) = summarize(&self.samples, |sample| sample.work);
+        let readback_mib_per_second =
+            self.readback_bytes as f64 / elapsed.as_secs_f64() / (1024.0 * 1024.0);
+        log::info!(
+            "macOS Vulkan perf: {fps:.1} fps ({console_speed:.2}x console speed); \
+             work {work_avg:.2}/{work_p95:.2} ms avg/p95; \
+             events {events_avg:.2}/{events_p95:.2}; emulation {emulation_avg:.2}/{emulation_p95:.2}; \
+             readback {readback_avg:.2}/{readback_p95:.2} ms, {readback_mib_per_second:.1} MiB/s; \
+             present CPU {present_avg:.2}/{present_p95:.2} ms; \
+             over 16.67 ms {}/{}; direct GPU {}/{}; unchanged presents skipped {}/{}",
+            self.missed_budget,
+            count,
+            self.direct_gpu_frames,
+            count,
+            self.skipped_present_frames,
+            count,
+        );
+        self.started = now;
+        self.samples.clear();
+        self.missed_budget = 0;
+        self.direct_gpu_frames = 0;
+        self.skipped_present_frames = 0;
+        self.readback_bytes = 0;
+    }
+}
+
+fn summarize(samples: &[FrameSample], duration: impl Fn(&FrameSample) -> Duration) -> (f64, f64) {
+    let mut values: Vec<Duration> = samples.iter().map(duration).collect();
+    let average =
+        values.iter().map(Duration::as_secs_f64).sum::<f64>() * 1000.0 / values.len() as f64;
+    values.sort_unstable();
+    let p95 = values[(values.len() * 95).div_ceil(100).saturating_sub(1)].as_secs_f64() * 1000.0;
+    (average, p95)
+}
+
+fn frame_period(cap: Option<&str>) -> Result<Option<Duration>, String> {
+    let Some(cap) = cap else {
+        return Ok(Some(FRAME_TIME));
+    };
+    let fps = cap
+        .parse::<f64>()
+        .map_err(|_| "ZAKURO_FPS_CAP must be a positive number or 0 for uncapped".to_owned())?;
+    if !fps.is_finite() || fps < 0.0 {
+        return Err("ZAKURO_FPS_CAP must be a positive number or 0 for uncapped".to_owned());
+    }
+    if fps == 0.0 {
+        return Ok(None);
+    }
+    let period = Duration::try_from_secs_f64(1.0 / fps)
+        .map_err(|_| "ZAKURO_FPS_CAP is outside the supported range".to_owned())?;
+    if period.is_zero() {
+        return Err("ZAKURO_FPS_CAP is too high to represent a frame period".to_owned());
+    }
+    Ok(Some(period))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn performance_summary_reports_average_and_nearest_rank_p95() {
+        let samples: Vec<_> = (1..=20)
+            .map(|milliseconds| FrameSample {
+                events: Duration::from_millis(milliseconds),
+                emulation: Duration::ZERO,
+                readback: Duration::ZERO,
+                readback_bytes: 0,
+                present: Duration::ZERO,
+                work: Duration::ZERO,
+                direct_gpu: false,
+                skipped_present: false,
+            })
+            .collect();
+
+        let (average, p95) = summarize(&samples, |sample| sample.events);
+        assert_eq!(average, 10.5);
+        assert_eq!(p95, 19.0);
+    }
+
+    #[test]
+    fn fps_cap_zero_disables_pacing_without_changing_the_default() {
+        assert_eq!(frame_period(None).unwrap(), Some(FRAME_TIME));
+        assert_eq!(frame_period(Some("0")).unwrap(), None);
+        assert_eq!(
+            frame_period(Some("120")).unwrap(),
+            Some(Duration::from_nanos(8_333_333))
+        );
+        assert!(frame_period(Some("-1")).is_err());
+        assert!(frame_period(Some("NaN")).is_err());
+    }
+}
 
 struct AudioOutput {
     frames: VecDeque<[i16; 2]>,
@@ -171,6 +326,7 @@ struct MacWindow {
     presenter: Option<VulkanPresenter>,
     buttons: PadState,
     running: bool,
+    force_present: bool,
     error: Option<String>,
 }
 
@@ -221,6 +377,10 @@ impl ApplicationHandler for MacWindow {
                 if let Some(presenter) = &mut self.presenter {
                     presenter.resize(size.width, size.height);
                 }
+                self.force_present = true;
+            }
+            WindowEvent::RedrawRequested => {
+                self.force_present = true;
             }
             WindowEvent::KeyboardInput { event, .. } => {
                 if let PhysicalKey::Code(key) = event.physical_key {
@@ -287,10 +447,36 @@ fn run_inner(args: Vec<String>) -> Result<(), Box<dyn Error>> {
     let mut system = zakuro_core::loader::load(rom, config)?;
     let (audio, audio_output) = audio_stream()?;
     let _audio = audio;
+    let perf_duration = match std::env::var("ZAKURO_PERF_SECONDS") {
+        Ok(seconds) => Some(Duration::from_secs(seconds.parse()?)),
+        Err(std::env::VarError::NotPresent) => None,
+        Err(error) => return Err(error.into()),
+    };
+    let fps_cap = match std::env::var("ZAKURO_FPS_CAP") {
+        Ok(cap) => frame_period(Some(&cap)).map_err(|error| {
+            std::io::Error::new(std::io::ErrorKind::InvalidInput, error)
+        })?,
+        Err(std::env::VarError::NotPresent) => frame_period(None).expect("default frame period"),
+        Err(error) => return Err(error.into()),
+    };
+    if fps_cap.is_none() {
+        log::info!("frame pacing disabled; ZAKURO_FPS_CAP=0 runs as fast as the renderer allows");
+    }
+    let run_started = Instant::now();
     let mut next_frame = Instant::now();
+    let mut next_event_poll = Instant::now();
+    let mut perf = std::env::var_os("ZAKURO_PERF").map(|_| PerfWindow::new(Instant::now()));
 
     while app.running {
-        event_loop.pump_app_events(Some(Duration::ZERO), &mut app);
+        let frame_started = Instant::now();
+        let events_time = if fps_cap.is_some() || Instant::now() >= next_event_poll {
+            let events_started = Instant::now();
+            event_loop.pump_app_events(Some(Duration::ZERO), &mut app);
+            next_event_poll = Instant::now() + FRAME_TIME;
+            events_started.elapsed()
+        } else {
+            Duration::ZERO
+        };
         if let Some(error) = app.error.take() {
             return Err(error.into());
         }
@@ -299,6 +485,7 @@ fn run_inner(args: Vec<String>) -> Result<(), Box<dyn Error>> {
         }
 
         system.services.hid.input.buttons = app.buttons;
+        let emulation_started = Instant::now();
         match system.run_frame() {
             zakuro_core::FrameOutcome::Completed => {}
             zakuro_core::FrameOutcome::Exited => break,
@@ -306,54 +493,91 @@ fn run_inner(args: Vec<String>) -> Result<(), Box<dyn Error>> {
                 return Err("the game stopped after a CPU fault; see the log for details".into());
             }
         }
+        let emulation_time = emulation_started.elapsed();
         if let Ok(mut output) = audio_output.lock() {
             output.queue(&system.take_audio());
         }
 
-        let presenter_device = app.presenter.as_ref().and_then(VulkanPresenter::shared_device);
-        let renderer_matches = presenter_device
-            .as_ref()
-            .zip(system.config.gpu_device.as_ref())
-            .is_some_and(|(presenter, renderer)| std::sync::Arc::ptr_eq(presenter, renderer));
-        let top_gpu = renderer_matches.then(|| system.direct_screen_image(zakuro_common::Screen::Top)).flatten();
-        let bottom_gpu = renderer_matches.then(|| system.direct_screen_image(zakuro_common::Screen::Bottom)).flatten();
-        let top = top_gpu.is_none().then(|| system.read_screen_scaled(zakuro_common::Screen::Top));
-        let bottom = bottom_gpu.is_none().then(|| system.read_screen_scaled(zakuro_common::Screen::Bottom));
-        let presentation = app
-            .presenter
-            .as_mut()
-            .expect("presenter remains alive with its window")
-            .present(
-                ScreenImage {
-                    width: top_gpu.map_or_else(|| top.as_ref().map_or(0, |image| image.1), |image| image.1),
-                    height: top_gpu.map_or_else(|| top.as_ref().map_or(0, |image| image.2), |image| image.2),
-                    pixels: top.as_ref().map_or(&[], |image| image.0.as_slice()),
-                    gpu: top_gpu.map(|image| image.0),
-                },
-                ScreenImage {
-                    width: bottom_gpu.map_or_else(|| bottom.as_ref().map_or(0, |image| image.1), |image| image.1),
-                    height: bottom_gpu.map_or_else(|| bottom.as_ref().map_or(0, |image| image.2), |image| image.2),
-                    pixels: bottom.as_ref().map_or(&[], |image| image.0.as_slice()),
-                    gpu: bottom_gpu.map(|image| image.0),
-                },
-                ScreenImage {
-                    width: 0,
-                    height: 0,
-                    pixels: &[],
-                    gpu: None,
-                },
-                &Overlay::default(),
-            );
-        match presentation {
-            Ok(()) | Err(PresentError::OutOfDate) => {}
-            Err(error) => return Err(format!("Vulkan presentation failed: {error}").into()),
+        let should_present = system.direct_panel_changed() || app.force_present;
+        let (mut direct_gpu, mut readback_time, mut readback_bytes, mut present_time) =
+            (false, Duration::ZERO, 0, Duration::ZERO);
+        if should_present {
+            let presenter_device = app.presenter.as_ref().and_then(VulkanPresenter::shared_device);
+            let renderer_matches = presenter_device
+                .as_ref()
+                .zip(system.config.gpu_device.as_ref())
+                .is_some_and(|(presenter, renderer)| std::sync::Arc::ptr_eq(presenter, renderer));
+            let top_gpu = renderer_matches.then(|| system.direct_screen_image(zakuro_common::Screen::Top)).flatten();
+            let bottom_gpu = renderer_matches.then(|| system.direct_screen_image(zakuro_common::Screen::Bottom)).flatten();
+            direct_gpu = top_gpu.is_some() || bottom_gpu.is_some();
+            let readback_started = Instant::now();
+            let top = top_gpu.is_none().then(|| system.read_screen_scaled(zakuro_common::Screen::Top));
+            let bottom = bottom_gpu.is_none().then(|| system.read_screen_scaled(zakuro_common::Screen::Bottom));
+            readback_time = readback_started.elapsed();
+            readback_bytes = top
+                .as_ref()
+                .map_or(0, |image| image.0.len() as u64)
+                .saturating_add(bottom.as_ref().map_or(0, |image| image.0.len() as u64));
+            let present_started = Instant::now();
+            let presentation = app
+                .presenter
+                .as_mut()
+                .expect("presenter remains alive with its window")
+                .present(
+                    ScreenImage {
+                        width: top_gpu.map_or_else(|| top.as_ref().map_or(0, |image| image.1), |image| image.1),
+                        height: top_gpu.map_or_else(|| top.as_ref().map_or(0, |image| image.2), |image| image.2),
+                        pixels: top.as_ref().map_or(&[], |image| image.0.as_slice()),
+                        gpu: top_gpu.map(|image| image.0),
+                    },
+                    ScreenImage {
+                        width: bottom_gpu.map_or_else(|| bottom.as_ref().map_or(0, |image| image.1), |image| image.1),
+                        height: bottom_gpu.map_or_else(|| bottom.as_ref().map_or(0, |image| image.2), |image| image.2),
+                        pixels: bottom.as_ref().map_or(&[], |image| image.0.as_slice()),
+                        gpu: bottom_gpu.map(|image| image.0),
+                    },
+                    ScreenImage {
+                        width: 0,
+                        height: 0,
+                        pixels: &[],
+                        gpu: None,
+                    },
+                    &Overlay::default(),
+                );
+            present_time = present_started.elapsed();
+            match presentation {
+                Ok(()) => app.force_present = false,
+                Err(PresentError::OutOfDate) => {}
+                Err(error) => return Err(format!("Vulkan presentation failed: {error}").into()),
+            }
         }
 
-        next_frame += FRAME_TIME;
-        if let Some(wait) = next_frame.checked_duration_since(Instant::now()) {
-            std::thread::sleep(wait);
+        if let Some(perf) = &mut perf {
+            perf.record(FrameSample {
+                events: events_time,
+                emulation: emulation_time,
+                readback: readback_time,
+                readback_bytes,
+                present: present_time,
+                work: frame_started.elapsed(),
+                direct_gpu,
+                skipped_present: !should_present,
+            });
+            perf.report_if_due(Instant::now());
+        }
+
+        if let Some(period) = fps_cap {
+            next_frame += period;
+            if let Some(wait) = next_frame.checked_duration_since(Instant::now()) {
+                std::thread::sleep(wait);
+            } else {
+                next_frame = Instant::now();
+            }
         } else {
             next_frame = Instant::now();
+        }
+        if perf_duration.is_some_and(|duration| run_started.elapsed() >= duration) {
+            break;
         }
     }
 
