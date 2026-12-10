@@ -11,7 +11,7 @@ use raw_window_handle::{
 use zakuro_gpu_standard::backend::vulkan::VulkanPresenter;
 use zakuro_gpu_standard::{
     GpuScreen, Overlay, OverlayMesh, OverlayTexture, OverlayVertex, PresentError, Presenter,
-    ScreenFilter, ScreenImage, ScreenLayout,
+    ScreenFilter, ScreenImage, ScreenLayout, Viewport,
 };
 
 struct SharedPresenter(VulkanPresenter);
@@ -116,6 +116,31 @@ fn set_surface(
     Ok(())
 }
 
+fn screen_viewports(
+    areas: [Option<[i32; 4]>; 2],
+    dual_screen: bool,
+    primary_bottom: bool,
+) -> [Option<Viewport>; 2] {
+    let convert = |area: Option<[i32; 4]>| {
+        area.and_then(|[x, y, width, height]| {
+            (width > 0 && height > 0).then_some(Viewport {
+                x: x as f32,
+                y: y as f32,
+                width: width as f32,
+                height: height as f32,
+            })
+        })
+    };
+    if dual_screen {
+        let index = usize::from(primary_bottom);
+        let mut viewports = [None, None];
+        viewports[index] = convert(areas[index]);
+        viewports
+    } else {
+        areas.map(convert)
+    }
+}
+
 pub fn layout_size() -> Option<(u32, u32)> {
     presenter_state()
         .lock()
@@ -144,6 +169,8 @@ pub fn present(
     smooth: bool,
     dual_screen: bool,
     companion_shows_top: bool,
+    companion_stretched: bool,
+    top_crop: f32,
     overlays: &[std::sync::Arc<zakuro_gpu::Overlay>],
 ) -> Result<(), String> {
     let started = Instant::now();
@@ -190,23 +217,14 @@ pub fn present(
         .presenter
         .as_mut()
         .ok_or_else(|| "Android Vulkan presenter has no active surface".to_owned())?;
-    let (layout, reverse) = presentation_layout(areas);
     let filter = if smooth { ScreenFilter::Smooth } else { ScreenFilter::Pixels };
-    let (first, second) = if reverse && !dual_screen {
-        (&bottom_image, &top_image)
-    } else {
-        (&top_image, &bottom_image)
-    };
-    let (primary_layout, primary_bottom) = if dual_screen {
-        (
-            if companion_shows_top { ScreenLayout::BottomOnly } else { ScreenLayout::TopOnly },
-            companion_shows_top,
-        )
-    } else {
-        (layout, false)
-    };
-    primary.0.set_layout(primary_layout);
+    let primary_bottom = dual_screen && companion_shows_top;
     primary.0.set_scaling(filter, false);
+    primary.0.set_top_crop(top_crop);
+    // The precomputed areas carry aspect, integer-scale, and stretch settings.
+    primary
+        .0
+        .set_viewports(Some(screen_viewports(areas, dual_screen, primary_bottom)));
     let overlay = convert_overlays(
         overlays,
         primary_bottom,
@@ -215,8 +233,8 @@ pub fn present(
         primary_size,
     );
     let result = primary.0.present(
-        copy_screen_image(first),
-        copy_screen_image(second),
+        copy_screen_image(&top_image),
+        copy_screen_image(&bottom_image),
         ScreenImage { width: 0, height: 0, pixels: &[], gpu: None },
         &overlay,
     );
@@ -225,6 +243,17 @@ pub fn present(
         let companion_bottom = !companion_shows_top;
         companion.0.set_layout(if companion_bottom { ScreenLayout::BottomOnly } else { ScreenLayout::TopOnly });
         companion.0.set_scaling(filter, false);
+        companion.0.set_top_crop(0.0);
+        let mut companion_viewports = [None, None];
+        if companion_stretched {
+            companion_viewports[usize::from(companion_bottom)] = Some(Viewport {
+                x: 0.0,
+                y: 0.0,
+                width: companion_size.0 as f32,
+                height: companion_size.1 as f32,
+            });
+        }
+        companion.0.set_viewports(companion_stretched.then_some(companion_viewports));
         let overlay = convert_overlays(
             overlays,
             companion_bottom,
@@ -278,25 +307,6 @@ fn copy_screen_image<'a>(image: &ScreenImage<'a>) -> ScreenImage<'a> {
         height: image.height,
         pixels: image.pixels,
         gpu: image.gpu,
-    }
-}
-
-fn presentation_layout(areas: [Option<[i32; 4]>; 2]) -> (ScreenLayout, bool) {
-    let (Some(first), Some(second)) = (areas[0], areas[1]) else {
-        return if areas[0].is_some() {
-            (ScreenLayout::TopOnly, false)
-        } else {
-            (ScreenLayout::BottomOnly, false)
-        };
-    };
-    let horizontal = (second[0] + second[2] / 2) - (first[0] + first[2] / 2);
-    let vertical = (second[1] + second[3] / 2) - (first[1] + first[3] / 2);
-    if vertical.abs() >= horizontal.abs() {
-        (ScreenLayout::Stacked, vertical < 0)
-    } else if horizontal.abs() > first[2].abs().min(second[2].abs()) / 2 {
-        (ScreenLayout::SideBySide, horizontal < 0)
-    } else {
-        (ScreenLayout::LargeTop, false)
     }
 }
 

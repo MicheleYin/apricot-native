@@ -1181,6 +1181,13 @@ pub fn run_with_media(
                 settings.smooth,
                 zakuro_gpu::second_window() && !zakuro_gpu::stacked(),
                 settings.swapped,
+                settings.aspect == crate::settings::Aspect::Stretch
+                    || settings.stretched.stretches(settings.swapped),
+                if zakuro_gpu::second_window() && !zakuro_gpu::stacked() {
+                    0.0
+                } else {
+                    settings.aspect.crop()
+                },
                 &shown_overlays,
             ) {
                 log::warn!("{error}");

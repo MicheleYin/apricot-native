@@ -177,6 +177,23 @@ impl SurfaceRotation {
     }
 }
 
+fn crop_area(mut values: [f32; 8], each_side: f32) -> [f32; 8] {
+    if each_side <= 0.0 {
+        return values;
+    }
+
+    let [x, _, width, _, left, _, right, _] = values;
+    let left_inset = (left - x).max(0.0);
+    let right_inset = (x + width - right).max(0.0);
+    let cropped_x = x + width * each_side;
+    let cropped_width = width * (1.0 - 2.0 * each_side);
+    values[0] = cropped_x;
+    values[2] = cropped_width;
+    values[4] = cropped_x + left_inset;
+    values[6] = cropped_x + cropped_width - right_inset;
+    values
+}
+
 /// everything that belongs to one emulated screen
 struct Screen {
     width: u32,
@@ -249,6 +266,8 @@ pub struct VulkanPresenter {
     overlay: Option<OverlayPainter>,
     window: (u32, u32),
     arrangement: ScreenLayout,
+    viewports: Option<[Option<Viewport>; 2]>,
+    top_crop: f32,
     orientation: ScreenOrientation,
     top_width: f32,
     filter: ScreenFilter,
@@ -262,6 +281,16 @@ impl VulkanPresenter {
     pub fn display_size(&self) -> (u32, u32) {
         let extent = self.surface_rotation.display_extent(self.extent);
         (extent.width, extent.height)
+    }
+
+    /// Overrides the computed layout with per-screen viewports in display coordinates.
+    pub fn set_viewports(&mut self, viewports: Option<[Option<Viewport>; 2]>) {
+        self.viewports = viewports;
+    }
+
+    /// Crops each side of the top screen by the given fraction.
+    pub fn set_top_crop(&mut self, each_side: f32) {
+        self.top_crop = each_side.clamp(0.0, 0.45);
     }
 
     pub fn new(
@@ -534,6 +563,8 @@ impl VulkanPresenter {
             overlay: Some(overlay),
             window: size,
             arrangement: ScreenLayout::default(),
+            viewports: None,
+            top_crop: 0.0,
             orientation: ScreenOrientation::default(),
             top_width: super::TOP_WIDTH,
             filter: ScreenFilter::default(),
@@ -913,24 +944,40 @@ impl VulkanPresenter {
             // each screen's set and place in its image
             let crop = |index: usize| match sources[index] {
                 Source::Nothing => None,
-                Source::Own => Some((self.screens[index].descriptor, WHOLE)),
+                Source::Own => Some((self.screens[index].descriptor, crop_area(WHOLE, if index != 1 { self.top_crop } else { 0.0 }))),
                 Source::Gpu(gpu) => {
                     let [x, y, width, height] = gpu.area;
                     let [left, top, right, bottom] = gpu.bounds;
-                    Some((self.gpu_sets[self.frame][index], [x, y, width, height, left, top, right, bottom]))
+                    Some((
+                        self.gpu_sets[self.frame][index],
+                        crop_area(
+                            [x, y, width, height, left, top, right, bottom],
+                            if index != 1 { self.top_crop } else { 0.0 },
+                        ),
+                    ))
                 }
             };
             let display_extent = self.surface_rotation.display_extent(self.extent);
-            let places = place(
-                display_extent.width,
-                display_extent.height,
-                self.arrangement,
-                self.orientation,
-                self.top_width,
-                self.integer,
-                self.stereo,
-                right,
-            );
+            let places = if let Some(viewports) = self.viewports.filter(|_| !right) {
+                [
+                    viewports[0].map(|viewport| (viewport, Shown::Top)),
+                    viewports[1].map(|viewport| (viewport, Shown::Bottom)),
+                ]
+                .into_iter()
+                .flatten()
+                .collect()
+            } else {
+                place(
+                    display_extent.width,
+                    display_extent.height,
+                    self.arrangement,
+                    self.orientation,
+                    self.top_width,
+                    self.integer,
+                    self.stereo,
+                    right,
+                )
+            };
             for (viewport, shown) in places {
                 let index = match shown {
                     Shown::Top | Shown::Both => 0,
@@ -1775,5 +1822,12 @@ mod tests {
         );
         assert!(SurfaceRotation::Rotate90.point([20.0, 30.0], extent) == [770.0, 20.0]);
         assert!(SurfaceRotation::Rotate90.clip([10, 20, 110, 220], extent) == [580, 10, 780, 110]);
+    }
+
+    #[test]
+    fn top_crop_keeps_filtering_inside_the_cropped_image() {
+        let cropped = crop_area([0.0, 0.0, 1.0, 1.0, 0.01, 0.02, 0.99, 0.98], 0.1);
+        let expected = [0.1, 0.0, 0.8, 1.0, 0.11, 0.02, 0.89, 0.98];
+        assert!(cropped.iter().zip(expected).all(|(actual, expected)| (actual - expected).abs() < 1e-6));
     }
 }
