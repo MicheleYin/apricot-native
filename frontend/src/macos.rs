@@ -14,7 +14,9 @@ use winit::platform::pump_events::EventLoopExtPumpEvents;
 use winit::window::{Window, WindowId};
 use zakuro_core::services::hid::PadState;
 use zakuro_gpu_standard::backend::vulkan::VulkanPresenter;
-use zakuro_gpu_standard::{Overlay, Presenter, ScreenFilter, ScreenImage, ScreenLayout};
+use zakuro_gpu_standard::{
+    Overlay, PresentError, Presenter, ScreenFilter, ScreenImage, ScreenLayout,
+};
 
 const AUDIO_RATE: f64 = 32_768.0;
 const FRAME_TIME: Duration = Duration::from_nanos(16_666_667);
@@ -309,7 +311,8 @@ fn run_inner(args: Vec<String>) -> Result<(), Box<dyn Error>> {
         let (top, top_width, top_height) = system.read_screen_scaled(zakuro_common::Screen::Top);
         let (bottom, bottom_width, bottom_height) =
             system.read_screen_scaled(zakuro_common::Screen::Bottom);
-        app.presenter
+        let presentation = app
+            .presenter
             .as_mut()
             .expect("presenter remains alive with its window")
             .present(
@@ -332,8 +335,11 @@ fn run_inner(args: Vec<String>) -> Result<(), Box<dyn Error>> {
                     gpu: None,
                 },
                 &Overlay::default(),
-            )
-            .map_err(|error| format!("Vulkan presentation failed: {error}"))?;
+            );
+        match presentation {
+            Ok(()) | Err(PresentError::OutOfDate) => {}
+            Err(error) => return Err(format!("Vulkan presentation failed: {error}").into()),
+        }
 
         next_frame += FRAME_TIME;
         if let Some(wait) = next_frame.checked_duration_since(Instant::now()) {
