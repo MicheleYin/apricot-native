@@ -43,8 +43,23 @@ pub fn library_dir() -> Option<PathBuf> {
 /// system's extension for them, so, dll or dylib.
 pub fn library_name(program_id: u64) -> String {
     // a library built for another machine, RECOMP_TARGET, is named as it
-    let extension = std::env::var("RECOMP_TARGET").ok().filter(|target| !target.is_empty()).map_or(std::env::consts::DLL_EXTENSION, |target| if target.contains("windows") { "dll" } else { "so" });
+    let extension = library_extension(
+        std::env::var("RECOMP_TARGET")
+            .ok()
+            .filter(|target| !target.is_empty())
+            .as_deref(),
+        std::env::consts::DLL_EXTENSION,
+    );
     format!("{program_id:016X}.{extension}")
+}
+
+fn library_extension<'a>(target: Option<&str>, native: &'a str) -> &'a str {
+    match target {
+        Some(target) if target.contains("windows") => "dll",
+        Some(target) if target.contains("apple-darwin") => "dylib",
+        Some(_) => "so",
+        None => native,
+    }
 }
 
 /// the library installed for a title, if there is one.
@@ -282,6 +297,14 @@ mod tests {
     use super::*;
     use std::mem::{offset_of, size_of};
     use std::process::Command;
+
+    #[test]
+    fn library_extension_matches_target_platform() {
+        assert_eq!(library_extension(Some("aarch64-apple-darwin"), "so"), "dylib");
+        assert_eq!(library_extension(Some("aarch64-linux-gnu"), "dylib"), "so");
+        assert_eq!(library_extension(Some("x86_64-windows-gnu"), "so"), "dll");
+        assert_eq!(library_extension(None, "dylib"), "dylib");
+    }
 
     /// prints the header's layout, the way the lines below expect it.
     const LAYOUT: &str = r#"

@@ -11,7 +11,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 zakuro-common.workspace = true
 zakuro-cpu.workspace = true
 zakuro-fs.workspace = true
-zakuro-gpu = { workspace = true, features = ["gles"] }
+
 rayon.workspace = true
 log.workspace = true
 thiserror.workspace = true
@@ -19,6 +19,12 @@ bitflags.workspace = true
 recomp-abi.workspace = true
 libc = "0.2"
 rustc-hash = "1.1"
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+zakuro-gpu = { workspace = true, features = ["gles"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+zakuro-gpu-standard = { workspace = true, features = ["vulkan"] }
 
 [dev-dependencies]
 libloading = "0.8"

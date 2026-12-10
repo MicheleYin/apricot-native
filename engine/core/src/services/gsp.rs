@@ -186,8 +186,14 @@ pub fn handle(system: &mut System, buffer: &CommandBuffer, header: Header) -> bo
         // read before
         FLUSH_DATA_CACHE | INVALIDATE_DATA_CACHE | STORE_DATA_CACHE => {
             if id != INVALIDATE_DATA_CACHE {
-                let (address, size) = (buffer.get(&mut system.memory, 1), buffer.get(&mut system.memory, 2));
+                let (address, size) = (
+                    buffer.get(&mut system.memory, 1),
+                    buffer.get(&mut system.memory, 2),
+                );
+                #[cfg(not(target_os = "macos"))]
                 zakuro_gpu::journal::note(address, size);
+                #[cfg(target_os = "macos")]
+                let _ = (address, size);
             }
             buffer.reply(&mut system.memory, id, &[]);
             true
@@ -583,7 +589,10 @@ fn execute_command(system: &mut System, command: GxCommand) {
         // CacheFlush, up to three ranges the title's CPU wrote
         0x05 => {
             for range in command.data[..6].chunks(2) {
+                #[cfg(not(target_os = "macos"))]
                 zakuro_gpu::journal::note(range[0], range[1]);
+                #[cfg(target_os = "macos")]
+                let _ = range;
             }
         }
         other => log::warn!("unknown GX command 0x{other:02X}"),

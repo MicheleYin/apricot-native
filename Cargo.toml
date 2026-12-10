@@ -28,6 +28,7 @@ zakuro-fs     = { path = "engine/fs" }
 zakuro-cpu    = { path = "engine/cpu" }
 zakuro-gpu    = { path = "engine/gpu" }
 zakuro-core   = { path = "engine/core" }
+zakuro-gpu-standard = { path = "engine/gpu-standard" }
 recomp-abi    = { path = "recompiler/abi" }
 
 log = "0.4"

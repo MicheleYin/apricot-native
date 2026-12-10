@@ -404,6 +404,23 @@ cargo build --release -p pocket-native
 cargo test --workspace --features zakuro-gpu/gles
 ```
 
+### macOS (experimental, Apple Silicon)
+
+The macOS frontend uses Vulkan through MoltenVK. Install the Vulkan SDK for
+macOS, then build the app and the game's native library from a decrypted
+`.3ds` file:
+
+```bash
+cargo build --release -p pocket-native
+RECOMP_TARGET=aarch64-apple-darwin cargo run --release -p recomp3ds -- build /path/to/game.3ds
+cargo run --release -p pocket-native -- /path/to/game.3ds
+```
+
+The frontend is currently a basic windowed runner with keyboard input; it
+does not yet include the Android/Linux launcher, settings UI, or gamepad
+support. AOT game builds must be made on macOS for Apple Silicon. Linux and
+Android builds are unchanged.
+
 Android launcher unit tests (JDK-only, no emulator) live under
 `scripts/android/tests/` and run in CI via:
 

@@ -354,10 +354,10 @@ fn convert(system: &mut System) {
         _ => (Vec::new(), Vec::new(), Vec::new(), gather(system, yuyv_buffer, pixels * 2, 1)),
     };
     let color = match system.services.y2r.output_format {
-        0 => zakuro_gpu::format::ColorFormat::Rgba8,
-        1 => zakuro_gpu::format::ColorFormat::Rgb8,
-        2 => zakuro_gpu::format::ColorFormat::Rgb5A1,
-        _ => zakuro_gpu::format::ColorFormat::Rgb565,
+        0 => crate::runtime_gpu::format::ColorFormat::Rgba8,
+        1 => crate::runtime_gpu::format::ColorFormat::Rgb8,
+        2 => crate::runtime_gpu::format::ColorFormat::Rgb5A1,
+        _ => crate::runtime_gpu::format::ColorFormat::Rgb565,
     };
     let bytes = color.bytes_per_pixel();
     let out = converted(format, width, lines, [&luma, &chroma_u, &chroma_v, &interleaved], &coefficients, tiled, alpha, color);
@@ -378,12 +378,12 @@ fn convert(system: &mut System) {
 /// in place in order: in rows, or in 8x8 tiles in the order their pixels go
 /// in a texture
 #[allow(clippy::too_many_arguments)]
-fn converted(format: u32, width: usize, lines: usize, [luma, chroma_u, chroma_v, interleaved]: [&[u8]; 4], c: &[i32; 8], tiled: bool, alpha: u8, color: zakuro_gpu::format::ColorFormat) -> Vec<u8> {
-    use zakuro_gpu::format::ColorFormat;
+fn converted(format: u32, width: usize, lines: usize, [luma, chroma_u, chroma_v, interleaved]: [&[u8]; 4], c: &[i32; 8], tiled: bool, alpha: u8, color: crate::runtime_gpu::format::ColorFormat) -> Vec<u8> {
+    use crate::runtime_gpu::format::ColorFormat;
     let bytes = color.bytes_per_pixel();
     let mut tile = [(0, 0); 64];
     for (x, y) in (0..64).map(|i| (i % 8, i / 8)) {
-        tile[zakuro_gpu::format::morton_offset(x as u32, y as u32, 8, 1) as usize] = (x, y);
+        tile[crate::runtime_gpu::format::morton_offset(x as u32, y as u32, 8, 1) as usize] = (x, y);
     }
     let mut out = vec![0u8; width * lines * bytes];
     // eight lines at a time across the worker threads: on the game's
@@ -421,7 +421,7 @@ fn converted(format: u32, width: usize, lines: usize, [luma, chroma_u, chroma_v,
 }
 
 /// pixels encoded one after another, a format a loop of its own
-fn put<const N: usize>(out: &mut [u8], pixels: impl Iterator<Item = [u8; 3]>, alpha: u8, color: zakuro_gpu::format::ColorFormat) {
+fn put<const N: usize>(out: &mut [u8], pixels: impl Iterator<Item = [u8; 3]>, alpha: u8, color: crate::runtime_gpu::format::ColorFormat) {
     for (to, [r, g, b]) in out.as_chunks_mut::<N>().0.iter_mut().zip(pixels) {
         color.encode([r, g, b, alpha], to);
     }
@@ -449,7 +449,7 @@ mod tests {
     /// output format, in rows and in tiles
     #[test]
     fn converts_lines_as_pixels() {
-        use zakuro_gpu::format::ColorFormat;
+        use crate::runtime_gpu::format::ColorFormat;
         let mut seed = 0x1234_5678u32;
         let mut noise = |n: usize| (0..n).map(|_| { seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223); (seed >> 24) as u8 }).collect::<Vec<u8>>();
         let (width, lines) = (24, 16);
@@ -481,7 +481,7 @@ mod tests {
                             for x in 0..width {
                                 let (l, cu, cv) = yuv(x, strip + y);
                                 let [r, g, b] = rgb(&STANDARD[1], l, cu, cv);
-                                let index = if tiled { (x / 8) * 64 + zakuro_gpu::format::morton_offset(x as u32 % 8, y as u32, 8, 1) as usize } else { y * width + x };
+                                let index = if tiled { (x / 8) * 64 + crate::runtime_gpu::format::morton_offset(x as u32 % 8, y as u32, 8, 1) as usize } else { y * width + x };
                                 let at = strip * width * bytes + index * bytes;
                                 color.encode([r, g, b, 0x80], &mut want[at..at + bytes]);
                             }
