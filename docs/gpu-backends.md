@@ -28,11 +28,14 @@ selection takes effect the next time a Vulkan game starts.
 Vulkan presentation supports the primary and Android companion surfaces; the
 secondary-display setting selects which 3DS screen goes to the companion
 display. The swapchain prefers the identity surface transform when supported
-to avoid display-driven rotation. On Android, Vulkan still copies screen
-pixels back to the CPU before presentation, which may be slower than GLES.
-Initialization and presentation failures are reported but do not switch
-automatically to GLES. Validate Vulkan and custom-driver behavior on the
-target device before relying on them.
+to avoid display-driven rotation. When the hardware renderer and primary
+presenter share a Vulkan device, the primary surface samples renderer-owned
+screen images directly instead of reading them back to the CPU. Frames without
+a compatible GPU image fall back to readback; the companion presenter also
+uses readback because it owns a separate Vulkan device. Initialization and
+presentation failures are reported but do not switch automatically to GLES.
+Validate performance and custom-driver behavior on the target device before
+relying on them.
 
 Omit `--test` to build a release-signed APK with the usual `KEYSTORE` and
 `KEYSTORE_PASS` environment variables. Pass `--out DIR` to select a different

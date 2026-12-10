@@ -372,12 +372,6 @@ public final class Launcher extends Activity {
                             updateLauncherSecondDisplay();
                             return;
                         }
-                        if (request == PICK_GPU_DRIVER) {
-                            if (result == RESULT_OK && data != null && data.getData() != null) {
-                                importGpuDriver(data.getData());
-                            }
-                            return;
-                        }
                         selectedDump = null;
                         File folder = findGame(gameId);
                         if (folder != null) selectGame(folder);
@@ -2031,7 +2025,7 @@ public final class Launcher extends Activity {
                 "Delete", () -> deleteOriginalDump(folder, dump, null));
     }
 
-    private void hideUnavailableGpuBackend(JSONArray rows) throws JSONException {
+    private void hideUnavailableGpuBackend(JSONArray rows) throws org.json.JSONException {
         if (Game.vulkanBuildAvailable(this)) return;
         for (int i = rows.length() - 1; i >= 0; i--) {
             JSONObject row = rows.getJSONObject(i);
@@ -6116,6 +6110,12 @@ public final class Launcher extends Activity {
             reportSavePending = false;
             if (result == RESULT_OK && data != null && data.getData() != null) {
                 writeDiagnosticReport(data.getData(), game);
+            }
+            return;
+        }
+        if (request == PICK_GPU_DRIVER) {
+            if (result == RESULT_OK && data != null && data.getData() != null) {
+                importGpuDriver(data.getData());
             }
             return;
         }
