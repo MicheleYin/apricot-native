@@ -22,11 +22,14 @@ import android.widget.Toast;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
+import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
@@ -123,8 +126,9 @@ public class Game extends NativeActivity {
     static boolean usesVulkan(Context context, String gameFolder) {
         File setting = rendererSetting(context, gameFolder);
         if (setting == null || !setting.isFile()) return false;
-        try {
-            return "vulkan".equals(Files.readString(setting.toPath(), StandardCharsets.UTF_8));
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(new FileInputStream(setting), StandardCharsets.UTF_8))) {
+            return "vulkan".equals(reader.readLine());
         } catch (IOException error) {
             Log.w("ApricotNative", "Could not read the graphics backend setting", error);
             return false;
