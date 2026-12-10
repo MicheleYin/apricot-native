@@ -61,6 +61,10 @@ pub struct Config {
     /// with hardware_renderer, the host's GPU only showing the screens, the
     /// software rasterizer drawing them.
     pub software_draws: bool,
+    /// when the Vulkan presenter can share a device with the renderer, draw
+    /// and present the screens on that device without reading them back.
+    #[cfg(any(target_os = "macos", all(target_os = "android", feature = "android-vulkan")))]
+    pub gpu_device: Option<Arc<runtime_gpu::SharedDevice>>,
     /// how many times the console's resolution the host's GPU draws at, in
     /// quarters from 1 to 4.
     pub resolution: f32,
@@ -84,6 +88,8 @@ impl Default for Config {
             data_dir: None,
             hardware_renderer: false,
             software_draws: false,
+            #[cfg(any(target_os = "macos", all(target_os = "android", feature = "android-vulkan")))]
+            gpu_device: None,
             resolution: 1.0,
             clock: None,
         }
@@ -1316,6 +1322,29 @@ impl System {
             return (std::sync::Arc::new(native), width, height);
         }
         (std::sync::Arc::new(grow(&native, width, scale)), width * scale, height * scale)
+    }
+
+    /// the current screen image on the shared Vulkan device, if the renderer
+    /// drew it there; otherwise the caller should use read_screen_scaled.
+    #[cfg(any(target_os = "macos", all(target_os = "android", feature = "android-vulkan")))]
+    pub fn direct_screen_image(
+        &mut self,
+        screen: zakuro_common::Screen,
+    ) -> Option<(runtime_gpu::GpuScreen, u32, u32)> {
+        let (width, height) = (screen.width(), screen.height());
+        let index = match screen {
+            zakuro_common::Screen::Top => 0,
+            zakuro_common::Screen::Bottom => 1,
+        };
+        let Some(now) = self.screen_ref(screen) else {
+            self.showing[index] = None;
+            return None;
+        };
+        let show = self.showing[index].replace(now).unwrap_or(now);
+        let scale = self.gpu.scale();
+        self.gpu
+            .screen_image(show)
+            .map(|image| (image, width * scale, height * scale))
     }
 
     /// the picture the host's GPU drew scaled for a screen, when it is still

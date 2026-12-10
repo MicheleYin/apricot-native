@@ -275,8 +275,10 @@ fn run_inner(args: Vec<String>) -> Result<(), Box<dyn Error>> {
         return Err("the macOS window was not initialized".into());
     }
 
+    let gpu_device = app.presenter.as_ref().and_then(VulkanPresenter::shared_device);
     let mut config = zakuro_core::Config {
         hardware_renderer: true,
+        gpu_device,
         data_dir: Some(data),
         find_recompiled: true,
         ..zakuro_core::Config::default()
@@ -308,25 +310,31 @@ fn run_inner(args: Vec<String>) -> Result<(), Box<dyn Error>> {
             output.queue(&system.take_audio());
         }
 
-        let (top, top_width, top_height) = system.read_screen_scaled(zakuro_common::Screen::Top);
-        let (bottom, bottom_width, bottom_height) =
-            system.read_screen_scaled(zakuro_common::Screen::Bottom);
+        let presenter_device = app.presenter.as_ref().and_then(VulkanPresenter::shared_device);
+        let renderer_matches = presenter_device
+            .as_ref()
+            .zip(system.config.gpu_device.as_ref())
+            .is_some_and(|(presenter, renderer)| std::sync::Arc::ptr_eq(presenter, renderer));
+        let top_gpu = renderer_matches.then(|| system.direct_screen_image(zakuro_common::Screen::Top)).flatten();
+        let bottom_gpu = renderer_matches.then(|| system.direct_screen_image(zakuro_common::Screen::Bottom)).flatten();
+        let top = top_gpu.is_none().then(|| system.read_screen_scaled(zakuro_common::Screen::Top));
+        let bottom = bottom_gpu.is_none().then(|| system.read_screen_scaled(zakuro_common::Screen::Bottom));
         let presentation = app
             .presenter
             .as_mut()
             .expect("presenter remains alive with its window")
             .present(
                 ScreenImage {
-                    width: top_width,
-                    height: top_height,
-                    pixels: top.as_slice(),
-                    gpu: None,
+                    width: top_gpu.map_or_else(|| top.as_ref().map_or(0, |image| image.1), |image| image.1),
+                    height: top_gpu.map_or_else(|| top.as_ref().map_or(0, |image| image.2), |image| image.2),
+                    pixels: top.as_ref().map_or(&[], |image| image.0.as_slice()),
+                    gpu: top_gpu.map(|image| image.0),
                 },
                 ScreenImage {
-                    width: bottom_width,
-                    height: bottom_height,
-                    pixels: bottom.as_slice(),
-                    gpu: None,
+                    width: bottom_gpu.map_or_else(|| bottom.as_ref().map_or(0, |image| image.1), |image| image.1),
+                    height: bottom_gpu.map_or_else(|| bottom.as_ref().map_or(0, |image| image.2), |image| image.2),
+                    pixels: bottom.as_ref().map_or(&[], |image| image.0.as_slice()),
+                    gpu: bottom_gpu.map(|image| image.0),
                 },
                 ScreenImage {
                     width: 0,

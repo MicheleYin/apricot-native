@@ -179,7 +179,11 @@ pub fn load(path: impl AsRef<std::path::Path>, mut config: Config) -> Result<Sys
     #[cfg(any(target_os = "macos", all(target_os = "android", feature = "android-vulkan")))]
     if system.config.hardware_renderer {
         let scale = system.config.resolution.round().clamp(1.0, 4.0) as u32;
-        match system.gpu.enable_hardware_renderer(scale, None, None) {
+        match system.gpu.enable_hardware_renderer(
+            scale,
+            system.config.gpu_device.clone(),
+            Some(title.program_id()),
+        ) {
             Ok(name) => log::info!("drawing on {name} through Vulkan"),
             Err(error) => log::warn!("{error}, drawing in software"),
         }

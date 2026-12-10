@@ -408,10 +408,20 @@ pub fn run_with_media(
     if let Some(rotate) = rotate {
         std::env::set_var("ZAKURO_PANEL_ROTATE", rotate);
     }
+    #[cfg(all(target_os = "android", feature = "android-vulkan"))]
+    let gpu_device = match android_vulkan::shared_device() {
+        Ok(device) => device,
+        Err(error) => {
+            log::warn!("could not share the Vulkan presentation device with the renderer: {error}");
+            None
+        }
+    };
     let config = Config {
         recompiled: std::env::var("ZAKURO_RECOMPILED").ok().filter(|_| advanced.recompiled).map(Into::into),
         hardware_renderer: true,
         software_draws: !advanced.gpu_drawing,
+        #[cfg(all(target_os = "android", feature = "android-vulkan"))]
+        gpu_device,
         data_dir: Some(data.clone()),
         language: game
             .language

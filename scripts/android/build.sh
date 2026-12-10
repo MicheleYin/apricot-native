@@ -25,13 +25,14 @@ if [ "$android_vulkan" = 1 ] && [ "$out_explicit" = 0 ]; then
     out="$repo/build/android-vulkan"
 fi
 engine=$(command -v podman || command -v docker) || { echo "the build needs podman or docker"; exit 1; }
-image=pocket-native-android:$(sha256sum "$repo/scripts/android/Containerfile" | cut -c1-12)
+image=pocket-native-android:amd64-$(sha256sum "$repo/scripts/android/Containerfile" | cut -c1-12)
 if ! "$engine" image inspect "$image" >/dev/null 2>&1; then
     echo "== making the Android build container, once (the NDK is about 1 GB)"
     # Apt mirrors on CI can flake while the image is built; retry a few times.
     built=0
     for attempt in 1 2 3; do
-        if "$engine" build -f "$repo/scripts/android/Containerfile" -t "$image" "$repo/scripts/android"; then
+        if "$engine" build --platform linux/amd64 \
+                -f "$repo/scripts/android/Containerfile" -t "$image" "$repo/scripts/android"; then
             built=1
             break
         fi
@@ -55,6 +56,8 @@ else
     mounts+=(-v "$(dirname "$(realpath "$KEYSTORE")"):/keys")
     args=(/out/apricot-native.apk "/keys/$(basename "$KEYSTORE")")
 fi
-"$engine" run --rm "${user[@]}" "${mounts[@]}" -e CARGO_HOME=/work/cargo -e CARGO_TARGET_DIR=/work/target -e HOME=/work -e ANDROID_VULKAN="$android_vulkan" \
+"$engine" run --platform linux/amd64 --rm "${user[@]}" "${mounts[@]}" \
+    -e CARGO_HOME=/work/cargo -e CARGO_TARGET_DIR=/work/target -e HOME=/work \
+    -e ANDROID_VULKAN="$android_vulkan" \
     -e KEYSTORE_PASS="${KEYSTORE_PASS:-android}" "$image" bash /src/scripts/android/inside.sh "${args[@]}"
 echo "== $out/$(basename "${args[0]}")"

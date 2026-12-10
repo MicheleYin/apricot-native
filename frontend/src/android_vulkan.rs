@@ -9,8 +9,8 @@ use raw_window_handle::{
 };
 use zakuro_gpu_standard::backend::vulkan::VulkanPresenter;
 use zakuro_gpu_standard::{
-    Overlay, OverlayMesh, OverlayTexture, OverlayVertex, PresentError, Presenter, ScreenFilter,
-    ScreenImage, ScreenLayout,
+    GpuScreen, Overlay, OverlayMesh, OverlayTexture, OverlayVertex, PresentError, Presenter,
+    ScreenFilter, ScreenImage, ScreenLayout,
 };
 
 struct SharedPresenter(VulkanPresenter);
@@ -121,6 +121,13 @@ pub fn layout_size() -> Option<(u32, u32)> {
         .and_then(|state| (state.primary.size != (0, 0)).then_some(state.primary.size))
 }
 
+pub fn shared_device() -> Result<Option<std::sync::Arc<zakuro_gpu_standard::SharedDevice>>, String> {
+    let state = presenter_state()
+        .lock()
+        .map_err(|_| "Android Vulkan presenter lock is poisoned".to_owned())?;
+    Ok(state.primary.presenter.as_ref().and_then(|presenter| presenter.0.shared_device()))
+}
+
 pub fn present(
     system: &mut zakuro_core::System,
     areas: [Option<[i32; 4]>; 2],
@@ -130,14 +137,32 @@ pub fn present(
     companion_shows_top: bool,
     overlays: &[std::sync::Arc<zakuro_gpu::Overlay>],
 ) -> Result<(), String> {
-    let (top, top_width, top_height) = system.read_screen_scaled(zakuro_common::Screen::Top);
-    let (bottom, bottom_width, bottom_height) = system.read_screen_scaled(zakuro_common::Screen::Bottom);
     let mut state = presenter_state()
         .lock()
         .map_err(|_| "Android Vulkan presenter lock is poisoned".to_owned())?;
     let dual_screen = dual_screen && state.companion.presenter.is_some();
     let primary_size = state.primary.size;
     let companion_size = state.companion.size;
+    let presenter_device = state
+        .primary
+        .presenter
+        .as_ref()
+        .and_then(|presenter| presenter.0.shared_device());
+    let renderer_matches = presenter_device
+        .as_ref()
+        .zip(system.config.gpu_device.as_ref())
+        .is_some_and(|(presenter, renderer)| std::sync::Arc::ptr_eq(presenter, renderer));
+    let top_gpu = renderer_matches
+        .then(|| system.direct_screen_image(zakuro_common::Screen::Top))
+        .flatten();
+    let bottom_gpu = renderer_matches
+        .then(|| system.direct_screen_image(zakuro_common::Screen::Bottom))
+        .flatten();
+    let readback = dual_screen || top_gpu.is_none() || bottom_gpu.is_none();
+    let top = readback.then(|| system.read_screen_scaled(zakuro_common::Screen::Top));
+    let bottom = readback.then(|| system.read_screen_scaled(zakuro_common::Screen::Bottom));
+    let top_image = make_screen_image(top_gpu, top.as_ref());
+    let bottom_image = make_screen_image(bottom_gpu, bottom.as_ref());
     let primary = state
         .primary
         .presenter
@@ -146,11 +171,10 @@ pub fn present(
     let (layout, reverse) = presentation_layout(areas);
     let started = Instant::now();
     let filter = if smooth { ScreenFilter::Smooth } else { ScreenFilter::Pixels };
-    let (first, first_width, first_height, second, second_width, second_height) =
-        if reverse && !dual_screen {
-        (&bottom, bottom_width, bottom_height, &top, top_width, top_height)
+    let (first, second) = if reverse && !dual_screen {
+        (&bottom_image, &top_image)
     } else {
-        (&top, top_width, top_height, &bottom, bottom_width, bottom_height)
+        (&top_image, &bottom_image)
     };
     let (primary_layout, primary_bottom) = if dual_screen {
         (
@@ -170,8 +194,8 @@ pub fn present(
         primary_size,
     );
     let result = primary.0.present(
-        ScreenImage { width: first_width, height: first_height, pixels: first.as_slice(), gpu: None },
-        ScreenImage { width: second_width, height: second_height, pixels: second.as_slice(), gpu: None },
+        copy_screen_image(first),
+        copy_screen_image(second),
         ScreenImage { width: 0, height: 0, pixels: &[], gpu: None },
         &overlay,
     );
@@ -188,8 +212,8 @@ pub fn present(
             companion_size,
         );
         companion.0.present(
-            ScreenImage { width: first_width, height: first_height, pixels: first.as_slice(), gpu: None },
-            ScreenImage { width: second_width, height: second_height, pixels: second.as_slice(), gpu: None },
+            make_screen_image(None, top.as_ref()),
+            make_screen_image(None, bottom.as_ref()),
             ScreenImage { width: 0, height: 0, pixels: &[], gpu: None },
             &overlay,
         ).map_err(|error| format!("Android Vulkan companion presentation failed: {error}"))?;
@@ -200,6 +224,31 @@ pub fn present(
     match result {
         Ok(()) | Err(PresentError::OutOfDate) => Ok(()),
         Err(error) => Err(format!("Android Vulkan presentation failed: {error}")),
+    }
+}
+
+fn make_screen_image<'a>(
+    gpu: Option<(GpuScreen, u32, u32)>,
+    pixels: Option<&'a zakuro_core::Screen>,
+) -> ScreenImage<'a> {
+    let (width, height) = gpu
+        .map(|(_, width, height)| (width, height))
+        .or_else(|| pixels.map(|(_, width, height)| (*width, *height)))
+        .unwrap_or((0, 0));
+    ScreenImage {
+        width,
+        height,
+        pixels: pixels.map_or(&[], |(pixels, _, _)| pixels.as_slice()),
+        gpu: gpu.map(|(image, _, _)| image),
+    }
+}
+
+fn copy_screen_image<'a>(image: &ScreenImage<'a>) -> ScreenImage<'a> {
+    ScreenImage {
+        width: image.width,
+        height: image.height,
+        pixels: image.pixels,
+        gpu: image.gpu,
     }
 }
 
