@@ -3945,7 +3945,9 @@ public final class Launcher extends Activity {
         devicePage.removeAllViews();
         devicePage.addView(page, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        PocketUi.enter(page);
+        if (focusInitialContent) {
+            PocketUi.enter(page);
+        }
         if (focusInitialContent) {
             page.post(() -> {
                 View contentRoot = GamePage.areaContent(page);
