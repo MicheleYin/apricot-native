@@ -505,17 +505,16 @@ pub fn run_with_media(
     let mut overlay: Option<Arc<Overlay>> = None;
     let mut performance_overlay: Option<Arc<Overlay>> = None;
     let mut frame_history = FrameHistory::default();
-    let mut last_present_at = None;
     let mut last_performance_draw = Instant::now();
     frame_bridge::mark_started();
-    frame_bridge::set_rates(0, settings.frame_cap);
+    frame_bridge::set_rates(0, 0, settings.frame_cap);
     let mut controls = touch::Controls::load();
     // whether the menu went up, and with which of the touch controls' overlays
     let (mut menu_drawn, mut menu_controls) = (false, None);
     // the software keyboard a title or the menu's name has open, whether it
     // went up, and whether it is the name's
     let (mut typing, mut typing_drawn, mut naming): (Option<keyboard::Keyboard>, bool, bool) = (None, false, false);
-    let (mut fps, mut last_fps, mut status, mut fps_since) = (0u32, 0u32, None, Instant::now());
+    let (mut status, mut status_since) = (None, Instant::now());
     // since when shaders have been building, said on screen after a second
     let mut building_since: Option<Instant> = None;
     // what the screen says for a moment after a hotkey, and since when
@@ -1090,18 +1089,24 @@ pub fn run_with_media(
         let every = if interpolating { 60 / settings.interpolate_to as u64 } else { (60.0 / cap).ceil().max(1.0) as u64 };
         if !skip && frame_number >= presented + every {
             presented = frame_number;
-            fps += 1;
-            let second = fps_since.elapsed() >= Duration::from_secs(1);
+            let second = status_since.elapsed() >= Duration::from_secs(1);
             if second {
-                (last_fps, fps, fps_since) = (fps, 0, Instant::now());
+                status_since = Instant::now();
             }
+            let target = if settings.interpolate_to > 0 {
+                settings.interpolate_to
+            } else {
+                settings.frame_cap
+            };
+            let rates = zakuro_gpu::panel_rates();
+            frame_bridge::set_rates(rates.game_fps, rates.presented_fps, target);
             let said = note.filter(|(_, at)| at.elapsed() < Duration::from_secs(2)).map(|(said, _)| said);
             let saving = zakuro_core::services::host_archive::saving();
             if second || said != status.as_ref().and_then(|status: &Status| status.note) || saving != status.as_ref().is_some_and(|status| status.saving) {
                 let building = zakuro_gpu::compiling();
                 building_since = if building > 0 { building_since.or(Some(Instant::now())) } else { None };
                 let building = building_since.filter(|since| since.elapsed() >= Duration::from_secs(1)).map(|_| (building, zakuro_gpu::compiling_stand_ins()));
-                let now = Status::now(&settings, last_fps, said, building, saving);
+                let now = Status::now(&settings, rates.presented_fps, said, building, saving);
                 if now != status {
                     overlay = now.as_ref().map(|now| {
                         let mut canvas = Canvas::new(&font, PANEL);
@@ -1122,26 +1127,18 @@ pub fn run_with_media(
             };
             let pointer = areas[1].filter(|_| cursor_shown).map(|[x, y, width, height]| (x + (cursor.0 * width as f32 / 320.0) as i32, y + (cursor.1 * height as f32 / 240.0) as i32));
             let present_at = Instant::now();
-            if let Some(previous) = last_present_at.replace(present_at) {
-                let ms = present_at.duration_since(previous).as_secs_f32() * 1000.0;
-                frame_history.record_ms(ms);
-                frame_bridge::record_ms(ms);
-            }
-            let target = if settings.interpolate_to > 0 {
-                settings.interpolate_to
-            } else {
-                settings.frame_cap
-            };
-            if second {
-                frame_bridge::set_rates(last_fps, target);
-            }
+            let mut frame_times = [0.0; 512];
+            let count = zakuro_gpu::copy_panel_times(&mut frame_times);
+            frame_history.replace_samples(&frame_times[..count]);
+            frame_bridge::replace_times(&frame_times[..count]);
             if settings.show_performance {
                 if last_performance_draw.elapsed() >= Duration::from_millis(250) {
                     let mut canvas = Canvas::new(&font, PANEL);
                     frame_history.draw(
                         &mut canvas,
                         PANEL,
-                        last_fps,
+                        rates.game_fps,
+                        rates.presented_fps,
                         target,
                         performance::soc_temp_c(),
                     );

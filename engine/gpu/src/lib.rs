@@ -1,6 +1,7 @@
 //! PICA200 GPU emulation.
 
 mod overlay;
+mod presentation;
 pub mod blend;
 pub mod fog;
 pub mod proctex;
@@ -18,6 +19,7 @@ pub mod texture;
 use format::ColorFormat;
 use registers::*;
 pub use overlay::{fitted, Overlay, OverlayMesh, OverlayTexture, OverlayVertex};
+pub use presentation::{copy_panel_times, panel_rates, PanelRates};
 pub use renderer::{DrawCall, Renderer, SoftwareRenderer};
 #[cfg(feature = "gles")]
 pub use raster::gles::{compiling, compiling_stand_ins, loaded_programs, preparing, skip_preparing, waited_draws, layout_scale, layout_size, note_compiler_crash, panel_timing, second_window, set_drops, set_second_shows_top, set_second_stretched, set_second_window, set_stacked, set_top_crop, set_window, stacked};
@@ -1057,13 +1059,13 @@ impl Gpu {
     /// area, left, top, width and height in the panel's pixels, the overlays
     /// over them, the top screen filtered when smooth and a picture halfway
     /// between its last two shown first when interpolating.
-    pub fn present_panel(&mut self, shown: [Option<(PanelImage, [i32; 4])>; 2], cursor: Option<(i32, i32)>, overlays: Vec<std::sync::Arc<Overlay>>, smooth: bool, interpolate: bool, frames: u32) {
+    pub fn present_panel(&mut self, shown: [Option<(PanelImage, [i32; 4])>; 2], cursor: Option<(i32, i32)>, overlays: Vec<std::sync::Arc<Overlay>>, smooth: bool, interpolate: bool, frames: u32, generated: bool) {
         #[cfg(feature = "gles")]
         if let Some(hardware) = self.resources.hardware.as_mut().or(self.panel.as_mut()) {
-            hardware.present(shown, cursor, overlays, smooth, interpolate, frames);
+            hardware.present(shown, cursor, overlays, smooth, interpolate, frames, generated);
         }
         #[cfg(not(feature = "gles"))]
-        let _ = (shown, cursor, overlays, smooth, interpolate, frames);
+        let _ = (shown, cursor, overlays, smooth, interpolate, frames, generated);
     }
 
     /// lets the host GPU's threads finish, for the process to end.

@@ -92,10 +92,11 @@ pull requests:
 
 ## Menu font
 
-The menu uses [M PLUS Rounded 1c](https://fonts.google.com/specimen/M+PLUS+Rounded+1c),
-Copyright 2016 The Rounded M+ Project Authors, under the SIL Open Font
-License 1.1 ([assets/fonts/OFL.txt](assets/fonts/OFL.txt)). It is baked
-into `assets/fonts/menu.font` by `tools/bake_font.py`.
+The menu and in-game overlays use [Roboto](https://github.com/google/fonts/tree/main/ofl/roboto),
+Copyright 2011 The Roboto Project Authors, under the SIL Open Font License
+1.1 ([assets/fonts/OFL.txt](assets/fonts/OFL.txt)). Its variable font is
+baked into the high-density `assets/fonts/menu.font` atlas by
+`tools/bake_font.py`.
 
 ## System font
 

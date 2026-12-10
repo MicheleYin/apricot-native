@@ -1383,6 +1383,7 @@ impl System {
             gpu.presented = state;
             gpu.shown += 1;
             let frames = frame.saturating_sub(std::mem::replace(&mut gpu.presented_frame, frame)).min(2) as u32;
+            let generated = again && !new;
             let mut shown = [None, None];
             for (index, screen) in [zakuro_common::Screen::Top, zakuro_common::Screen::Bottom].into_iter().enumerate() {
                 let Some(area) = areas[index] else { continue };
@@ -1392,7 +1393,7 @@ impl System {
                 };
                 shown[index] = Some((image, area));
             }
-            gpu.present_panel(shown, cursor, overlays, smooth, interpolate, frames);
+            gpu.present_panel(shown, cursor, overlays, smooth, interpolate, frames, generated);
             if let Some((presents, waiter)) = presents {
                 if presents.fetch_sub(1, Ordering::SeqCst) == 1 {
                     waiter.wake();

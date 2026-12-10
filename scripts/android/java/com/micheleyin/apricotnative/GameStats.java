@@ -5,6 +5,7 @@ import org.json.JSONObject;
 /** Derived rates for the pause-hosted stats card, fed by {@link FrameBridge}. */
 final class GameStats {
     final int fps;
+    final int presentedFps;
     final int targetFps;
     final Float medianMs;
     final Float onePercentLowFps;
@@ -13,9 +14,10 @@ final class GameStats {
     final long runElapsedMs;
     final float[] frameTimes;
 
-    GameStats(int fps, int targetFps, Float medianMs, Float onePercentLowFps, boolean onPace,
+    GameStats(int fps, int presentedFps, int targetFps, Float medianMs, Float onePercentLowFps, boolean onPace,
             int sampleCount, long runElapsedMs, float[] frameTimes) {
         this.fps = fps;
+        this.presentedFps = presentedFps;
         this.targetFps = targetFps;
         this.medianMs = medianMs;
         this.onePercentLowFps = onePercentLowFps;
@@ -43,11 +45,12 @@ final class GameStats {
         if (encoded == null || encoded.isEmpty()) {
             Float median = FrameStats.medianMs(times);
             Float one = FrameStats.onePercentLowFps(times);
-            return new GameStats(0, 0, median, one, false, times.length, 0L, times);
+            return new GameStats(0, 0, 0, median, one, false, times.length, 0L, times);
         }
         try {
             JSONObject json = new JSONObject(encoded);
             int fps = json.optInt("fps", 0);
+            int presentedFps = json.optInt("presentedFps", fps);
             int target = json.optInt("targetFps", 0);
             Float median = json.isNull("medianMs") ? null : (float) json.getDouble("medianMs");
             Float one = json.isNull("onePercentLowFps")
@@ -55,11 +58,11 @@ final class GameStats {
             boolean onPace = json.optBoolean("onPace", FrameStats.onPace(fps, target));
             int samples = json.optInt("sampleCount", times.length);
             long runMs = json.optLong("runElapsedMs", 0L);
-            return new GameStats(fps, target, median, one, onPace, samples, runMs, times);
+            return new GameStats(fps, presentedFps, target, median, one, onPace, samples, runMs, times);
         } catch (Exception error) {
             Float median = FrameStats.medianMs(times);
             Float one = FrameStats.onePercentLowFps(times);
-            return new GameStats(0, 0, median, one, false, times.length, 0L, times);
+            return new GameStats(0, 0, 0, median, one, false, times.length, 0L, times);
         }
     }
 

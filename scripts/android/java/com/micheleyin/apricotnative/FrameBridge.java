@@ -14,7 +14,7 @@ final class FrameBridge {
     /** Fills {@code out} with the latest present intervals (ms). Returns count written. */
     static native int frameTimes(float[] out);
 
-    /** JSON: fps, targetFps, medianMs, onePercentLowFps, onPace, sampleCount, runElapsedMs. */
+    /*    * JSON: fps, presentedFps, targetFps, medianMs, onePercentLowFps, onPace, sampleCount, runElapsedMs. */
     static native String snapshotNative();
 
     static String snapshot() {
