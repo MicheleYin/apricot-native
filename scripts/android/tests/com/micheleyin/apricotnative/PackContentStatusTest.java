@@ -17,7 +17,7 @@ public final class PackContentStatusTest {
             check(empty.base.startsWith("Present"), "base present");
             check(empty.gameUpdate.startsWith("None"),
                     "no update yet: " + empty.gameUpdate);
-            check(empty.dlc.contains("not applied"), "dlc unavailable");
+            check(empty.dlc.equals("None found"), "dlc unavailable");
 
             File update = writeNcch(work, "update.cia", 0x0004_000E_0016_4800L, 42);
             write(new File(pack, "update.cia"), readAll(update));
@@ -27,6 +27,11 @@ public final class PackContentStatusTest {
             check(baked.gameUpdate.startsWith("Baked"), "baked update status");
             check(baked.gameUpdate.contains("0004000E00164800"), "shows update title id");
             check(baked.gameUpdate.contains("v42"), "shows NCCH version");
+            File bakedDlc = new File(pack, "dlc");
+            check(bakedDlc.mkdir(), "create baked DLC folder");
+            write(new File(bakedDlc, "0004008C00164800.cia"), new byte[128]);
+            check(PackContentStatus.forPack(pack).dlc.startsWith("Baked · 1 DLC title"),
+                    "baked DLC shown in pack status");
 
             File originals = new File(work, "originals");
             check(originals.mkdirs(), "create originals");

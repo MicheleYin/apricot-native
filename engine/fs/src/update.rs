@@ -42,7 +42,7 @@ impl TitleUpdate {
                     base: base_program_id,
                 });
             }
-            cia.executable.0
+            cia.executable.ok_or(FsError::NoExecutablePartition)?.0
         } else if NcchHeader::detect(data) {
             0
         } else {

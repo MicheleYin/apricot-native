@@ -77,6 +77,8 @@ pub struct Prepared {
     pub game: PathBuf,
     /// Decrypted title update baked beside the pack, when one was found.
     pub update: Option<PathBuf>,
+    /// Decrypted DLC CIAs baked into the pack.
+    pub dlc: Vec<PathBuf>,
     pub id: String,
     pub dir: PathBuf,
     pub sources: Vec<String>,
@@ -94,6 +96,7 @@ impl Prepared {
         if let Some(update) = &self.update {
             text += &format!("update\t{}\n", update.display());
         }
+        self.dlc.iter().for_each(|path| text += &format!("dlc\t{}\n", path.display()));
         self.sources.iter().for_each(|source| text += &format!("source\t{source}\n"));
         std::fs::write(Self::path(work), text).map_err(|e| format!("{}, {e}", Self::path(work).display()))
     }
@@ -103,6 +106,7 @@ impl Prepared {
         let mut prepared = Prepared {
             game: PathBuf::new(),
             update: None,
+            dlc: Vec::new(),
             id: String::new(),
             dir: PathBuf::new(),
             sources: Vec::new(),
@@ -112,6 +116,7 @@ impl Prepared {
             match key {
                 "game" => prepared.game = value.into(),
                 "update" => prepared.update = Some(value.into()),
+                "dlc" => prepared.dlc.push(value.into()),
                 "id" => prepared.id = value.into(),
                 "dir" => prepared.dir = value.into(),
                 "library" => prepared.library = value.into(),
@@ -142,6 +147,7 @@ pub fn prepare(kit: &Kit, events: &(dyn Fn(Event) + Sync)) -> Result<Prepared, S
     say(format!("== {id} {}", name.as_deref().unwrap_or("(no profile yet)")));
 
     let baked_update = bake_update(kit, &id, keys.as_ref(), &say)?;
+    let baked_dlc = bake_dlc(kit, &id, keys.as_ref(), &say)?;
     let code_rom = match baked_update.as_ref() {
         Some(update) if update_has_code(update) => {
             say("== recompiling from the baked title update (.code overlay)".to_owned());
@@ -169,6 +175,7 @@ pub fn prepare(kit: &Kit, events: &(dyn Fn(Event) + Sync)) -> Result<Prepared, S
     let prepared = Prepared {
         game,
         update: baked_update,
+        dlc: baked_dlc,
         id,
         dir: generated.dir,
         sources: generated.sources,
@@ -295,6 +302,19 @@ pub fn finish(kit: &Kit, prepared: &Prepared, events: &(dyn Fn(Event) + Sync)) -
         let _ = std::fs::remove_file(games.join("update.cia"));
         let _ = std::fs::remove_file(games.join("update.txt"));
     }
+    let baked_dlc = games.join("dlc");
+    if baked_dlc.exists() {
+        std::fs::remove_dir_all(&baked_dlc).map_err(|e| at(&baked_dlc, e))?;
+    }
+    if !prepared.dlc.is_empty() {
+        std::fs::create_dir_all(&baked_dlc).map_err(|e| at(&baked_dlc, e))?;
+        for dlc in &prepared.dlc {
+            let name = dlc.file_name().ok_or_else(|| {
+                format!("baked DLC path has no filename: {}", dlc.display())
+            })?;
+            copy(dlc, &baked_dlc.join(name))?;
+        }
+    }
     // the unpacked and decrypted copies, up to a card's size each
     for name in ["game.cci", "game.cia", "game.3ds", "game.decrypted.3ds", "update.cia", "update.raw"] {
         let _ = std::fs::remove_file(kit.work.join(name));
@@ -337,7 +357,7 @@ fn stripped(from: &Path, to: &Path) -> Result<(), String> {
 /// Look for a title-update dump beside the base ROM (or already in a pack).
 /// Prefers conventional names, then any `.cia` whose TMD id is `0004000E`
 /// with the same low word as `base_id` (when known).
-fn find_update_rom(rom: &Path, base_id: Option<&str>) -> Option<PathBuf> {
+fn find_update_rom(rom: &Path, base_id: Option<&str>, staged_inputs: &Path) -> Option<PathBuf> {
     let parent = rom.parent()?;
     let stem = rom.file_stem()?.to_string_lossy();
     let names = [
@@ -346,39 +366,43 @@ fn find_update_rom(rom: &Path, base_id: Option<&str>) -> Option<PathBuf> {
         "update.cia".into(),
         "update.zcia".into(),
     ];
-    if let Some(path) = names
-        .into_iter()
-        .map(|name| parent.join(name))
-        .find(|path| path.is_file())
-    {
-        return Some(path);
+    for directory in [staged_inputs, parent] {
+        if let Some(path) = names
+            .iter()
+            .map(|name| directory.join(name))
+            .find(|path| path.is_file())
+        {
+            return Some(path);
+        }
     }
-    let Ok(entries) = std::fs::read_dir(parent) else {
-        return None;
-    };
     let base_low = base_id.and_then(|id| u64::from_str_radix(id, 16).ok()).map(|id| id & 0xFFFF_FFFF);
     let mut updates = Vec::new();
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if !path.is_file() {
-            continue;
-        }
-        let Some(ext) = path.extension().and_then(|e| e.to_str()) else {
+    for directory in [staged_inputs, parent] {
+        let Ok(entries) = std::fs::read_dir(directory) else {
             continue;
         };
-        if !ext.eq_ignore_ascii_case("cia") {
-            continue;
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_file() {
+                continue;
+            }
+            let Some(ext) = path.extension().and_then(|e| e.to_str()) else {
+                continue;
+            };
+            if !ext.eq_ignore_ascii_case("cia") {
+                continue;
+            }
+            let Ok(id_text) = cia_update_title_id(&path) else {
+                continue;
+            };
+            let Ok(id) = u64::from_str_radix(&id_text, 16) else {
+                continue;
+            };
+            if id >> 32 != 0x0004_000E {
+                continue;
+            }
+            updates.push((path, id));
         }
-        let Ok(id_text) = cia_update_title_id(&path) else {
-            continue;
-        };
-        let Ok(id) = u64::from_str_radix(&id_text, 16) else {
-            continue;
-        };
-        if id >> 32 != 0x0004_000E {
-            continue;
-        }
-        updates.push((path, id));
     }
     if let Some(low) = base_low {
         return updates
@@ -399,10 +423,11 @@ fn bake_update(
     keys: Option<&Keys>,
     say: &dyn Fn(String),
 ) -> Result<Option<PathBuf>, String> {
-    let Some(found) = find_update_rom(kit.rom, Some(base_id)) else {
+    let staged_inputs = kit.work.join("inputs");
+    let Some(found) = find_update_rom(kit.rom, Some(base_id), &staged_inputs) else {
         let parent = kit.rom.parent().map(|p| p.display().to_string()).unwrap_or_else(|| "?".into());
         say(format!(
-            "== no title update beside {} (looked for update.cia / *.update.cia / matching 0004000E CIA; base {base_id})",
+            "== no title update beside {} or in staged inputs (looked for update.cia / *.update.cia / matching 0004000E CIA; base {base_id})",
             parent
         ));
         return Ok(None);
@@ -427,6 +452,134 @@ fn bake_update(
     }
 }
 
+/// Bakes every matching DLC CIA beside the source game or under its pack's
+/// `dlc/` directory, keeping the TMD indexes intact for runtime access.
+fn bake_dlc(
+    kit: &Kit,
+    base_id: &str,
+    keys: Option<&Keys>,
+    say: &dyn Fn(String),
+) -> Result<Vec<PathBuf>, String> {
+    let base = u64::from_str_radix(base_id, 16).map_err(|_| format!("bad title id {base_id}"))?;
+    let candidates = find_dlc_roms(kit.rom, &kit.work.join("inputs"));
+    if candidates.is_empty() {
+        say("== no DLC CIA found beside the game, in staged inputs, or in the pack's dlc/ folder".to_owned());
+        return Ok(Vec::new());
+    }
+
+    let mut latest = std::collections::BTreeMap::<u64, (u16, PathBuf)>::new();
+    for (index, candidate) in candidates.iter().enumerate() {
+        let extension = candidate
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .unwrap_or_default();
+        let source = if extension.eq_ignore_ascii_case("zcia") {
+            let raw = kit.work.join(format!("dlc-source-{index}.cia"));
+            say(format!("== decompressing DLC {}", candidate.display()));
+            match unpack_z3ds(candidate, &raw) {
+                Ok(raw) => raw,
+                Err(error) => {
+                    say(format!("== skipping DLC {}: {error}", candidate.display()));
+                    continue;
+                }
+            }
+        } else {
+            candidate.clone()
+        };
+        let (title_id, version) = match cia_title_info(&source) {
+            Ok(info) => info,
+            Err(error) => {
+                say(format!("== skipping DLC {}: {error}", candidate.display()));
+                continue;
+            }
+        };
+        if title_id >> 32 != 0x0004_008C || title_id as u32 != base as u32 {
+            continue;
+        }
+        let replace = latest
+            .get(&title_id)
+            .is_none_or(|(current_version, _)| version > *current_version);
+        if replace {
+            latest.insert(title_id, (version, source));
+        }
+    }
+
+    if latest.is_empty() {
+        say(format!("== no DLC title matched base game {base_id}"));
+        return Ok(Vec::new());
+    }
+
+    let output = kit.work.join("dlc-baked");
+    if output.exists() {
+        std::fs::remove_dir_all(&output).map_err(|e| format!("{}, {e}", output.display()))?;
+    }
+    std::fs::create_dir_all(&output).map_err(|e| format!("{}, {e}", output.display()))?;
+    let mut baked = Vec::new();
+    for (title_id, (version, source)) in latest {
+        let target = output.join(format!("{title_id:016X}.cia"));
+        say(format!(
+            "== baking DLC {title_id:016X} v{} from {}",
+            version_name(version),
+            source.display()
+        ));
+        match decrypt::decrypt_cia(&source, &target, keys) {
+            Ok(()) => baked.push(target),
+            Err(error) if update_bake_skippable(&error) => {
+                say(format!(
+                    "== skipping DLC {title_id:016X}: {error}"
+                ));
+                let _ = std::fs::remove_file(&target);
+            }
+            Err(error) => return Err(format!("DLC {title_id:016X}: {error}")),
+        }
+    }
+    if baked.is_empty() {
+        say("== continuing the build without DLC".to_owned());
+    } else {
+        say(format!("== baked {} DLC title(s)", baked.len()));
+    }
+    Ok(baked)
+}
+
+fn find_dlc_roms(rom: &Path, staged_inputs: &Path) -> Vec<PathBuf> {
+    let Some(parent) = rom.parent() else {
+        return Vec::new();
+    };
+    let dlc_dir = parent.join("dlc");
+    let input_dir = parent.join("dlc-inputs");
+    let mut found = Vec::new();
+    for directory in [parent, dlc_dir.as_path(), input_dir.as_path(), staged_inputs] {
+        let Ok(entries) = std::fs::read_dir(directory) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_file() || path == rom {
+                continue;
+            }
+            let Some(extension) = path.extension().and_then(|ext| ext.to_str()) else {
+                continue;
+            };
+            let is_cia = extension.eq_ignore_ascii_case("cia");
+            let is_named_zcia = extension.eq_ignore_ascii_case("zcia")
+                && (directory == dlc_dir.as_path() || directory == input_dir.as_path()
+                    || path.file_name().and_then(|name| name.to_str()).is_some_and(|name| {
+                        let name = name.to_ascii_lowercase();
+                        name == "dlc.zcia" || name.ends_with(".dlc.zcia")
+                    }));
+            if (is_cia || is_named_zcia) && !found.contains(&path) {
+                found.push(path);
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+fn version_name(version: u16) -> String {
+    format!("{}.{}.{}", version >> 10, version >> 4 & 0x3F, version & 0xF)
+}
+
 /// Encrypted / incomplete-keys update failures must not block baking the base.
 fn update_bake_skippable(error: &str) -> bool {
     let lower = error.to_ascii_lowercase();
@@ -435,6 +588,7 @@ fn update_bake_skippable(error: &str) -> bool {
         || lower.contains("encrypted")
         || lower.contains("seeded")
         || lower.contains("common")
+        || lower.contains("crypto")
 }
 
 fn bake_update_file(
@@ -577,10 +731,14 @@ fn update_title_id(update: &Path) -> Result<String, String> {
 }
 
 fn cia_update_title_id(update: &Path) -> Result<String, String> {
+    cia_title_info(update).map(|(id, _)| format!("{id:016X}"))
+}
+
+fn cia_title_info(path: &Path) -> Result<(u64, u16), String> {
     use std::io::{Read, Seek, SeekFrom};
-    let mut file = std::fs::File::open(update).map_err(|e| format!("{}, {e}", update.display()))?;
+    let mut file = std::fs::File::open(path).map_err(|e| format!("{}, {e}", path.display()))?;
     let mut header = [0u8; 0x2020];
-    file.read_exact(&mut header).map_err(|_| format!("{} is cut short", update.display()))?;
+    file.read_exact(&mut header).map_err(|_| format!("{} is cut short", path.display()))?;
     let align = |n: u64| n.next_multiple_of(0x40);
     let tmd_offset = align(
         align(align(0x2020) + u32::from_le_bytes(header[0x08..0x0C].try_into().unwrap()) as u64)
@@ -590,15 +748,22 @@ fn cia_update_title_id(update: &Path) -> Result<String, String> {
     let mut tmd = vec![0u8; tmd_size];
     file.seek(SeekFrom::Start(tmd_offset))
         .and_then(|_| file.read_exact(&mut tmd))
-        .map_err(|_| "the update TMD is cut short".to_owned())?;
-    let signature = match u32::from_be_bytes(tmd[..4].try_into().unwrap()) & 0xFFFF {
+        .map_err(|_| "the CIA TMD is cut short".to_owned())?;
+    let signature = match u32::from_be_bytes(
+        tmd.get(..4)
+            .ok_or("the CIA TMD signature is cut short")?
+            .try_into()
+            .unwrap(),
+    ) & 0xFFFF {
         0x0000 | 0x0003 => 0x240,
         0x0001 | 0x0004 => 0x140,
         0x0002 | 0x0005 => 0x80,
-        _ => return Err("the update TMD has an unknown signature".into()),
+        _ => return Err("the CIA TMD has an unknown signature".into()),
     };
-    let id = u64::from_be_bytes(tmd[signature + 0x4C..signature + 0x54].try_into().unwrap());
-    Ok(format!("{id:016X}"))
+    let body = tmd.get(signature..).ok_or("the CIA TMD signature is cut short")?;
+    let id = u64::from_be_bytes(body.get(0x4C..0x54).ok_or("the CIA TMD title id is cut short")?.try_into().unwrap());
+    let version = u16::from_be_bytes(body.get(0x9C..0x9E).ok_or("the CIA TMD version is cut short")?.try_into().unwrap());
+    Ok((id, version))
 }
 
 /// the game itself, decrypted into work when it is a .cia or still
@@ -923,8 +1088,50 @@ mod tests {
         assert!(update_bake_skippable("CIA is encrypted"));
         assert!(update_bake_skippable("seeded title needs seeddb"));
         assert!(update_bake_skippable("commonN key not in aes_keys"));
+        assert!(update_bake_skippable("the game's crypto, 0xFF, is not one known"));
         assert!(!update_bake_skippable("disk full while copying update.cia"));
         assert!(!update_bake_skippable("TMD title id mismatch"));
+    }
+
+    #[test]
+    fn rebuild_uses_staged_sibling_addons_before_pack_inputs() {
+        let root = std::env::temp_dir().join(format!("kit-staged-addons-{}", std::process::id()));
+        let pack = root.join("pack");
+        let staged = root.join("work/inputs");
+        std::fs::create_dir_all(&pack).unwrap();
+        std::fs::create_dir_all(&staged).unwrap();
+        let rom = pack.join("game.3ds");
+        std::fs::write(&rom, b"pack").unwrap();
+
+        let base_id: u64 = 0x0004_0000_0016_4800;
+        let update_id = 0x0004_000E_0016_4800;
+        let old_update = pack.join("update.cia");
+        let sibling_update = staged.join("update.cia");
+        write_test_cia(&old_update, update_id, 1);
+        write_test_cia(&sibling_update, update_id, 2);
+        assert_eq!(
+            find_update_rom(&rom, Some(&format!("{base_id:016X}")), &staged),
+            Some(sibling_update.clone())
+        );
+
+        let staged_dlc = staged.join("dlc.cia");
+        write_test_cia(&staged_dlc, 0x0004_008C_0016_4800, 1);
+        assert!(find_dlc_roms(&rom, &staged).contains(&staged_dlc));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    fn write_test_cia(path: &Path, title_id: u64, version: u16) {
+        let tmd_offset = 0x2DC0;
+        let tmd_size = 0x200;
+        let mut data = vec![0u8; tmd_offset + tmd_size];
+        data[0x08..0x0C].copy_from_slice(&0xA00u32.to_le_bytes());
+        data[0x0C..0x10].copy_from_slice(&0x350u32.to_le_bytes());
+        data[0x10..0x14].copy_from_slice(&(tmd_size as u32).to_le_bytes());
+        data[tmd_offset..tmd_offset + 4].copy_from_slice(&0x0001_0004u32.to_be_bytes());
+        let body = tmd_offset + 0x140;
+        data[body + 0x4C..body + 0x54].copy_from_slice(&title_id.to_be_bytes());
+        data[body + 0x9C..body + 0x9E].copy_from_slice(&version.to_be_bytes());
+        std::fs::write(path, data).unwrap();
     }
 
     #[test]

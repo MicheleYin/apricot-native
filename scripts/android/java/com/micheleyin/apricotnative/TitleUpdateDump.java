@@ -134,6 +134,51 @@ final class TitleUpdateDump {
                 + ". Rename the matching one to update.cia");
     }
 
+    /**
+     * Finds an update in a shared sibling directory without accepting a
+     * conventional {@code update.cia} that belongs to another pack.
+     */
+    static Search searchMatchingInDirectory(File fileRom, String displayName, File directory) {
+        if (fileRom == null) {
+            return new Search(null, "no base dump path");
+        }
+        if (directory == null || !directory.isDirectory()) {
+            return new Search(null, "no sibling folder beside " + fileRom.getName());
+        }
+        Long baseId = tryReadBaseTitleId(fileRom);
+        if (baseId == null) {
+            return new Search(null, "could not read base title id from " + fileRom.getName());
+        }
+        int low = (int) (baseId & 0xFFFF_FFFFL);
+        List<File> updates = listUpdateCias(directory);
+        for (File candidate : updates) {
+            Long id = tryReadCiaTitleId(candidate);
+            if (id != null && (id >>> 32) == TID_HIGH_UPDATE
+                    && (int) (id & 0xFFFF_FFFFL) == low) {
+                return new Search(candidate, "matched sibling TMD "
+                        + String.format(Locale.ROOT, "%016X", id)
+                        + " (" + candidate.getName() + ") in " + directory.getPath());
+            }
+        }
+
+        String stem = displayName == null ? "" : displayName;
+        int dot = stem.lastIndexOf('.');
+        if (dot > 0) {
+            stem = stem.substring(0, dot);
+        }
+        if (!stem.isEmpty()) {
+            File compressed = new File(directory, stem + ".update.zcia");
+            if (compressed.isFile()) {
+                return new Search(compressed, "matched sibling name " + compressed.getName()
+                        + " in " + directory.getPath());
+            }
+        }
+        return new Search(null, "no matching update CIA in " + directory.getPath()
+                + " for " + String.format(Locale.ROOT, "%016X", baseId)
+                + (updates.isEmpty() ? "" : "; found " + updates.size()
+                + " other update CIA(s): " + namesOf(updates)));
+    }
+
     /** Base application title id from a dump ({@code .3ds}/{@code .cia}), or null. */
     static Long tryReadBaseTitleId(File rom) {
         if (rom == null || !rom.isFile()) {
@@ -210,8 +255,8 @@ final class TitleUpdateDump {
     /**
      * Loose update / DLC dumps beside {@code dump} that Free up space may
      * delete with the base dump. Updates are included only when the pack
-     * already baked {@code update.cia}; DLC is included only when a future
-     * baked marker exists (DLC is not applied yet, so never deleted here).
+     * already baked {@code update.cia}; DLC is included only when the pack
+     * contains baked DLC CIAs.
      */
     static List<File> cleanupAddons(File dump, File pack) {
         List<File> remove = new ArrayList<>();
@@ -243,11 +288,14 @@ final class TitleUpdateDump {
                 }
             }
         }
-        // DLC is not baked yet — keep those dumps so Free up does not erase them.
-        boolean dlcBaked = pack != null && new File(pack, "dlc.cia").isFile();
-        if (dlcBaked) {
+        if (hasBakedDlc(pack)) {
+            Long baseId = tryReadBaseTitleId(dump);
+            int low = baseId == null ? 0 : (int) (baseId & 0xFFFF_FFFFL);
             for (File dlc : listDlcCias(parent)) {
-                if (!dlc.equals(dump) && !remove.contains(dlc)) {
+                Long id = tryReadCiaTitleId(dlc);
+                if (!dlc.equals(dump) && !remove.contains(dlc) && baseId != null
+                        && id != null && (id >>> 32) == TID_HIGH_DLC
+                        && (int) (id & 0xFFFF_FFFFL) == low) {
                     remove.add(dlc);
                 }
             }
@@ -274,15 +322,23 @@ final class TitleUpdateDump {
             text.append("Keeps ").append(update.getName())
                     .append(" — game update was not baked into the pack.");
         }
-        if (!dlc.isEmpty() && (pack == null || !new File(pack, "dlc.cia").isFile())) {
+        if (!dlc.isEmpty() && !hasBakedDlc(pack)) {
             if (text.length() > 0) {
                 text.append(' ');
             }
             text.append("Keeps DLC dump")
                     .append(dlc.size() == 1 ? " " + dlc.get(0).getName() : "s")
-                    .append(" — DLC is not applied yet.");
+                    .append(" — DLC was not baked into the pack.");
         }
+
         return text.toString();
+    }
+
+    private static boolean hasBakedDlc(File pack) {
+        File directory = pack == null ? null : new File(pack, "dlc");
+        File[] files = directory == null ? null : directory.listFiles((dir, name) ->
+                name.toLowerCase(Locale.ROOT).endsWith(".cia"));
+        return files != null && files.length > 0;
     }
 
     private static String namesOf(List<File> files) {

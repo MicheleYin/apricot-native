@@ -51,6 +51,18 @@ pub fn load(path: impl AsRef<std::path::Path>, mut config: Config) -> Result<Sys
             return Err(LoadError::Fs(error));
         }
     };
+    let dlc = zakuro_fs::Dlc::load_beside_pack(path, title.program_id()).map_err(|error| {
+        log::error!("baked DLC beside {} is unreadable: {error}", path.display());
+        LoadError::Fs(error)
+    })?;
+    for addon in &dlc {
+        log::info!(
+            "baked DLC {:016X} v{} with {} content entries",
+            addon.title_id,
+            addon.version,
+            addon.contents.len()
+        );
+    }
 
     let base_exheader = &title.exheader;
     let region = match base_exheader.memory_type {
@@ -78,6 +90,7 @@ pub fn load(path: impl AsRef<std::path::Path>, mut config: Config) -> Result<Sys
     };
 
     let mut system = System::new(config);
+    system.dlc = dlc;
     system.memory = memory::Memory::new(system.config.new3ds, app_bytes).with_linear_base(linear_heap_base(system.config.new3ds));
     system.kernel = crate::kernel::Kernel::new(
         title.program_id(),

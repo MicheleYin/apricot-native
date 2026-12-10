@@ -51,6 +51,57 @@ final class GameLibraryScan {
         return found;
     }
 
+    /** Finds another dump of a title under a configured root, excluding one path. */
+    static File findRomForTitle(File root, long titleId, File excluded) {
+        if (root == null || !root.isDirectory()) {
+            return null;
+        }
+        return findRomForTitle(root, 0, DEFAULT_MAX_DEPTH, titleId, excluded);
+    }
+
+    private static File findRomForTitle(File directory, int depth, int maxDepth,
+                                        long titleId, File excluded) {
+        File[] children = directory.listFiles();
+        if (children == null) {
+            return null;
+        }
+        for (File child : children) {
+            if (child == null || child.getName().startsWith(".")) {
+                continue;
+            }
+            if (child.isFile() && isSupportedRom(child) && !TitleUpdateDump.isAddonContent(child)
+                    && !sameFile(child, excluded)) {
+                Long foundId = TitleUpdateDump.tryReadBaseTitleId(child);
+                if (foundId != null && foundId == titleId) {
+                    return child;
+                }
+            }
+        }
+        if (depth >= maxDepth) {
+            return null;
+        }
+        for (File child : children) {
+            if (child != null && child.isDirectory() && !child.getName().startsWith(".")) {
+                File found = findRomForTitle(child, depth + 1, maxDepth, titleId, excluded);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean sameFile(File first, File second) {
+        if (first == null || second == null) {
+            return false;
+        }
+        try {
+            return first.getCanonicalFile().equals(second.getCanonicalFile());
+        } catch (IOException error) {
+            return first.getAbsoluteFile().equals(second.getAbsoluteFile());
+        }
+    }
+
     static boolean looksLikeGameFolder(File folder) {
         return folder != null
                 && folder.isDirectory()

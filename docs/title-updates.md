@@ -21,6 +21,8 @@ packs/<baseTitleId>/
   game.3ds       # base dump (unchanged)
   update.cia     # decrypted update content, when one was baked
   update.txt     # optional: update title id + version stamp
+  dlc/
+    0004008Cxxxxxxxx.cia  # one decrypted CIA per matching DLC title
   title.so       # recompiled from update .code when present, else base
   …
 ```
@@ -47,15 +49,30 @@ Encrypted update CIAs need the same `aes_keys.txt` as eShop game CIAs
 cannot be decrypted, Build continues with the **base game only**, logs
 `skipping title update`, and the launcher shows a **warning** toast.
 
+Put DLC CIAs (`0004008C…`) beside the base dump before Build. They are
+decrypted and baked into
+`dlc/` when their title-id low word matches the base game. Multiple DLC
+titles are supported; if duplicate CIAs for one title are found, the
+highest TMD version is kept. Encrypted DLC requires the same keys as other
+eShop CIAs. When required keys are missing, that DLC is skipped with a
+build-log warning while the base game still builds.
+
+For Android builds, matching updates and DLC are staged from the configured
+originals (ROMs) folder during both first builds and pack rebuilds. A rebuild
+matches the pack's base title ID to its original ROM when present; add-ons
+directly under the originals root are also checked. Matching files are staged
+temporarily and are not copied into the pack as source CIAs. Existing baked
+add-ons in the pack remain available when no matching original input is found.
+Manage reports the baked DLC count, and Free up space removes matching
+original DLC only after the pack has a baked copy.
+
 Update and DLC CIAs are **not** listed as their own library covers (by
 sibling name or by TMD title-id high word `0004000E` / `0004008C`). Only
 the base dump / pack cover appears; the update is attached at Build.
 
-**Free up space** (and Manage › Delete original dump) deletes a baked
-sibling update with the base dump when the pack already contains
-`update.cia`. Unbaked updates are kept so you can rebuild once keys are
-complete. DLC dumps are kept until DLC bake exists (DLC is not applied
-yet); a found DLC CIA also triggers a build warning.
+**Free up space** (and Manage › Delete original dump) deletes baked
+sibling updates and matching DLC dumps with the base dump. Unbaked
+add-ons are kept so you can rebuild once keys are complete.
 
 Manage and the game page **Build settings** show **Base**, **Game update**,
 and **DLC** status for what this pack baked or found. **App version** is
@@ -72,12 +89,16 @@ separate: rebuild when the pack was stamped with an older Apricot Native.
     the code overlay still loads
   - a present but unreadable `update.cia` fails load (avoids running an
     update-built `title.so` against base `.code`)
-- `am:app` **GetPatchTitleInfos** reports the baked update as installed.
-  DLC (`0004008C`) is still out of scope.
+- `am:app` reports the baked update and DLC title/content metadata.
+- DLC content is opened through the NCCH SD-title archive using its title
+  id and TMD content index; each present content must contain a decrypted
+  NCCH RomFS.
+- `am:app` reports installed DLC title and content metadata. DLC ticket
+  storage and ticket/license-count queries are not emulated, so titles
+  that require those queries may need additional compatibility work.
 
 ## Out of scope (for now)
 
-- DLC / add-on content CIAs
 - Applying an update without rebuilding the pack
 - Peanuts-style Manage rows for picking updates in the UI (attach by file
   layout first)

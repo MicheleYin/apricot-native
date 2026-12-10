@@ -128,6 +128,8 @@ pub struct System {
     pub title: Option<Title>,
     /// Baked title update (`update.cia` beside the pack), when present.
     pub title_update: Option<zakuro_fs::TitleUpdate>,
+    /// Baked DLC titles installed with the pack.
+    pub dlc: Vec<zakuro_fs::Dlc>,
     pub config: Config,
 
     pub exited: bool,
@@ -242,6 +244,7 @@ impl System {
             microphone: None,
             title: None,
             title_update: None,
+            dlc: Vec::new(),
             config,
             exited: false,
             broke: false,
