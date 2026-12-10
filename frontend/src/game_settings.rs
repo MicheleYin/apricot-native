@@ -6,9 +6,9 @@ use serde_json::{json, Value};
 
 use crate::profile::{self, Profile};
 use crate::settings::{
-    self, Advanced, Aspect, Buttons, Cursor, Dpad, GameSettings, GpuBackend, Key, Layout, Power,
-    RightStick, SecondaryDisplay, Settings, Speed, Stick, Stretch, TouchControls, FRAME_CAPS,
-    GYRO_SENSITIVITY_PERCENT,
+    self, Advanced, Aspect, Buttons, Cursor, Dpad, GameSettings, GpuBackend,
+    GpuScreenTransfer, Key, Layout, Power, RightStick, SecondaryDisplay, Settings, Speed, Stick,
+    Stretch, TouchControls, FRAME_CAPS, GYRO_SENSITIVITY_PERCENT,
 };
 
 #[derive(Clone)]
@@ -64,6 +64,7 @@ fn requires_restart(id: &str) -> bool {
         | "microphone_enabled"
         | "amiibo_enabled"
         | "gpu_backend"
+        | "gpu_screen_transfer"
         | "resolution"
         | "advanced-reset"
         | "global:advanced-reset" => true,
@@ -369,6 +370,21 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
             ])
             .collect(),
     ));
+    if game.gpu_backend.unwrap_or(global.gpu_backend) == GpuBackend::Vulkan {
+        rows.push(row(
+            "Picture",
+            "gpu_screen_transfer",
+            "Vulkan screen transfer",
+            game.gpu_screen_transfer
+                .map_or("default", GpuScreenTransfer::as_str),
+            game.gpu_screen_transfer.is_none(),
+            vec![
+                choice("Default (Direct GPU images)", "default"),
+                choice("Direct GPU images", "direct"),
+                choice("CPU copyback", "cpu_copyback"),
+            ],
+        ));
+    }
 
     rows.push(row(
         "Picture",
@@ -944,6 +960,16 @@ pub fn set(folder: &Path, internal: &Path, id: &str, value: &str) -> Result<(), 
                 None
             } else {
                 Some(GpuBackend::parse(value).ok_or("unknown graphics backend")?)
+            };
+        }
+        "gpu_screen_transfer" => {
+            game.gpu_screen_transfer = if value == "default" {
+                None
+            } else {
+                Some(
+                    GpuScreenTransfer::parse(value)
+                        .ok_or("unknown Vulkan screen transfer mode")?,
+                )
             };
         }
         "layout" => {
@@ -2453,6 +2479,54 @@ mod tests {
         assert!(set(&folder, internal, "gpu_backend", "invalid").is_err());
         assert!(set(&folder, internal, "gpu_driver", "turnip").is_err());
 
+        fixture.drop_fixture();
+    }
+
+    #[test]
+    fn vulkan_screen_transfer_can_be_changed_per_game_and_requires_restart() {
+        let fixture = Fixture::new();
+        let folder = fixture.folder();
+        let internal = &fixture.0;
+        fs::write(
+            internal.join("config/settings.toml"),
+            "gpu_backend = \"vulkan\"\n",
+        )
+        .unwrap();
+
+        let initial: Value = serde_json::from_str(&snapshot(&folder, internal).unwrap()).unwrap();
+        let transfer = initial["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == "gpu_screen_transfer")
+            .unwrap();
+        assert_eq!(transfer["value"], "default");
+        assert_eq!(transfer["followsDefault"], true);
+        assert_eq!(transfer["requiresRestart"], true);
+
+        set(&folder, internal, "gpu_screen_transfer", "cpu_copyback").unwrap();
+        let changed: Value = serde_json::from_str(&snapshot(&folder, internal).unwrap()).unwrap();
+        let transfer = changed["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == "gpu_screen_transfer")
+            .unwrap();
+        assert_eq!(transfer["value"], "cpu_copyback");
+        assert_eq!(transfer["followsDefault"], false);
+
+        set(&folder, internal, "gpu_screen_transfer", "default").unwrap();
+        let reset: Value = serde_json::from_str(&snapshot(&folder, internal).unwrap()).unwrap();
+        assert_eq!(
+            reset["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["id"] == "gpu_screen_transfer")
+                .unwrap()["value"],
+            "default"
+        );
+        assert!(set(&folder, internal, "gpu_screen_transfer", "invalid").is_err());
         fixture.drop_fixture();
     }
 

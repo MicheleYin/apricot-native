@@ -45,6 +45,10 @@ const ENTRIES: &[(&str, &str)] = &[
         "Choose OpenGL ES or Vulkan for games that support it. This takes effect the next time a game starts; Automatic uses OpenGL ES unless a game overrides it.",
     ),
     (
+        "gpu_screen_transfer",
+        "Compare direct GPU screen images with CPU copyback. The selected Vulkan transfer mode takes effect after restarting the game.",
+    ),
+    (
         "gpu_driver",
         "Choose Android's system Vulkan driver or an imported Turnip/Mesa ZIP. Driver changes apply the next time a Vulkan game starts.",
     ),

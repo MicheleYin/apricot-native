@@ -1,8 +1,9 @@
 #!/bin/bash
-# build.sh [--out dir] [--test]: builds Apricot Native's Android app,
-# apricot-native.apk in the output directory (build/ by default), inside a
-# container (podman or docker). --vulkan includes the experimental renderer
-# beside GLES and enables its in-game selector; --test makes
+# build.sh [--out dir] [--test] [--vulkan]:
+# builds Apricot Native's Android app, apricot-native.apk in the output
+# directory (build/ by default), inside a container (podman or docker).
+# --vulkan includes the experimental renderer beside GLES and enables its
+# in-game selector; --test makes
 # com.micheleyin.apricotnative.test,
 # signed with a test key, which installs beside the real app. The real app is
 # signed with the keystore in KEYSTORE (its password in KEYSTORE_PASS), kept
@@ -17,7 +18,7 @@ while [ $# -gt 0 ]; do
         --out) out="$(realpath -m "$2")"; out_explicit=1; shift 2 ;;
         --test) test=1; shift ;;
         --vulkan) android_vulkan=1; shift ;;
-        -h|--help) sed -n '2,8p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
         *) echo "unknown option $1"; exit 2 ;;
     esac
 done

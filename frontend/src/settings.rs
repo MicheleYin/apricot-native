@@ -221,6 +221,31 @@ impl GpuBackend {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GpuScreenTransfer {
+    #[default]
+    Direct,
+    CpuCopyback,
+}
+
+impl GpuScreenTransfer {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            GpuScreenTransfer::Direct => "direct",
+            GpuScreenTransfer::CpuCopyback => "cpu_copyback",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "direct" => Some(GpuScreenTransfer::Direct),
+            "cpu_copyback" => Some(GpuScreenTransfer::CpuCopyback),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -454,6 +479,9 @@ pub struct GameSettings {
     pub smooth: Option<bool>,
     /// optional per-game graphics renderer; none follows the global setting.
     pub gpu_backend: Option<GpuBackend>,
+    /// optional per-game Vulkan screen-transfer mode; none uses direct GPU images.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gpu_screen_transfer: Option<GpuScreenTransfer>,
     pub interpolate_to: Option<u32>,
     pub show_performance: Option<bool>,
     pub show_building: Option<bool>,
@@ -511,6 +539,7 @@ impl Default for GameSettings {
             resolution: None,
             smooth: None,
             gpu_backend: None,
+            gpu_screen_transfer: None,
             interpolate_to: None,
             show_performance: None,
             show_building: None,

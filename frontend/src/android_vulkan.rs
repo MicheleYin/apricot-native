@@ -1,5 +1,6 @@
 use std::ffi::c_void;
 use std::ptr::NonNull;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
 
@@ -50,6 +51,7 @@ struct PresenterState {
 }
 
 static PRESENTER: OnceLock<Mutex<PresenterState>> = OnceLock::new();
+static PRESENTATION_COUNT: AtomicU64 = AtomicU64::new(0);
 
 fn presenter_state() -> &'static Mutex<PresenterState> {
     PRESENTER.get_or_init(|| Mutex::new(PresenterState::default()))
@@ -121,6 +123,7 @@ pub fn layout_size() -> Option<(u32, u32)> {
         .and_then(|state| (state.primary.size != (0, 0)).then_some(state.primary.size))
 }
 
+#[cfg(not(feature = "android-vulkan-cpu-copyback"))]
 pub fn shared_device() -> Result<Option<std::sync::Arc<zakuro_gpu_standard::SharedDevice>>, String> {
     let state = presenter_state()
         .lock()
@@ -137,6 +140,7 @@ pub fn present(
     companion_shows_top: bool,
     overlays: &[std::sync::Arc<zakuro_gpu::Overlay>],
 ) -> Result<(), String> {
+    let started = Instant::now();
     let mut state = presenter_state()
         .lock()
         .map_err(|_| "Android Vulkan presenter lock is poisoned".to_owned())?;
@@ -159,8 +163,12 @@ pub fn present(
         .then(|| system.direct_screen_image(zakuro_common::Screen::Bottom))
         .flatten();
     let readback = dual_screen || top_gpu.is_none() || bottom_gpu.is_none();
+    let readback_started = Instant::now();
     let top = readback.then(|| system.read_screen_scaled(zakuro_common::Screen::Top));
     let bottom = readback.then(|| system.read_screen_scaled(zakuro_common::Screen::Bottom));
+    let readback_time = readback_started.elapsed();
+    let top_gpu_available = top_gpu.is_some();
+    let bottom_gpu_available = bottom_gpu.is_some();
     let top_image = make_screen_image(top_gpu, top.as_ref());
     let bottom_image = make_screen_image(bottom_gpu, bottom.as_ref());
     let primary = state
@@ -169,7 +177,6 @@ pub fn present(
         .as_mut()
         .ok_or_else(|| "Android Vulkan presenter has no active surface".to_owned())?;
     let (layout, reverse) = presentation_layout(areas);
-    let started = Instant::now();
     let filter = if smooth { ScreenFilter::Smooth } else { ScreenFilter::Pixels };
     let (first, second) = if reverse && !dual_screen {
         (&bottom_image, &top_image)
@@ -218,8 +225,16 @@ pub fn present(
             &overlay,
         ).map_err(|error| format!("Android Vulkan companion presentation failed: {error}"))?;
     }
-    if started.elapsed().as_millis() > 100 {
-        log::debug!("Android Vulkan presentation took {:.1} ms", started.elapsed().as_secs_f64() * 1000.0);
+    let total_time = started.elapsed();
+    let frame = PRESENTATION_COUNT.fetch_add(1, Ordering::Relaxed) + 1;
+    if frame.is_multiple_of(120) {
+        log::info!(
+            "Android Vulkan A/B frame {frame}: renderer_matches={renderer_matches}, direct_images={}/{}, dual_screen={dual_screen}, readback={:.2} ms, present_total={:.2} ms",
+            top_gpu_available,
+            bottom_gpu_available,
+            readback_time.as_secs_f64() * 1000.0,
+            total_time.as_secs_f64() * 1000.0,
+        );
     }
     match result {
         Ok(()) | Err(PresentError::OutOfDate) => Ok(()),
