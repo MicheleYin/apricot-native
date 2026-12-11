@@ -214,6 +214,100 @@ fn crop(image: Arc<Vec<u8>>, screen: ScreenRef) -> Arc<Vec<u8>> {
 const TIMED: [&str; 23] = ["display_transfer", "picture", "upload", "clear", "read_depth", "write_back", "texture", "upload_tables", "draw", "draw_gl", "surface_rows", "filled", "depth_pass", "stencil_pass", "depth_read", "gpu_pending", "shading_bytes", "push", "gl_draw", "uniform_words", "gl_wait", "respec_fetched", "respec_resident"];
 static TIMES: [std::sync::atomic::AtomicU64; 46] = [const { std::sync::atomic::AtomicU64::new(0) }; 46];
 
+fn performance_enabled() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| crate::switch("ZAKURO_GLES_PERF", "five-second GLES performance summaries"))
+}
+
+struct PerformanceCounters {
+    surface_upload_calls: std::sync::atomic::AtomicU64,
+    surface_upload_bytes: std::sync::atomic::AtomicU64,
+    gl_readbacks: std::sync::atomic::AtomicU64,
+    gl_readback_bytes: std::sync::atomic::AtomicU64,
+    guest_write_bytes: std::sync::atomic::AtomicU64,
+    gpu_transfers: std::sync::atomic::AtomicU64,
+    declined_transfers: std::sync::atomic::AtomicU64,
+    transfer_errors: std::sync::atomic::AtomicU64,
+}
+
+static PERFORMANCE_COUNTERS: PerformanceCounters = PerformanceCounters {
+    surface_upload_calls: std::sync::atomic::AtomicU64::new(0),
+    surface_upload_bytes: std::sync::atomic::AtomicU64::new(0),
+    gl_readbacks: std::sync::atomic::AtomicU64::new(0),
+    gl_readback_bytes: std::sync::atomic::AtomicU64::new(0),
+    guest_write_bytes: std::sync::atomic::AtomicU64::new(0),
+    gpu_transfers: std::sync::atomic::AtomicU64::new(0),
+    declined_transfers: std::sync::atomic::AtomicU64::new(0),
+    transfer_errors: std::sync::atomic::AtomicU64::new(0),
+};
+
+struct PerformanceWindow {
+    started: std::time::Instant,
+    cpu_ticks: Option<u64>,
+    flushes: u64,
+    pictures: u64,
+}
+
+impl PerformanceWindow {
+    fn new() -> PerformanceWindow {
+        PerformanceWindow {
+            started: std::time::Instant::now(),
+            cpu_ticks: process_cpu_ticks(),
+            flushes: 0,
+            pictures: 0,
+        }
+    }
+
+    fn due(&mut self) -> Option<std::time::Duration> {
+        let now = std::time::Instant::now();
+        let elapsed = now.duration_since(self.started);
+        if elapsed < std::time::Duration::from_secs(5) {
+            return None;
+        }
+        self.started = now;
+        Some(elapsed)
+    }
+
+    fn cpu_percent(&mut self, elapsed: std::time::Duration) -> Option<f64> {
+        let Some(now) = process_cpu_ticks() else {
+            self.cpu_ticks = None;
+            return None;
+        };
+        let previous = self.cpu_ticks.replace(now)?;
+        let ticks_per_second = unsafe { libc::sysconf(libc::_SC_CLK_TCK) };
+        (ticks_per_second > 0).then(|| {
+            now.saturating_sub(previous) as f64
+                / ticks_per_second as f64
+                / elapsed.as_secs_f64()
+                * 100.0
+        })
+    }
+}
+
+fn process_cpu_ticks() -> Option<u64> {
+    let stat = std::fs::read_to_string("/proc/self/stat").ok()?;
+    let fields = stat.rsplit_once(')')?.1.split_whitespace().collect::<Vec<_>>();
+    let user = fields.get(11)?.parse::<u64>().ok()?;
+    let system = fields.get(12)?.parse::<u64>().ok()?;
+    Some(user.saturating_add(system))
+}
+
+fn process_memory_kib(path: &str, field: &str) -> Option<u64> {
+    let contents = std::fs::read_to_string(path).ok()?;
+    contents.lines().find_map(|line| {
+        line.strip_prefix(field)?
+            .split_whitespace()
+            .next()?
+            .parse::<u64>()
+            .ok()
+    })
+}
+
+fn kgsl_gpu_busy_percent() -> Option<f64> {
+    let busy = std::fs::read_to_string("/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage").ok()?;
+    busy.trim().trim_end_matches('%').trim().parse().ok()
+}
+
 struct Timed(usize, std::time::Instant);
 
 impl Drop for Timed {
@@ -334,7 +428,8 @@ fn drops() -> Arc<Drops> {
 /// times a stretch of GL work for ZAKURO_GLES_TIMES, nothing without it.
 fn timed(index: usize) -> Option<Timed> {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    ON.get_or_init(|| std::env::var_os("ZAKURO_GLES_TIMES").is_some()).then(|| Timed(index, std::time::Instant::now()))
+    ON.get_or_init(|| performance_enabled() || std::env::var_os("ZAKURO_GLES_TIMES").is_some())
+        .then(|| Timed(index, std::time::Instant::now()))
 }
 
 static WAITS: std::sync::Mutex<Vec<(&'static str, u32)>> = std::sync::Mutex::new(Vec::new());
@@ -1494,12 +1589,23 @@ struct Worker {
     thread: ThreadId,
     /// draws waiting to go over together, one wakeup for many
     held: std::sync::Mutex<Vec<Held>>,
+    performance: Option<Arc<WorkerPerformance>>,
 }
 
 /// a draw, or work between draws.
 enum Held {
     Draw(DrawJob, GlRef),
     Job(Job),
+}
+
+#[derive(Default)]
+struct WorkerPerformance {
+    pending: std::sync::atomic::AtomicUsize,
+    peak_pending: std::sync::atomic::AtomicUsize,
+    submitted: std::sync::atomic::AtomicU64,
+    completed: std::sync::atomic::AtomicU64,
+    busy_ns: std::sync::atomic::AtomicU64,
+    idle_ns: std::sync::atomic::AtomicU64,
 }
 
 /// the lists of draws sent over, handed back empty to be filled again.
@@ -1711,6 +1817,8 @@ impl Worker {
     fn start() -> Result<(Worker, GlRef, Option<Compiler>), String> {
         let (jobs, receiver) = std::sync::mpsc::channel::<(bool, Job)>();
         let (ready, made) = std::sync::mpsc::channel();
+        let performance = performance_enabled().then(|| Arc::new(WorkerPerformance::default()));
+        let thread_performance = performance.clone();
         let handle = thread::Builder::new()
             .name("gles".into())
             .spawn(move || match Egl::new_with_panel() {
@@ -1742,11 +1850,30 @@ impl Worker {
                     GL_CONTEXT.set(Some(gl));
                     SHARE_GROUP.set(egl as *const Egl as usize);
                     let _ = ready.send(Ok((GlRef(gl), Compiler::start(egl))));
+                    let mut previous_finished = None;
                     for (keeps_clears, job) in receiver {
+                        let started = std::time::Instant::now();
+                        if let Some(performance) = thread_performance.as_ref() {
+                            performance.pending.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+                            if let Some(previous_finished) = previous_finished {
+                                performance.idle_ns.fetch_add(
+                                    started.duration_since(previous_finished).as_nanos().min(u64::MAX as u128) as u64,
+                                    std::sync::atomic::Ordering::Relaxed,
+                                );
+                            }
+                        }
                         if !keeps_clears {
                             flush_clears(None);
                         }
                         job();
+                        if let Some(performance) = thread_performance.as_ref() {
+                            performance.busy_ns.fetch_add(
+                                started.elapsed().as_nanos().min(u64::MAX as u128) as u64,
+                                std::sync::atomic::Ordering::Relaxed,
+                            );
+                            performance.completed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        }
+                        previous_finished = Some(std::time::Instant::now());
                     }
                 }
                 Err(error) => {
@@ -1755,11 +1882,26 @@ impl Worker {
             })
             .map_err(|error| error.to_string())?;
         let (gl, compiler) = made.recv().map_err(|_| "the GL thread stopped".to_owned())??;
-        Ok((Worker { jobs, thread: handle.thread().id(), held: Default::default() }, gl, compiler))
+        Ok((Worker { jobs, thread: handle.thread().id(), held: Default::default(), performance }, gl, compiler))
     }
 
     fn here(&self) -> bool {
         thread::current().id() == self.thread
+    }
+
+    fn enqueue(&self, keeps_clears: bool, job: Job) {
+        if let Some(performance) = &self.performance {
+            let pending = performance.pending.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+            performance.peak_pending.fetch_max(pending, std::sync::atomic::Ordering::Relaxed);
+            performance.submitted.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
+        if self.jobs.send((keeps_clears, job)).is_err() {
+            if let Some(performance) = &self.performance {
+                performance.pending.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+                performance.submitted.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+            }
+            panic!("the GL thread stopped");
+        }
     }
 
     /// posts work that touches no surface, the clears left for draws stay,
@@ -1773,7 +1915,7 @@ impl Worker {
         let held = self.held.lock().unwrap();
         if held.is_empty() {
             drop(held);
-            self.jobs.send((true, Box::new(job))).expect("the GL thread stopped");
+            self.enqueue(true, Box::new(job));
         } else {
             self.hold(held, Held::Job(Box::new(job)));
         }
@@ -1785,7 +1927,7 @@ impl Worker {
             job();
         } else {
             self.flush();
-            self.jobs.send((true, Box::new(job))).expect("the GL thread stopped");
+            self.enqueue(true, Box::new(job));
         }
     }
 
@@ -1821,18 +1963,16 @@ impl Worker {
 
     fn send_draws(&self, mut draws: Vec<Held>) {
         merge_runs(&mut draws);
-        self.jobs
-            .send((
-                true,
-                Box::new(move || {
-                    draws.drain(..).for_each(|held| match held {
-                        Held::Draw(draw, gl) => draw.submit_logged(gl),
-                        Held::Job(job) => job(),
-                    });
-                    DRAWN.give(draws);
-                }),
-            ))
-            .expect("the GL thread stopped");
+        self.enqueue(
+            true,
+            Box::new(move || {
+                draws.drain(..).for_each(|held| match held {
+                    Held::Draw(draw, gl) => draw.submit_logged(gl),
+                    Held::Job(job) => job(),
+                });
+                DRAWN.give(draws);
+            }),
+        );
     }
 
     fn run<R>(&self, job: impl FnOnce() -> R) -> R {
@@ -1863,7 +2003,7 @@ impl Worker {
         let wrapped: Job = unsafe { std::mem::transmute::<Box<dyn FnOnce() + '_>, Box<dyn FnOnce() + Send + 'static>>(wrapped) };
         let _timed = timed(20);
         self.flush();
-        self.jobs.send((keeps_clears, wrapped)).expect("the GL thread stopped");
+        self.enqueue(keeps_clears, wrapped);
         result.recv().expect("the GL thread stopped").0
     }
 }
@@ -1922,6 +2062,7 @@ pub struct Gles {
     /// again only when they change.
     over_drawing: rustc_hash::FxHashMap<DrawnTexture, Vec<u8>>,
     flushes: u64,
+    performance: Option<PerformanceWindow>,
     /// the batch surfaces left unused are next looked for.
     retire_at: u64,
     /// the batch each program last drew in, and the last one stamped.
@@ -1968,6 +2109,7 @@ pub struct Gles {
 
 impl Gles {
     pub fn new() -> Result<Gles, String> {
+        let _ = performance_enabled();
         let (worker, gl, compiler) = Worker::start()?;
         let worker = Arc::new(worker);
         let on = worker.clone();
@@ -2071,6 +2213,7 @@ impl Gles {
                 copied: Default::default(),
                 over_drawing: Default::default(),
                 flushes: 0,
+                performance: performance_enabled().then(PerformanceWindow::new),
                 retire_at: RETIRE_EVERY,
                 program_used: Default::default(),
                 stamped: None,
@@ -2862,6 +3005,19 @@ impl Gles {
         surface_only: bool,
     ) -> Result<bool, String> {
         let result = self.display_transfer_on_gpu(memory, transfer, surface_only);
+        if performance_enabled() {
+            match &result {
+                Ok(true) => {
+                    PERFORMANCE_COUNTERS.gpu_transfers.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                }
+                Ok(false) => {
+                    PERFORMANCE_COUNTERS.declined_transfers.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                }
+                Err(_) => {
+                    PERFORMANCE_COUNTERS.transfer_errors.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                }
+            }
+        }
         if surface_only {
             static USED_SURFACE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
             static FELL_BACK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -3886,6 +4042,11 @@ impl Gles {
             Some((start, end)) => [(0, start), (end, height)].into_iter().filter(|(from, to)| from < to).collect(),
             None => vec![(0, height)],
         };
+        if performance_enabled() {
+            let bytes = ranges.iter().map(|&(from, to)| (to - from) as u64 * width as u64 * 4).sum::<u64>();
+            PERFORMANCE_COUNTERS.surface_upload_calls.fetch_add(ranges.len() as u64, std::sync::atomic::Ordering::Relaxed);
+            PERFORMANCE_COUNTERS.surface_upload_bytes.fetch_add(bytes, std::sync::atomic::Ordering::Relaxed);
+        }
         let rows = || ranges.iter().flat_map(|&(from, to)| from..to);
         let part = |staging: &[u8], (from, to): (u32, u32)| {
             let (top, count) = ((height - to) as i32, (to - from) as i32);
@@ -4124,7 +4285,11 @@ impl Gles {
         }
         self.flushes += 1;
         let flushes = self.flushes;
-        if flushes.is_multiple_of(60) && std::env::var_os("ZAKURO_GLES_TIMES").is_some() {
+        let performance_elapsed = self.performance.as_mut().and_then(PerformanceWindow::due);
+        if let Some(elapsed) = performance_elapsed {
+            report_times();
+            self.report_performance(elapsed);
+        } else if flushes.is_multiple_of(60) && std::env::var_os("ZAKURO_GLES_TIMES").is_some() {
             report_times();
         }
         if flushes.is_multiple_of(600) {
@@ -4168,6 +4333,90 @@ impl Gles {
                 }
             });
         }
+    }
+
+    fn report_performance(&mut self, elapsed: std::time::Duration) {
+        let (cpu_pct, batches, transfers) = self.performance.as_mut().map_or((None, 0, 0), |window| {
+            let cpu_pct = window.cpu_percent(elapsed);
+            let batches = self.flushes.saturating_sub(window.flushes);
+            let transfers = self.pictures.saturating_sub(window.pictures);
+            (window.flushes, window.pictures) = (self.flushes, self.pictures);
+            (cpu_pct, batches, transfers)
+        });
+        let cpu_pct_value = cpu_pct;
+        let cpu_pct = cpu_pct_value.map(|value| format!("{value:.1}")).unwrap_or_else(|| "na".into());
+        let cpu_cores = cpu_pct_value.map(|value| format!("{:.2}", value / 100.0)).unwrap_or_else(|| "na".into());
+        let cpu_idle = cpu_pct_value.map(|value| format!("{:.1}", (100.0 - value).max(0.0))).unwrap_or_else(|| "na".into());
+        let rss_mib = process_memory_kib("/proc/self/status", "VmRSS:")
+            .map(|kib| format!("{:.1}", kib as f64 / 1024.0))
+            .unwrap_or_else(|| "na".into());
+        let pss_mib = process_memory_kib("/proc/self/smaps_rollup", "Pss:")
+            .map(|kib| format!("{:.1}", kib as f64 / 1024.0))
+            .unwrap_or_else(|| "na".into());
+        let available_mib = memory_available_mib()
+            .map(|(available, _)| available.to_string())
+            .unwrap_or_else(|| "na".into());
+        let gpu_busy_pct = kgsl_gpu_busy_percent()
+            .map(|percent| format!("{percent:.1}"))
+            .unwrap_or_else(|| "na".into());
+        let scaled_surface_bytes = self.surfaces.iter().fold(0u64, |total, surface| {
+            let width = surface.width as u64 * self.quarters as u64 / 4;
+            let height = surface.height as u64 * self.quarters as u64 / 4;
+            total.saturating_add(width.saturating_mul(height).saturating_mul(4))
+        });
+        let dirty_surfaces = self.surfaces.iter().filter(|surface| surface.dirty.is_some()).count();
+        let held_jobs = self.worker.held.lock().unwrap().len();
+        let worker = self.worker.performance.as_ref();
+        let queued = worker.map_or(0, |stats| stats.pending.load(std::sync::atomic::Ordering::Relaxed));
+        let queue_peak = worker.map_or(0, |stats| stats.peak_pending.swap(0, std::sync::atomic::Ordering::Relaxed));
+        let submitted = worker.map_or(0, |stats| stats.submitted.swap(0, std::sync::atomic::Ordering::Relaxed));
+        let completed = worker.map_or(0, |stats| stats.completed.swap(0, std::sync::atomic::Ordering::Relaxed));
+        let worker_busy_ms = worker.map_or(0, |stats| stats.busy_ns.swap(0, std::sync::atomic::Ordering::Relaxed)) as f64 / 1e6;
+        let worker_idle_ms = worker.map_or(0, |stats| stats.idle_ns.swap(0, std::sync::atomic::Ordering::Relaxed)) as f64 / 1e6;
+        let upload_calls = PERFORMANCE_COUNTERS.surface_upload_calls.swap(0, std::sync::atomic::Ordering::Relaxed);
+        let upload_bytes = PERFORMANCE_COUNTERS.surface_upload_bytes.swap(0, std::sync::atomic::Ordering::Relaxed);
+        let readbacks = PERFORMANCE_COUNTERS.gl_readbacks.swap(0, std::sync::atomic::Ordering::Relaxed);
+        let readback_bytes = PERFORMANCE_COUNTERS.gl_readback_bytes.swap(0, std::sync::atomic::Ordering::Relaxed);
+        let guest_write_bytes = PERFORMANCE_COUNTERS.guest_write_bytes.swap(0, std::sync::atomic::Ordering::Relaxed);
+        let gpu_transfers = PERFORMANCE_COUNTERS.gpu_transfers.swap(0, std::sync::atomic::Ordering::Relaxed);
+        let declined_transfers = PERFORMANCE_COUNTERS.declined_transfers.swap(0, std::sync::atomic::Ordering::Relaxed);
+        let transfer_errors = PERFORMANCE_COUNTERS.transfer_errors.swap(0, std::sync::atomic::Ordering::Relaxed);
+        let seconds = elapsed.as_secs_f64();
+        log::info!(
+            target: "zakuro_gpu::perf",
+            "GLES_PERF window_s={:.1} batches={} batches_per_s={:.1} transfers={} process_cpu_pct_one_core={} process_cpu_cores={} process_idle_one_core_pct={} kgsl_gpu_busy_system_pct={} rss_mib={} pss_mib={} mem_available_mib={} surfaces={} dirty_surfaces={} surface_tex_est_mib={:.1} texture_cache={} programs={} surface_upload_calls={} surface_upload_mib={:.2} gl_readbacks={} gl_readback_mib={:.2} guest_write_mib={:.2} gpu_transfers={} gpu_transfer_fallbacks={} gpu_transfer_errors={} gl_worker_busy_ms={:.1} gl_worker_inter_job_idle_ms={:.1} gl_queue_depth={} gl_held_jobs={} gl_queue_peak={} gl_jobs_submitted={} gl_jobs_completed={}",
+            seconds,
+            batches,
+            batches as f64 / seconds,
+            transfers,
+            cpu_pct,
+            cpu_cores,
+            cpu_idle,
+            gpu_busy_pct,
+            rss_mib,
+            pss_mib,
+            available_mib,
+            self.surfaces.len(),
+            dirty_surfaces,
+            scaled_surface_bytes as f64 / (1024.0 * 1024.0),
+            self.textures.len(),
+            self.programs.len(),
+            upload_calls,
+            upload_bytes as f64 / (1024.0 * 1024.0),
+            readbacks,
+            readback_bytes as f64 / (1024.0 * 1024.0),
+            guest_write_bytes as f64 / (1024.0 * 1024.0),
+            gpu_transfers,
+            declined_transfers,
+            transfer_errors,
+            worker_busy_ms,
+            worker_idle_ms,
+            queued,
+            held_jobs,
+            queue_peak,
+            submitted,
+            completed,
+        );
     }
 
     /// lets go of what the driver holds that can be made again when it
@@ -4384,6 +4633,10 @@ impl Gles {
             gl.color_mask(true, true, true, true);
             gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(framebuffer));
             gl.read_buffer(glow::COLOR_ATTACHMENT0);
+            if performance_enabled() {
+                PERFORMANCE_COUNTERS.gl_readbacks.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                PERFORMANCE_COUNTERS.gl_readback_bytes.fetch_add(data.len() as u64, std::sync::atomic::Ordering::Relaxed);
+            }
             gl.read_pixels(0, 0, width, height, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelPackData::Slice(Some(data)));
             gl.bind_framebuffer(glow::READ_FRAMEBUFFER, None);
         }
@@ -4443,6 +4696,10 @@ impl Gles {
                     unsafe {
                         gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(framebuffer));
                         gl.read_buffer(glow::COLOR_ATTACHMENT0);
+                        if performance_enabled() {
+                            PERFORMANCE_COUNTERS.gl_readbacks.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            PERFORMANCE_COUNTERS.gl_readback_bytes.fetch_add(data.len() as u64, std::sync::atomic::Ordering::Relaxed);
+                        }
                         gl.read_pixels(0, 0, width as i32, height as i32, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelPackData::Slice(Some(&mut data)));
                         gl.bind_framebuffer(glow::READ_FRAMEBUFFER, None);
                     }
@@ -4481,7 +4738,11 @@ impl Gles {
             }
             let row = s.row_bytes() as usize;
             let end = (last as usize * row).min(bytes.len() - s.tail_gap as usize);
-            memory.write(addr + (first as usize * row) as u32, &bytes[first as usize * row..end]);
+            let write = &bytes[first as usize * row..end];
+            memory.write(addr + (first as usize * row) as u32, write);
+            if performance_enabled() {
+                PERFORMANCE_COUNTERS.guest_write_bytes.fetch_add(write.len() as u64, std::sync::atomic::Ordering::Relaxed);
+            }
             // memory holds what was just written, and around it what was there
             if (first, last) != (0, height) {
                 memory.read(addr, &mut bytes);
