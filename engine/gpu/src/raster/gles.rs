@@ -3085,20 +3085,82 @@ impl Gles {
             (offset + rows <= s.height).then_some(offset)
         };
         let output_len = t.output_width * t.output_height * output_kind.bytes();
-        let Some((addr, input_size, row, drawn_under)) = self
+        static DEFERRED_TRACE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let trace = surface_only
+            && performance_enabled()
+            && DEFERRED_TRACE.fetch_add(1, std::sync::atomic::Ordering::Relaxed).is_multiple_of(30);
+        let mut candidates = 0;
+        let mut stale_candidates = 0;
+        let Some((source_index, addr, input_size, row, drawn_under, dirty, stale, checked, version)) = self
             .surfaces
             .iter()
-            .filter(|s| (!surface_only || !s.stale) && s.kind == input_kind && s.tiled == tiled && s.width == t.input_width)
-            .filter_map(|s| Some((s, row_in(s)?)))
-            .max_by_key(|(s, _)| (s.dirty.is_some(), s.height))
-            .map(|(s, row)| (s.addr, (s.width, s.height), row, s.dirty_overlaps(t.output, output_len)))
+            .enumerate()
+            .filter_map(|(index, s)| {
+                if s.kind != input_kind || s.tiled != tiled || s.width != t.input_width {
+                    return None;
+                }
+                let row = row_in(s)?;
+                if trace && s.stale {
+                    stale_candidates += 1;
+                }
+                if surface_only && s.stale {
+                    return None;
+                }
+                if trace {
+                    candidates += 1;
+                }
+                Some((index, s, row))
+            })
+            .max_by_key(|(_, s, _)| (s.dirty.is_some(), s.height))
+            .map(|(index, s, row)| {
+                (index, s.addr, (s.width, s.height), row, s.dirty_overlaps(t.output, output_len), s.dirty, s.stale, s.checked, s.version)
+            })
         else {
+            if trace {
+                log::info!(
+                    target: "zakuro_gpu::perf",
+                    "DEFERRED_GLES no_source input={:08X} output={:08X} input_size={}x{} format={:?} tiled={} matching={} stale={}",
+                    t.input,
+                    t.output,
+                    t.input_width,
+                    t.input_height,
+                    t.input_format,
+                    tiled,
+                    candidates,
+                    stale_candidates,
+                );
+            }
             return if surface_only {
                 Ok(false)
             } else {
                 self.transfer_below_memory(memory, t)
             };
         };
+        if trace {
+            log::info!(
+                target: "zakuro_gpu::perf",
+                "DEFERRED_GLES source input={:08X} output={:08X} input_size={}x{} format={:?} tiled={} copy={:?} scale={:?} matching={} stale={} selected={} surface={:08X}x{} row={} dirty={:?} source_stale={} checked={} version={} drawn_under={}",
+                t.input,
+                t.output,
+                t.input_width,
+                t.input_height,
+                t.input_format,
+                tiled,
+                t.copy,
+                t.scale,
+                candidates,
+                stale_candidates,
+                source_index,
+                addr,
+                input_size.1,
+                row,
+                dirty,
+                stale,
+                checked,
+                version,
+                drawn_under,
+            );
+        }
         let input_end = addr as u64 + (input_size.0 * input_size.1 * input_kind.bytes()) as u64;
         let output_end = t.output as u64 + output_len as u64;
         // a tiled output wider than the copy has its last row of tiles' end

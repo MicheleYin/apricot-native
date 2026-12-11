@@ -121,6 +121,9 @@ The existing `ZAKURO_GLES_TIMES=1` switch remains available for more detailed
 CPU-side stage timings. Those timings include any waiting performed by the
 stage and are not GPU execution timings. Do not enable both switches for a
 baseline performance comparison unless the extra logging overhead is intended.
+With `ZAKURO_GLES_PERF=1` and deferred readback enabled, every 30th attempted
+direct transfer also logs a `DEFERRED_GLES` record describing its input/output,
+the chosen cached surface and row, and its dirty/stale state.
 
 ## Branch handoff
 
