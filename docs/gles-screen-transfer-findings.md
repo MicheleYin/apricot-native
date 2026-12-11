@@ -42,6 +42,26 @@ source range is the maximum observed per transfer; actual readback and frame
 time costs have not been benchmarked. Measure frame times on device before
 assuming the impact is negligible.
 
+### Experimental deferred readback
+
+The opt-in `ZAKURO_GLES_DEFER_BOTTOM_READBACK=1` switch skips the pre-transfer
+source sync only when the GLES renderer can use a cached source surface
+directly. If there is no matching surface or the GPU transfer declines the
+operation, the existing synchronization and CPU fallback remain in place.
+Later guest-memory access still synchronizes the surface normally. Leave the
+switch unset for the known-correct behavior.
+
+On the device, set this in the game's environment and restart the game:
+
+```text
+ZAKURO_GLES_DEFER_BOTTOM_READBACK=1
+```
+
+Compare against the baseline with the switch unset. The `device.sh env` helper
+replaces the game's full environment file, so preserve any other active
+settings when enabling or clearing this switch. The startup log should include
+`bottom GLES readback deferred for a current surface` when the switch is active.
+
 Next, build and test the minimal fix on device with diagnostics disabled,
 confirm the secondary screen remains correct and upscaling still works, then
 compare frame-time metrics with and without source synchronization if possible.

@@ -826,9 +826,22 @@ impl Gpu {
             if output_tiled { "tiled" } else { "linear" },
         );
 
+        #[cfg(feature = "gles")]
+        let defer_bottom_readback = {
+            static DEFER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+            shown_on == Some(1)
+                && self.resources.hardware.is_some()
+                && *DEFER.get_or_init(|| {
+                    crate::switch(
+                        "ZAKURO_GLES_DEFER_BOTTOM_READBACK",
+                        "bottom GLES readback deferred for a current surface",
+                    )
+                })
+        };
+
         // what the host GPU drew it transfers itself, keeping the output
         #[cfg(feature = "gles")]
-        if shown_on == Some(1) && self.resources.hardware.is_some() {
+        if shown_on == Some(1) && self.resources.hardware.is_some() && !defer_bottom_readback {
             self.sync_memory_for(
                 memory,
                 input_base,
@@ -854,7 +867,7 @@ impl Gpu {
                 output_format,
                 column: 0,
             };
-            match hardware.display_transfer(memory, &transfer) {
+            match hardware.display_transfer(memory, &transfer, defer_bottom_readback) {
                 Ok(true) => {
                     self.transfers += 1;
                     return;

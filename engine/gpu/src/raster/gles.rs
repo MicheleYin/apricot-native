@@ -2852,11 +2852,16 @@ impl Gles {
             output_format: format,
             column,
         };
-        self.display_transfer_on_gpu(memory, &transfer)
+        self.display_transfer_on_gpu(memory, &transfer, false)
     }
 
-    pub(crate) fn display_transfer<M: GpuMemory>(&mut self, memory: &mut M, transfer: &Transfer) -> Result<bool, String> {
-        let done = self.display_transfer_on_gpu(memory, transfer)?;
+    pub(crate) fn display_transfer<M: GpuMemory>(
+        &mut self,
+        memory: &mut M,
+        transfer: &Transfer,
+        surface_only: bool,
+    ) -> Result<bool, String> {
+        let done = self.display_transfer_on_gpu(memory, transfer, surface_only)?;
         if !done {
             let t = transfer;
             let len = t.input_width * t.input_height * Kind::Color(t.input_format).bytes();
@@ -2880,7 +2885,12 @@ impl Gles {
         Ok(done)
     }
 
-    fn display_transfer_on_gpu<M: GpuMemory>(&mut self, memory: &mut M, transfer: &Transfer) -> Result<bool, String> {
+    fn display_transfer_on_gpu<M: GpuMemory>(
+        &mut self,
+        memory: &mut M,
+        transfer: &Transfer,
+        surface_only: bool,
+    ) -> Result<bool, String> {
         let _timed = timed(0);
         self.pictures += 1;
         let t = transfer;
@@ -2913,7 +2923,11 @@ impl Gles {
             .max_by_key(|(s, _)| (s.dirty.is_some(), s.height))
             .map(|(s, row)| (s.addr, (s.width, s.height), row, s.dirty_overlaps(t.output, output_len)))
         else {
-            return self.transfer_below_memory(memory, t);
+            return if surface_only {
+                Ok(false)
+            } else {
+                self.transfer_below_memory(memory, t)
+            };
         };
         let input_end = addr as u64 + (input_size.0 * input_size.1 * input_kind.bytes()) as u64;
         let output_end = t.output as u64 + output_len as u64;
@@ -5787,11 +5801,43 @@ mod tests {
                 format.encode(sum.map(|c| ((c + 2) / 4) as u8), &mut expected[at..at + 4]);
             }
         }
-        assert!(gles.display_transfer(&mut memory, &transfer).unwrap());
+        assert!(gles.display_transfer(&mut memory, &transfer, false).unwrap());
         // the drawing stayed on the GPU, nothing read it back
         assert!(gles.surfaces.iter().any(|s| s.addr == drawing && s.dirty.is_some()));
         gles.flush(&mut memory).unwrap();
         assert_eq!(&memory.0[output as usize..output as usize + expected.len()], &expected[..], "drawing first {drawing_first}");
+    }
+
+    #[test]
+    fn a_surface_only_transfer_declines_an_uncached_source() {
+        let mut gles = match Gles::new() {
+            Ok(gles) => gles,
+            Err(error) => {
+                eprintln!("no OpenGL ES here, skipped: {error}");
+                return;
+            }
+        };
+        let (input, output, width, height) = (0x1000u32, 0x10000u32, 8u32, 8u32);
+        let mut memory = Flat(vec![0; 0x20000]);
+        let transfer = Transfer {
+            input,
+            output,
+            input_width: width,
+            input_height: height,
+            output_width: width,
+            output_height: height,
+            copy: (width, height),
+            scale: (1, 1),
+            flip: false,
+            input_linear: false,
+            output_tiled: true,
+            input_format: ColorFormat::Rgba8,
+            output_format: ColorFormat::Rgba8,
+            column: 0,
+        };
+
+        assert!(!gles.display_transfer(&mut memory, &transfer, true).unwrap());
+        assert!(gles.surfaces.is_empty());
     }
 
     #[test]
@@ -5839,7 +5885,7 @@ mod tests {
                     expected[to..to + 4].copy_from_slice(&memory.0[at..at + 4]);
                 }
             }
-            assert!(gles.display_transfer(&mut memory, &transfer).unwrap());
+            assert!(gles.display_transfer(&mut memory, &transfer, true).unwrap());
             assert!(gles.surfaces.iter().any(|s| s.addr == input && !s.tiled && s.dirty.is_some()), "the picture stayed on the GPU");
             gles.flush(&mut memory).unwrap();
             assert_eq!(&memory.0[output as usize..output as usize + expected.len()], &expected[..], "flip {flip}");
