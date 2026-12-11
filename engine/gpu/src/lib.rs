@@ -828,6 +828,15 @@ impl Gpu {
 
         // what the host GPU drew it transfers itself, keeping the output
         #[cfg(feature = "gles")]
+        if shown_on == Some(1) && self.resources.hardware.is_some() {
+            self.sync_memory_for(
+                memory,
+                input_base,
+                input_width * input_height * 4,
+                "sync bottom GLES transfer source before GPU transfer",
+            );
+        }
+        #[cfg(feature = "gles")]
         if let Some(hardware) = self.resources.hardware.as_mut() {
             let transfer = raster::host::Transfer {
                 input: input_base,
