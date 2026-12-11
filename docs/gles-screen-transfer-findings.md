@@ -45,9 +45,10 @@ assuming the impact is negligible.
 ### Experimental deferred readback
 
 The opt-in `ZAKURO_GLES_DEFER_BOTTOM_READBACK=1` switch skips the pre-transfer
-source sync only when the GLES renderer can use a cached source surface
-directly. If there is no matching surface or the GPU transfer declines the
-operation, the existing synchronization and CPU fallback remain in place.
+source sync only when the GLES renderer can use a matching, non-stale cached
+source surface directly. If there is no such surface or the GPU transfer
+declines the operation, the existing synchronization and CPU fallback remain
+in place.
 Later guest-memory access still synchronizes the surface normally. Leave the
 switch unset for the known-correct behavior.
 

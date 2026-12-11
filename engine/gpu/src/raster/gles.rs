@@ -3088,7 +3088,7 @@ impl Gles {
         let Some((addr, input_size, row, drawn_under)) = self
             .surfaces
             .iter()
-            .filter(|s| s.kind == input_kind && s.tiled == tiled && s.width == t.input_width)
+            .filter(|s| (!surface_only || !s.stale) && s.kind == input_kind && s.tiled == tiled && s.width == t.input_width)
             .filter_map(|s| Some((s, row_in(s)?)))
             .max_by_key(|(s, _)| (s.dirty.is_some(), s.height))
             .map(|(s, row)| (s.addr, (s.width, s.height), row, s.dirty_overlaps(t.output, output_len)))
@@ -6113,6 +6113,39 @@ mod tests {
 
         assert!(!gles.display_transfer(&mut memory, &transfer, true).unwrap());
         assert!(gles.surfaces.is_empty());
+    }
+
+    #[test]
+    fn a_surface_only_transfer_declines_a_stale_source() {
+        let mut gles = match Gles::new() {
+            Ok(gles) => gles,
+            Err(error) => {
+                eprintln!("no OpenGL ES here, skipped: {error}");
+                return;
+            }
+        };
+        let (input, output, width, height) = (0x1000u32, 0x10000u32, 8u32, 8u32);
+        let mut memory = Flat(vec![0; 0x20000]);
+        let source = gles.surface_rows(&mut memory, input, (width, height), Kind::Color(ColorFormat::Rgba8), true, None).unwrap();
+        gles.surfaces[source].stale = true;
+        let transfer = Transfer {
+            input,
+            output,
+            input_width: width,
+            input_height: height,
+            output_width: width,
+            output_height: height,
+            copy: (width, height),
+            scale: (1, 1),
+            flip: false,
+            input_linear: false,
+            output_tiled: true,
+            input_format: ColorFormat::Rgba8,
+            output_format: ColorFormat::Rgba8,
+            column: 0,
+        };
+
+        assert!(!gles.display_transfer(&mut memory, &transfer, true).unwrap());
     }
 
     #[test]
