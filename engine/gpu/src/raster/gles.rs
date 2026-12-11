@@ -2861,7 +2861,21 @@ impl Gles {
         transfer: &Transfer,
         surface_only: bool,
     ) -> Result<bool, String> {
-        let done = self.display_transfer_on_gpu(memory, transfer, surface_only)?;
+        let result = self.display_transfer_on_gpu(memory, transfer, surface_only);
+        if surface_only {
+            static USED_SURFACE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+            static FELL_BACK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+            let used_surface = matches!(result, Ok(true));
+            let logged = if used_surface { &USED_SURFACE } else { &FELL_BACK };
+            if !logged.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                if used_surface {
+                    log::info!("bottom GLES transfer used cached surface; source pre-transfer readback skipped");
+                } else {
+                    log::info!("bottom GLES transfer could not use cached surface; guest-memory sync and CPU fallback will follow");
+                }
+            }
+        }
+        let done = result?;
         if !done {
             let t = transfer;
             let len = t.input_width * t.input_height * Kind::Color(t.input_format).bytes();

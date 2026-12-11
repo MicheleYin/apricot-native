@@ -61,6 +61,9 @@ Compare against the baseline with the switch unset. The `device.sh env` helper
 replaces the game's full environment file, so preserve any other active
 settings when enabling or clearing this switch. The startup log should include
 `bottom GLES readback deferred for a current surface` when the switch is active.
+The first successful direct transfer logs
+`bottom GLES transfer used cached surface`; if the path declines, the first
+fallback logs `bottom GLES transfer could not use cached surface`.
 
 Next, build and test the minimal fix on device with diagnostics disabled,
 confirm the secondary screen remains correct and upscaling still works, then
