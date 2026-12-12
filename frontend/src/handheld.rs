@@ -602,14 +602,21 @@ pub fn run_with_media(
     let mut last_present_at = None;
     let mut last_performance_draw = Instant::now();
     frame_bridge::mark_started();
-    frame_bridge::set_rates(0, settings.frame_cap);
+    frame_bridge::set_rates(0, 0, settings.frame_cap);
     let mut controls = touch::Controls::load();
     // whether the menu went up, and with which of the touch controls' overlays
     let (mut menu_drawn, mut menu_controls) = (false, None);
     // the software keyboard a title or the menu's name has open, whether it
     // went up, and whether it is the name's
     let (mut typing, mut typing_drawn, mut naming): (Option<keyboard::Keyboard>, bool, bool) = (None, false, false);
-    let (mut fps, mut last_fps, mut status, mut fps_since) = (0u32, 0u32, None, Instant::now());
+    let (
+        mut game_fps,
+        mut last_game_fps,
+        mut presented_fps,
+        mut last_presented_fps,
+        mut status,
+        mut fps_since,
+    ) = (0u32, 0u32, 0u32, 0u32, None, Instant::now());
     // since when shaders have been building, said on screen after a second
     let mut building_since: Option<Instant> = None;
     // what the screen says for a moment after a hotkey, and since when
@@ -1192,7 +1199,7 @@ pub fn run_with_media(
         }
 
         match system.run_frame() {
-            FrameOutcome::Completed => {}
+            FrameOutcome::Completed => game_fps += 1,
             outcome => {
                 log::info!("the title stopped, {outcome:?}");
                 stopped = Some(outcome);
@@ -1244,10 +1251,16 @@ pub fn run_with_media(
         let every = if interpolating { 60 / settings.interpolate_to as u64 } else { (60.0 / cap).ceil().max(1.0) as u64 };
         if !skip && frame_number >= presented + every {
             presented = frame_number;
-            fps += 1;
+            presented_fps += 1;
             let second = fps_since.elapsed() >= Duration::from_secs(1);
             if second {
-                (last_fps, fps, fps_since) = (fps, 0, Instant::now());
+                (
+                    last_game_fps,
+                    game_fps,
+                    last_presented_fps,
+                    presented_fps,
+                    fps_since,
+                ) = (game_fps, 0, presented_fps, 0, Instant::now());
             }
             let said = note.filter(|(_, at)| at.elapsed() < Duration::from_secs(2)).map(|(said, _)| said);
             let saving = zakuro_core::services::host_archive::saving();
@@ -1255,7 +1268,7 @@ pub fn run_with_media(
                 let building = zakuro_gpu::compiling();
                 building_since = if building > 0 { building_since.or(Some(Instant::now())) } else { None };
                 let building = building_since.filter(|since| since.elapsed() >= Duration::from_secs(1)).map(|_| (building, zakuro_gpu::compiling_stand_ins()));
-                let now = Status::now(&settings, last_fps, said, building, saving);
+                let now = Status::now(&settings, last_presented_fps, said, building, saving);
                 if now != status {
                     overlay = now.as_ref().map(|now| {
                         let mut canvas = Canvas::new(&font, PANEL);
@@ -1287,7 +1300,7 @@ pub fn run_with_media(
                 settings.frame_cap
             };
             if second {
-                frame_bridge::set_rates(last_fps, target);
+                frame_bridge::set_rates(last_game_fps, last_presented_fps, target);
             }
             if settings.show_performance {
                 if last_performance_draw.elapsed() >= Duration::from_millis(250) {
@@ -1295,7 +1308,8 @@ pub fn run_with_media(
                     frame_history.draw(
                         &mut canvas,
                         PANEL,
-                        last_fps,
+                        last_game_fps,
+                        last_presented_fps,
                         target,
                         performance::soc_temp_c(),
                     );
