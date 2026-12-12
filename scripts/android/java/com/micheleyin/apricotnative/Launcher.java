@@ -99,6 +99,7 @@ public final class Launcher extends Activity {
     private static final int SAVE_IMPORT = 6;
     private static final int PICK_STORAGE_FOLDER = 7;
     private static final int SAVE_REPORT = 9;
+    private static final int PICK_GPU_DRIVER = 10;
     private static final String[] DEVICE_SECTIONS = {
         "Library & storage", "Screen & display", "Performance", "Advanced", "Controls",
         "3DS system", "App", "Help", "About"
@@ -2064,6 +2065,14 @@ public final class Launcher extends Activity {
                 "Delete", () -> deleteOriginalDump(folder, dump, null));
     }
 
+    private void hideUnavailableGpuBackend(JSONArray rows) throws org.json.JSONException {
+        if (Game.vulkanBuildAvailable(this)) return;
+        for (int i = rows.length() - 1; i >= 0; i--) {
+            JSONObject row = rows.getJSONObject(i);
+            if ("gpu_backend".equals(row.optString("id"))) rows.remove(i);
+        }
+    }
+
     private Map<String, String> gameAreaSummaries(File folder) {
         String id = folder.getName();
         if (id.equals(gameAreaSummaryId)) return gameAreaSummaryCache;
@@ -2075,6 +2084,7 @@ public final class Launcher extends Activity {
         if (encoded != null) {
             try {
                 JSONArray rows = new JSONObject(encoded).getJSONArray("rows");
+                hideUnavailableGpuBackend(rows);
                 for (int i = 0; i < rows.length(); i++) {
                     JSONObject row = rows.getJSONObject(i);
                     String section = row.optString("section", "");
@@ -2368,6 +2378,7 @@ public final class Launcher extends Activity {
         try {
             JSONObject snapshot = new JSONObject(encoded);
             JSONArray rows = snapshot.getJSONArray("rows");
+            hideUnavailableGpuBackend(rows);
             Map<String, List<PageModels.Item>> grouped = new LinkedHashMap<>();
             Map<String, String> generatedByTitle = new LinkedHashMap<>();
             Map<String, String> titleByGenerated = new LinkedHashMap<>();
@@ -3107,6 +3118,60 @@ public final class Launcher extends Activity {
         }, "pn-legacy-migrate").start();
     }
 
+    private void pickGpuDriver() {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .setType("application/zip")
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivityForResult(pick, PICK_GPU_DRIVER);
+        } catch (ActivityNotFoundException error) {
+            Popups.warning(this, "Could not open the GPU driver ZIP picker: "
+                    + error.getMessage(), "gpu-driver-import");
+        }
+    }
+
+    private void importGpuDriver(Uri uri) {
+        new Thread(() -> {
+            try (InputStream input = getContentResolver().openInputStream(uri)) {
+                if (input == null) throw new IOException("The selected document could not be opened");
+                GpuDriver.Info installed = GpuDriver.install(this, input);
+                GpuDriver.select(this, installed.id());
+                runOnUiThread(() -> {
+                    Popups.success(this, "Installed " + installed.label()
+                            + ". It will be used the next time a Vulkan game starts.", null);
+                    showDevice(true);
+                });
+            } catch (IOException | RuntimeException error) {
+                runOnUiThread(() -> Popups.warning(this,
+                        "Could not install that GPU driver: " + error.getMessage(),
+                        "gpu-driver-import"));
+            }
+        }, "apricot-gpu-driver-import").start();
+    }
+
+    private void removeGpuDriver() {
+        List<GpuDriver.Info> installed = GpuDriver.installed(this);
+        if (installed.isEmpty()) {
+            Popups.info(this, "No imported GPU drivers are installed.", null);
+            return;
+        }
+        String[] names = new String[installed.size()];
+        for (int i = 0; i < installed.size(); i++) names[i] = installed.get(i).label();
+        new AlertDialog.Builder(this).setTitle("Remove GPU driver")
+                .setItems(names, (dialog, which) -> {
+                    try {
+                        GpuDriver.remove(this, installed.get(which).id());
+                        showDevice(true);
+                    } catch (IOException | RuntimeException error) {
+                        Popups.warning(this, "Could not remove that GPU driver: "
+                                + error.getMessage(), "gpu-driver-remove");
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
     private void requestFolderSelection(String kind, File game) {
         if (!folderChangesAllowed()) {
             return;
@@ -3430,6 +3495,7 @@ public final class Launcher extends Activity {
             }
             JSONObject snapshot = new JSONObject(encoded);
             JSONArray rows = snapshot.getJSONArray("rows");
+            hideUnavailableGpuBackend(rows);
             LinearLayout content = settingsColumn();
             Map<String, LinearLayout> sections = new LinkedHashMap<>();
             Map<String, View> settingViews = new LinkedHashMap<>();
@@ -3828,6 +3894,7 @@ public final class Launcher extends Activity {
         try {
             JSONObject snapshot = new JSONObject(encoded);
             JSONArray rows = snapshot.getJSONArray("rows");
+            hideUnavailableGpuBackend(rows);
             Map<String, String> sectionIdByTitle = new LinkedHashMap<>();
             for (PageModels.Section section : gameSettingsPage.sections()) {
                 sectionIdByTitle.put(section.title, section.id);
@@ -5027,12 +5094,16 @@ public final class Launcher extends Activity {
             Popups.warning(this, "Could not locate this game's save: " + error.getMessage(), null);
             return;
         }
-        Intent intent = new Intent(this, Game.class);
+        Class<? extends Game> gameActivity = Game.vulkanBuildAvailable(this)
+                && Game.usesVulkan(this, folder.getAbsolutePath())
+                ? VulkanGame.class : Game.class;
+        Intent intent = new Intent(this, gameActivity);
         intent.putExtra("game", folder.getAbsolutePath());
         intent.putExtra("panel_pad", ControllerPrefs.panelPad(this));
         intent.putExtra("quick_key", ControllerPrefs.quickKey(this));
         intent.putExtra("gyro_source", ControllerPrefs.gyroSource(this));
         intent.putExtra("save", save.getPath());
+        intent.putExtra("gpu_driver", GpuDriver.selectedPath(this));
         File shaderData = shaderDataDirectory(folder);
         if (shaderData != null) {
             try {
@@ -6314,6 +6385,12 @@ public final class Launcher extends Activity {
             }
             return;
         }
+        if (request == PICK_GPU_DRIVER) {
+            if (result == RESULT_OK && data != null && data.getData() != null) {
+                importGpuDriver(data.getData());
+            }
+            return;
+        }
         if (request == SAVE_EXPORT || request == SAVE_IMPORT) {
             if (result != RESULT_OK || data == null || data.getData() == null) {
                 cancelSaveFlow();
@@ -6851,6 +6928,9 @@ public final class Launcher extends Activity {
                 serializedSettings,
                 prefs().getString("library_view", HomeViews.KEYS[0]),
                 settingsData.profileOptions);
+        values.vulkanAvailable = Game.vulkanBuildAvailable(this);
+        values.gpuDriver = GpuDriver.selectedId(this);
+        values.gpuDriverChoices = GpuDriver.choices(this);
         SettingsPage.Model model = SettingsPage.Model.device(values,
                 deviceSectionId(), deviceSearchText, version(), deviceAtHub);
         SettingsPage.Callbacks callbacks = new SettingsPage.Callbacks() {
@@ -6880,6 +6960,10 @@ public final class Launcher extends Activity {
                     editConsoleName();
                 } else if ("add-console-keys".equals(actionId)) {
                     startActivityForResult(openable(), PICK_KEYS);
+                } else if ("import-gpu-driver".equals(actionId)) {
+                    pickGpuDriver();
+                } else if ("remove-gpu-driver".equals(actionId)) {
+                    removeGpuDriver();
                 } else if ("check-app-update".equals(actionId)) {
                     update();
                 } else if ("about-github".equals(actionId)) {
@@ -7211,6 +7295,7 @@ public final class Launcher extends Activity {
             if (encoded == null || encoded.isEmpty()) return;
             JSONObject json = new JSONObject(encoded);
             values.put("advanced_override", json.optBoolean("override", false) ? "true" : "false");
+            values.put("gpu_backend", json.optString("gpu_backend", "auto"));
             values.put("language", json.optString("language", "default"));
             values.put("region", json.optString("region", "default"));
             for (String key : PageModels.ADVANCED_SETTING_KEYS) {
@@ -7300,6 +7385,24 @@ public final class Launcher extends Activity {
             prefs().edit().putString("orientation", value).apply();
         } else if ("build_precache".equals(id)) {
             prefs().edit().putBoolean("build_precache", "true".equals(value)).apply();
+        } else if ("gpu_backend".equals(id)) {
+            try {
+                if (!GameSettingsBridge.set(getFilesDir().getAbsolutePath(),
+                        getFilesDir().getAbsolutePath(), "global:gpu_backend", value)) {
+                    Popups.warning(this, "Could not save the graphics backend setting",
+                            "gpu-backend-save");
+                }
+            } catch (LinkageError | RuntimeException error) {
+                Popups.warning(this, "Could not save the graphics backend setting",
+                        "gpu-backend-save");
+            }
+        } else if ("gpu_driver".equals(id)) {
+            try {
+                GpuDriver.select(this, value);
+            } catch (IllegalArgumentException | IllegalStateException error) {
+                Popups.warning(this, error.getMessage(), "gpu-driver-select");
+                showDevice(true);
+            }
         } else if ("aspect".equals(id)) {
             putSetting("aspect", "\"" + value + "\"");
         } else if ("smooth".equals(id) || "resolution".equals(id)

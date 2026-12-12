@@ -1,6 +1,7 @@
 package com.micheleyin.apricotnative;
 
 import android.app.NativeActivity;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.database.Cursor;
@@ -22,10 +23,14 @@ import android.widget.Toast;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
+import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CountDownLatch;
@@ -38,7 +43,8 @@ import java.util.concurrent.atomic.AtomicReference;
  * full screen and in the orientation the launcher asks for. The game's folder
  * comes in the "game" extra, which android_main reads.
  */
-public final class Game extends NativeActivity {
+public class Game extends NativeActivity {
+    private static final String RENDERER_DIR = "game-renderers";
     private static final int PICK_AMIIBO = 5104;
     private static final int MAX_AMIIBO_BYTES = 1024;
     private static native void nativePadConnected(boolean connected);
@@ -81,6 +87,8 @@ public final class Game extends NativeActivity {
 
     @Override
     protected void onCreate(Bundle state) {
+        GameSettingsBridge.loadLibrary(this instanceof VulkanGame
+                ? "apricotnative_vulkan" : "apricotnative");
         String orientation = getIntent().getStringExtra("orientation");
         if ("portrait".equals(orientation)) {
             setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT);
@@ -148,6 +156,84 @@ public final class Game extends NativeActivity {
         } catch (UnsatisfiedLinkError error) {
             Log.w("ApricotNative", "Could not apply controller profiles to native input", error);
         }
+    }
+
+    static boolean vulkanBuildAvailable(Context context) {
+        try (InputStream ignored = context.getAssets().open("vulkan-enabled")) {
+            return true;
+        } catch (FileNotFoundException error) {
+            return false;
+        } catch (IOException error) {
+            Log.w("ApricotNative", "Could not check whether this build includes Vulkan", error);
+            return false;
+        }
+    }
+
+    static boolean usesVulkan(Context context, String gameFolder) {
+        try {
+            String encoded = GameSettingsBridge.snapshot(
+                    gameFolder, context.getFilesDir().getAbsolutePath());
+            JSONObject snapshot = new JSONObject(encoded);
+            JSONArray rows = snapshot.optJSONArray("rows");
+            if (rows == null) return false;
+            for (int i = 0; i < rows.length(); i++) {
+                JSONObject row = rows.optJSONObject(i);
+                if (row == null || !"gpu_backend".equals(row.optString("id"))) continue;
+                migrateLegacyRendererSetting(context, gameFolder, row);
+                return "vulkan".equals(row.optString("value"));
+            }
+        } catch (JSONException | LinkageError | RuntimeException error) {
+            Log.w("ApricotNative", "Could not read the graphics backend setting", error);
+            return false;
+        }
+        return false;
+    }
+
+    static boolean setUsesVulkan(Context context, String gameFolder, boolean enabled) {
+        try {
+            boolean saved = GameSettingsBridge.set(gameFolder,
+                    context.getFilesDir().getAbsolutePath(), "gpu_backend",
+                    enabled ? "vulkan" : "gles");
+            if (saved) {
+                File legacy = rendererSetting(context, gameFolder);
+                if (legacy != null && legacy.exists() && !legacy.delete()) {
+                    Log.w("ApricotNative", "Could not remove the migrated graphics backend setting");
+                }
+            }
+            return saved;
+        } catch (LinkageError | RuntimeException error) {
+            Log.e("ApricotNative", "Could not save the graphics backend setting", error);
+            return false;
+        }
+    }
+
+    private static void migrateLegacyRendererSetting(Context context, String gameFolder,
+            JSONObject row) {
+        File legacy = rendererSetting(context, gameFolder);
+        if (legacy == null || !legacy.isFile() || !row.optBoolean("followsDefault")) return;
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(new FileInputStream(legacy), StandardCharsets.UTF_8))) {
+            String value = reader.readLine();
+            if (!"gles".equals(value) && !"vulkan".equals(value)) return;
+            if (GameSettingsBridge.set(gameFolder, context.getFilesDir().getAbsolutePath(),
+                    "gpu_backend", value)) {
+                if (!legacy.delete()) {
+                    Log.w("ApricotNative", "Could not remove the migrated graphics backend setting");
+                }
+                row.put("value", value);
+            }
+        } catch (IOException | JSONException | LinkageError | RuntimeException error) {
+            Log.w("ApricotNative", "Could not migrate the graphics backend setting", error);
+        }
+    }
+
+    private static File rendererSetting(Context context, String gameFolder) {
+        String titleId = new File(gameFolder).getName();
+        if (!titleId.matches("[A-Za-z0-9._-]+")) {
+            Log.w("ApricotNative", "Cannot store a renderer setting for an invalid game folder name");
+            return null;
+        }
+        return new File(new File(context.getFilesDir(), RENDERER_DIR), titleId + ".txt");
     }
 
     public Bundle requestTextInput(String hint, String initial, int maxLength, String[] buttons,

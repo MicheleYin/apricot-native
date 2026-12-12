@@ -36,7 +36,13 @@ They may be used only in Pocket Native releases published by whovian at
 https://github.com/whovian64/pocket-native, and in forks that whovian has
 approved in writing. Anyone else who distributes Pocket Native or a fork of
 it must leave the logos out and use a logo of their own. The MIT License
-still covers everything else, so a fork can keep all of the code.
+covers the non-Azahar code; forks must also follow the applicable license
+terms for the Azahar-derived code below.
+
+The MIT License above covers the non-Azahar portions of the code. The
+Azahar-derived PICA geometry-pipeline and shader output-bank code is licensed
+under GPL-2.0-or-later, as described in CREDITS.md and COPYING.GPL-2.0. These
+code licenses do not change the separate logo restrictions above.
 
 Naming Pocket Native in text, for example to say a fork is based on it,
 needs no permission.

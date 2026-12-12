@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use ash::vk;
 
-use super::vulkan::{create_shader_module, fail, find_memory_type, transition, vk_fail};
+use super::vulkan::{create_shader_module, fail, find_memory_type, transition, vk_fail, SurfaceRotation};
 use super::{Overlay, OverlayTexture, OverlayVertex, PresentError};
 
 const VERTEX_SPIRV: &[u8] = include_bytes!("../../shaders/overlay.vert.spv");
@@ -155,6 +155,8 @@ impl OverlayPainter {
         command_buffer: vk::CommandBuffer,
         frame: usize,
         overlay: &Overlay,
+        surface_rotation: SurfaceRotation,
+        extent: vk::Extent2D,
     ) -> Result<(), PresentError> {
         let pending = std::mem::take(&mut self.pending);
         for texture in pending.iter().chain(&overlay.textures) {
@@ -223,7 +225,25 @@ impl OverlayPainter {
             let vertex_bytes = mesh.vertices.len() * size_of::<OverlayVertex>();
             // safe bc the buffer holds every mesh's vertices and indices, and the vertex type is plain data
             unsafe {
-                std::ptr::copy_nonoverlapping(mesh.vertices.as_ptr() as *const u8, buffer.mapped.add(vertex_at), vertex_bytes);
+                if surface_rotation == SurfaceRotation::Identity {
+                    std::ptr::copy_nonoverlapping(
+                        mesh.vertices.as_ptr() as *const u8,
+                        buffer.mapped.add(vertex_at),
+                        vertex_bytes,
+                    );
+                } else {
+                    let mut transformed_at = vertex_at;
+                    for vertex in &mesh.vertices {
+                        let mut vertex = *vertex;
+                        vertex.position = surface_rotation.point(vertex.position, extent);
+                        std::ptr::copy_nonoverlapping(
+                            &vertex as *const OverlayVertex as *const u8,
+                            buffer.mapped.add(transformed_at),
+                            size_of::<OverlayVertex>(),
+                        );
+                        transformed_at += size_of::<OverlayVertex>();
+                    }
+                }
                 std::ptr::copy_nonoverlapping(mesh.indices.as_ptr() as *const u8, buffer.mapped.add(index_at), mesh.indices.len() * 4);
             }
             vertex_at += vertex_bytes;
@@ -233,7 +253,15 @@ impl OverlayPainter {
     }
 
     /// records the draws, inside the render pass
-    pub(super) fn draw(&self, device: &ash::Device, command_buffer: vk::CommandBuffer, frame: usize, overlay: &Overlay, extent: vk::Extent2D) {
+    pub(super) fn draw(
+        &self,
+        device: &ash::Device,
+        command_buffer: vk::CommandBuffer,
+        frame: usize,
+        overlay: &Overlay,
+        extent: vk::Extent2D,
+        surface_rotation: SurfaceRotation,
+    ) {
         let Some(buffer) = &self.geometry[frame] else { return };
         if overlay.meshes.is_empty() || extent.width == 0 || extent.height == 0 {
             return;
@@ -267,7 +295,7 @@ impl OverlayPainter {
         let (mut first_vertex, mut first_index) = (0i32, 0u32);
         for mesh in &overlay.meshes {
             let count = mesh.indices.len() as u32;
-            let [left, top, right, bottom] = mesh.clip;
+            let [left, top, right, bottom] = surface_rotation.clip(mesh.clip, extent);
             let (right, bottom) = (right.min(extent.width), bottom.min(extent.height));
             if let (Some(texture), true) = (self.textures.get(&mesh.texture), left < right && top < bottom && count > 0) {
                 // safe for the same reason

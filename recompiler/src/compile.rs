@@ -27,9 +27,14 @@ fn for_windows() -> bool {
     target().map_or(cfg!(windows), |target| target.contains("windows"))
 }
 
+/// whether the library targets macOS, by the target or this machine.
+fn for_macos() -> bool {
+    target().map_or(cfg!(target_os = "macos"), |target| target.contains("apple-darwin"))
+}
+
 /// whether the compiler is clang, or zig, whose cc is clang with lld.
 fn clang(compiler: &str) -> bool {
-    compiler.contains("clang") || zig(compiler)
+    compiler.contains("clang") || zig(compiler) || cfg!(target_os = "macos") && compiler == "cc"
 }
 
 fn zig(compiler: &str) -> bool {
@@ -450,22 +455,22 @@ fn link_command(objects: &[PathBuf], library: &Path) -> Command {
     let (windows, clang) = (for_windows(), clang(&compiler));
     let mut command = compiler_command(&compiler);
     // clang links with lld, which puts in the long branches past 128 MB itself
-    if clang {
+    if clang && !for_macos() {
         command.arg("-fuse-ld=lld");
     }
     if windows && compiler.contains("gcc") {
         command.arg("-static-libgcc");
     }
-    // nothing from a C library, gcc's own helpers linked in after the code
-    if !windows {
+    // nothing from a C library on ELF; macOS dylibs need libSystem
+    if !windows && !for_macos() {
         command.arg("-nostdlib");
     }
     // and for the handhelds nothing left to find at load time, which
     // Android's loader would refuse the whole library over
-    if compiler.contains("aarch64") || target().is_some_and(|target| target.contains("aarch64")) {
+    if !for_macos() && (compiler.contains("aarch64") || target().is_some_and(|target| target.contains("aarch64"))) {
         command.arg("-Wl,--no-undefined");
     }
-    command.arg("-shared").arg("-o").arg(library).args(objects);
+    command.arg(if for_macos() { "-dynamiclib" } else { "-shared" }).arg("-o").arg(library).args(objects);
     if !windows && compiler.contains("gcc") {
         command.arg("-lgcc");
     }
@@ -503,6 +508,27 @@ pub fn archive(objects: &[PathBuf], library: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn generated_c_links_as_a_macos_dynamic_library() {
+        let dir = std::env::temp_dir().join(format!("macos-link-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::write(
+            dir.join("probe.c"),
+            "int apricot_probe(void) { return 1; }\n",
+        )
+        .unwrap();
+        let library = dir.join("probe.dylib");
+        let files = ["probe.c".to_owned()];
+        let objects = objects(&dir, &files, &|_, _| true).unwrap();
+        shared(&objects, &library).unwrap();
+        assert_eq!(
+            &std::fs::read(&library).unwrap()[..4],
+            &[0xcf, 0xfa, 0xed, 0xfe]
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn compiler_jobs_leave_memory_for_the_system() {

@@ -35,7 +35,7 @@
     .switch.active { border-color: var(--green); background: var(--green); color: white; }
     .stage { display: flex; justify-content: center; padding: 12px 0 26px; }
     .device {
-      width: 100%; max-width: 1120px; min-height: 640px; overflow: hidden;
+      position: relative; width: 100%; max-width: 1120px; min-height: 640px; overflow: hidden;
       border: 1px solid #cad7cf; border-radius: 24px; background: var(--ground);
       box-shadow: var(--shadow);
     }
@@ -149,6 +149,52 @@
     .phone .value { grid-column: 2; grid-row: 2; text-align: left; }
     .phone .chevron { grid-column: 3; grid-row: 1 / span 2; }
     .phone .footer { justify-content: center; }
+    .amiibo-overlay {
+      position: absolute; z-index: 2; inset: 0; display: grid; place-items: center;
+      padding: 20px; background: #101914b8; backdrop-filter: blur(3px);
+    }
+    .amiibo-overlay[hidden] { display: none; }
+    .amiibo-sheet {
+      width: min(520px, 100%); overflow: hidden; border: 1px solid #d4dfd7;
+      border-radius: 20px; background: #f7f9f8; box-shadow: 0 24px 70px #0007;
+    }
+    .amiibo-sheet-head {
+      display: flex; align-items: center; gap: 12px; padding: 17px 20px;
+      border-bottom: 1px solid var(--line);
+    }
+    .amiibo-sheet-head .icon { width: 40px; height: 40px; font-size: 19px; }
+    .amiibo-kicker { color: var(--green); font-size: 10px; font-weight: 850; letter-spacing: .12em; }
+    .amiibo-sheet-title { margin: 1px 0 0; font-size: 20px; }
+    .amiibo-close { margin-left: auto; border: 0; background: transparent; color: var(--muted); font-size: 21px; }
+    .amiibo-body { padding: 18px 20px 20px; }
+    .amiibo-body > p { margin: 0 0 14px; color: #53645a; font-size: 13px; }
+    .amiibo-loaded {
+      display: flex; justify-content: space-between; gap: 12px; padding: 12px 14px;
+      border: 1px solid var(--line); border-radius: 13px; background: white; font-size: 13px;
+    }
+    .amiibo-loaded span:last-child { color: var(--muted); }
+    .amiibo-notice {
+      margin-top: 14px; padding: 14px; border: 1px solid #e5c7a2; border-radius: 14px;
+      background: #fff7eb; color: #684927;
+    }
+    .amiibo-notice strong { display: block; margin-bottom: 4px; font-size: 13px; }
+    .amiibo-notice p { margin: 0; font-size: 12px; }
+    .amiibo-group { margin: 17px 0 7px; color: #53645a; font-size: 11px; font-weight: 850; letter-spacing: .08em; text-transform: uppercase; }
+    .amiibo-actions { display: grid; gap: 8px; }
+    .amiibo-action {
+      display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 9px 12px;
+      border: 1px solid var(--line); border-radius: 13px; background: white; text-align: left;
+    }
+    .amiibo-action:hover { background: #fbfdfb; }
+    .amiibo-action .icon { flex: 0 0 36px; }
+    .amiibo-action-copy { flex: 1; }
+    .amiibo-action-copy strong { display: block; font-size: 13px; }
+    .amiibo-action-copy small { color: var(--muted); font-size: 11px; }
+    .amiibo-action-key { color: var(--muted); font-size: 11px; font-weight: 750; }
+    .amiibo-sheet-foot {
+      display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px;
+      border-top: 1px solid var(--line); background: #f1f5f2; color: #526258; font-size: 11px;
+    }
     @media (max-width: 780px) {
       .analysis { grid-template-columns: 1fr; }
       .device { min-height: 620px; }
@@ -169,6 +215,7 @@
       <button class="switch" id="phone-mode" type="button">Phone</button>
       <button class="switch" id="tiles-mode" type="button">Area tiles</button>
       <button class="switch" id="graphics-mode" type="button">Graphics settings</button>
+      <button class="switch" id="amiibo-mode" type="button">Amiibo empty state</button>
     </div>
 
     <div class="stage" id="stage">
@@ -204,6 +251,40 @@
           <span><b class="key">Y</b> Play / Build</span>
           <span><b class="key">B</b> Tiles / Home</span>
         </footer>
+        <section class="amiibo-overlay" id="amiibo-overlay" aria-label="In-game Amiibo menu preview" hidden>
+          <div class="amiibo-sheet" role="dialog" aria-modal="true" aria-labelledby="amiibo-title">
+            <header class="amiibo-sheet-head">
+              <span class="icon" aria-hidden="true">A</span>
+              <div>
+                <div class="amiibo-kicker">IN-GAME PAUSE MENU</div>
+                <h2 class="amiibo-sheet-title" id="amiibo-title">Amiibo</h2>
+              </div>
+              <button class="amiibo-close" id="amiibo-close" type="button" aria-label="Close preview">×</button>
+            </header>
+            <div class="amiibo-body">
+              <p>Load a .bin dump or use physical NFC. Your active Amiibo appears below.</p>
+              <div class="amiibo-loaded"><strong>Currently loaded</strong><span>None loaded</span></div>
+              <div class="amiibo-notice" role="status">
+                <strong>No library Amiibo available</strong>
+                <p>This game is not listed as Amiibo-compatible in the offline catalog, so there is nothing to select from the library. You can still load a dump or try physical NFC if this game supports it.</p>
+              </div>
+              <div class="amiibo-group">Amiibo options</div>
+              <div class="amiibo-actions">
+                <button class="amiibo-action" type="button">
+                  <span class="icon" aria-hidden="true">↓</span>
+                  <span class="amiibo-action-copy"><strong>Load Amiibo dump (.bin)</strong><small>Choose an Amiibo file from storage</small></span>
+                  <span class="amiibo-action-key">A</span>
+                </button>
+                <button class="amiibo-action" type="button">
+                  <span class="icon" aria-hidden="true">N</span>
+                  <span class="amiibo-action-copy"><strong>Use physical NFC</strong><small>Try a tag if this game supports Amiibo</small></span>
+                  <span class="amiibo-action-key">A</span>
+                </button>
+              </div>
+            </div>
+            <footer class="amiibo-sheet-foot"><span><b class="key">A</b>Select</span><span><b class="key">B</b>Back</span></footer>
+          </div>
+        </section>
       </div>
     </div>
 
@@ -233,7 +314,7 @@
           <li><b>Secondary-screen controls:</b> Peanuts explains the focused row with A/Y/B/L1/R1 hints and omits Now for actions. The preview below shows that target presentation explicitly.</li>
           <li><b>More focused Build content:</b> the mock separates the primary Build action, baked content, app-version update, and maintenance. Space/time estimates and structured bake warnings are not represented yet.</li>
           <li><b>Files hierarchy:</b> the mock keeps folders and file actions together, with Remove at the bottom. Pack export/import is not part of this 3DS mock.</li>
-          <li><b>Scope:</b> Mods &amp; Cheats, Companion, and amiibo stay omitted because they are not current Apricot 3DS areas.</li>
+          <li><b>Scope:</b> Mods &amp; Cheats and Companion stay omitted from Apricot 3DS areas. The dedicated preview shows the in-game Amiibo empty state when the offline catalog has no compatible entries.</li>
         </ul>
       </article>
       <article class="note">
@@ -305,7 +386,7 @@
         groups: [
           ["Build", [
             ["Build / Rebuild", "Ready", "Compile on this device", "▶", "", true],
-            ["App version", "0.8.17 · up to date", "Rebuild when the app version changes", "A", "", true]
+            ["App version", "0.8.18 · up to date", "Rebuild when the app version changes", "A", "", true]
           ]],
           ["Built content", [
             ["Base", "Present", "Game dump used for this pack", "B", "Present"],
@@ -359,11 +440,19 @@
       ["options", "Game options", "Default language · USA"],
       ["controls", "Controls", "Auto touch controls"],
       ["saves", "Saves", "Backup and restore"],
-      ["build", "Build", "Ready · app 0.8.17"],
+      ["build", "Build", "Ready · app 0.8.18"],
       ["files", "Files", "Folders · shortcut"],
       ["help", "Help", "Logs and details"],
       ["advanced", "Advanced", "Per-game overrides"]
     ];
+
+    const amiiboOverlay = document.getElementById("amiibo-overlay");
+    const amiiboMode = document.getElementById("amiibo-mode");
+
+    function hideAmiiboPreview() {
+      amiiboOverlay.hidden = true;
+      amiiboMode.classList.remove("active");
+    }
 
     function renderExplain(title, place, copy, now, appDefault, action, keys) {
       document.getElementById("ex-title").textContent = title;
@@ -387,6 +476,7 @@
     }
 
     function renderArea(key) {
+      hideAmiiboPreview();
       const area = areas[key] || areas.graphics;
       document.getElementById("area-title").textContent = area.title;
       document.getElementById("area-subtitle").textContent = area.subtitle;
@@ -423,6 +513,7 @@
     }
 
     function showTiles() {
+      hideAmiiboPreview();
       const host = document.getElementById("tiles");
       host.replaceChildren();
       for (const [id, title, line] of tiles) {
@@ -441,7 +532,7 @@
       document.getElementById("graphics-mode").classList.remove("active");
       renderExplain("Clockwork Orchard", "Game page",
           "A short summary of the game and what is set in its areas.",
-          "Ready · 0.8.17", "", false, ["A · Open area", "Y · Play", "B · Home"]);
+          "Ready · 0.8.18", "", false, ["A · Open area", "Y · Play", "B · Home"]);
     }
 
     document.getElementById("wide-mode").addEventListener("click", () => {
@@ -457,6 +548,19 @@
     document.getElementById("tiles-mode").addEventListener("click", showTiles);
     document.getElementById("graphics-mode").addEventListener("click", () => renderArea("graphics"));
     document.getElementById("toolbar-back").addEventListener("click", showTiles);
+    amiiboMode.addEventListener("click", () => {
+      amiiboOverlay.hidden = false;
+      amiiboMode.classList.add("active");
+      document.getElementById("tiles-mode").classList.remove("active");
+      document.getElementById("graphics-mode").classList.remove("active");
+      renderExplain("Amiibo", "In-game pause menu · Clockwork Orchard",
+          "This game is not listed as Amiibo-compatible in the offline catalog. No library Amiibo can be selected; dump and physical NFC options remain available if this title supports them.",
+          "", "", true, ["A · Select action", "B · Back"]);
+    });
+    document.getElementById("amiibo-close").addEventListener("click", hideAmiiboPreview);
+    amiiboOverlay.addEventListener("click", event => {
+      if (event.target === amiiboOverlay) hideAmiiboPreview();
+    });
     renderArea("graphics");
   </script>
 </body>

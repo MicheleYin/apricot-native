@@ -41,6 +41,8 @@ pub const REG_TEXTURE0_DIMENSIONS: usize = 0x0082;
 pub const REG_TEXTURE0_PARAMETERS: usize = 0x0083;
 pub const REG_TEXTURE0_LOD: usize = 0x0084;
 pub const REG_TEXTURE0_ADDRESS: usize = 0x0085;
+pub const REG_TEXTURE0_CUBE_MAP_ADDRESS: usize = 0x0086;
+pub const REG_TEXTURE_SHADOW_CONFIG: usize = 0x008B;
 pub const REG_TEXTURE0_FORMAT: usize = 0x008E;
 
 /// first of the six texture environment stages
@@ -107,6 +109,8 @@ pub const REG_VS_COM_MODE: usize = 0x0244;
 pub const REG_VS_OUTPUT_TOTAL: usize = 0x024A;
 /// GPUREG_GSH_MISC0, bits 0 to 7 pick how vertices get grouped into geometry shader invocations
 pub const REG_GS_CONFIG: usize = 0x0252;
+/// GPUREG_GSH_MISC1, the number of main vertices in a variable-primitive geometry shader
+pub const REG_VARIABLE_VERTEX_MAIN_NUM_MINUS_1: usize = 0x0254;
 pub const REG_PRIMITIVE_CONFIG: usize = 0x025E;
 
 // shader unit blocks

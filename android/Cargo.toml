@@ -3,8 +3,11 @@ name = "pocket-native-android"
 description = "Apricot Native's game activity on Android"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+license = "GPL-2.0-or-later"
 publish = false
+
+[features]
+android-vulkan = ["pocket-native/android-vulkan"]
 
 # the shared library the game's NativeActivity loads, libapricotnative.so,
 # empty anywhere but Android

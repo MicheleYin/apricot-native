@@ -364,6 +364,7 @@ impl ShaderUnit {
 pub struct ShaderState {
     pub input: [Vec4; INPUT_REGISTERS],
     pub output: [Vec4; OUTPUT_REGISTERS],
+    other_output: [Vec4; OUTPUT_REGISTERS],
     temp: [Vec4; TEMP_REGISTERS],
     address: [i32; 3],
     condition: [bool; 2],
@@ -398,6 +399,7 @@ impl ShaderState {
         ShaderState {
             input: [ZERO; INPUT_REGISTERS],
             output: [ZERO; OUTPUT_REGISTERS],
+            other_output: [ZERO; OUTPUT_REGISTERS],
             temp: [TEMP_START; TEMP_REGISTERS],
             address: [0; 3],
             condition: [false; 2],
@@ -405,8 +407,11 @@ impl ShaderState {
         }
     }
 
-    fn reset(&mut self) {
-        self.output = [ZERO; OUTPUT_REGISTERS];
+    fn reset(&mut self, preserve_geometry_outputs: bool) {
+        if !preserve_geometry_outputs {
+            self.output = [ZERO; OUTPUT_REGISTERS];
+            self.other_output = [ZERO; OUTPUT_REGISTERS];
+        }
         self.temp = [TEMP_START; TEMP_REGISTERS];
         self.address = [0; 3];
         self.condition = [false; 2];
@@ -435,6 +440,31 @@ pub struct Emitter {
     completes_primitive: bool,
     /// finished triangles, as each vertex's output registers
     pub triangles: Vec<[[Vec4; OUTPUT_REGISTERS]; 3]>,
+}
+
+pub(crate) struct GeometryRunner {
+    state: ShaderState,
+    emitter: Emitter,
+}
+
+impl GeometryRunner {
+    pub(crate) fn new() -> GeometryRunner {
+        GeometryRunner {
+            state: ShaderState::new(),
+            emitter: Emitter::default(),
+        }
+    }
+
+    pub(crate) fn run(
+        &mut self,
+        unit: &ShaderUnit,
+        input: &[Vec4; INPUT_REGISTERS],
+    ) -> Vec<[[Vec4; OUTPUT_REGISTERS]; 3]> {
+        let first_triangle = self.emitter.triangles.len();
+        self.state.input = *input;
+        run_geometry(unit, &mut self.state, &mut self.emitter);
+        self.emitter.triangles.drain(first_triangle..).collect()
+    }
 }
 
 /// one source of an instruction, w/ its descriptor applied ahead of time
@@ -545,6 +575,74 @@ impl Program {
         }
         Program { ops, inputs, outputs, fingerprint }
     }
+}
+
+// Azahar alternates geometry-shader output banks after every Emit. Programs
+// that can observe stale bank contents use the persistent interpreter runner.
+fn program_needs_output_banks(program: &Program) -> bool {
+    if !program.ops.iter().any(|op| op.opcode == OpCode::Emit) {
+        return false;
+    }
+    if program.ops.iter().any(|op| {
+        matches!(
+            op.opcode,
+            OpCode::Break
+                | OpCode::BreakC
+                | OpCode::Call
+                | OpCode::CallC
+                | OpCode::CallU
+                | OpCode::IfU
+                | OpCode::IfC
+                | OpCode::Loop
+                | OpCode::JmpC
+                | OpCode::JmpU
+        )
+    }) {
+        return true;
+    }
+
+    let fully_written = |writes: &[u32; OUTPUT_REGISTERS]| {
+        (0..OUTPUT_REGISTERS)
+            .filter(|&register| program.outputs & (1 << register) != 0)
+            .all(|register| writes[register] & 0xF == 0xF)
+    };
+    let mut writes = [0u32; OUTPUT_REGISTERS];
+    let mut writes_before_first_emit = None;
+    let mut emitted = false;
+    for op in program.ops.iter() {
+        if op.opcode == OpCode::Emit {
+            if emitted && !fully_written(&writes) {
+                return true;
+            }
+            if !emitted {
+                writes_before_first_emit = Some(writes);
+            }
+            emitted = true;
+            writes = [0; OUTPUT_REGISTERS];
+        } else if op.opcode.writes() && op.destination < OUTPUT_REGISTERS as u32 {
+            writes[op.destination as usize] |= op.mask;
+        }
+    }
+
+    if !emitted {
+        return false;
+    }
+    let writes_before_first_emit = writes_before_first_emit.unwrap_or([0; OUTPUT_REGISTERS]);
+    let across_invocations =
+        std::array::from_fn(|register| writes[register] | writes_before_first_emit[register]);
+    !fully_written(&across_invocations)
+}
+
+pub(crate) fn geometry_needs_output_banks(unit: &ShaderUnit) -> bool {
+    let decoded;
+    let program = match &unit.decoded {
+        Some(program) => program.as_ref(),
+        None => {
+            decoded = Program::decode(unit);
+            &decoded
+        }
+    };
+    program_needs_output_banks(program)
 }
 
 /// an if's body when it's taken, its else when it isn't, and where both come back to, like the interpreter's blocks have them
@@ -711,6 +809,10 @@ pub fn run_geometry_many(unit: &ShaderUnit, inputs: &[[Vec4; INPUT_REGISTERS]]) 
             &decoded
         }
     };
+    if program_needs_output_banks(program) {
+        let mut runner = GeometryRunner::new();
+        return inputs.iter().map(|input| runner.run(unit, input)).collect();
+    }
     let trace_nan = log::log_enabled!(target: "zakuro_gpu::shader::nan", log::Level::Trace);
     let mut triangles = Vec::with_capacity(inputs.len());
     let (mut blocks, mut forks) = (Vec::with_capacity(16), Vec::new());
@@ -753,7 +855,7 @@ pub fn run_geometry(unit: &ShaderUnit, state: &mut ShaderState, emitter: &mut Em
 }
 
 fn execute(unit: &ShaderUnit, program: &Program, state: &mut ShaderState, mut emitter: Option<&mut Emitter>) {
-    state.reset();
+    state.reset(emitter.is_some());
     // debugging aid, `RUST_LOG=zakuro_gpu::shader::nan=trace` reports the first instruction of each run whose
     // result is NaN, w/ its operands
     let trace_nan = log::log_enabled!(target: "zakuro_gpu::shader::nan", log::Level::Trace);
@@ -799,6 +901,7 @@ fn execute(unit: &ShaderUnit, program: &Program, state: &mut ShaderState, mut em
             OpCode::Emit => {
                 if let Some(emitter) = emitter.as_deref_mut() {
                     emitter.slots[emitter.slot] = state.output;
+                    std::mem::swap(&mut state.output, &mut state.other_output);
                     if emitter.completes_primitive {
                         emitter.triangles.push(emitter.slots);
                     }
@@ -1985,5 +2088,36 @@ mod tests {
         assert_eq!(a[0], [1.0, 2.0, 0.0, 1.0]);
         assert_eq!(b[0], [11.0, 2.0, 0.0, 1.0]);
         assert_eq!(c[0], [1.0, 2.0, 0.0, 1.0]);
+    }
+
+    #[test]
+    fn geometry_output_banks_alternate_on_emit_and_persist_between_invocations() {
+        let setemit = |slot: u32, primitive: bool| (0x2B << 26) | (slot << 24) | ((primitive as u32) << 23);
+        let emit = 0x2A << 26;
+        let mov = (0x13 << 26) | (0x20 << 12);
+        let program = [
+            setemit(0, false),
+            mov,
+            emit,
+            setemit(1, false),
+            emit,
+            setemit(2, true),
+            emit,
+            0x22 << 26,
+        ];
+        let mut unit = unit_with(&program, &[IDENTITY]);
+        unit.float_uniforms[0] = [1.0, 2.0, 3.0, 4.0];
+        let input = [ZERO; INPUT_REGISTERS];
+        let triangles = run_geometry_many(&unit, &[input, input]);
+
+        assert_eq!(triangles.len(), 2);
+        assert_eq!(triangles[0].len(), 1);
+        assert_eq!(triangles[0][0][0][0], unit.float_uniforms[0]);
+        assert_eq!(triangles[0][0][1][0], ZERO);
+        assert_eq!(triangles[0][0][2][0], unit.float_uniforms[0]);
+        assert_eq!(triangles[1].len(), 1);
+        assert_eq!(triangles[1][0][0][0], unit.float_uniforms[0]);
+        assert_eq!(triangles[1][0][1][0], unit.float_uniforms[0]);
+        assert_eq!(triangles[1][0][2][0], unit.float_uniforms[0]);
     }
 }

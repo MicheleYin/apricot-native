@@ -66,6 +66,137 @@ fn component_size(ty: u32) -> u32 {
     }
 }
 
+#[cfg(test)]
+mod geometry_stage_port_tests {
+    use super::*;
+
+    fn uniform_triangle_shader(uniforms: [u32; 3]) -> ShaderUnit {
+        let setemit = |slot: u32| (0x2B << 26) | (slot << 24) | ((slot == 2) as u32) << 23;
+        let mov = |source: u32| (0x13 << 26) | (source << 12);
+        let emit = 0x2A << 26;
+        let program = [
+            setemit(0),
+            mov(0x20 + uniforms[0]),
+            emit,
+            setemit(1),
+            mov(0x20 + uniforms[1]),
+            emit,
+            setemit(2),
+            mov(0x20 + uniforms[2]),
+            emit,
+            0x22 << 26,
+        ];
+        let mut unit = ShaderUnit::new();
+        unit.program[..program.len()].copy_from_slice(&program);
+        unit.descriptors[0] = 0xF | (0b00_01_10_11 << 5) | (0b00_01_10_11 << 14);
+        unit
+    }
+
+    fn registers(mode: u32) -> Vec<u32> {
+        let mut registers = vec![0; 0x400];
+        registers[REG_VS_OUTPUT_TOTAL] = 0;
+        registers[REG_GS_CONFIG] = mode;
+        registers[REG_GS_BLOCK + SHADER_INPUT_CONFIG] = 1 << 8;
+        registers[REG_GS_BLOCK + SHADER_OUTPUT_MASK] = 1;
+        registers
+    }
+
+    fn vertex_outputs(count: usize) -> Vec<[Vec4; 16]> {
+        (0..count)
+            .map(|index| {
+                let mut output = [shader::ZERO; 16];
+                output[0] = [index as f32, 0.0, 0.0, 1.0];
+                output
+            })
+            .collect()
+    }
+
+    #[test]
+    fn variable_primitives_use_index_headers_and_reject_truncated_groups() {
+        let mut registers = registers(1);
+        registers[REG_VARIABLE_VERTEX_MAIN_NUM_MINUS_1] = 0;
+        let map = read_output_map(&registers);
+        let unit = uniform_triangle_shader([0, 2, 3]);
+        let outputs = vertex_outputs(8);
+        let indices = [3, 10, 11, 12, 3, 13, 14, 15];
+
+        let vertices = geometry_stage(
+            &registers,
+            &unit,
+            &map,
+            outputs.clone().into_iter(),
+            Some(&indices),
+        );
+        assert_eq!(
+            vertices.iter().map(|vertex| vertex.clip[0]).collect::<Vec<_>>(),
+            [3.0, 2.0, 3.0, 3.0, 6.0, 7.0],
+        );
+
+        let truncated = geometry_stage(
+            &registers,
+            &unit,
+            &map,
+            outputs.into_iter(),
+            Some(&[4, 1, 2]),
+        );
+        assert!(truncated.is_empty());
+    }
+
+    #[test]
+    fn fixed_primitives_group_vertices_and_ignore_incomplete_tail() {
+        let registers = registers(2 | (2 << 8) | (4 << 16));
+        let map = read_output_map(&registers);
+        let unit = uniform_triangle_shader([4, 5, 6]);
+        let vertices = geometry_stage(
+            &registers,
+            &unit,
+            &map,
+            vertex_outputs(7).into_iter(),
+            None,
+        );
+        assert_eq!(
+            vertices.iter().map(|vertex| vertex.clip[0]).collect::<Vec<_>>(),
+            [0.0, 1.0, 2.0, 3.0, 4.0, 5.0],
+        );
+    }
+
+    #[test]
+    fn point_geometry_keeps_output_bank_state_between_invocations() {
+        let mut registers = registers(0);
+        registers[REG_GS_BLOCK + SHADER_INPUT_CONFIG] = 0;
+        let map = read_output_map(&registers);
+        let setemit = |slot: u32, primitive: bool| (0x2B << 26) | (slot << 24) | ((primitive as u32) << 23);
+        let emit = 0x2A << 26;
+        let mov = (0x13 << 26) | (0x20 << 12);
+        let program = [
+            setemit(0, false),
+            mov,
+            emit,
+            setemit(1, false),
+            emit,
+            setemit(2, true),
+            emit,
+            0x22 << 26,
+        ];
+        let mut unit = ShaderUnit::new();
+        unit.program[..program.len()].copy_from_slice(&program);
+        unit.descriptors[0] = 0xF | (0b00_01_10_11 << 5) | (0b00_01_10_11 << 14);
+        unit.float_uniforms[0] = [1.0, 2.0, 3.0, 4.0];
+
+        let vertices = geometry_stage(
+            &registers,
+            &unit,
+            &map,
+            vertex_outputs(2).into_iter(),
+            None,
+        );
+        assert_eq!(
+            vertices.iter().map(|vertex| vertex.clip[0]).collect::<Vec<_>>(),
+            [1.0, 0.0, 1.0, 1.0, 1.0, 1.0],
+        );
+    }
+}
+
 /// one component of an attribute from its bytes, like LoaderPlan::place reads them
 #[cfg(test)]
 fn component(bytes: &[u8], ty: u32) -> f32 {
@@ -626,6 +757,7 @@ fn process_vertices<'a>(
     geometry_shader: &ShaderUnit,
     inputs: &[[Vec4; shader::INPUT_REGISTERS]],
     order: Option<&'a [usize]>,
+    draw_indices: Option<&[u32]>,
 ) -> (Vec<Vertex>, Option<&'a [usize]>) {
     if log::log_enabled!(log::Level::Trace) {
         if let Some(input) = inputs.first() {
@@ -647,7 +779,10 @@ fn process_vertices<'a>(
             Some(order) => Box::new(order.iter().map(|&i| shaded[i])),
             None => Box::new(shaded.iter().copied()),
         };
-        return (geometry_stage(registers, geometry_shader, &map, outputs), None);
+        return (
+            geometry_stage(registers, geometry_shader, &map, outputs, draw_indices),
+            None,
+        );
     }
     // each vertex made once, by the threads that shade it
     let plan = VertexPlan::new(&map, registers[REG_VS_OUTPUT_MASK]);
@@ -664,6 +799,8 @@ enum Vertices<'a> {
         inputs: &'a [[Vec4; shader::INPUT_REGISTERS]],
         /// which input each vertex is, when an index buffer repeats them
         order: Option<&'a [usize]>,
+        /// the index values themselves, needed by variable-primitive geometry shaders
+        draw_indices: Option<&'a [u32]>,
     },
     /// vertex arrays for the GPU to decode and shade
     #[cfg(feature = "vulkan")]
@@ -847,6 +984,9 @@ pub(crate) fn hand_out<M: GpuMemory>(
     let writes = memory.writes();
     let scratch = resources.scratch.get_or_insert_with(Box::default);
     read_indices(registers, memory, scratch, indexed);
+    let variable_primitive = indexed
+        && registers[REG_GEOSTAGE_CONFIG] & 0x3 == 2
+        && registers[REG_GS_CONFIG] & 0xFF == 1;
     let plan = scratch.plans.update(registers, fixed_attributes);
     // the vertices the draw names, from the first to the last
     let short = registers[REG_INDEX_ARRAY] & 0x8000_0000 != 0;
@@ -867,6 +1007,7 @@ pub(crate) fn hand_out<M: GpuMemory>(
         Some(arrays) => Fetched::Arrays(Box::new(Arrays {
             plan: plan.clone(),
             indices: indexed.then(|| (scratch.bytes.clone(), short)),
+            variable_primitive,
             first: registers[REG_VERTEX_OFFSET],
             count: vertex_count,
             low: range.0,
@@ -874,7 +1015,11 @@ pub(crate) fn hand_out<M: GpuMemory>(
         })),
         None => {
             fetch(registers, memory, scratch, indexed);
-            Fetched::Inputs(std::mem::take(&mut scratch.inputs), indexed.then(|| scratch.order.clone()))
+            Fetched::Inputs(
+                std::mem::take(&mut scratch.inputs),
+                indexed.then(|| scratch.order.clone()),
+                variable_primitive.then(|| scratch.indices.clone()),
+            )
         }
     };
     let seen = Arc::new(Seen {
@@ -893,7 +1038,11 @@ pub(crate) fn hand_out<M: GpuMemory>(
 /// the shader inputs of each vertex it names (once each) and which one each vertex of the draw is when it's
 /// indexed, or what the thread doing the work decodes them from
 enum Fetched {
-    Inputs(Vec<[Vec4; shader::INPUT_REGISTERS]>, Option<Vec<usize>>),
+    Inputs(
+        Vec<[Vec4; shader::INPUT_REGISTERS]>,
+        Option<Vec<usize>>,
+        Option<Vec<u32>>,
+    ),
     Arrays(Box<Arrays>),
 }
 
@@ -902,6 +1051,7 @@ struct Arrays {
     plan: InputPlan,
     /// the index buffer's bytes and if they're halfwords, none for a draw w/o one, which takes count vertices from first on
     indices: Option<(Vec<u8>, bool)>,
+    variable_primitive: bool,
     first: u32,
     count: u32,
     /// the vertex each array's bytes start at
@@ -911,7 +1061,13 @@ struct Arrays {
 
 impl Arrays {
     /// the shader inputs as fetch makes them, on the thread doing the work
-    fn decode(&self) -> (Vec<[Vec4; shader::INPUT_REGISTERS]>, Option<Vec<usize>>) {
+    fn decode(
+        &self,
+    ) -> (
+        Vec<[Vec4; shader::INPUT_REGISTERS]>,
+        Option<Vec<usize>>,
+        Option<Vec<u32>>,
+    ) {
         thread_local! {
             static SCRATCH: std::cell::RefCell<Scratch> = std::cell::RefCell::default();
         }
@@ -933,7 +1089,11 @@ impl Arrays {
             }
             let mut inputs = Vec::new();
             self.plan.decode(&self.arrays, self.low, &scratch.unique, &mut inputs);
-            (inputs, self.indices.is_some().then(|| scratch.order.clone()))
+            (
+                inputs,
+                self.indices.is_some().then(|| scratch.order.clone()),
+                self.variable_primitive.then(|| scratch.indices.clone()),
+            )
         })
     }
 }
@@ -947,12 +1107,19 @@ fn prepare(seen: &Seen, fetched: Fetched) -> Option<Prepared> {
     static OFF: std::sync::OnceLock<ShaderUnit> = std::sync::OnceLock::new();
     let registers = &seen.registers[..];
     let viewport = viewport(registers)?;
-    let (inputs, order) = match fetched {
-        Fetched::Inputs(inputs, order) => (inputs, order),
+    let (inputs, order, draw_indices) = match fetched {
+        Fetched::Inputs(inputs, order, draw_indices) => (inputs, order, draw_indices),
         Fetched::Arrays(arrays) => arrays.decode(),
     };
     let geometry_shader = seen.geometry_shader.as_ref().unwrap_or_else(|| OFF.get_or_init(ShaderUnit::new));
-    let (shaded, kept) = process_vertices(registers, &seen.vertex_shader, geometry_shader, &inputs, order.as_deref());
+    let (shaded, kept) = process_vertices(
+        registers,
+        &seen.vertex_shader,
+        geometry_shader,
+        &inputs,
+        order.as_deref(),
+        draw_indices.as_deref(),
+    );
     // the geometry shader's vertices come in order
     let order = if kept.is_some() { order } else { None };
     let placement = place(registers, &shaded, order.as_deref(), viewport);
@@ -1047,6 +1214,15 @@ fn place(registers: &[u32], shaded: &[Vertex], order: Option<&[usize]>, viewport
 /// its u and v get divided by coord set 0's w, titles cast reflections and shadows onto a surface w/ that
 fn projected(registers: &[u32]) -> bool {
     (registers[TEXTURE_UNIT_BASES[0] + 2] >> 28) & 7 == 3
+}
+
+fn texture0_type(registers: &[u32]) -> u32 {
+    (registers[REG_TEXTURE0_PARAMETERS] >> 28) & 7
+}
+
+fn hardware_texture0_supported(registers: &[u32]) -> bool {
+    let enabled = registers[REG_TEXTURE_CONFIG] & 1 != 0;
+    !enabled || texture0_type(registers) <= 4
 }
 
 /// is the framebuffer upside down, the window's rows running from the top of the buffer down, bit 24 of GPUREG_FRAMEBUFFER_DIMENSIONS clear
@@ -1173,65 +1349,190 @@ fn shade_with<T: Send>(
     inputs.par_chunks(chunk).flat_map_iter(|chunk| shader::run_vertices(unit, chunk).into_iter().map(&then)).collect()
 }
 
+// VariablePrimitive and FixedPrimitive grouping is adapted from Azahar's
+// geometry_pipeline.cpp (Copyright 2017-2024 Citra Emulator Project / Azahar
+// Emulator Project), licensed under GPL-2.0-or-later.
 fn geometry_stage(
     registers: &[u32],
     unit: &ShaderUnit,
     map: &OutputMap,
     vertex_outputs: impl Iterator<Item = [Vec4; 16]>,
+    draw_indices: Option<&[u32]>,
 ) -> Vec<Vertex> {
     let mode = registers[REG_GS_CONFIG] & 0xFF;
-    if mode != 0 {
-        log::warn!("geometry shader mode {mode} is not implemented");
-        return Vec::new();
-    }
     let per_vertex = ((registers[REG_VS_OUTPUT_TOTAL] & 0xF) + 1) as usize;
-    let per_invocation = ((registers[REG_GS_BLOCK + SHADER_INPUT_CONFIG] & 0xF) + 1) as usize;
     let output_mask = registers[REG_GS_BLOCK + SHADER_OUTPUT_MASK];
-
-    // every invocation's inputs, then all of them thru the shader in batches
-    let mut pending: Vec<Vec4> = Vec::with_capacity(16);
-    let mut invocations = Vec::new();
-    for outputs in vertex_outputs {
-        pending.extend_from_slice(&outputs[..per_vertex]);
-        if pending.len() < per_invocation {
-            continue;
-        }
-        invocations.push(map_inputs(registers, REG_GS_BLOCK, &pending[..per_invocation]));
-        pending.clear();
-    }
-    // many primitives go over threads, like many vertices do
-    let emitted: Vec<Vec<_>> = if invocations.len() < PARALLEL_VERTICES / 4 {
-        shader::run_geometry_many(unit, &invocations)
-    } else {
-        invocations.par_chunks(PARALLEL_CHUNK / 4).flat_map_iter(|chunk| shader::run_geometry_many(unit, chunk)).collect()
-    };
-
     let plan = VertexPlan::new(map, output_mask);
     let mut vertices = Vec::new();
-    for (input, triangles) in invocations.iter().zip(&emitted) {
-        if vertices.is_empty() && log::log_enabled!(log::Level::Trace) {
-            let used_uniforms = unit.float_uniforms.iter().filter(|u| **u != shader::ZERO).count();
-            log::trace!(
-                "geometry shader: entry {} com mode 0x{:X}, {per_vertex} per vertex, \
-                 {per_invocation} per invocation, input map 0x{:08X}, output mask 0x{:X}, \
-                 {used_uniforms} non-zero uniforms, bools 0x{:X}, ints {:?}, inputs {:?}, \
-                 first output {:?}, {} triangles",
-                unit.entry_point,
-                registers[REG_VS_COM_MODE],
-                registers[REG_GS_BLOCK + SHADER_INPUT_MAP_LOW],
-                output_mask,
-                unit.bool_uniforms,
-                unit.int_uniforms,
-                &input[..per_invocation.min(4)],
-                triangles.first().map(|t| &t[0][..4]),
-                triangles.len(),
-            );
+    let mut geometry_runner =
+        shader::geometry_needs_output_banks(unit).then(shader::GeometryRunner::new);
+
+    if mode == 0 {
+        let per_invocation =
+            ((registers[REG_GS_BLOCK + SHADER_INPUT_CONFIG] & 0xF) + 1) as usize;
+        let mut pending: Vec<Vec4> = Vec::with_capacity(16);
+        let mut invocations = Vec::new();
+        for output in vertex_outputs {
+            pending.extend_from_slice(&output[..per_vertex]);
+            if pending.len() < per_invocation {
+                continue;
+            }
+            invocations.push(map_inputs(
+                registers,
+                REG_GS_BLOCK,
+                &pending[..per_invocation],
+            ));
+            pending.clear();
         }
-        for triangle in triangles {
-            for outputs in triangle {
-                vertices.push(plan.vertex(outputs));
+        let emitted: Vec<Vec<_>> = if let Some(runner) = geometry_runner.as_mut() {
+            invocations.iter().map(|input| runner.run(unit, input)).collect()
+        } else if invocations.len() < PARALLEL_VERTICES / 4 {
+            shader::run_geometry_many(unit, &invocations)
+        } else {
+            invocations
+                .par_chunks(PARALLEL_CHUNK / 4)
+                .flat_map_iter(|chunk| shader::run_geometry_many(unit, chunk))
+                .collect()
+        };
+
+        for (input, triangles) in invocations.iter().zip(&emitted) {
+            if vertices.is_empty() && log::log_enabled!(log::Level::Trace) {
+                let used_uniforms = unit.float_uniforms.iter().filter(|u| **u != shader::ZERO).count();
+                log::trace!(
+                    "geometry shader: entry {} com mode 0x{:X}, {per_vertex} per vertex, \
+                     {per_invocation} per invocation, input map 0x{:08X}, output mask 0x{:X}, \
+                     {used_uniforms} non-zero uniforms, bools 0x{:X}, ints {:?}, inputs {:?}, \
+                     first output {:?}, {} triangles",
+                    unit.entry_point,
+                    registers[REG_VS_COM_MODE],
+                    registers[REG_GS_BLOCK + SHADER_INPUT_MAP_LOW],
+                    output_mask,
+                    unit.bool_uniforms,
+                    unit.int_uniforms,
+                    &input[..per_invocation.min(4)],
+                    triangles.first().map(|t| &t[0][..4]),
+                    triangles.len(),
+                );
+            }
+            for triangle in triangles {
+                for output in triangle {
+                    vertices.push(plan.vertex(output));
+                }
             }
         }
+        return vertices;
+    }
+
+    let input_config = registers[REG_GS_BLOCK + SHADER_INPUT_CONFIG];
+    if (input_config >> 8) & 0xFF != 1 {
+        log::warn!("geometry shader mode {mode} is not configured for uniform inputs");
+        return vertices;
+    }
+    let zero_input = [[shader::ZERO; shader::INPUT_REGISTERS]];
+    let mut geometry_unit = unit.clone();
+
+    match mode {
+        1 => {
+            let Some(indices) = draw_indices else {
+                log::warn!("variable-primitive geometry shader requires an indexed draw");
+                return vertices;
+            };
+            let main_vertices = (registers[REG_VARIABLE_VERTEX_MAIN_NUM_MINUS_1] as usize)
+                .saturating_add(1);
+            let mut index = 0usize;
+            let mut outputs = vertex_outputs;
+            while index < indices.len() {
+                let count = indices[index] as usize;
+                index += 1;
+                if count == 0 {
+                    log::warn!("variable-primitive geometry shader received an empty primitive");
+                    break;
+                }
+                let Some(index_end) = index.checked_add(count) else {
+                    break;
+                };
+                if index_end > indices.len() || outputs.next().is_none() {
+                    break;
+                }
+                let primitive: Vec<_> = outputs.by_ref().take(count).collect();
+                if primitive.len() != count {
+                    break;
+                }
+                let uniform_count = count
+                    .min(main_vertices)
+                    .saturating_mul(per_vertex)
+                    .saturating_add(count.saturating_sub(main_vertices));
+                if uniform_count + 1 > shader::FLOAT_UNIFORMS {
+                    log::warn!("variable-primitive geometry shader inputs exceed its uniform registers");
+                    break;
+                }
+
+                geometry_unit.float_uniforms[0] = [count as f32; 4];
+                let mut uniform = 1;
+                for (vertex_index, vertex) in primitive.iter().enumerate() {
+                    let attributes = if vertex_index < main_vertices {
+                        per_vertex
+                    } else {
+                        1
+                    };
+                    for &attribute in &vertex[..attributes] {
+                        geometry_unit.float_uniforms[uniform] = attribute;
+                        uniform += 1;
+                    }
+                }
+                let triangles = if let Some(runner) = geometry_runner.as_mut() {
+                    runner.run(&geometry_unit, &zero_input[0])
+                } else {
+                    shader::run_geometry_many(&geometry_unit, &zero_input)
+                        .into_iter()
+                        .next()
+                        .unwrap_or_default()
+                };
+                for triangle in triangles {
+                    for output in triangle {
+                        vertices.push(plan.vertex(&output));
+                    }
+                }
+                index = index_end;
+            }
+        }
+        2 => {
+            let config = registers[REG_GS_CONFIG];
+            let vertex_count = ((config >> 8) & 0xF) as usize + 1;
+            let stride = ((config >> 12) & 0xF) as usize + 1;
+            let start = ((config >> 16) & 0xFF) as usize;
+            if stride != per_vertex || start + stride * vertex_count > shader::FLOAT_UNIFORMS {
+                log::warn!("fixed-primitive geometry shader has an invalid uniform input layout");
+                return vertices;
+            }
+
+            let mut outputs = vertex_outputs;
+            loop {
+                let primitive: Vec<_> = outputs.by_ref().take(vertex_count).collect();
+                if primitive.len() != vertex_count {
+                    break;
+                }
+                for (vertex_index, vertex) in primitive.iter().enumerate() {
+                    let uniform = start + vertex_index * stride;
+                    geometry_unit.float_uniforms[uniform..uniform + stride]
+                        .copy_from_slice(&vertex[..stride]);
+                }
+                let triangles = if let Some(runner) = geometry_runner.as_mut() {
+                    runner.run(&geometry_unit, &zero_input[0])
+                } else {
+                    shader::run_geometry_many(&geometry_unit, &zero_input)
+                        .into_iter()
+                        .next()
+                        .unwrap_or_default()
+                };
+                for triangle in triangles {
+                    for output in triangle {
+                        vertices.push(plan.vertex(&output));
+                    }
+                }
+            }
+        }
+        _ => log::warn!("geometry shader mode {mode} is not implemented"),
     }
     vertices
 }
@@ -1338,9 +1639,12 @@ pub(crate) struct DrawnTexture {
 }
 
 /// texture unit 0's configuration and backing data for one draw call
+#[derive(Clone)]
 struct BoundTexture {
     /// the texture decoded, row by row from the top, none when it's drawn unless it reaches past the rows drawn, its smaller sizes follow
     texels: Arc<[[u8; 4]]>,
+    /// the six faces of texture unit 0 when configured as a cubemap
+    cube_faces: Option<[Arc<[[u8; 4]]>; 6]>,
     drawn: Option<DrawnTexture>,
     /// bilinear instead of point sampling when magnifying
     linear: bool,
@@ -1791,21 +2095,6 @@ impl Wrap {
 }
 
 impl BoundTexture {
-    /// a texel of one of the sizes, 0 the biggest
-    fn texel(&self, level: u32, x: i32, y: i32) -> [f32; 4] {
-        let (width, height) = (self.width >> level, self.height >> level);
-        let outside = |wrap: Wrap, coordinate: i32, size: u32| {
-            wrap == Wrap::ClampToBorder && !(0..size as i32).contains(&coordinate)
-        };
-        if outside(self.wrap_s, x, width) || outside(self.wrap_t, y, height) {
-            return self.border;
-        }
-        let x = self.wrap_s.apply(x, width);
-        let y = self.wrap_t.apply(y, height);
-        let start: u32 = (0..level).map(|level| (self.width >> level) * (self.height >> level)).sum();
-        self.texels[(start + y * width + x) as usize].map(|c| c as f32 / 255.0)
-    }
-
     /// samples at (u, v), magnifying like the unit is set up
     fn sample(&self, u: f32, v: f32) -> [f32; 4] {
         self.sample_level(0, u, v, self.linear)
@@ -1832,14 +2121,93 @@ impl BoundTexture {
         std::array::from_fn(|i| a[i] + (b[i] - a[i]) * blend)
     }
 
+    /// samples a cubemap direction, with face ordering and orientation matching PICA texture sampling
+    fn sample_cube(&self, direction: [f32; 3], level: f32) -> [f32; 4] {
+        let Some(faces) = &self.cube_faces else {
+            return self.sample(direction[0], direction[1]);
+        };
+        let Some((face, u, v)) = cube_coordinates(direction) else {
+            return self.border;
+        };
+        let lod = self.lod;
+        let level = (level + lod.bias as f32 / 256.0).clamp(lod.min as f32, lod.max as f32);
+        if !(level > 0.0) {
+            return self.sample_level_from(&faces[face], 0, u, v, self.linear);
+        }
+        if !lod.between {
+            let nearest = ((level + 0.5).ceil() - 1.0) as u32;
+            return self.sample_level_from(&faces[face], nearest, u, v, lod.linear);
+        }
+        let larger = level.floor() as u32;
+        let smaller = (larger + 1).min(lod.max as u32);
+        let blend = level - larger as f32;
+        let (a, b) = (
+            self.sample_level_from(&faces[face], larger, u, v, lod.linear),
+            self.sample_level_from(&faces[face], smaller, u, v, lod.linear),
+        );
+        std::array::from_fn(|i| a[i] + (b[i] - a[i]) * blend)
+    }
+
+    fn sample_shadow_2d(&self, u: f32, v: f32, w: f32, bias: u32, orthographic: bool) -> [f32; 4] {
+        let (u, v) = if orthographic { (u, v) } else { (u / w, v / w) };
+        let depth = ((w.abs().min(1.0) * 0xFF_FFFF as f32) as i32 - bias as i32).max(0) as u32;
+        let visibility = self.shadow_filter(&self.texels, u, v, depth, false);
+        [visibility; 4]
+    }
+
+    fn sample_shadow_cube(&self, direction: [f32; 3], bias: u32) -> [f32; 4] {
+        let Some(faces) = &self.cube_faces else {
+            return [1.0; 4];
+        };
+        let Some((face, u, v)) = cube_coordinates(direction) else {
+            return [1.0; 4];
+        };
+        let major = direction[0].abs().max(direction[1].abs()).max(direction[2].abs());
+        let depth = ((major.min(1.0) * 0xFF_FFFF as f32) as i32 - bias as i32).max(0) as u32;
+        let visibility = self.shadow_filter(&faces[face], u, v, depth, true);
+        [visibility; 4]
+    }
+
+    fn shadow_filter(&self, texels: &[[u8; 4]], u: f32, v: f32, depth: u32, clamp: bool) -> f32 {
+        let x = u * self.width as f32 - 0.5;
+        let y = (1.0 - v) * self.height as f32 - 0.5;
+        let (x0, y0) = (x.floor(), y.floor());
+        let (tx, ty) = (x - x0, y - y0);
+        let compare = |mut x: i32, mut y: i32| {
+            if clamp {
+                x = x.clamp(0, self.width as i32 - 1);
+                y = y.clamp(0, self.height as i32 - 1);
+            } else if x < 0 || y < 0 || x >= self.width as i32 || y >= self.height as i32 {
+                return 1.0;
+            }
+            let pixel = texels[(y as u32 * self.width + x as u32) as usize];
+            let reference = u32::from(pixel[3]) << 16 | u32::from(pixel[2]) << 8 | u32::from(pixel[1]);
+            if reference >= depth { pixel[0] as f32 / 255.0 } else { 0.0 }
+        };
+        let (x0, y0) = (x0 as i32, y0 as i32);
+        let (a, b, c, d) = (
+            compare(x0, y0),
+            compare(x0 + 1, y0),
+            compare(x0, y0 + 1),
+            compare(x0 + 1, y0 + 1),
+        );
+        let top = a + (b - a) * tx;
+        let bottom = c + (d - c) * tx;
+        top + (bottom - top) * ty
+    }
+
     /// samples one of the sizes at (u, v), filtering it or not
     fn sample_level(&self, level: u32, u: f32, v: f32, linear: bool) -> [f32; 4] {
+        self.sample_level_from(&self.texels, level, u, v, linear)
+    }
+
+    fn sample_level_from(&self, texels: &[[u8; 4]], level: u32, u: f32, v: f32, linear: bool) -> [f32; 4] {
         // PICA texture coords have v=0 at the bottom row
         let fx = u * (self.width >> level) as f32;
         let fy = (1.0 - v) * (self.height >> level) as f32;
 
         if !linear {
-            return self.texel(level, fx.floor() as i32, fy.floor() as i32);
+            return self.texel_from(texels, level, fx.floor() as i32, fy.floor() as i32);
         }
 
         // texel centers sit at half integer positions
@@ -1851,20 +2219,63 @@ impl BoundTexture {
         let ty = fy - y0;
         let (x0, y0) = (x0 as i32, y0 as i32);
 
-        let a = self.texel(level, x0, y0);
-        let b = self.texel(level, x0 + 1, y0);
-        let c = self.texel(level, x0, y0 + 1);
-        let d = self.texel(level, x0 + 1, y0 + 1);
+        let a = self.texel_from(texels, level, x0, y0);
+        let b = self.texel_from(texels, level, x0 + 1, y0);
+        let c = self.texel_from(texels, level, x0, y0 + 1);
+        let d = self.texel_from(texels, level, x0 + 1, y0 + 1);
         std::array::from_fn(|i| {
             let top = a[i] + (b[i] - a[i]) * tx;
             let bottom = c[i] + (d[i] - c[i]) * tx;
             top + (bottom - top) * ty
         })
     }
+
+    fn texel_from(&self, texels: &[[u8; 4]], level: u32, x: i32, y: i32) -> [f32; 4] {
+        let (width, height) = (self.width >> level, self.height >> level);
+        let outside = |wrap: Wrap, coordinate: i32, size: u32| {
+            wrap == Wrap::ClampToBorder && !(0..size as i32).contains(&coordinate)
+        };
+        if outside(self.wrap_s, x, width) || outside(self.wrap_t, y, height) {
+            return self.border;
+        }
+        let x = self.wrap_s.apply(x, width);
+        let y = self.wrap_t.apply(y, height);
+        let start: u32 = (0..level).map(|level| (self.width >> level) * (self.height >> level)).sum();
+        texels[(start + y * width + x) as usize].map(|c| c as f32 / 255.0)
+    }
+}
+
+fn cube_coordinates(direction: [f32; 3]) -> Option<(usize, f32, f32)> {
+    let [x, y, z] = direction;
+    let absolute = [x.abs(), y.abs(), z.abs()];
+    let major = absolute[0].max(absolute[1]).max(absolute[2]);
+    if major == 0.0 || !major.is_finite() {
+        return None;
+    }
+    let (face, s, t) = if absolute[0] > absolute[1] && absolute[0] > absolute[2] {
+        if x > 0.0 { (0, -z, -y) } else { (1, z, -y) }
+    } else if absolute[1] > absolute[2] {
+        if y > 0.0 { (2, x, z) } else { (3, -x, z) }
+    } else if z > 0.0 {
+        (4, x, -y)
+    } else {
+        (5, x, y)
+    };
+    Some((face, s / major * 0.5 + 0.5, t / major * 0.5 + 0.5))
 }
 
 /// first register of each texture unit's block
 const TEXTURE_UNIT_BASES: [usize; 3] = [0x081, 0x091, 0x099];
+
+fn texture0_cube_address(registers: &[u32], face: usize) -> u32 {
+    let base = registers[REG_TEXTURE0_ADDRESS] & 0x0FFF_FFFF;
+    let address = if face == 0 {
+        base
+    } else {
+        (base & !0x003F_FFFF) | (registers[REG_TEXTURE0_CUBE_MAP_ADDRESS + face - 1] & 0x003F_FFFF)
+    };
+    address << 3
+}
 
 /// what a unit that's on but points at no texture samples, transparent black
 /// the PICA gives the last color it fetched there, which drawing can't follow, and transparent comes closest
@@ -1873,6 +2284,7 @@ fn empty_texture() -> BoundTexture {
     static TEXELS: std::sync::OnceLock<Arc<[[u8; 4]]>> = std::sync::OnceLock::new();
     BoundTexture {
         texels: TEXELS.get_or_init(|| Arc::from([[0u8; 4]].as_slice())).clone(),
+        cube_faces: None,
         drawn: None,
         linear: false,
         wrap_s: Wrap::Repeat,
@@ -1902,8 +2314,12 @@ fn bind_texture<M: GpuMemory>(
 
     let base = TEXTURE_UNIT_BASES[unit];
     let dimensions = registers[base + 1];
-    let height = dimensions & 0x7FF;
+    let configured_height = dimensions & 0x7FF;
     let width = (dimensions >> 16) & 0x7FF;
+    let texture_type = if unit == 0 { texture0_type(registers) } else { 0 };
+    let cube = unit == 0 && matches!(texture_type, 1 | 4);
+    let shadow = unit == 0 && matches!(texture_type, 2 | 4);
+    let height = if cube { width } else { configured_height };
     if width == 0 || height == 0 {
         return Some(empty_texture());
     }
@@ -1911,7 +2327,10 @@ fn bind_texture<M: GpuMemory>(
     let format_register = if unit == 0 { base + 13 } else { base + 5 };
     let format = crate::texture::TextureFormat::from_raw(registers[format_register]);
     let address = loc_register(registers, base + 4);
-    if address == 0 {
+    if cube && (0..6).all(|face| texture0_cube_address(registers, face) == 0) {
+        return Some(empty_texture());
+    }
+    if address == 0 && !cube {
         // a unit pointed at nothing
         return Some(empty_texture());
     }
@@ -1919,34 +2338,63 @@ fn bind_texture<M: GpuMemory>(
     let addr = memory.translate(address);
     log::trace!("texture unit {unit}: 0x{address:08X} -> 0x{addr:08X}, {width}x{height} {format:?}");
     // a buffer drawn into has the one size
-    let levels = if drawn.is_some() { 1 } else { level_count(registers, base, width, height) };
+    let drawn = if unit == 0 && !hardware_texture0_supported(registers) { None } else { drawn };
+    let levels = if drawn.is_some() || shadow { 1 } else { level_count(registers, base, width, height) };
     let size = texture_bytes(format, width, height, levels);
 
-    let key = (addr, format, width, height, levels);
-    let (texels, replacement) = match (drawn, cache.checked(key, size as u32)) {
-        (Some(_), _) if !past => (Arc::default(), None),
-        (_, Some(found)) => found,
-        (_, None) => match cache.unchanged(key, size as u32, memory) {
-            Some(found) => found,
-            None => {
-                let found = match memory.slice(addr, size) {
-                    Some(data) => cache.decoded(key, data),
+    let (texels, replacement, cube_faces) = if cube {
+        let faces = std::array::from_fn(|face| {
+            let face_addr = memory.translate(texture0_cube_address(registers, face));
+            let key = (face_addr, format, width, height, levels);
+            match cache.checked(key, size as u32) {
+                Some((texels, _)) => texels,
+                None => match cache.unchanged(key, size as u32, memory) {
+                    Some((texels, _)) => texels,
                     None => {
-                        let mut data = vec![0u8; size];
-                        memory.read(addr, &mut data);
-                        cache.decoded(key, &data)
+                        let found = match memory.slice(face_addr, size) {
+                            Some(data) => cache.decoded(key, data).0,
+                            None => {
+                                let mut data = vec![0u8; size];
+                                memory.read(face_addr, &mut data);
+                                cache.decoded(key, &data).0
+                            }
+                        };
+                        cache.watch(key, size as u32, memory);
+                        found
                     }
-                };
-                cache.watch(key, size as u32, memory);
-                found
+                },
             }
-        },
+        });
+        (faces[0].clone(), None, Some(faces))
+    } else {
+        let key = (addr, format, width, height, levels);
+        let (texels, replacement) = match (drawn, cache.checked(key, size as u32)) {
+            (Some(_), _) if !past => (Arc::default(), None),
+            (_, Some(found)) => found,
+            (_, None) => match cache.unchanged(key, size as u32, memory) {
+                Some(found) => found,
+                None => {
+                    let found = match memory.slice(addr, size) {
+                        Some(data) => cache.decoded(key, data),
+                        None => {
+                            let mut data = vec![0u8; size];
+                            memory.read(addr, &mut data);
+                            cache.decoded(key, &data)
+                        }
+                    };
+                    cache.watch(key, size as u32, memory);
+                    found
+                }
+            },
+        };
+        (texels, replacement, None)
     };
 
     // filter mode in bit 1 (magnification) and 2 (minification), the wrap modes for T and S in bits 8 to 10 and 12 to 14
     let config = registers[base + 2];
     Some(BoundTexture {
         texels,
+        cube_faces,
         drawn,
         linear: config & 0x2 != 0,
         wrap_t: Wrap::from_raw(config >> 8),
@@ -2002,6 +2450,29 @@ fn texture_range<M: GpuMemory>(registers: &[u32], memory: &M, unit: usize) -> Op
     }
     let size = texture_bytes(format, width, height, level_count(registers, base, width, height));
     Some((memory.translate(address), size as u32))
+}
+
+#[cfg(feature = "vulkan")]
+fn texture_ranges<M: GpuMemory>(registers: &[u32], memory: &M, unit: usize) -> Vec<(u32, u32)> {
+    let cube = unit == 0 && matches!(texture0_type(registers), 1 | 4);
+    if !cube {
+        return texture_range(registers, memory, unit).into_iter().collect();
+    }
+
+    let base = TEXTURE_UNIT_BASES[unit];
+    let width = (registers[base + 1] >> 16) & 0x7FF;
+    if width == 0 || (0..6).all(|face| texture0_cube_address(registers, face) == 0) {
+        return Vec::new();
+    }
+    let format_register = base + 13;
+    let format = crate::texture::TextureFormat::from_raw(registers[format_register]);
+    let levels = level_count(registers, base, width, width);
+    let size = texture_bytes(format, width, width, levels) as u32;
+    (0..6)
+        .map(|face| {
+            (memory.translate(texture0_cube_address(registers, face)), size)
+        })
+        .collect()
 }
 
 /// where and how depth testing reads/writes, or None when off
@@ -2350,6 +2821,11 @@ struct DrawState<'a> {
     texture2_uses_coord1: bool,
     /// texture unit 0 is projected, see projected
     texture0_projected: bool,
+    texture0_cube: bool,
+    texture0_shadow_2d: bool,
+    texture0_shadow_cube: bool,
+    texture0_shadow_bias: u32,
+    texture0_shadow_orthographic: bool,
     lighting: Option<&'a Lighting>,
     tables: &'a Tables,
     /// texture 3, made up from its coords, and its tables
@@ -2503,31 +2979,60 @@ fn fill_triangle(
                     let (u, v) = (interpolate(us), interpolate(vs));
                     // a projected texture divides its coordinates by set 0's w
                     let projected = unit == 0 && state.texture0_projected;
+                    let cube = unit == 0 && state.texture0_cube;
                     let qs = [a.texcoord0_w_over_w, b.texcoord0_w_over_w, c.texcoord0_w_over_w];
+                    let q = interpolate(qs);
                     let (u, v) = match projected {
                         true => {
-                            let q = interpolate(qs);
                             (u / q, v / q)
                         }
                         false => (u, v),
                     };
-                    samples[unit] = match texture.levels {
-                        1 => texture.sample(u, v),
+                    let lod = match texture.levels {
+                        1 => 0.0,
                         _ => {
                             // a coord is a numerator over 1/w (or over set 0's w over w when projected),
                             // both going linearly across the screen
                             // so it changes by the numerator's change minus the coord times the denominator's, over the denominator
                             let over = if projected { qs } else { [a.inv_w, b.inv_w, c.inv_w] };
                             let denominator = weigh(&[w0, w1, w2], over);
+                            let cube_uv = cube.then(|| cube_coordinates([u, v, q])).flatten();
                             let rate = |step: &[f32; 3]| {
                                 let change = weigh(step, over);
                                 let du = (weigh(step, us) - u * change) / denominator * texture.width as f32;
                                 let dv = (weigh(step, vs) - v * change) / denominator * texture.height as f32;
+                                if let Some((face, cu, cv)) = cube_uv {
+                                    let dq = (weigh(step, qs) - q * change) / denominator;
+                                    if let Some((next_face, nu, nv)) = cube_coordinates([u + du / texture.width as f32, v + dv / texture.height as f32, q + dq]) {
+                                        if next_face == face {
+                                            let du = (nu - cu) * texture.width as f32;
+                                            let dv = (nv - cv) * texture.height as f32;
+                                            return du * du + dv * dv;
+                                        }
+                                    }
+                                }
                                 du * du + dv * dv
                             };
                             // the longer step's length in texels, as a power of 2
-                            texture.sample_at(u, v, 0.5 * rate(&steps[0]).max(rate(&steps[1])).log2())
+                            0.5 * rate(&steps[0]).max(rate(&steps[1])).log2()
                         }
+                    };
+                    samples[unit] = if unit == 0 && state.texture0_shadow_2d {
+                        texture.sample_shadow_2d(
+                            u,
+                            v,
+                            q,
+                            state.texture0_shadow_bias,
+                            state.texture0_shadow_orthographic,
+                        )
+                    } else if unit == 0 && state.texture0_shadow_cube {
+                        texture.sample_shadow_cube([u, v, q], state.texture0_shadow_bias)
+                    } else if cube {
+                        texture.sample_cube([u, v, q], lod)
+                    } else if texture.levels == 1 {
+                        texture.sample(u, v)
+                    } else {
+                        texture.sample_at(u, v, lod)
                     };
                 }
                 if let Some(proctex) = &state.proctex {
@@ -2761,7 +3266,13 @@ pub fn draw<M: GpuMemory>(
     );
     // the GPU decodes the arrays itself when it shades the draw, from the first vertex the draw uses to the last
     #[cfg(feature = "vulkan")]
-    if resources.hardware.as_ref().is_some_and(|hardware| hardware.shades()) && registers[REG_GEOSTAGE_CONFIG] & 0x3 != 2 {
+    if resources
+        .hardware
+        .as_ref()
+        .is_some_and(|hardware| hardware.shades())
+        && hardware_texture0_supported(registers)
+        && registers[REG_GEOSTAGE_CONFIG] & 0x3 != 2
+    {
         let index_short = registers[REG_INDEX_ARRAY] & 0x8000_0000 != 0;
         let first_vertex = registers[REG_VERTEX_OFFSET];
         let (first, span) = if indexed {
@@ -2794,7 +3305,16 @@ pub fn draw<M: GpuMemory>(
     }
     fetch(registers, memory, &mut scratch, indexed);
     let order = indexed.then_some(&scratch.order[..]);
-    let vertices = Vertices::Unshaded { vertex_shader, geometry_shader, inputs: &scratch.inputs, order };
+    let vertices = Vertices::Unshaded {
+        vertex_shader,
+        geometry_shader,
+        inputs: &scratch.inputs,
+        order,
+        draw_indices: (indexed
+            && registers[REG_GEOSTAGE_CONFIG] & 0x3 == 2
+            && registers[REG_GS_CONFIG] & 0xFF == 1)
+            .then_some(&scratch.indices[..]),
+    };
     rasterize(registers, memory, resources, vertices);
     resources.scratch = Some(scratch);
     vertex_count
@@ -2863,7 +3383,13 @@ pub fn draw_immediate<M: GpuMemory>(
         .iter()
         .map(|attributes| map_inputs(registers, REG_VS_BLOCK, &attributes[..count]))
         .collect();
-    let vertices = Vertices::Unshaded { vertex_shader, geometry_shader, inputs: &inputs, order: None };
+    let vertices = Vertices::Unshaded {
+        vertex_shader,
+        geometry_shader,
+        inputs: &inputs,
+        order: None,
+        draw_indices: None,
+    };
     rasterize(registers, memory, resources, vertices).unwrap_or(0)
 }
 
@@ -3028,13 +3554,17 @@ fn rasterize<M: GpuMemory>(registers: &[u32], memory: &mut M, resources: &mut Re
         for (unit, drawn) in drawn.iter_mut().enumerate() {
             // one memory holds as drawn is still the GPU's to copy, unless the unit reads smaller sizes after it, which memory has
             let one_size = |texture: &DrawnTexture| level_count(registers, TEXTURE_UNIT_BASES[unit], texture.width, texture.height) == 1;
-            *drawn = drawn_texture(registers, memory, unit)
+            let cube = unit == 0 && matches!(texture0_type(registers), 1 | 4);
+            let force_memory = unit == 0 && (!hardware_texture0_supported(registers) || cube);
+            *drawn = (!force_memory)
+                .then(|| drawn_texture(registers, memory, unit))
+                .flatten()
                 .filter(|texture| hardware.holds(texture) || (one_size(texture) && hardware.holds_unchanged(memory, texture)));
             if let Some(texture) = drawn {
                 past[unit] = !hardware.covers(texture);
                 continue;
             }
-            if let Some((addr, len)) = texture_range(registers, memory, unit) {
+            for (addr, len) in texture_ranges(registers, memory, unit) {
                 if let Err(error) = hardware.prepare_read(memory, addr, len) {
                     log::error!("the GPU could not write back a buffer, {error}");
                 }
@@ -3067,6 +3597,11 @@ fn rasterize<M: GpuMemory>(registers: &[u32], memory: &mut M, resources: &mut Re
         textures: &textures,
         texture2_uses_coord1: registers[REG_TEXTURE_CONFIG] & (1 << 13) != 0,
         texture0_projected: projected(registers),
+        texture0_cube: texture0_type(registers) == 1,
+        texture0_shadow_2d: texture0_type(registers) == 2,
+        texture0_shadow_cube: texture0_type(registers) == 4,
+        texture0_shadow_bias: (registers[REG_TEXTURE_SHADOW_CONFIG] >> 1 & 0x7F_FFFF) << 1,
+        texture0_shadow_orthographic: registers[REG_TEXTURE_SHADOW_CONFIG] & 1 != 0,
         lighting,
         tables: &resources.light_tables,
         proctex: crate::proctex::ProcTex::read(registers, &resources.proctex_tables),
@@ -3093,7 +3628,12 @@ fn rasterize<M: GpuMemory>(registers: &[u32], memory: &mut M, resources: &mut Re
             Vertices::Raw { vertex_shader, raw, order } => Some((vertex_shader, hardware::Inputs::Raw(raw), None, Some(order))),
             Vertices::Shaded(_) | Vertices::Prepared(_) => None,
         };
-        if let Some((unit, inputs, order, raw)) = unshaded.filter(|_| hardware.shades() && whole && registers[REG_GEOSTAGE_CONFIG] & 0x3 != 2) {
+        if let Some((unit, inputs, order, raw)) = unshaded.filter(|_| {
+            hardware.shades()
+                && hardware_texture0_supported(registers)
+                && whole
+                && registers[REG_GEOSTAGE_CONFIG] & 0x3 != 2
+        }) {
             // GPUREG_PRIMITIVE_CONFIG bits 9 to 8, 0 = triangle list, 1 = strip, 2 = fan,
             // 3 = whatever the geometry shader emitted, which is a list
             let topology = (registers[REG_PRIMITIVE_CONFIG] >> 8) & 0x3;
@@ -3128,8 +3668,8 @@ fn rasterize<M: GpuMemory>(registers: &[u32], memory: &mut M, resources: &mut Re
             placed_here = place(registers, shaded, None, viewport);
             (shaded, None, &placed_here)
         }
-        Vertices::Unshaded { vertex_shader, geometry_shader, inputs, order } => {
-            processed = process_vertices(registers, vertex_shader, geometry_shader, inputs, order);
+        Vertices::Unshaded { vertex_shader, geometry_shader, inputs, order, draw_indices } => {
+            processed = process_vertices(registers, vertex_shader, geometry_shader, inputs, order, draw_indices);
             placed_here = place(registers, &processed.0, processed.1, viewport);
             (&processed.0[..], processed.1, &placed_here)
         }
@@ -3145,7 +3685,10 @@ fn rasterize<M: GpuMemory>(registers: &[u32], memory: &mut M, resources: &mut Re
     if let Some(hardware) = resources.hardware.as_mut() {
         let target = &state.target;
         // tiles are whole in any buffer a title really draws into
-        if target.buffer_width.is_multiple_of(8) && target.buffer_height.is_multiple_of(8) {
+        if hardware_texture0_supported(registers)
+            && target.buffer_width.is_multiple_of(8)
+            && target.buffer_height.is_multiple_of(8)
+        {
             let geometry = hardware::Geometry::Placed { vertices: placed, indices };
             match hardware.draw(memory, &state.hardware(registers, geometry)) {
                 Ok(()) => return Some(triangle_count as u32),
@@ -3714,6 +4257,7 @@ mod tests {
         let texture = |wrap: Wrap| BoundTexture {
             drawn: None,
             texels: vec![[0xFF; 4]; 8 * 8].into(),
+            cube_faces: None,
             linear: false,
             wrap_s: wrap,
             wrap_t: wrap,
@@ -3725,10 +4269,284 @@ mod tests {
             lod: Lod::default(),
         };
         let white = [1.0; 4];
-        assert_eq!(texture(Wrap::ClampToBorder).texel(0, -1, 3), RED);
-        assert_eq!(texture(Wrap::ClampToBorder).texel(0, 3, 8), RED);
-        assert_eq!(texture(Wrap::ClampToBorder).texel(0, 3, 3), white);
-        assert_eq!(texture(Wrap::ClampToEdge).texel(0, -1, 3), white);
+        let border = texture(Wrap::ClampToBorder);
+        assert_eq!(border.texel_from(&border.texels, 0, -1, 3), RED);
+        assert_eq!(border.texel_from(&border.texels, 0, 3, 8), RED);
+        assert_eq!(border.texel_from(&border.texels, 0, 3, 3), white);
+        let edge = texture(Wrap::ClampToEdge);
+        assert_eq!(edge.texel_from(&edge.texels, 0, -1, 3), white);
+    }
+
+    #[test]
+    fn cubemap_directions_select_the_pica_face_order() {
+        let expected = [
+            ([1.0, 0.0, 0.0], 0),
+            ([-1.0, 0.0, 0.0], 1),
+            ([0.0, 1.0, 0.0], 2),
+            ([0.0, -1.0, 0.0], 3),
+            ([0.0, 0.0, 1.0], 4),
+            ([0.0, 0.0, -1.0], 5),
+        ];
+        for (direction, face) in expected {
+            assert_eq!(cube_coordinates(direction), Some((face, 0.5, 0.5)));
+        }
+        assert_eq!(cube_coordinates([1.0, 0.5, -0.5]), Some((0, 0.75, 0.25)));
+        assert_eq!(cube_coordinates([0.25, 1.0, 0.5]), Some((2, 0.625, 0.75)));
+        assert_eq!(cube_coordinates([0.25, -1.0, 0.5]), Some((3, 0.375, 0.75)));
+        assert_eq!(cube_coordinates([0.25, 0.5, -1.0]), Some((5, 0.625, 0.75)));
+        assert_eq!(cube_coordinates([0.0; 3]), None);
+    }
+
+    #[test]
+    fn cubemap_sampling_uses_the_selected_face() {
+        let faces: [Arc<[[u8; 4]]>; 6] =
+            std::array::from_fn(|face| Arc::from([[face as u8, 0, 0, 255]].as_slice()));
+        let texture = BoundTexture {
+            texels: faces[0].clone(),
+            cube_faces: Some(faces),
+            drawn: None,
+            linear: false,
+            wrap_s: Wrap::ClampToEdge,
+            wrap_t: Wrap::ClampToEdge,
+            width: 1,
+            height: 1,
+            border: [0.0; 4],
+            replacement: None,
+            levels: 1,
+            lod: Lod::default(),
+        };
+        for face in 0..6 {
+            let direction = match face {
+                0 => [1.0, 0.0, 0.0],
+                1 => [-1.0, 0.0, 0.0],
+                2 => [0.0, 1.0, 0.0],
+                3 => [0.0, -1.0, 0.0],
+                4 => [0.0, 0.0, 1.0],
+                _ => [0.0, 0.0, -1.0],
+            };
+            assert_eq!(texture.sample_cube(direction, 0.0), [face as f32 / 255.0, 0.0, 0.0, 1.0]);
+        }
+    }
+
+    #[test]
+    fn cubemap_addresses_keep_the_shared_high_bits() {
+        let mut registers = vec![0; REG_TEXTURE0_CUBE_MAP_ADDRESS + 5];
+        let high = 0x15 << 22;
+        registers[REG_TEXTURE0_ADDRESS] = high | 0x2A_AAAA;
+        registers[REG_TEXTURE0_CUBE_MAP_ADDRESS] = 0x15_5555;
+        assert_eq!(texture0_cube_address(&registers, 0), (high | 0x2A_AAAA) << 3);
+        assert_eq!(texture0_cube_address(&registers, 1), (high | 0x15_5555) << 3);
+    }
+
+    #[test]
+    fn vulkan_supports_all_enabled_pica_texture_types_except_disabled() {
+        let mut registers = vec![0; REG_TEXTURE0_CUBE_MAP_ADDRESS + 5];
+        registers[REG_TEXTURE_CONFIG] = 1;
+        for texture_type in 0..=4 {
+            registers[REG_TEXTURE0_PARAMETERS] = texture_type << 28;
+            assert!(hardware_texture0_supported(&registers));
+        }
+        for texture_type in 5..=7 {
+            registers[REG_TEXTURE0_PARAMETERS] = texture_type << 28;
+            assert!(!hardware_texture0_supported(&registers));
+        }
+        registers[REG_TEXTURE_CONFIG] = 0;
+        registers[REG_TEXTURE0_PARAMETERS] = 1 << 28;
+        assert!(hardware_texture0_supported(&registers));
+    }
+
+    #[test]
+    fn cubemap_binding_reads_all_six_guest_memory_faces() {
+        let mut registers = vec![0; 0x90];
+        registers[REG_TEXTURE_CONFIG] = 1;
+        registers[REG_TEXTURE0_DIMENSIONS] = (1 << 16) | 1;
+        registers[REG_TEXTURE0_PARAMETERS] = 1 << 28;
+        registers[REG_TEXTURE0_ADDRESS] = 0x1000;
+        for face in 1..6 {
+            registers[REG_TEXTURE0_CUBE_MAP_ADDRESS + face - 1] = 0x1000 + face as u32;
+        }
+
+        let mut memory = ConsoleMemory::default();
+        for face in 0..6u32 {
+            let address = (0x1000 + face) << 3;
+            memory.write(address, &[255, 0, 0, face as u8]);
+        }
+        let bound = bind_texture(&registers, &mut memory, &mut TextureCache::default(), 0, None, false).unwrap();
+        for face in 0..6 {
+            let direction = match face {
+                0 => [1.0, 0.0, 0.0],
+                1 => [-1.0, 0.0, 0.0],
+                2 => [0.0, 1.0, 0.0],
+                3 => [0.0, -1.0, 0.0],
+                4 => [0.0, 0.0, 1.0],
+                _ => [0.0, 0.0, -1.0],
+            };
+            assert_eq!(bound.sample_cube(direction, 0.0), [face as f32 / 255.0, 0.0, 0.0, 1.0]);
+        }
+    }
+
+    #[cfg(feature = "vulkan")]
+    #[test]
+    fn vulkan_cubemap_sampling_selects_each_pica_face() {
+        const TEXTURE: u32 = 0x10000;
+        let colors = [
+            [255, 0, 0, 255],
+            [0, 255, 0, 255],
+            [0, 0, 255, 255],
+            [255, 255, 0, 255],
+            [255, 0, 255, 255],
+            [0, 255, 255, 255],
+        ];
+        let directions = [
+            [1.0, 0.0, 0.0],
+            [-1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [0.0, -1.0, 0.0],
+            [0.0, 0.0, 1.0],
+            [0.0, 0.0, -1.0],
+        ];
+        let mut initial = ConsoleMemory::default();
+        for (face, color) in colors.iter().enumerate() {
+            let raw = [color[3], color[2], color[1], color[0]];
+            initial.write(TEXTURE + face as u32 * 8 * 8 * 4, &raw.repeat(8 * 8));
+        }
+        let mut registers = target_registers();
+        registers[REG_TEXTURE_CONFIG] = 1;
+        registers[REG_TEXTURE0_DIMENSIONS] = 8 | (8 << 16);
+        registers[REG_TEXTURE0_PARAMETERS] = 1 << 28;
+        registers[REG_TEXTURE0_ADDRESS] = TEXTURE >> 3;
+        for face in 1..6 {
+            registers[REG_TEXTURE0_CUBE_MAP_ADDRESS + face - 1] = (TEXTURE >> 3) + face as u32 * 32;
+        }
+        registers[0x0C0] = 0x3 | (0x3 << 16);
+        for stage in [0x0C8, 0x0D0, 0x0D8, 0x0F0, 0x0F8] {
+            registers[stage] = 0xF | (0xF << 16);
+        }
+
+        let mut cpu_memory = initial.clone();
+        let mut cpu_resources = Resources::default();
+        for (face, direction) in directions.iter().enumerate() {
+            let mut quad = cover(-0.5, [1.0; 4]);
+            for vertex in &mut quad {
+                vertex.texcoords[0] = [direction[0], direction[1]];
+                vertex.texcoord0_w = direction[2];
+            }
+            rasterize_shaded(&registers, &mut cpu_memory, &mut cpu_resources, &quad);
+            assert!(pixels(&mut cpu_memory).iter().all(|pixel| *pixel == colors[face]));
+        }
+
+        let Ok(hardware) = hardware::Hardware::new() else {
+            return;
+        };
+        let mut gpu_memory = initial;
+        let mut gpu_resources = Resources { hardware: Some(hardware), ..Default::default() };
+        for (face, direction) in directions.iter().enumerate() {
+            let mut quad = cover(-0.5, [1.0; 4]);
+            for vertex in &mut quad {
+                vertex.texcoords[0] = [direction[0], direction[1]];
+                vertex.texcoord0_w = direction[2];
+            }
+            rasterize_shaded(&registers, &mut gpu_memory, &mut gpu_resources, &quad);
+            gpu_resources.hardware.as_mut().unwrap().flush(&mut gpu_memory).unwrap();
+            assert!(pixels(&mut gpu_memory).iter().all(|pixel| *pixel == colors[face]));
+        }
+    }
+
+    #[cfg(feature = "vulkan")]
+    #[test]
+    fn vulkan_shadow_2d_and_cube_compare_depth_on_the_gpu() {
+        const TEXTURE: u32 = 0x10000;
+        const SHADOW: [u8; 4] = [128, 0, 0, 128];
+        let mut initial = ConsoleMemory::default();
+        let raw_shadow = [SHADOW[3], SHADOW[2], SHADOW[1], SHADOW[0]];
+        initial.write(TEXTURE, &raw_shadow.repeat(8 * 8));
+        for face in 1..6 {
+            initial.write(TEXTURE + face * 8 * 8 * 4, &raw_shadow.repeat(8 * 8));
+        }
+        let types = [2, 4];
+        let depths = [0.25, 1.0];
+        let expected = [[128, 128, 128, 128], [0, 0, 0, 0]];
+        let Ok(hardware) = hardware::Hardware::new() else {
+            return;
+        };
+        let mut gpu_memory = initial;
+        let mut gpu_resources = Resources { hardware: Some(hardware), ..Default::default() };
+        for texture_type in types {
+            for (depth, expected) in depths.into_iter().zip(expected) {
+                let mut registers = target_registers();
+                registers[REG_TEXTURE_CONFIG] = 1;
+                registers[REG_TEXTURE0_DIMENSIONS] = 8 | (8 << 16);
+                registers[REG_TEXTURE0_PARAMETERS] = texture_type << 28;
+                registers[REG_TEXTURE0_ADDRESS] = TEXTURE >> 3;
+                registers[REG_TEXTURE_SHADOW_CONFIG] = 1;
+                for face in 1..6 {
+                    registers[REG_TEXTURE0_CUBE_MAP_ADDRESS + face - 1] = (TEXTURE >> 3) + face as u32 * 32;
+                }
+                registers[0x0C0] = 0x3 | (0x3 << 16);
+                for stage in [0x0C8, 0x0D0, 0x0D8, 0x0F0, 0x0F8] {
+                    registers[stage] = 0xF | (0xF << 16);
+                }
+                let mut quad = cover(-0.5, [1.0; 4]);
+                for vertex in &mut quad {
+                    vertex.texcoords[0] = [0.5, 0.5];
+                    vertex.texcoord0_w = depth;
+                }
+                rasterize_shaded(&registers, &mut gpu_memory, &mut gpu_resources, &quad);
+                gpu_resources.hardware.as_mut().unwrap().flush(&mut gpu_memory).unwrap();
+                let sampled = pixels(&mut gpu_memory);
+                assert!(
+                    sampled.iter().all(|pixel| *pixel == expected),
+                    "texture type {texture_type}, depth {depth}: {:?}",
+                    sampled[0]
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn shadow_texture_compares_packed_depth_and_filters_outside_as_lit() {
+        let texture = |texel: [u8; 4]| BoundTexture {
+            texels: Arc::from([texel].as_slice()),
+            cube_faces: None,
+            drawn: None,
+            linear: false,
+            wrap_s: Wrap::ClampToEdge,
+            wrap_t: Wrap::ClampToEdge,
+            width: 1,
+            height: 1,
+            border: [0.0; 4],
+            replacement: None,
+            levels: 1,
+            lod: Lod::default(),
+        };
+        let shadow = texture([0x80, 0, 0, 0x80]);
+        assert_eq!(shadow.sample_shadow_2d(0.5, 0.5, 0.25, 0, true), [0x80 as f32 / 255.0; 4]);
+        assert_eq!(shadow.sample_shadow_2d(0.5, 0.5, 1.0, 0, true), [0.0; 4]);
+        assert_eq!(shadow.sample_shadow_2d(0.5, 0.5, 0.5, 0, true), [0x80 as f32 / 255.0; 4]);
+        assert_eq!(shadow.sample_shadow_2d(-1.0, 0.5, 0.0, 0, true), [1.0; 4]);
+    }
+
+    #[test]
+    fn shadow_cubemap_uses_face_direction_and_major_axis_depth() {
+        let packed: u32 = (0x80_0000 << 8) | 0xFF;
+        let faces: [Arc<[[u8; 4]]>; 6] =
+            std::array::from_fn(|_| Arc::from([packed.to_be_bytes()].as_slice()));
+        let texture = BoundTexture {
+            texels: faces[0].clone(),
+            cube_faces: Some(faces),
+            drawn: None,
+            linear: false,
+            wrap_s: Wrap::ClampToEdge,
+            wrap_t: Wrap::ClampToEdge,
+            width: 1,
+            height: 1,
+            border: [0.0; 4],
+            replacement: None,
+            levels: 1,
+            lod: Lod::default(),
+        };
+        assert_eq!(texture.sample_shadow_cube([0.0, 0.0, 0.25], 0), [128.0 / 255.0; 4]);
+        assert_eq!(texture.sample_shadow_cube([0.0, 0.0, 1.0], 0), [0.0; 4]);
     }
 
     /// a texture drawn at half its size samples the half size after it in memory when GPUREG_TEXUNIT0_LOD lets it,
@@ -4071,7 +4889,7 @@ mod tests {
                             input
                         })
                         .collect();
-                    let vertices = Vertices::Unshaded { vertex_shader: &unit, geometry_shader: &unit, inputs: &inputs, order: None };
+                    let vertices = Vertices::Unshaded { vertex_shader: &unit, geometry_shader: &unit, inputs: &inputs, order: None, draw_indices: None };
                     rasterize(&registers, &mut software, &mut Resources::default(), vertices);
                     rasterize(&registers, &mut gpu, &mut resources, vertices);
                 } else {
@@ -4146,7 +4964,7 @@ mod tests {
             for (input, &(x, y)) in inputs.iter_mut().zip(&corners(k)) {
                 input[0] = [x, y, -0.5, 1.0];
             }
-            let vertices = Vertices::Unshaded { vertex_shader: &unit, geometry_shader: &unit, inputs: &inputs, order: Some(&order) };
+            let vertices = Vertices::Unshaded { vertex_shader: &unit, geometry_shader: &unit, inputs: &inputs, order: Some(&order), draw_indices: None };
             rasterize(&registers, &mut software, &mut Resources::default(), vertices);
             assert!(rasterize(&registers, &mut gpu, &mut resources, vertices).is_some());
         }
@@ -4915,7 +5733,7 @@ mod tests {
                 input[2] = [1.0, 0.0, 0.0, 0.0];
             }
             let order: Vec<usize> = (0..12).map(|_| (random() * 24.0) as usize).collect();
-            let vertices = Vertices::Unshaded { vertex_shader: &unit, geometry_shader: &unit, inputs: &inputs, order: Some(&order) };
+            let vertices = Vertices::Unshaded { vertex_shader: &unit, geometry_shader: &unit, inputs: &inputs, order: Some(&order), draw_indices: None };
 
             let mut software = ConsoleMemory::default();
             let mut gpu = ConsoleMemory::default();
@@ -5533,7 +6351,7 @@ mod tests {
         let mut memory = ConsoleMemory::default();
         memory.write(COLOR, &vec![0u8; bytes]);
         memory.write(DEPTH, &vec![0xFFu8; bytes]);
-        let vertices = Vertices::Unshaded { vertex_shader: unit, geometry_shader: unit, inputs, order: None };
+        let vertices = Vertices::Unshaded { vertex_shader: unit, geometry_shader: unit, inputs, order: None, draw_indices: None };
         rasterize(registers, &mut memory, resources, vertices);
         resources.hardware.as_mut().unwrap().flush(&mut memory).unwrap();
         let mut out = vec![0u8; bytes * 2];
@@ -5611,7 +6429,7 @@ mod tests {
                 .collect();
             let mut memory = ConsoleMemory::default();
             memory.write(COLOR, &vec![0u8; bytes]);
-            let vertices = Vertices::Unshaded { vertex_shader: &unit, geometry_shader: &unit, inputs: &inputs, order: None };
+            let vertices = Vertices::Unshaded { vertex_shader: &unit, geometry_shader: &unit, inputs: &inputs, order: None, draw_indices: None };
             rasterize(&registers, &mut memory, &mut Resources::default(), vertices);
             let mut software = vec![0u8; bytes];
             memory.read(COLOR, &mut software);
@@ -5777,7 +6595,7 @@ mod tests {
                 let (unit, _) = random_unit(&mut random, |_| moves.chain([0x22 << 26]).collect());
                 let inputs = random_inputs(&mut random);
                 for resources in [&mut generics, &mut specializeds] {
-                    let vertices = Vertices::Unshaded { vertex_shader: &unit, geometry_shader: &unit, inputs: &inputs, order: None };
+                    let vertices = Vertices::Unshaded { vertex_shader: &unit, geometry_shader: &unit, inputs: &inputs, order: None, draw_indices: None };
                     let mut memory = ConsoleMemory::default();
                     memory.write(COLOR, &vec![0u8; bytes]);
                     memory.write(DEPTH, &vec![0xFFu8; bytes]);

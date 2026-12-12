@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""third_party.py <out> [package target]: the licenses of every crate built
+"""third_party.py <out> [package target] [--features features]: the licenses of every crate built
 into pocket-native for the handheld, or into the package for the target given
 as the Android app, and of the fonts, into one file to ship beside it.
 
 Reads `cargo metadata` from the repository and each crate's license files
 from where cargo unpacked it.
 """
+import argparse
 import json
 import pathlib
 import subprocess
-import sys
 
 TARGET = "aarch64-unknown-linux-gnu"
 LICENSE_NAMES = ("license", "licence", "copying", "notice", "copyright")
@@ -36,14 +36,23 @@ Nintendo's update servers, opened with the player's own keys.
 
 
 def main():
-    out = pathlib.Path(sys.argv[1])
-    name, target = sys.argv[2:4] if len(sys.argv) > 3 else ("pocket-native", TARGET)
-    metadata = json.loads(subprocess.run(
-        ["cargo", "metadata", "--format-version", "1", "--locked", "--filter-platform", target],
-        check=True, stdout=subprocess.PIPE).stdout.decode("utf-8"))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("out", type=pathlib.Path)
+    parser.add_argument("package", nargs="?", default="pocket-native")
+    parser.add_argument("target", nargs="?", default=TARGET)
+    parser.add_argument("--features", help="Cargo features enabled in the packaged binary")
+    args = parser.parse_args()
+    command = [
+        "cargo", "metadata", "--format-version", "1", "--locked",
+        "--filter-platform", args.target,
+    ]
+    if args.features:
+        command.extend(["--features", args.features])
+    metadata = json.loads(subprocess.run(command, check=True, stdout=subprocess.PIPE)
+        .stdout.decode("utf-8"))
     packages = {package["id"]: package for package in metadata["packages"]}
     nodes = {node["id"]: node for node in metadata["resolve"]["nodes"]}
-    root = next(id for id, package in packages.items() if package["name"] == name)
+    root = next(id for id, package in packages.items() if package["name"] == args.package)
 
     # what ends up in the program: normal dependencies, all the way down
     built, waiting = set(), [root]
@@ -65,9 +74,9 @@ def main():
         source = package.get("repository") or ""
         sections.append(f"{heading}\n{source}\n\n{texts or 'No license file in the package, its license is ' + str(package.get('license'))}\n")
 
-    out.write_text(
+    args.out.write_text(
         "Pocket Native is under the MIT license (LICENSE beside this file).\n"
-        "These are the licenses of what it is built from.\n\n" + (FONTS + "\n" if name != "recomp3ds" else "") + "\n".join(sections), encoding="utf-8")
+        "These are the licenses of what it is built from.\n\n" + (FONTS + "\n" if args.package != "recomp3ds" else "") + "\n".join(sections), encoding="utf-8")
     print(f"{len(sections)} crates")
 
 

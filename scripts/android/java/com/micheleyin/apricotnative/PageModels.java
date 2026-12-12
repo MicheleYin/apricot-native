@@ -273,6 +273,9 @@ final class PageModels {
         final Map<String, String> serializedSettings;
         final String homeView;
         final List<ProfileOptionDefault> profileOptions;
+        boolean vulkanAvailable;
+        String gpuDriver = "system";
+        List<Choice> gpuDriverChoices = Collections.emptyList();
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
                 String screens, String pausedMenuScreen, String touchControls,
@@ -511,8 +514,28 @@ final class PageModels {
                 : Copy.get("display.section_summary.single");
         sections.add(new Section("display", "Screen & display", screensIcon, screensSummary, display));
 
-        sections.add(section("performance", "Performance", "gauge",
-                Copy.get("performance.section_summary"),
+        List<Item> performance = new ArrayList<>();
+        if (values.vulkanAvailable) {
+            performance.add(shared("gpu_backend", "Graphics backend",
+                    values.settingValue("gpu_backend"),
+                    choices("Automatic (OpenGL ES)", "auto", "OpenGL ES", "gles",
+                            "Vulkan", "vulkan"),
+                    "graphics renderer backend vulkan opengl es next game start",
+                    true));
+            performance.add(setting("gpu_driver", "Vulkan driver",
+                    "Select the system driver or an imported Turnip/Mesa driver.",
+                    values.gpuDriver, values.gpuDriverChoices,
+                    "vulkan custom driver turnip mesa adreno", true));
+            performance.add(new Action("import-gpu-driver", "Import GPU driver",
+                    "Install a Turnip or Mesa driver from a ZIP file.",
+                    "vulkan custom driver turnip mesa import zip", true));
+            if (values.gpuDriverChoices.size() > 1) {
+                performance.add(new Action("remove-gpu-driver", "Remove GPU driver",
+                        "Remove an imported Vulkan driver from app storage.",
+                        "vulkan custom driver turnip mesa remove", true));
+            }
+        }
+        performance.addAll(Arrays.asList(
                 shared("frame_cap", "Frame cap", values.settingValue("frame_cap"),
                         choices("15 fps", "15", "20 fps", "20", "30 fps", "30",
                                 "40 fps", "40", "45 fps", "45", "60 fps", "60"),
@@ -535,6 +558,8 @@ final class PageModels {
                 shared("show_saving", "Saving popup",
                         values.settingValue("show_saving"),
                         choices("Off", "false", "On", "true"), "saving popup", true)));
+        sections.add(new Section("performance", "Performance", "gauge",
+                Copy.get("performance.section_summary"), performance));
 
         sections.add(advancedSection(values));
 

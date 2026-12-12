@@ -54,6 +54,11 @@ layout(constant_id = 29) const uint DYNAMIC = 0u;
 layout(set = 0, binding = 0) uniform sampler2D texture0;
 layout(set = 0, binding = 1) uniform sampler2D texture1;
 layout(set = 0, binding = 2) uniform sampler2D texture2;
+layout(set = 0, binding = 8) uniform sampler2D cube_nx;
+layout(set = 0, binding = 9) uniform sampler2D cube_py;
+layout(set = 0, binding = 10) uniform sampler2D cube_ny;
+layout(set = 0, binding = 11) uniform sampler2D cube_pz;
+layout(set = 0, binding = 12) uniform sampler2D cube_nz;
 
 struct Light {
     vec4 specular0;
@@ -131,25 +136,193 @@ vec4 unpack_color(uint value) {
 
 // a texture unit's sample, w/ v = 0 at the bottom row like the PICA has it and the border color outside the
 // texture where the unit clamps to it
+float texture_lod(uint unit, vec2 st) {
+    vec2 size;
+    if (unit == 0u) {
+        size = vec2(textureSize(texture0, 0));
+    } else if (unit == 1u) {
+        size = vec2(textureSize(texture1, 0));
+    } else {
+        size = vec2(textureSize(texture2, 0));
+    }
+    vec2 dx = dFdx(st) * size;
+    vec2 dy = dFdy(st) * size;
+    float level = log2(max(max(length(dx), length(dy)), 1.0e-8));
+    uint config = units[unit].w;
+    int bias = int((config & 0x1FFFu) << 19u) >> 19;
+    float minimum = float((config >> 24u) & 0xFu);
+    float maximum = float((config >> 16u) & 0xFu);
+    return clamp(level + float(bias) / 256.0, minimum, maximum);
+}
+
 vec4 sample_unit(uint unit, vec2 uv) {
     uint config = units[unit].x;
     uint wrap_t = (config >> 8) & 7u;
     uint wrap_s = (config >> 12) & 7u;
     // precise like the combiners, the driver may still interpolate the coord itself a hair apart from one shader to another
     precise vec2 st = vec2(uv.x, 1.0 - uv.y);
+    float lod = texture_lod(unit, st);
     // sampled b4 the border gets decided for each fragment,
     // so a texture pack's picture picks which of its sizes to draw w/ from all of a fragment's neighbors
     vec4 sampled;
     if (unit == 0u) {
-        sampled = texture(texture0, st);
+        sampled = textureLod(texture0, st, lod);
     } else if (unit == 1u) {
-        sampled = texture(texture1, st);
+        sampled = textureLod(texture1, st, lod);
     } else {
-        sampled = texture(texture2, st);
+        sampled = textureLod(texture2, st, lod);
     }
     bool border_s = (wrap_s & 3u) == 1u && (st.x < 0.0 || st.x >= 1.0);
     bool border_t = (wrap_t & 3u) == 1u && (st.y < 0.0 || st.y >= 1.0);
     return border_s || border_t ? unpack_color(units[unit].y) : sampled;
+}
+
+vec2 cube_coordinates(vec3 direction, out int face, out float major) {
+    vec3 a = abs(direction);
+    vec2 projected;
+    if (a.x > a.y && a.x > a.z) {
+        major = a.x;
+        if (direction.x > 0.0) {
+            face = 0;
+            projected = vec2(-direction.z, -direction.y);
+        } else {
+            face = 1;
+            projected = vec2(direction.z, -direction.y);
+        }
+    } else if (a.y > a.z) {
+        major = a.y;
+        if (direction.y > 0.0) {
+            face = 2;
+            projected = vec2(direction.x, direction.z);
+        } else {
+            face = 3;
+            projected = vec2(-direction.x, direction.z);
+        }
+    } else {
+        major = a.z;
+        if (direction.z > 0.0) {
+            face = 4;
+            projected = vec2(direction.x, -direction.y);
+        } else {
+            face = 5;
+            projected = vec2(direction.x, direction.y);
+        }
+    }
+    return projected / major * 0.5 + 0.5;
+}
+
+vec4 sample_cube_face(int face, vec2 st, float lod) {
+    uint config = units[0].x;
+    uint wrap_t = (config >> 8) & 7u;
+    uint wrap_s = (config >> 12) & 7u;
+    vec4 sampled;
+    if (face == 0) {
+        sampled = textureLod(texture0, st, lod);
+    } else if (face == 1) {
+        sampled = textureLod(cube_nx, st, lod);
+    } else if (face == 2) {
+        sampled = textureLod(cube_py, st, lod);
+    } else if (face == 3) {
+        sampled = textureLod(cube_ny, st, lod);
+    } else if (face == 4) {
+        sampled = textureLod(cube_pz, st, lod);
+    } else {
+        sampled = textureLod(cube_nz, st, lod);
+    }
+    bool border_s = (wrap_s & 3u) == 1u && (st.x < 0.0 || st.x >= 1.0);
+    bool border_t = (wrap_t & 3u) == 1u && (st.y < 0.0 || st.y >= 1.0);
+    return border_s || border_t ? unpack_color(units[0].y) : sampled;
+}
+
+vec4 sample_cube(vec3 direction) {
+    int face;
+    float major;
+    vec2 uv = cube_coordinates(direction, face, major);
+    precise vec2 st = vec2(uv.x, 1.0 - uv.y);
+    return sample_cube_face(face, st, texture_lod(0u, st));
+}
+
+uint shadow_reference(vec4 pixel) {
+    uvec4 bytes = uvec4(round(pixel * 255.0));
+    return (bytes.a << 16u) | (bytes.b << 8u) | bytes.g;
+}
+
+float compare_shadow(vec4 pixel, uint depth) {
+    return shadow_reference(pixel) <= depth ? 0.0 : pixel.r;
+}
+
+vec4 shadow_cube_fetch(int face, ivec2 coord) {
+    if (face == 0) {
+        return texelFetch(texture0, coord, 0);
+    } else if (face == 1) {
+        return texelFetch(cube_nx, coord, 0);
+    } else if (face == 2) {
+        return texelFetch(cube_py, coord, 0);
+    } else if (face == 3) {
+        return texelFetch(cube_ny, coord, 0);
+    } else if (face == 4) {
+        return texelFetch(cube_pz, coord, 0);
+    }
+    return texelFetch(cube_nz, coord, 0);
+}
+
+vec4 shadow_filter(vec2 uv, uint depth, int face, bool clamp_to_edge) {
+    ivec2 size = textureSize(texture0, 0);
+    vec2 coord = vec2(size) * vec2(uv.x, 1.0 - uv.y) - vec2(0.5);
+    vec2 floor_coord = floor(coord);
+    vec2 f = coord - floor_coord;
+    ivec2 i00 = ivec2(floor_coord);
+    ivec2 i10 = i00 + ivec2(1, 0);
+    ivec2 i01 = i00 + ivec2(0, 1);
+    ivec2 i11 = i00 + ivec2(1, 1);
+    if (clamp_to_edge) {
+        ivec2 cmax = size - ivec2(1);
+        i00 = clamp(i00, ivec2(0), cmax);
+        i10 = clamp(i10, ivec2(0), cmax);
+        i01 = clamp(i01, ivec2(0), cmax);
+        i11 = clamp(i11, ivec2(0), cmax);
+    }
+    vec4 p00;
+    vec4 p10;
+    vec4 p01;
+    vec4 p11;
+    if (face >= 0) {
+        p00 = shadow_cube_fetch(face, i00);
+        p10 = shadow_cube_fetch(face, i10);
+        p01 = shadow_cube_fetch(face, i01);
+        p11 = shadow_cube_fetch(face, i11);
+    } else {
+        p00 = any(lessThan(i00, ivec2(0))) || any(greaterThanEqual(i00, size)) ? vec4(1.0) : texelFetch(texture0, i00, 0);
+        p10 = any(lessThan(i10, ivec2(0))) || any(greaterThanEqual(i10, size)) ? vec4(1.0) : texelFetch(texture0, i10, 0);
+        p01 = any(lessThan(i01, ivec2(0))) || any(greaterThanEqual(i01, size)) ? vec4(1.0) : texelFetch(texture0, i01, 0);
+        p11 = any(lessThan(i11, ivec2(0))) || any(greaterThanEqual(i11, size)) ? vec4(1.0) : texelFetch(texture0, i11, 0);
+    }
+    vec4 s = vec4(
+        compare_shadow(p00, depth),
+        compare_shadow(p10, depth),
+        compare_shadow(p01, depth),
+        compare_shadow(p11, depth));
+    vec2 t = mix(s.xy, s.zw, f.yy);
+    return vec4(mix(t.x, t.y, f.x));
+}
+
+vec4 shadow_2d(vec2 uv, float w) {
+    uint config = units[0].z;
+    if ((config & 1u) == 0u) {
+        uv /= w;
+    }
+    uint bias = ((config >> 1u) & 0x7FFFFFu) << 1u;
+    uint depth = uint(max(0, int(min(abs(w), 1.0) * float(0xFFFFFFu)) - int(bias)));
+    return shadow_filter(uv, depth, -1, false);
+}
+
+vec4 shadow_cube(vec3 direction) {
+    int face;
+    float major;
+    vec2 uv = cube_coordinates(direction, face, major);
+    uint bias = ((units[0].z >> 1u) & 0x7FFFFFu) << 1u;
+    uint depth = uint(max(0, int(min(major, 1.0) * float(0xFFFFFFu)) - int(bias)));
+    return shadow_filter(uv, depth, face, true);
 }
 
 precise float lookup(uint table, uint entry, float delta) {
@@ -632,9 +805,17 @@ void main() {
     uint texture_config = DYNAMIC != 0u ? (misc.w & 0x2307u) | (TEXTURE_CONFIG & 0x400u) : TEXTURE_CONFIG;
     vec4 textures[4] = vec4[4](vec4(0.0, 0.0, 0.0, 1.0), vec4(0.0, 0.0, 0.0, 1.0), vec4(0.0, 0.0, 0.0, 1.0), vec4(0.0, 0.0, 0.0, 1.0));
     if ((texture_config & 1u) != 0u) {
-        // a projected texture (type 3 in bits 28 to 30 of the unit's config) divides its coords by set 0's w
-        bool projected = ((units[0].x >> 28) & 7u) == 3u;
-        textures[0] = sample_unit(0u, projected ? in_texcoords01.xy / in_view.w : in_texcoords01.xy);
+        uint texture_type = (units[0].x >> 28) & 7u;
+        if (texture_type == 1u) {
+            textures[0] = sample_cube(vec3(in_texcoords01.xy, in_view.w));
+        } else if (texture_type == 2u) {
+            textures[0] = shadow_2d(in_texcoords01.xy, in_view.w);
+        } else if (texture_type == 4u) {
+            textures[0] = shadow_cube(vec3(in_texcoords01.xy, in_view.w));
+        } else {
+            bool projected = texture_type == 3u;
+            textures[0] = sample_unit(0u, projected ? in_texcoords01.xy / in_view.w : in_texcoords01.xy);
+        }
     }
     if ((texture_config & 2u) != 0u) {
         textures[1] = sample_unit(1u, in_texcoords01.zw);

@@ -77,9 +77,9 @@ save interop, and docs:
 | Controllers | Upstream pads | Peanuts-like **Select+Start** hold and QuickButton timing; controller-backed UI navigation haptics with phone fallback; **unbuffered joystick** dispatch so sticks are not a frame late |
 | In-game pause | Rust GPU overlay menu | Android **PocketUi pause Settings sheet** (Orchard Mist cards, MenuFeel); Rust overlay kept for Linux / fallback; stick + D-pad nav; settings kept across Restart/Quit |
 | Performance HUD | Upstream overlay / second-display stats | One **Performance HUD** toggle: Peanuts-style dark **pill** (FPS, level bars, 1%L, temp, battery, clock) while playing |
-| GPU rendering | Android GLES host path | Uses OpenGL ES 3.1; bottom-screen transfers synchronize their source to prevent stale/duplicated output. Vulkan presentation and custom-driver loading are not wired into the app — see [GPU rendering](docs/gpu-backends.md) and [GLES transfer findings](docs/gles-screen-transfer-findings.md) |
+| GPU rendering | Android GLES host path | GLES remains the default; test APKs can include experimental Vulkan and custom-driver support in the in-game Java pause menu. Bottom-screen transfers synchronize their source to prevent stale/duplicated output — see [GPU rendering](docs/gpu-backends.md) and [GLES transfer findings](docs/gles-screen-transfer-findings.md) |
 | Advanced defaults | Per-game / profile only | **Global Advanced defaults** that each game inherits until overridden |
-| Zakuro GPU sources | Single Android-oriented GPU crate | Upstream **`zakuro-gpu-standard`** (Vulkan / OpenGL / JIT) is vendored separately; the app renderer uses `zakuro-gpu` + GLES |
+| Zakuro GPU sources | Single Android-oriented GPU crate | Normal Android APK uses `zakuro-gpu` + GLES; experimental Vulkan builds use vendored upstream **`zakuro-gpu-standard`** for the main Android surface |
 | Build UX | Upstream builder | Live cover progress (no flash), Building-only pin, **Builds** Now/History page, keep screen on while building, FGS opens Builds |
 | Title updates | — | **Stage matching update CIAs from the configured Originals folder** during builds and rebuilds; update code is recompiled, so applying an update requires a rebuild ([docs/title-updates.md](docs/title-updates.md)) |
 | DLC | — | **Stage and bake matching DLC CIAs from Originals**; expose DLC content metadata and RomFS at runtime. Ticket/license queries remain unsupported ([docs/title-updates.md](docs/title-updates.md)) |
@@ -431,6 +431,23 @@ cargo build --release -p pocket-native
 cargo test --workspace --features zakuro-gpu/gles
 ```
 
+### macOS (experimental, Apple Silicon)
+
+The macOS frontend uses Vulkan through MoltenVK. Install the Vulkan SDK for
+macOS, then build the app and the game's native library from a decrypted
+`.3ds` file:
+
+```bash
+cargo build --release -p pocket-native
+RECOMP_TARGET=aarch64-apple-darwin cargo run --release -p recomp3ds -- build /path/to/game.3ds
+cargo run --release -p pocket-native -- /path/to/game.3ds
+```
+
+The frontend is currently a basic windowed runner with keyboard input; it
+does not yet include the Android/Linux launcher, settings UI, or gamepad
+support. AOT game builds must be made on macOS for Apple Silicon. Linux and
+Android builds are unchanged.
+
 Android launcher unit tests (JDK-only, no emulator) live under
 `scripts/android/tests/` and run in CI via:
 
@@ -463,9 +480,11 @@ GitHub Actions builds an Android test APK on pushes and pull requests. Open
 the **Build Android test APK** run and download its `apricot-native-test-apk`
 artifact; you can also trigger the
 [workflow](.github/workflows/android-apk.yml) manually from the Actions tab.
-The test APK installs beside the release app. The LLVM compiler is cached
-across app commits; its expensive build is repeated only when the compiler
-version changes or the workflow's `cache-v1` key is deliberately bumped.
+The test APK installs beside the release app and includes the experimental
+Vulkan engine; choose it from the in-game Java pause menu. The LLVM compiler
+is cached across app commits; its expensive build is repeated only when the
+compiler version changes or the workflow's `cache-v1` key is deliberately
+bumped.
 
 With no panel, `ZAKURO_PANEL_SHOT=file.ppm` draws offscreen and saves
 what the panel would show (a `%` in the name saves every frame).
@@ -475,11 +494,17 @@ profile and the advanced settings a profile can set.
 
 ## Credits and license
 
-See [CREDITS.md](CREDITS.md). Apricot Native is under the MIT license,
-like Zakuro and Pocket Native, see [LICENSE](LICENSE). Logos may have
-extra terms at the end of [LICENSE](LICENSE). The menu font is under the SIL
-Open Font License, see [assets/fonts/OFL.txt](assets/fonts/OFL.txt).
-Every build also puts `LICENSE`, `CREDITS.md`, `OFL.txt` and
+See [CREDITS.md](CREDITS.md). Most Apricot Native code, including its
+Zakuro and Pocket Native base, is under the MIT license in [LICENSE](LICENSE).
+The PICA geometry-pipeline modes and geometry-shader output-bank behavior
+adapted from Azahar in `engine/gpu-standard` are under GPL-2.0-or-later; app
+builds that include this Vulkan renderer are distributed under
+GPL-2.0-or-later. The GPL text is in
+[COPYING.GPL-2.0](COPYING.GPL-2.0), and MIT notices continue to apply to the
+other code. Logos remain separately restricted at the end of [LICENSE](LICENSE).
+The menu font is under the SIL Open Font License, see
+[assets/fonts/OFL.txt](assets/fonts/OFL.txt). Every build also puts `LICENSE`,
+`COPYING.GPL-2.0`, `CREDITS.md`, `OFL.txt` and
 `THIRD_PARTY_LICENSES.txt` in `Apricot Native/apricot-native`.
 
 Apricot Native is not affiliated with or endorsed by Nintendo. Nintendo

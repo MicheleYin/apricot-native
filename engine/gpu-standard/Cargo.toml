@@ -2,7 +2,7 @@
 name = "zakuro-gpu-standard"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+license = "GPL-2.0-or-later"
 
 [features]
 default = ["jit"]

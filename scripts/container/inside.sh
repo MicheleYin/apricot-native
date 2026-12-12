@@ -116,7 +116,7 @@ if [ -z "${PN_GAME_ONLY:-}" ]; then
     aarch64-linux-gnu-strip -o "$pn/apricot-native" "$CARGO_TARGET_DIR/aarch64-unknown-linux-gnu/release/pocket-native"
     rm -rf "$pn/titles" && cp -r titles "$pn/titles"
     cp scripts/device/run.sh scripts/device/power.sh scripts/device/3ds.sh "$pn/"
-    cp LICENSE CREDITS.md assets/fonts/OFL.txt "$pn/"
+    cp LICENSE COPYING.GPL-2.0 CREDITS.md assets/fonts/OFL.txt "$pn/"
     python3 tools/third_party.py "$pn/THIRD_PARTY_LICENSES.txt" >/dev/null
     chmod +x "$pn/run.sh" "$pn/power.sh" "$pn/3ds.sh" "$pn/apricot-native"
 fi
