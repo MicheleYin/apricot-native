@@ -1591,9 +1591,11 @@ mod tests {
             emit,
             setemit(1, false),
             mov(0, 0x21),
+            mov(1, 1),
             emit,
             setemit(2, true),
             mov(0, 0x22),
+            mov(1, 1),
             emit,
             0x22 << 26,
         ];

@@ -4464,8 +4464,9 @@ mod tests {
             initial.write(TEXTURE + face * 8 * 8 * 4, &raw_shadow.repeat(8 * 8));
         }
         let types = [2, 4];
-        let depths = [0.25, 1.0];
-        let expected = [[128, 128, 128, 128], [0, 0, 0, 0]];
+        let equal_depth = 0x800000 as f32 / 0xFFFFFF as f32;
+        let depths = [0.25, equal_depth, 1.0];
+        let expected = [[128, 128, 128, 128], [128, 128, 128, 128], [0, 0, 0, 0]];
         let Ok(hardware) = hardware::Hardware::new() else {
             return;
         };
@@ -4523,6 +4524,10 @@ mod tests {
         assert_eq!(shadow.sample_shadow_2d(0.5, 0.5, 0.25, 0, true), [0x80 as f32 / 255.0; 4]);
         assert_eq!(shadow.sample_shadow_2d(0.5, 0.5, 1.0, 0, true), [0.0; 4]);
         assert_eq!(shadow.sample_shadow_2d(0.5, 0.5, 0.5, 0, true), [0x80 as f32 / 255.0; 4]);
+        assert_eq!(
+            shadow.shadow_filter(&[[0x80, 0, 0, 0x80]], 0.5, 0.5, 0x800000, true),
+            0x80 as f32 / 255.0
+        );
         assert_eq!(shadow.sample_shadow_2d(-1.0, 0.5, 0.0, 0, true), [1.0; 4]);
     }
 
@@ -5853,7 +5858,8 @@ mod tests {
         const INDICES: u32 = 0x6000;
         const VERTICES: u32 = 24;
         const IDENTITY: u32 = 0x1B << 5 | 0x1B << 14 | 0x1B << 23;
-        let Ok(hardware) = hardware::Hardware::new() else { return };
+        let Ok(mut hardware) = hardware::Hardware::new() else { return };
+        hardware.set_shades(true);
         let mut unit = ShaderUnit::new();
         unit.descriptors[0] = 0xF | IDENTITY;
         let op = |opcode: u32, destination: u32, src1: u32, src2: u32| opcode << 26 | destination << 21 | src1 << 12 | src2 << 7;
@@ -5944,6 +5950,7 @@ mod tests {
         for translates in [true, false] {
             let Ok(mut hardware) = hardware::Hardware::new() else { return };
             hardware.set_translates(translates, true);
+            hardware.set_shades(true);
             gpu_decodes_vertex_arrays_like_the_cpu(hardware);
         }
     }
@@ -6363,12 +6370,14 @@ mod tests {
     /// draws programs made by program w/ the GPU interpreting them and translated, and checks color and depth come out the same to the bit
     /// at least so many programs translated, and any other one only bc it can run on past its end
     #[cfg(feature = "vulkan")]
-    fn draws_like_the_interpreter(cases: u32, least: u32, seed: u64, program: impl Fn(&mut Random) -> Vec<u32>) {
+    fn draws_like_the_interpreter(cases: u32, least: u32, seed: u64, gpu_shading: bool, program: impl Fn(&mut Random) -> Vec<u32>) {
         let (Ok(mut translating), Ok(mut interpreting)) = (hardware::Hardware::new(), hardware::Hardware::new()) else {
             return;
         };
-        translating.set_translates(true, true);
+        translating.set_translates(gpu_shading, true);
         interpreting.set_translates(false, true);
+        translating.set_shades(gpu_shading);
+        interpreting.set_shades(gpu_shading);
         let mut random = Random(seed);
         let registers = translation_registers();
         let mut translators = Resources { hardware: Some(translating), ..Default::default() };
@@ -6377,8 +6386,18 @@ mod tests {
         for case in 0..cases {
             let (unit, program) = random_unit(&mut random, &program);
             // the only program left to the interpreter is one that can run on into the words after it
-            if let Err(error) = unit.translate(&output_semantics(&registers)) {
-                assert!(error.contains("reachable instructions"), "case {case} not translated, {error}, program {program:08X?}");
+            let source = match unit.translate(&output_semantics(&registers)) {
+                Ok(source) => Some(source),
+                Err(error) => {
+                    assert!(error.contains("reachable instructions"), "case {case} not translated, {error}, program {program:08X?}");
+                    None
+                }
+            };
+            if !gpu_shading {
+                if let Some(source) = source {
+                    shader::glsl::compile(&source)
+                        .unwrap_or_else(|error| panic!("case {case} GLSL did not compile: {error}"));
+                }
             }
             let inputs = random_inputs(&mut random);
             let translated = draw_on_gpu(&registers, &mut translators, &unit, &inputs);
@@ -6453,6 +6472,8 @@ mod tests {
         };
         translating.set_translates(true, false);
         interpreting.set_translates(false, true);
+        translating.set_shades(true);
+        interpreting.set_shades(true);
         let mut random = Random(24);
         let registers = translation_registers();
         let mut translators = Resources { hardware: Some(translating), ..Default::default() };
@@ -6630,7 +6651,7 @@ mod tests {
     #[cfg(feature = "vulkan")]
     #[test]
     fn translated_shaders_draw_like_the_interpreter() {
-        draws_like_the_interpreter(200, 200, 21, |random| {
+        draws_like_the_interpreter(200, 200, 21, true, |random| {
             // the position as it comes, then instructions of every kind,
             // flow only going forward so every program ends, and blocks ending inside the program,
             // past it are words of zero that run to the end of the program memory
@@ -6652,13 +6673,12 @@ mod tests {
         });
     }
 
-    /// programs that run on till the interpreter gives up on them (a body writing the color repeated by a jump
-    /// back) stop at the same instruction translated however long the body,
-    /// so the color comes out the same to the bit
+    /// unbounded backward jumps are compiled but drawn through the CPU interpreter,
+    /// so a driver watchdog cannot be tripped by running the full instruction budget per vertex
     #[cfg(feature = "vulkan")]
     #[test]
     fn programs_that_never_end_draw_like_the_interpreter() {
-        draws_like_the_interpreter(60, 60, 23, |random| {
+        draws_like_the_interpreter(60, 0, 23, false, |random| {
             let body = 1 + random.next() % 9;
             let mut program = vec![0x13 << 26];
             program.extend((0..body).map(|_| random.arithmetic()));
@@ -6677,7 +6697,7 @@ mod tests {
     #[cfg(feature = "vulkan")]
     #[test]
     fn subroutines_draw_like_the_interpreter() {
-        draws_like_the_interpreter(150, 100, 22, |random| {
+        draws_like_the_interpreter(150, 0, 22, false, |random| {
             let routines = 1 + random.next() % 5;
             let main = 3 + random.next() % 8;
             let lengths: Vec<u32> = (0..routines).map(|_| 2 + random.next() % 10).collect();

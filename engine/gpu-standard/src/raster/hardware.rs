@@ -2200,7 +2200,7 @@ impl Hardware {
             }
 
             // the fragment stages', then the program, whatever else it reads and the vertex shader's inputs
-            let bindings: Vec<_> = (0..8)
+            let bindings: Vec<_> = (0..BINDINGS as u32)
                 .map(|binding| {
                     vk::DescriptorSetLayoutBinding::default()
                         .binding(binding)
@@ -4379,6 +4379,11 @@ impl Hardware {
     pub(super) fn set_translates(&mut self, translates: bool, waits: bool) {
         self.translates = translates;
         self.waits = waits;
+    }
+
+    #[cfg(test)]
+    pub(super) fn set_shades(&mut self, shades: bool) {
+        self.shades = shades;
     }
 
     /// how much of the heap kept arrays take
@@ -7877,10 +7882,28 @@ fn renders_on(instance: &ash::Instance, device: vk::PhysicalDevice) -> bool {
                 .unwrap_or_default(),
         )
     };
-    let push = extensions
+    let has_push_descriptors = extensions
         .iter()
         .any(|e| e.extension_name_as_c_str() == Ok(ash::khr::push_descriptor::NAME));
-    properties.api_version >= vk::API_VERSION_1_3
+    let push = if has_push_descriptors {
+        let mut supported = vk::PhysicalDevicePushDescriptorPropertiesKHR::default();
+        let mut properties2 = vk::PhysicalDeviceProperties2::default().push_next(&mut supported);
+        // safe bc the extension is present and the physical device belongs to this instance
+        unsafe { instance.get_physical_device_properties2(device, &mut properties2) };
+        supported.max_push_descriptors >= BINDINGS as u32
+    } else {
+        false
+    };
+    if properties.api_version < vk::API_VERSION_1_3 {
+        return false;
+    }
+    let mut features13 = vk::PhysicalDeviceVulkan13Features::default();
+    let mut features2 = vk::PhysicalDeviceFeatures2::default().push_next(&mut features13);
+    // safe bc this is a query on a GPU of the instance
+    unsafe { instance.get_physical_device_features2(device, &mut features2) };
+    features13.dynamic_rendering == vk::TRUE
+        && features13.synchronization2 == vk::TRUE
+        && features13.pipeline_creation_cache_control == vk::TRUE
         && features.depth_clamp == vk::TRUE
         && depth_format(instance, device).is_some()
         && push

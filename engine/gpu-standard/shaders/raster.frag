@@ -248,7 +248,7 @@ uint shadow_reference(vec4 pixel) {
 }
 
 float compare_shadow(vec4 pixel, uint depth) {
-    return shadow_reference(pixel) <= depth ? 0.0 : pixel.r;
+    return shadow_reference(pixel) < depth ? 0.0 : pixel.r;
 }
 
 vec4 shadow_cube_fetch(int face, ivec2 coord) {
