@@ -431,22 +431,48 @@ cargo build --release -p pocket-native
 cargo test --workspace --features zakuro-gpu/gles
 ```
 
-### macOS (experimental, Apple Silicon)
+### macOS / iOS (experimental, Apple Silicon)
 
-The macOS frontend uses Vulkan through MoltenVK. Install the Vulkan SDK for
-macOS, then build the app and the game's native library from a decrypted
-`.3ds` file:
+A SwiftUI launcher that mirrors the Android Peanuts-style UI lives under
+[`apple/`](apple/) (shared macOS + iOS target, Orchard Mist tokens). Open
+`apple/ApricotNative.xcodeproj` or regenerate with `xcodegen` from
+`apple/project.yml`.
+
+**macOS launcher (phases 1–6):** SwiftUI library / builds / settings / game
+areas; Play spawns the Rust MoltenVK host in a separate window (same idea as
+Android’s `VulkanGame` activity). Build the host and recompiler:
+
+```bash
+# Vulkan SDK required for the host
+bash apple/scripts/bundle_host.sh
+bash apple/scripts/bundle_recomp.sh
+# or: cargo build --release -p pocket-native -p recomp3ds
+# optional: APRICOT_HOST / APRICOT_RECOMP overrides
+```
+
+In the app, set **packs** (and optionally **originals**) under Settings ›
+Library & storage, then Rescan. The library lists settled
+`$packs/<titleId>/game.3ds` folders (Ready when `title.so` / `title.dylib`
+is present) and loose dumps under originals as Build needed. **Build** runs
+`recomp3ds` with `RECOMP_TARGET=aarch64-apple-darwin` and adopts
+`title.dylib` into the pack. Device settings persist to
+`~/Library/Application Support/Apricot Native/config/settings.toml` and are
+applied on Play (`POCKET_NATIVE_CONFIG`). Game › Saves supports Apricot ZIP
+export/import. Host: Esc/P or Select+Start pauses; gilrs gamepads + IJKL
+circle pad; performance HUD in the window title when enabled.
+
+CLI still works:
 
 ```bash
 cargo build --release -p pocket-native
 RECOMP_TARGET=aarch64-apple-darwin cargo run --release -p recomp3ds -- build /path/to/game.3ds
 cargo run --release -p pocket-native -- /path/to/game.3ds
+# or a settled pack folder:
+cargo run --release -p pocket-native -- /path/to/packs/<titleId>
 ```
 
-The frontend is currently a basic windowed runner with keyboard input; it
-does not yet include the Android/Linux launcher, settings UI, or gamepad
-support. AOT game builds must be made on macOS for Apple Silicon. Linux and
-Android builds are unchanged.
+AOT game builds must be made on macOS for Apple Silicon. Linux and Android
+builds are unchanged.
 
 Android launcher unit tests (JDK-only, no emulator) live under
 `scripts/android/tests/` and run in CI via:

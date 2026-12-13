@@ -1,0 +1,401 @@
+{
+  "$schema": "./kit.schema.json",
+  "version": 1,
+  "name": "Apricot Native UI Kit",
+  "note": "Source of truth for launcher chrome shared by Android PocketUi and Apple SwiftUI. Edit this file, then run: python3 tools/regen_ui_kit.py",
+  "spacing": {
+    "s1": 4,
+    "s2": 8,
+    "s3": 12,
+    "s4": 16,
+    "s5": 20,
+    "s6": 24,
+    "s8": 32,
+    "gap": 12,
+    "sectionGap": 24,
+    "controlMin": 48,
+    "toolbarMin": 56,
+    "cardPad": 18,
+    "listCardPad": 6,
+    "pageSideNarrow": 16,
+    "pageSide": 20
+  },
+  "type": {
+    "title": { "size": 24, "weight": "semibold" },
+    "heading": { "size": 18, "weight": "semibold" },
+    "body": { "size": 15, "weight": "regular" },
+    "small": { "size": 13, "weight": "regular" },
+    "caption": { "size": 11, "weight": "medium" },
+    "button": { "size": 15, "weight": "semibold" },
+    "section": { "size": 12, "weight": "semibold" }
+  },
+  "radius": {
+    "card": 20,
+    "list": 20,
+    "control": 14,
+    "action": 16,
+    "tile": 16,
+    "chip": 999
+  },
+  "colors": {
+    "classic": {
+      "light": {
+        "bg": "EEF2F0",
+        "card": "F7F9F8",
+        "stroke": "D5DDD8",
+        "tint": "FFE0D0",
+        "primary": "FF6B35",
+        "primaryDeep": "E04E1C",
+        "onPrimary": "1A100C",
+        "text": "14110F",
+        "muted": "5C6B63",
+        "accent": "E04E1C",
+        "leaf": "2F6B4F",
+        "onLeaf": "EEF2F0",
+        "danger": "B83A12",
+        "dangerTint": "FDE3D8",
+        "warnTint": "FFE8D6"
+      },
+      "dark": {
+        "bg": "121614",
+        "card": "1C221F",
+        "stroke": "2A332E",
+        "tint": "3A2A22",
+        "primary": "FF6B35",
+        "primaryDeep": "E04E1C",
+        "onPrimary": "1A100C",
+        "text": "F5F1EA",
+        "muted": "A89A8C",
+        "accent": "FF6B35",
+        "leaf": "7FC79A",
+        "onLeaf": "10241A",
+        "danger": "FF9670",
+        "dangerTint": "3D2016",
+        "warnTint": "3F2A18"
+      }
+    }
+  },
+  "buttonKinds": [
+    {
+      "id": "primary",
+      "java": "PRIMARY",
+      "fill": "primary",
+      "ink": "onPrimary"
+    },
+    {
+      "id": "tonal",
+      "java": "TONAL",
+      "fill": "tint",
+      "ink": "text"
+    },
+    {
+      "id": "soft",
+      "java": "SOFT",
+      "fill": "card",
+      "ink": "text"
+    },
+    {
+      "id": "danger",
+      "java": "DANGER",
+      "fill": "danger",
+      "ink": "onPrimary"
+    },
+    {
+      "id": "quiet",
+      "java": "QUIET",
+      "fill": "clear",
+      "ink": "text"
+    }
+  ],
+  "components": [
+    {
+      "id": "page",
+      "java": "page",
+      "swift": "ANPage",
+      "role": "screen root column with page padding"
+    },
+    {
+      "id": "card",
+      "java": "card",
+      "swift": "ANCard",
+      "role": "surface card with stroke and cardPad"
+    },
+    {
+      "id": "listCard",
+      "java": "listCard",
+      "swift": "ANCard",
+      "role": "card wrapping setting rows; listCardPad"
+    },
+    {
+      "id": "button",
+      "java": "button",
+      "swift": "ANButton",
+      "role": "full-width action; Kind maps to buttonKinds"
+    },
+    {
+      "id": "chip",
+      "java": "chip",
+      "swift": "ANChip",
+      "role": "pill filter / tab chip"
+    },
+    {
+      "id": "section",
+      "java": "section",
+      "swift": "ANSectionLabel",
+      "role": "uppercase section label"
+    },
+    {
+      "id": "settingRow",
+      "java": "setting row (SettingsPage)",
+      "swift": "ANSettingRow",
+      "role": "icon + title + subtitle + value + chevron"
+    },
+    {
+      "id": "header",
+      "java": "header",
+      "swift": "navigationTitle / toolbar",
+      "role": "back + title + trailing"
+    },
+    {
+      "id": "searchField",
+      "java": "searchField",
+      "swift": "TextField in bordered control",
+      "role": "search entry"
+    },
+    {
+      "id": "toolbarIcon",
+      "java": "icon button",
+      "swift": "ANToolbarIcon",
+      "role": "40pt bordered toolbar control"
+    },
+    {
+      "id": "emptyState",
+      "java": "empty card (LibraryPage)",
+      "swift": "ANEmptyState",
+      "role": "title + message + optional primary CTA"
+    },
+    {
+      "id": "coverCell",
+      "java": "cover tile (LibraryPage)",
+      "swift": "CoverCell",
+      "role": "game cover with status badge"
+    },
+    {
+      "id": "divider",
+      "java": "divider",
+      "swift": "Divider",
+      "role": "hairline inside list cards"
+    }
+  ],
+  "libraryFilters": [
+    { "id": "all", "label": "All", "index": 0 },
+    { "id": "ready", "label": "Ready", "index": 1 },
+    { "id": "buildNeeded", "label": "Build needed", "index": 2 }
+  ],
+  "homeViews": [
+    { "id": "grid", "label": "Grid", "icon": "library", "sf": "square.grid.2x2" },
+    { "id": "row", "label": "Row", "icon": "screen-landscape", "sf": "rectangle.split.3x1" },
+    { "id": "compact", "label": "Compact", "icon": "list", "sf": "list.bullet" },
+    { "id": "carousel", "label": "Carousel", "icon": "display", "sf": "rectangle.on.rectangle.angled" },
+    { "id": "covers", "label": "Covers", "icon": "picture", "sf": "photo" }
+  ],
+  "buildsTabs": [
+    { "id": "now", "label": "Now", "index": 0 },
+    { "id": "history", "label": "History", "index": 1 }
+  ],
+  "settingsSections": [
+    {
+      "id": "library",
+      "title": "Library & storage",
+      "summary": "Manage your library, folders, and storage.",
+      "icon": "library",
+      "sf": "books.vertical"
+    },
+    {
+      "id": "display",
+      "title": "Screen & display",
+      "summary": "Orientation, aspect, resolution, and secondary display.",
+      "icon": "display",
+      "sf": "rectangle.split.2x1"
+    },
+    {
+      "id": "performance",
+      "title": "Performance",
+      "summary": "Frame rate, power, and graphics backend.",
+      "icon": "gauge",
+      "sf": "gauge.with.dots.needle.67percent"
+    },
+    {
+      "id": "advanced",
+      "title": "Advanced",
+      "summary": "Experimental GPU and host toggles.",
+      "icon": "settings",
+      "sf": "gearshape.2"
+    },
+    {
+      "id": "controls",
+      "title": "Controls",
+      "summary": "Input, sticks, and controller mapping.",
+      "icon": "controller",
+      "sf": "gamecontroller"
+    },
+    {
+      "id": "amiibo",
+      "title": "NFC & Amiibo",
+      "summary": "Choose whether games can use Amiibo tags.",
+      "icon": "game",
+      "sf": "wave.3.right"
+    },
+    {
+      "id": "system",
+      "title": "3DS system",
+      "summary": "Language, region, console name, and keys.",
+      "icon": "console",
+      "sf": "desktopcomputer"
+    },
+    {
+      "id": "app",
+      "title": "App",
+      "summary": "Theme, home view, haptics, and updates.",
+      "icon": "settings",
+      "sf": "app.badge"
+    },
+    {
+      "id": "help",
+      "title": "Help",
+      "summary": "Shortcuts, readiness, and diagnostics.",
+      "icon": "info",
+      "sf": "questionmark.circle"
+    },
+    {
+      "id": "about",
+      "title": "About",
+      "summary": "Versions and credits.",
+      "icon": "apricot",
+      "sf": "info.circle"
+    }
+  ],
+  "gameAreas": [
+    {
+      "id": "graphics",
+      "title": "Graphics",
+      "line": "How the game is drawn and how fast it runs.",
+      "icon": "picture",
+      "sf": "photo",
+      "quiet": false
+    },
+    {
+      "id": "profile-options",
+      "title": "Game options",
+      "line": "The game's profile and per-game overrides.",
+      "icon": "game",
+      "sf": "gamecontroller",
+      "quiet": false
+    },
+    {
+      "id": "controls",
+      "title": "Controls",
+      "line": "Touch controls and game input options.",
+      "icon": "controller",
+      "sf": "circle.grid.cross",
+      "quiet": false
+    },
+    {
+      "id": "amiibo",
+      "title": "NFC & Amiibo",
+      "line": "Amiibo support and per-game NFC access.",
+      "icon": "game",
+      "sf": "wave.3.right",
+      "quiet": false
+    },
+    {
+      "id": "saves",
+      "title": "Saves",
+      "line": "Back up, import, restore, or clear this game's save.",
+      "icon": "saves",
+      "sf": "externaldrive",
+      "quiet": false
+    },
+    {
+      "id": "build",
+      "title": "Build",
+      "line": "Build, update, inspect, or clear the compiled pack.",
+      "icon": "build",
+      "sf": "hammer",
+      "quiet": false
+    },
+    {
+      "id": "files",
+      "title": "Files",
+      "line": "Game, pack, save, and build folders and file actions.",
+      "icon": "storage",
+      "sf": "folder",
+      "quiet": false
+    },
+    {
+      "id": "help",
+      "title": "Help",
+      "line": "Logs, diagnostics, and game details.",
+      "icon": "info",
+      "sf": "info.circle",
+      "quiet": false
+    },
+    {
+      "id": "advanced",
+      "title": "Advanced",
+      "line": "Per-game overrides for testing and troubleshooting.",
+      "icon": "settings",
+      "sf": "gearshape.2",
+      "quiet": true
+    }
+  ],
+  "chrome": {
+    "appName": "Apricot Native",
+    "settingsTitle": "Settings",
+    "buildsTitle": "Builds",
+    "librarySearchHint": "Search library",
+    "settingsSearchHint": "Search settings",
+    "play": "Play",
+    "build": "Build",
+    "building": "Building…",
+    "saves": "Saves",
+    "files": "Files",
+    "openBuilds": "Open Builds",
+    "areas": "Areas",
+    "running": "Running",
+    "upNext": "Up next",
+    "choosePacksFolder": "Choose packs folder",
+    "setupLibraryTitle": "Set up your library",
+    "setupLibraryBody": "Choose a packs folder for settled titles, or an originals folder for dumps to Build.",
+    "noMatchesTitle": "No matches",
+    "noMatchesBody": "Try another search or filter."
+  },
+  "icons": [
+    { "id": "library", "android": "library", "sf": "books.vertical" },
+    { "id": "display", "android": "display", "sf": "rectangle.split.2x1" },
+    { "id": "gauge", "android": "gauge", "sf": "gauge.with.dots.needle.67percent" },
+    { "id": "settings", "android": "settings", "sf": "gearshape" },
+    { "id": "controller", "android": "controller", "sf": "gamecontroller" },
+    { "id": "console", "android": "console", "sf": "desktopcomputer" },
+    { "id": "info", "android": "info", "sf": "info.circle" },
+    { "id": "apricot", "android": "apricot", "sf": "leaf.fill" },
+    { "id": "build", "android": "build", "sf": "hammer" },
+    { "id": "saves", "android": "saves", "sf": "externaldrive" },
+    { "id": "storage", "android": "storage", "sf": "folder" },
+    { "id": "picture", "android": "picture", "sf": "photo" },
+    { "id": "game", "android": "game", "sf": "gamecontroller" },
+    { "id": "search", "android": "search", "sf": "magnifyingglass" },
+    { "id": "trash", "android": "trash", "sf": "trash" },
+    { "id": "folder", "android": "folder", "sf": "folder" },
+    { "id": "play", "android": "play", "sf": "play.fill" },
+    { "id": "back", "android": "undo", "sf": "chevron.left" }
+  ],
+  "breakpoints": {
+    "settingsWideDp": 600,
+    "settingsSidebarDp": 196,
+    "homePhoneDockSmallestWidthDp": 600,
+    "homeSplitMinWidthDp": 840,
+    "homeSplitMinHeightDp": 560,
+    "narrowPageSideDp": 360
+  }
+}

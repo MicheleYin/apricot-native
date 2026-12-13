@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+use gilrs::{Axis, Button, Gilrs};
 use winit::application::ApplicationHandler;
 use winit::dpi::PhysicalSize;
 use winit::event::{ElementState, WindowEvent};
@@ -17,6 +18,8 @@ use zakuro_gpu_standard::backend::vulkan::VulkanPresenter;
 use zakuro_gpu_standard::{
     Overlay, PresentError, Presenter, ScreenFilter, ScreenImage, ScreenLayout,
 };
+
+use serde::Deserialize;
 
 const AUDIO_RATE: f64 = 32_768.0;
 const FRAME_TIME: Duration = Duration::from_nanos(16_666_667);
@@ -174,6 +177,13 @@ mod tests {
         assert!(frame_period(Some("-1")).is_err());
         assert!(frame_period(Some("NaN")).is_err());
     }
+
+    #[test]
+    fn resolve_play_args_requires_a_rom_or_pack() {
+        assert!(resolve_play_args(&[]).is_err());
+        assert!(resolve_play_args(&["--save".into()]).is_err());
+        assert!(resolve_play_args(&["--unknown".into(), "x.3ds".into()]).is_err());
+    }
 }
 
 struct AudioOutput {
@@ -320,14 +330,72 @@ fn key_button(key: KeyCode) -> Option<PadState> {
     })
 }
 
+fn key_circle(key: KeyCode) -> Option<(f32, f32)> {
+    // IJKL as circle pad (arrows stay as D-pad).
+    Some(match key {
+        KeyCode::KeyI => (0.0, 1.0),
+        KeyCode::KeyK => (0.0, -1.0),
+        KeyCode::KeyJ => (-1.0, 0.0),
+        KeyCode::KeyL => (1.0, 0.0),
+        _ => return None,
+    })
+}
+
+fn apply_gamepad(
+    gilrs: &Gilrs,
+    buttons: &mut PadState,
+    circle: &mut (f32, f32),
+    c_stick: &mut (f32, f32),
+) {
+    for (_id, gamepad) in gilrs.gamepads() {
+        let mut map = |button: Button, bit: PadState| {
+            if gamepad.is_pressed(button) {
+                buttons.insert(bit);
+            }
+        };
+        map(Button::South, PadState::B);
+        map(Button::East, PadState::A);
+        map(Button::West, PadState::Y);
+        map(Button::North, PadState::X);
+        map(Button::LeftTrigger, PadState::L);
+        map(Button::RightTrigger, PadState::R);
+        map(Button::LeftTrigger2, PadState::ZL);
+        map(Button::RightTrigger2, PadState::ZR);
+        map(Button::Select, PadState::SELECT);
+        map(Button::Start, PadState::START);
+        map(Button::DPadUp, PadState::UP);
+        map(Button::DPadDown, PadState::DOWN);
+        map(Button::DPadLeft, PadState::LEFT);
+        map(Button::DPadRight, PadState::RIGHT);
+
+        let dead = 0.2_f32;
+        let axis = |a: Axis| gamepad.axis_data(a).map(|v| v.value()).unwrap_or(0.0);
+        let lx = axis(Axis::LeftStickX);
+        let ly = axis(Axis::LeftStickY);
+        if lx.abs() > dead || ly.abs() > dead {
+            *circle = (lx, ly);
+        }
+        let rx = axis(Axis::RightStickX);
+        let ry = axis(Axis::RightStickY);
+        if rx.abs() > dead || ry.abs() > dead {
+            *c_stick = (rx, ry);
+        }
+        break;
+    }
+}
+
 #[derive(Default)]
 struct MacWindow {
     window: Option<Window>,
     presenter: Option<VulkanPresenter>,
     buttons: PadState,
+    circle_keys: (f32, f32),
     running: bool,
+    paused: bool,
+    pause_chord_held: bool,
     force_present: bool,
     error: Option<String>,
+    show_hud: bool,
 }
 
 impl ApplicationHandler for MacWindow {
@@ -385,13 +453,51 @@ impl ApplicationHandler for MacWindow {
             WindowEvent::KeyboardInput { event, .. } => {
                 if let PhysicalKey::Code(key) = event.physical_key {
                     if key == KeyCode::Escape && event.state == ElementState::Pressed {
-                        self.running = false;
-                        event_loop.exit();
+                        // Esc toggles pause; close the window to quit.
+                        self.paused = !self.paused;
+                        self.force_present = true;
+                        if let Some(window) = &self.window {
+                            window.set_title(if self.paused {
+                                "Apricot Native — Paused (Esc to resume)"
+                            } else {
+                                "Apricot Native"
+                            });
+                        }
+                    } else if key == KeyCode::KeyP && event.state == ElementState::Pressed {
+                        // P also toggles pause (handy when Esc is remapped).
+                        self.paused = !self.paused;
+                        self.force_present = true;
+                        if let Some(window) = &self.window {
+                            window.set_title(if self.paused {
+                                "Apricot Native — Paused (Esc/P to resume)"
+                            } else {
+                                "Apricot Native"
+                            });
+                        }
                     } else if let Some(button) = key_button(key) {
                         match event.state {
                             ElementState::Pressed => self.buttons.insert(button),
                             ElementState::Released => self.buttons.remove(button),
                         };
+                    } else if let Some((x, y)) = key_circle(key) {
+                        match event.state {
+                            ElementState::Pressed => {
+                                if x != 0.0 {
+                                    self.circle_keys.0 = x;
+                                }
+                                if y != 0.0 {
+                                    self.circle_keys.1 = y;
+                                }
+                            }
+                            ElementState::Released => {
+                                if x != 0.0 && self.circle_keys.0 == x {
+                                    self.circle_keys.0 = 0.0;
+                                }
+                                if y != 0.0 && self.circle_keys.1 == y {
+                                    self.circle_keys.1 = 0.0;
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -400,7 +506,7 @@ impl ApplicationHandler for MacWindow {
     }
 }
 
-fn data_dir() -> PathBuf {
+fn default_data_dir() -> PathBuf {
     std::env::var_os("ZAKURO_DATA")
         .map(PathBuf::from)
         .or_else(|| {
@@ -408,6 +514,106 @@ fn data_dir() -> PathBuf {
                 .map(|home| PathBuf::from(home).join("Library/Application Support/Apricot Native"))
         })
         .unwrap_or_else(|| PathBuf::from("."))
+}
+
+/// Resolve a ROM path the way the Android launcher hands packs to Game:
+/// either a `game.3ds` file, or a settled pack folder that contains one.
+/// Optional `--save <dir>` overrides the Zakuro data directory.
+fn resolve_play_args(args: &[String]) -> Result<(PathBuf, PathBuf), Box<dyn Error>> {
+    let mut rom_arg: Option<&str> = None;
+    let mut save_arg: Option<&str> = None;
+    let mut index = 0;
+    while index < args.len() {
+        match args[index].as_str() {
+            "--save" => {
+                index += 1;
+                save_arg = args.get(index).map(String::as_str);
+                if save_arg.is_none() {
+                    return Err("usage: apricot-native [--save <dir>] <game.3ds|pack-folder>".into());
+                }
+            }
+            flag if flag.starts_with('-') => {
+                return Err(format!("unknown option: {flag}").into());
+            }
+            value => {
+                if rom_arg.is_some() {
+                    return Err("usage: apricot-native [--save <dir>] <game.3ds|pack-folder>".into());
+                }
+                rom_arg = Some(value);
+            }
+        }
+        index += 1;
+    }
+    let Some(rom_arg) = rom_arg else {
+        return Err("usage: apricot-native [--save <dir>] <game.3ds|pack-folder>".into());
+    };
+    let path = PathBuf::from(rom_arg);
+    let (rom, pack_data) = if path.is_dir() {
+        let rom = path.join("game.3ds");
+        if !rom.is_file() {
+            return Err(format!("pack folder has no game.3ds: {}", path.display()).into());
+        }
+        (rom, Some(path.join("data")))
+    } else if path.is_file() {
+        (path, None)
+    } else {
+        return Err(format!("game not found: {rom_arg}").into());
+    };
+    let data = save_arg
+        .map(PathBuf::from)
+        .or(pack_data)
+        .unwrap_or_else(default_data_dir);
+    Ok((rom, data))
+}
+
+
+#[derive(Debug, Deserialize)]
+#[serde(default)]
+struct DeviceSettings {
+    resolution: f32,
+    frame_cap: u32,
+    smooth: bool,
+    show_fps: bool,
+    show_performance: bool,
+}
+
+impl Default for DeviceSettings {
+    fn default() -> Self {
+        Self {
+            resolution: 2.0,
+            frame_cap: 60,
+            smooth: true,
+            show_fps: false,
+            show_performance: false,
+        }
+    }
+}
+
+fn config_dir() -> PathBuf {
+    if let Some(dir) = std::env::var_os("POCKET_NATIVE_CONFIG") {
+        return PathBuf::from(dir);
+    }
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")));
+    base.unwrap_or_else(|| PathBuf::from(".")).join("apricot-native")
+}
+
+fn load_device_settings() -> DeviceSettings {
+    let path = config_dir().join("settings.toml");
+    match std::fs::read_to_string(&path) {
+        Ok(text) => match toml::from_str(&text) {
+            Ok(settings) => {
+                log::info!("loaded device settings from {}", path.display());
+                settings
+            }
+            Err(error) => {
+                log::warn!("{} is not readable, {error}, using defaults", path.display());
+                DeviceSettings::default()
+            }
+        },
+        Err(_) => DeviceSettings::default(),
+    }
 }
 
 pub fn run(args: Vec<String>) {
@@ -419,20 +625,40 @@ pub fn run(args: Vec<String>) {
 
 fn run_inner(args: Vec<String>) -> Result<(), Box<dyn Error>> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
-    let Some(rom) = args.first() else {
-        return Err("usage: apricot-native <game.3ds>".into());
-    };
-    let data = data_dir();
+    let (rom, data) = resolve_play_args(&args)?;
     std::fs::create_dir_all(&data)?;
+    log::info!("playing {} (data {})", rom.display(), data.display());
+
+    let device_settings = load_device_settings();
+    log::info!(
+        "device settings (resolution {}, frame_cap {}, smooth {}, hud {})",
+        device_settings.resolution,
+        device_settings.frame_cap,
+        device_settings.smooth,
+        device_settings.show_performance || device_settings.show_fps
+    );
 
     let mut event_loop = EventLoop::new()?;
-    let mut app = MacWindow::default();
+    let mut app = MacWindow {
+        show_hud: device_settings.show_fps || device_settings.show_performance,
+        ..MacWindow::default()
+    };
     event_loop.pump_app_events(Some(Duration::ZERO), &mut app);
     if let Some(error) = app.error.take() {
         return Err(error.into());
     }
     if app.presenter.is_none() {
         return Err("the macOS window was not initialized".into());
+    }
+    if let Some(presenter) = &mut app.presenter {
+        presenter.set_scaling(
+            if device_settings.smooth {
+                ScreenFilter::Smooth
+            } else {
+                ScreenFilter::Pixels
+            },
+            false,
+        );
     }
 
     let gpu_device = app.presenter.as_ref().and_then(VulkanPresenter::shared_device);
@@ -443,10 +669,17 @@ fn run_inner(args: Vec<String>) -> Result<(), Box<dyn Error>> {
         find_recompiled: true,
         ..zakuro_core::Config::default()
     };
-    config.resolution = 1.0;
-    let mut system = zakuro_core::loader::load(rom, config)?;
+    config.resolution = device_settings.resolution.clamp(1.0, 4.0);
+    let mut system = zakuro_core::loader::load(&rom, config)?;
     let (audio, audio_output) = audio_stream()?;
     let _audio = audio;
+    let mut gilrs = match Gilrs::new() {
+        Ok(gilrs) => Some(gilrs),
+        Err(error) => {
+            log::warn!("gamepad support unavailable: {error}");
+            None
+        }
+    };
     let perf_duration = match std::env::var("ZAKURO_PERF_SECONDS") {
         Ok(seconds) => Some(Duration::from_secs(seconds.parse()?)),
         Err(std::env::VarError::NotPresent) => None,
@@ -456,16 +689,29 @@ fn run_inner(args: Vec<String>) -> Result<(), Box<dyn Error>> {
         Ok(cap) => frame_period(Some(&cap)).map_err(|error| {
             std::io::Error::new(std::io::ErrorKind::InvalidInput, error)
         })?,
-        Err(std::env::VarError::NotPresent) => frame_period(None).expect("default frame period"),
+        Err(std::env::VarError::NotPresent) => {
+            let cap = device_settings.frame_cap;
+            if cap == 0 {
+                frame_period(Some("0")).expect("uncapped")
+            } else {
+                frame_period(Some(&cap.to_string())).unwrap_or_else(|_| {
+                    frame_period(None).expect("default frame period")
+                })
+            }
+        }
         Err(error) => return Err(error.into()),
     };
     if fps_cap.is_none() {
         log::info!("frame pacing disabled; ZAKURO_FPS_CAP=0 runs as fast as the renderer allows");
     }
+    let show_hud = app.show_hud || std::env::var_os("ZAKURO_PERF").is_some();
     let run_started = Instant::now();
     let mut next_frame = Instant::now();
     let mut next_event_poll = Instant::now();
-    let mut perf = std::env::var_os("ZAKURO_PERF").map(|_| PerfWindow::new(Instant::now()));
+    let mut perf = (show_hud || std::env::var_os("ZAKURO_PERF").is_some())
+        .then(|| PerfWindow::new(Instant::now()));
+    let mut hud_frames = 0usize;
+    let mut hud_started = Instant::now();
 
     while app.running {
         let frame_started = Instant::now();
@@ -484,21 +730,55 @@ fn run_inner(args: Vec<String>) -> Result<(), Box<dyn Error>> {
             break;
         }
 
-        system.services.hid.input.buttons = app.buttons;
-        let emulation_started = Instant::now();
-        match system.run_frame() {
-            zakuro_core::FrameOutcome::Completed => {}
-            zakuro_core::FrameOutcome::Exited => break,
-            zakuro_core::FrameOutcome::Faulted => {
-                return Err("the game stopped after a CPU fault; see the log for details".into());
+        let mut buttons = app.buttons;
+        let mut circle = app.circle_keys;
+        let mut c_stick = (0.0_f32, 0.0_f32);
+        if let Some(gilrs) = &mut gilrs {
+            while let Some(_event) = gilrs.next_event() {}
+            apply_gamepad(gilrs, &mut buttons, &mut circle, &mut c_stick);
+        }
+        // Select+Start toggles pause (edge-triggered).
+        let chord = buttons.contains(PadState::SELECT) && buttons.contains(PadState::START);
+        if chord && !app.pause_chord_held {
+            app.paused = !app.paused;
+            app.force_present = true;
+            if let Some(window) = &app.window {
+                window.set_title(if app.paused {
+                    "Apricot Native — Paused (Esc/P to resume)"
+                } else {
+                    "Apricot Native"
+                });
             }
         }
-        let emulation_time = emulation_started.elapsed();
-        if let Ok(mut output) = audio_output.lock() {
-            output.queue(&system.take_audio());
+        app.pause_chord_held = chord;
+
+        let emulation_time;
+        if app.paused {
+            emulation_time = Duration::ZERO;
+            if let Ok(mut output) = audio_output.lock() {
+                output.queue(&[]);
+            }
+        } else {
+            system.services.hid.input.buttons = buttons;
+            system.services.hid.input.circle_x = circle.0;
+            system.services.hid.input.circle_y = circle.1;
+            system.services.hid.input.c_stick_x = c_stick.0;
+            system.services.hid.input.c_stick_y = c_stick.1;
+            let emulation_started = Instant::now();
+            match system.run_frame() {
+                zakuro_core::FrameOutcome::Completed => {}
+                zakuro_core::FrameOutcome::Exited => break,
+                zakuro_core::FrameOutcome::Faulted => {
+                    return Err("the game stopped after a CPU fault; see the log for details".into());
+                }
+            }
+            emulation_time = emulation_started.elapsed();
+            if let Ok(mut output) = audio_output.lock() {
+                output.queue(&system.take_audio());
+            }
         }
 
-        let should_present = system.direct_panel_changed() || app.force_present;
+        let should_present = app.paused || system.direct_panel_changed() || app.force_present;
         let (mut direct_gpu, mut readback_time, mut readback_bytes, mut present_time) =
             (false, Duration::ZERO, 0, Duration::ZERO);
         if should_present {
@@ -550,6 +830,18 @@ fn run_inner(args: Vec<String>) -> Result<(), Box<dyn Error>> {
                 Err(PresentError::OutOfDate) => {}
                 Err(error) => return Err(format!("Vulkan presentation failed: {error}").into()),
             }
+        }
+
+        if !app.paused {
+            hud_frames += 1;
+        }
+        if show_hud && !app.paused && hud_started.elapsed() >= Duration::from_secs(1) {
+            let fps = hud_frames as f64 / hud_started.elapsed().as_secs_f64();
+            if let Some(window) = &app.window {
+                window.set_title(&format!("Apricot Native — {fps:.0} fps"));
+            }
+            hud_frames = 0;
+            hud_started = Instant::now();
         }
 
         if let Some(perf) = &mut perf {

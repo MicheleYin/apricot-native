@@ -1,9 +1,10 @@
 //! App-wide UI copy: Settings blurbs, library/storage chrome, pause actions,
 //! and in-game overlay strings.
 //!
-//! Edit text **here only**, then regenerate the Java mirror:
+//! Edit text **here only**, then regenerate the Java + Swift mirrors:
 //! `python3 tools/regen_copy.py`
-//! (`copy::java_matches_catalog` fails if the mirror drifts).
+//! (`copy::java_matches_catalog` fails if the Java mirror drifts).
+//! Swift lands in `apple/ApricotNative/Generated/CopyCatalog.swift`.
 //!
 //! Key style: dotted namespaces (`library.rescan`, `overlay.saving`). Setting
 //! row ids stay bare (`frame_cap`, `right_stick`) so pause snapshots and

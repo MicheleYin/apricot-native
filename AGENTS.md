@@ -46,6 +46,10 @@ Versions shown in Settings › About come from `BuildInfo.java` /
 | Peanuts UI parity work | [`docs/peanuts-ui-parity.md`](docs/peanuts-ui-parity.md) |
 | Claimed Peanuts 0.1.10 plans (resume) | [`docs/peanuts-parity/`](docs/peanuts-parity/README.md) |
 | Orchard Mist brand tokens | [`design/apricot-native/README.md`](design/apricot-native/README.md) |
+| Shared UI kit (Java + Swift) | [`shared/ui/kit.json`](shared/ui/kit.json) → `python3 tools/regen_ui_kit.py` |
+| Shared Settings rows | [`shared/ui/settings.json`](shared/ui/settings.json) → `python3 tools/regen_settings_catalog.py` |
+| Shared UI copy | [`frontend/src/copy.rs`](frontend/src/copy.rs) → `python3 tools/regen_copy.py` |
+| macOS / iOS SwiftUI launcher | [`apple/`](apple/) — `xcodegen` + `apple/scripts/bundle_host.sh` / `bundle_recomp.sh` |
 | Credits / fork wording | [`CREDITS.md`](CREDITS.md) |
 
 ## Android identifiers

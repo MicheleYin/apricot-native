@@ -47,31 +47,32 @@ import android.widget.TextView;
 final class PocketUi {
     enum Kind { PRIMARY, TONAL, SOFT, DANGER, QUIET }
 
-    static final int SPACE_1 = 4;
-    static final int SPACE_2 = 8;
-    static final int SPACE_3 = 12;
-    static final int SPACE_4 = 16;
-    static final int SPACE_5 = 20;
-    static final int SPACE_6 = 24;
-    static final int SPACE_8 = 32;
-    static final int GAP = SPACE_3;
-    static final int SECTION_GAP = SPACE_6;
+    /** Spacing / type / radii from {@code shared/ui/kit.json} via {@link UiKit}. */
+    static final int SPACE_1 = UiKit.SPACE_1;
+    static final int SPACE_2 = UiKit.SPACE_2;
+    static final int SPACE_3 = UiKit.SPACE_3;
+    static final int SPACE_4 = UiKit.SPACE_4;
+    static final int SPACE_5 = UiKit.SPACE_5;
+    static final int SPACE_6 = UiKit.SPACE_6;
+    static final int SPACE_8 = UiKit.SPACE_8;
+    static final int GAP = UiKit.GAP;
+    static final int SECTION_GAP = UiKit.SECTION_GAP;
 
-    static final float TEXT_TITLE = 24f;
-    static final float TEXT_HEADING = 18f;
-    static final float TEXT_BODY = 15f;
-    static final float TEXT_SMALL = 13f;
-    static final float TEXT_CAPTION = 11f;
-    static final float TEXT_BUTTON = 15f;
-    static final float TEXT_SECTION = 12f;
+    static final float TEXT_TITLE = UiKit.TEXT_TITLE;
+    static final float TEXT_HEADING = UiKit.TEXT_HEADING;
+    static final float TEXT_BODY = UiKit.TEXT_BODY;
+    static final float TEXT_SMALL = UiKit.TEXT_SMALL;
+    static final float TEXT_CAPTION = UiKit.TEXT_CAPTION;
+    static final float TEXT_BUTTON = UiKit.TEXT_BUTTON;
+    static final float TEXT_SECTION = UiKit.TEXT_SECTION;
 
-    static final int CONTROL_MIN = 48;
-    static final int RADIUS_CARD = 20;
-    static final int RADIUS_LIST = 20;
-    static final int RADIUS_CONTROL = 14;
-    static final int RADIUS_ACTION = 16;
-    static final int RADIUS_CHIP = 999;
-    static final int RADIUS_TILE = 16;
+    static final int CONTROL_MIN = UiKit.CONTROL_MIN;
+    static final int RADIUS_CARD = UiKit.RADIUS_CARD;
+    static final int RADIUS_LIST = UiKit.RADIUS_LIST;
+    static final int RADIUS_CONTROL = UiKit.RADIUS_CONTROL;
+    static final int RADIUS_ACTION = UiKit.RADIUS_ACTION;
+    static final int RADIUS_CHIP = UiKit.RADIUS_CHIP;
+    static final int RADIUS_TILE = UiKit.RADIUS_TILE;
 
     // Classic Orchard Mist fallbacks (theme attrs via Themes.colour / col).
 

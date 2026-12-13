@@ -1,0 +1,546 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		009C60BF5B7FD4B3D807DD96 /* UiKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 261B82F2CAFF46144344ABFA /* UiKit.swift */; };
+		0D633715473C6807B4E4518E /* FolderBookmarks.swift in Sources */ = {isa = PBXBuildFile; fileRef = E69229E703F0AFF4CC4CBF77 /* FolderBookmarks.swift */; };
+		0EA34753746BBF0DBD012ECA /* SettingsCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C6420F45685610B3B5A5BF0 /* SettingsCatalog.swift */; };
+		0EEA725D7FE2F3EB33125376 /* ApricotNativeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2FC75B2E60C459ECDE82634 /* ApricotNativeApp.swift */; };
+		10AAACA2AFFF8F34335712B7 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 517AA46ABCDBAF5098C9EBB6 /* RootView.swift */; };
+		1DDE5FB86543076894145751 /* OrchardMist.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DB4D084E9A7503B34C97D6A /* OrchardMist.swift */; };
+		25099DDF9D05221BED877BCD /* HomeViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDE2B461BF6110FFBD7788FE /* HomeViews.swift */; };
+		29734E5CB4E1E12145058D2A /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26C7E10B96EE6FE14419CFC3 /* Models.swift */; };
+		2D13CF6C5D1E54CC543CF78C /* SaveService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92D23F402272681B50180B4B /* SaveService.swift */; };
+		3F99BF9351BC10702779ECC5 /* PlayBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44C1ABFC70D0266395AE4B3E /* PlayBridge.swift */; };
+		684ADFAABAC027A8B92FF380 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A0409C5054C263F73BD515AF /* Assets.xcassets */; };
+		72D768FB0570FD32D667069F /* HomeShelfView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA5A71A1DB602A84097D5D72 /* HomeShelfView.swift */; };
+		7EFD4F8763699CD2F6C1B8AA /* PlayHostLocator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92BC2F9CAED9FA12FE401EDB /* PlayHostLocator.swift */; };
+		821FF5BA5A2EED63B2B796B5 /* ANComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59796F00D7735C5EEFE5D7F0 /* ANComponents.swift */; };
+		888C592AA7AAE9AD74926C1A /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7996A118A44B0EE853C8B022 /* SettingsView.swift */; };
+		8D7DCD15C4B140D7F3F5FC9D /* LibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6D7DC8E0470C8E41980668E /* LibraryView.swift */; };
+		982CBD5516E2EADB164566C5 /* BuildHostLocator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18E7894D7BB08D26E15F1CA6 /* BuildHostLocator.swift */; };
+		A3118C3CE253DE0A6AB5ED79 /* GameDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F02BEEC8D8A5EA37E9285F12 /* GameDetailView.swift */; };
+		A776E5573DA2CB265E3447BA /* GameAreaDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F825E29FA2F7A194F6ADF2BE /* GameAreaDetailView.swift */; };
+		AAA1CA60169072B43977446A /* LauncherStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C094F49557588E1185D35D65 /* LauncherStore.swift */; };
+		BA7EF2A8CA7F0067BC7DEA88 /* Host in Resources */ = {isa = PBXBuildFile; fileRef = 67D4058738874C37220FD645 /* Host */; };
+		C50BADE7011749551889C609 /* BuildsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F37CA6D3C01ECE5E4677B962 /* BuildsView.swift */; };
+		C5CE6E9591FC1B46AC5ED99C /* AppNavigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB2ADB20F4872F9125F94EB6 /* AppNavigation.swift */; };
+		D0FBD0AC5F54F1ED3B62A7E6 /* CoverCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61C56536243AD552020B75FE /* CoverCell.swift */; };
+		D4F5F0FFD21E9765E674D8F4 /* SettingsCatalogData.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB254FA7BE7C34C800D6AC94 /* SettingsCatalogData.swift */; };
+		DA3086A427B5E12C3D344250 /* CopyCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 466330380A3395443F5A3244 /* CopyCatalog.swift */; };
+		EAEC771F59FF051DFED92479 /* BuildRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 451AC511F06782331924EF07 /* BuildRunner.swift */; };
+		ECADB425B2AC79EEA1504A90 /* SettingsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01C42A347315E0CB3E72F59C /* SettingsStore.swift */; };
+		FABD37987852B793F1A018BC /* LibraryScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C787A5756CBF59427B5A3D5 /* LibraryScanner.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		01C42A347315E0CB3E72F59C /* SettingsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsStore.swift; sourceTree = "<group>"; };
+		18E7894D7BB08D26E15F1CA6 /* BuildHostLocator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildHostLocator.swift; sourceTree = "<group>"; };
+		261B82F2CAFF46144344ABFA /* UiKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UiKit.swift; sourceTree = "<group>"; };
+		26C7E10B96EE6FE14419CFC3 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		2C6420F45685610B3B5A5BF0 /* SettingsCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsCatalog.swift; sourceTree = "<group>"; };
+		3DB4D084E9A7503B34C97D6A /* OrchardMist.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrchardMist.swift; sourceTree = "<group>"; };
+		44C1ABFC70D0266395AE4B3E /* PlayBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayBridge.swift; sourceTree = "<group>"; };
+		451AC511F06782331924EF07 /* BuildRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildRunner.swift; sourceTree = "<group>"; };
+		466330380A3395443F5A3244 /* CopyCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CopyCatalog.swift; sourceTree = "<group>"; };
+		4C787A5756CBF59427B5A3D5 /* LibraryScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryScanner.swift; sourceTree = "<group>"; };
+		517AA46ABCDBAF5098C9EBB6 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		59796F00D7735C5EEFE5D7F0 /* ANComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ANComponents.swift; sourceTree = "<group>"; };
+		61C56536243AD552020B75FE /* CoverCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoverCell.swift; sourceTree = "<group>"; };
+		67D4058738874C37220FD645 /* Host */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Host; path = ApricotNative/Resources/Host; sourceTree = SOURCE_ROOT; };
+		7996A118A44B0EE853C8B022 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		7A8789DAE4AA4E30CAD4FE61 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		92BC2F9CAED9FA12FE401EDB /* PlayHostLocator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayHostLocator.swift; sourceTree = "<group>"; };
+		92D23F402272681B50180B4B /* SaveService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaveService.swift; sourceTree = "<group>"; };
+		A0409C5054C263F73BD515AF /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		B2FC75B2E60C459ECDE82634 /* ApricotNativeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApricotNativeApp.swift; sourceTree = "<group>"; };
+		BB2ADB20F4872F9125F94EB6 /* AppNavigation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppNavigation.swift; sourceTree = "<group>"; };
+		C094F49557588E1185D35D65 /* LauncherStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LauncherStore.swift; sourceTree = "<group>"; };
+		D1FE0B228CDA44CB164B73F7 /* ApricotNative.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = ApricotNative.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		D6D7DC8E0470C8E41980668E /* LibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryView.swift; sourceTree = "<group>"; };
+		DA5A71A1DB602A84097D5D72 /* HomeShelfView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeShelfView.swift; sourceTree = "<group>"; };
+		E69229E703F0AFF4CC4CBF77 /* FolderBookmarks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderBookmarks.swift; sourceTree = "<group>"; };
+		F02BEEC8D8A5EA37E9285F12 /* GameDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameDetailView.swift; sourceTree = "<group>"; };
+		F37CA6D3C01ECE5E4677B962 /* BuildsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildsView.swift; sourceTree = "<group>"; };
+		F825E29FA2F7A194F6ADF2BE /* GameAreaDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameAreaDetailView.swift; sourceTree = "<group>"; };
+		FB254FA7BE7C34C800D6AC94 /* SettingsCatalogData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsCatalogData.swift; sourceTree = "<group>"; };
+		FDE2B461BF6110FFBD7788FE /* HomeViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeViews.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		3B009DE19C38305A63326C45 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				A0409C5054C263F73BD515AF /* Assets.xcassets */,
+				67D4058738874C37220FD645 /* Host */,
+				7A8789DAE4AA4E30CAD4FE61 /* Info.plist */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		402A2CB4B048E6DF56AB6C56 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				BB2ADB20F4872F9125F94EB6 /* AppNavigation.swift */,
+				B2FC75B2E60C459ECDE82634 /* ApricotNativeApp.swift */,
+				517AA46ABCDBAF5098C9EBB6 /* RootView.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		55154FAC3BF66F57141C3681 /* Features */ = {
+			isa = PBXGroup;
+			children = (
+				A003C3526693D1B48BA92B83 /* Builds */,
+				C826C98066871E0B0F4942BF /* Game */,
+				B3C2622D5A4DA307029127F7 /* Library */,
+				F4E8030A2BDBD05260FE0195 /* Settings */,
+			);
+			path = Features;
+			sourceTree = "<group>";
+		};
+		58868BE2C07684D47AB667EF /* Components */ = {
+			isa = PBXGroup;
+			children = (
+				59796F00D7735C5EEFE5D7F0 /* ANComponents.swift */,
+			);
+			path = Components;
+			sourceTree = "<group>";
+		};
+		6EC7B4DCE9A1DFD70C37F9DD /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				D1FE0B228CDA44CB164B73F7 /* ApricotNative.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		749BD9D932F340479922A6F3 /* Services */ = {
+			isa = PBXGroup;
+			children = (
+				18E7894D7BB08D26E15F1CA6 /* BuildHostLocator.swift */,
+				451AC511F06782331924EF07 /* BuildRunner.swift */,
+				E69229E703F0AFF4CC4CBF77 /* FolderBookmarks.swift */,
+				FDE2B461BF6110FFBD7788FE /* HomeViews.swift */,
+				C094F49557588E1185D35D65 /* LauncherStore.swift */,
+				4C787A5756CBF59427B5A3D5 /* LibraryScanner.swift */,
+				44C1ABFC70D0266395AE4B3E /* PlayBridge.swift */,
+				92BC2F9CAED9FA12FE401EDB /* PlayHostLocator.swift */,
+				92D23F402272681B50180B4B /* SaveService.swift */,
+				01C42A347315E0CB3E72F59C /* SettingsStore.swift */,
+			);
+			path = Services;
+			sourceTree = "<group>";
+		};
+		8960D88D1E3B7300FA4385EA /* ApricotNative */ = {
+			isa = PBXGroup;
+			children = (
+				402A2CB4B048E6DF56AB6C56 /* App */,
+				DFA47663ABF3C86BD07CF4C9 /* Design */,
+				55154FAC3BF66F57141C3681 /* Features */,
+				C548AD917F6706B56A43BAAC /* Generated */,
+				DA3CEA548D82D283DAADC153 /* Models */,
+				3B009DE19C38305A63326C45 /* Resources */,
+				749BD9D932F340479922A6F3 /* Services */,
+			);
+			path = ApricotNative;
+			sourceTree = "<group>";
+		};
+		A003C3526693D1B48BA92B83 /* Builds */ = {
+			isa = PBXGroup;
+			children = (
+				F37CA6D3C01ECE5E4677B962 /* BuildsView.swift */,
+			);
+			path = Builds;
+			sourceTree = "<group>";
+		};
+		B3C2622D5A4DA307029127F7 /* Library */ = {
+			isa = PBXGroup;
+			children = (
+				61C56536243AD552020B75FE /* CoverCell.swift */,
+				DA5A71A1DB602A84097D5D72 /* HomeShelfView.swift */,
+				D6D7DC8E0470C8E41980668E /* LibraryView.swift */,
+			);
+			path = Library;
+			sourceTree = "<group>";
+		};
+		C548AD917F6706B56A43BAAC /* Generated */ = {
+			isa = PBXGroup;
+			children = (
+				466330380A3395443F5A3244 /* CopyCatalog.swift */,
+				FB254FA7BE7C34C800D6AC94 /* SettingsCatalogData.swift */,
+				261B82F2CAFF46144344ABFA /* UiKit.swift */,
+			);
+			path = Generated;
+			sourceTree = "<group>";
+		};
+		C826C98066871E0B0F4942BF /* Game */ = {
+			isa = PBXGroup;
+			children = (
+				F825E29FA2F7A194F6ADF2BE /* GameAreaDetailView.swift */,
+				F02BEEC8D8A5EA37E9285F12 /* GameDetailView.swift */,
+			);
+			path = Game;
+			sourceTree = "<group>";
+		};
+		DA3CEA548D82D283DAADC153 /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				26C7E10B96EE6FE14419CFC3 /* Models.swift */,
+				2C6420F45685610B3B5A5BF0 /* SettingsCatalog.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		DFA47663ABF3C86BD07CF4C9 /* Design */ = {
+			isa = PBXGroup;
+			children = (
+				58868BE2C07684D47AB667EF /* Components */,
+				3DB4D084E9A7503B34C97D6A /* OrchardMist.swift */,
+			);
+			path = Design;
+			sourceTree = "<group>";
+		};
+		EAFDC68881B1F91EC3F92A6B = {
+			isa = PBXGroup;
+			children = (
+				8960D88D1E3B7300FA4385EA /* ApricotNative */,
+				6EC7B4DCE9A1DFD70C37F9DD /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		F4E8030A2BDBD05260FE0195 /* Settings */ = {
+			isa = PBXGroup;
+			children = (
+				7996A118A44B0EE853C8B022 /* SettingsView.swift */,
+			);
+			path = Settings;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		7B7A471EF1F5A845D24E853B /* ApricotNative */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 50EFE9720ACCA5976779DFE8 /* Build configuration list for PBXNativeTarget "ApricotNative" */;
+			buildPhases = (
+				1D6935673AAF161F2959ADE7 /* Sources */,
+				2F13A427357C9EE22ECB5F70 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = ApricotNative;
+			packageProductDependencies = (
+			);
+			productName = ApricotNative;
+			productReference = D1FE0B228CDA44CB164B73F7 /* ApricotNative.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		F8CC8D1766E636D94BF8C193 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					7B7A471EF1F5A845D24E853B = {
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 2145F9BEF2E03C74C44DFA9B /* Build configuration list for PBXProject "ApricotNative" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = EAFDC68881B1F91EC3F92A6B;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 6EC7B4DCE9A1DFD70C37F9DD /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				7B7A471EF1F5A845D24E853B /* ApricotNative */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		2F13A427357C9EE22ECB5F70 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				684ADFAABAC027A8B92FF380 /* Assets.xcassets in Resources */,
+				BA7EF2A8CA7F0067BC7DEA88 /* Host in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		1D6935673AAF161F2959ADE7 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				821FF5BA5A2EED63B2B796B5 /* ANComponents.swift in Sources */,
+				C5CE6E9591FC1B46AC5ED99C /* AppNavigation.swift in Sources */,
+				0EEA725D7FE2F3EB33125376 /* ApricotNativeApp.swift in Sources */,
+				982CBD5516E2EADB164566C5 /* BuildHostLocator.swift in Sources */,
+				EAEC771F59FF051DFED92479 /* BuildRunner.swift in Sources */,
+				C50BADE7011749551889C609 /* BuildsView.swift in Sources */,
+				DA3086A427B5E12C3D344250 /* CopyCatalog.swift in Sources */,
+				D0FBD0AC5F54F1ED3B62A7E6 /* CoverCell.swift in Sources */,
+				0D633715473C6807B4E4518E /* FolderBookmarks.swift in Sources */,
+				A776E5573DA2CB265E3447BA /* GameAreaDetailView.swift in Sources */,
+				A3118C3CE253DE0A6AB5ED79 /* GameDetailView.swift in Sources */,
+				72D768FB0570FD32D667069F /* HomeShelfView.swift in Sources */,
+				25099DDF9D05221BED877BCD /* HomeViews.swift in Sources */,
+				AAA1CA60169072B43977446A /* LauncherStore.swift in Sources */,
+				FABD37987852B793F1A018BC /* LibraryScanner.swift in Sources */,
+				8D7DCD15C4B140D7F3F5FC9D /* LibraryView.swift in Sources */,
+				29734E5CB4E1E12145058D2A /* Models.swift in Sources */,
+				1DDE5FB86543076894145751 /* OrchardMist.swift in Sources */,
+				3F99BF9351BC10702779ECC5 /* PlayBridge.swift in Sources */,
+				7EFD4F8763699CD2F6C1B8AA /* PlayHostLocator.swift in Sources */,
+				10AAACA2AFFF8F34335712B7 /* RootView.swift in Sources */,
+				2D13CF6C5D1E54CC543CF78C /* SaveService.swift in Sources */,
+				0EA34753746BBF0DBD012ECA /* SettingsCatalog.swift in Sources */,
+				D4F5F0FFD21E9765E674D8F4 /* SettingsCatalogData.swift in Sources */,
+				ECADB425B2AC79EEA1504A90 /* SettingsStore.swift in Sources */,
+				888C592AA7AAE9AD74926C1A /* SettingsView.swift in Sources */,
+				009C60BF5B7FD4B3D807DD96 /* UiKit.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		0A72DB306AD90BE765C81D97 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Apricot Native";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.games";
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.8.19;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.micheleyin.apricotnative;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.10;
+			};
+			name = Debug;
+		};
+		3DEC3992F92B20E45987A0FB /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				INFOPLIST_FILE = ApricotNative/Resources/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_NAME = "Apricot Native";
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		8A3FF0372867C28B77082FF0 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Apricot Native";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.games";
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.8.19;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.micheleyin.apricotnative;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.10;
+			};
+			name = Release;
+		};
+		DA99613296FFDC676D5B0E9C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGNING_ALLOWED = YES;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				INFOPLIST_FILE = ApricotNative/Resources/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_NAME = "Apricot Native";
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		2145F9BEF2E03C74C44DFA9B /* Build configuration list for PBXProject "ApricotNative" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0A72DB306AD90BE765C81D97 /* Debug */,
+				8A3FF0372867C28B77082FF0 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		50EFE9720ACCA5976779DFE8 /* Build configuration list for PBXNativeTarget "ApricotNative" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				3DEC3992F92B20E45987A0FB /* Debug */,
+				DA99613296FFDC676D5B0E9C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = F8CC8D1766E636D94BF8C193 /* Project object */;
+}

@@ -5,8 +5,8 @@ package com.micheleyin.apricotnative;
  * check thresholds without the Android SDK.
  */
 final class SettingsShell {
-    static final int WIDE_DP = 600;
-    static final int SIDEBAR_DP = 196;
+    static final int WIDE_DP = UiKit.SETTINGS_WIDE_DP;
+    static final int SIDEBAR_DP = UiKit.SETTINGS_SIDEBAR_DP;
 
     enum Mode {
         /** Tablet: section tiles, then a section page; Back returns to tiles. */

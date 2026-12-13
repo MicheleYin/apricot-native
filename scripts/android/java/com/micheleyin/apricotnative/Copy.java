@@ -149,7 +149,7 @@ final class Copy {
   "about.ui": "UI inspiration: Peanuts Native — settings hub, game sheets, Free up space, and related launcher patterns. Apricot's Orchard Mist chrome adapts that feel.",
   "about.font": "M PLUS Rounded 1c (SIL Open Font License). System font replacement for games from citra_system_archives / Azahar (Montserrat + GNU Unifont).",
   "about.crates": "About seventy crates.io dependencies (mostly MIT/Apache-2.0). AAC via Symphonia (MPL-2.0). Release builds ship THIRD_PARTY_LICENSES.txt.",
-  "about.credits": "People and projects are listed in CREDITS.md in the Apricot Native repository and beside each build.",
+  "about.credits": "People and project licenses are listed in CREDITS.md beside each build. Vulkan app builds include Azahar-derived PICA geometry and shader behavior under GPL-2.0-or-later.",
   "advanced.reset.on": "Clear the global advanced block so every game without its own override uses built-in (and title-profile) defaults again.",
   "advanced.reset.off": "No global advanced override is set. Built-in defaults already apply unless a game overrides them.",
   "pause.resume": "Back to the game",
@@ -330,7 +330,7 @@ final class Copy {
         map.put("about.ui", "UI inspiration: Peanuts Native — settings hub, game sheets, Free up space, and related launcher patterns. Apricot's Orchard Mist chrome adapts that feel.");
         map.put("about.font", "M PLUS Rounded 1c (SIL Open Font License). System font replacement for games from citra_system_archives / Azahar (Montserrat + GNU Unifont).");
         map.put("about.crates", "About seventy crates.io dependencies (mostly MIT/Apache-2.0). AAC via Symphonia (MPL-2.0). Release builds ship THIRD_PARTY_LICENSES.txt.");
-        map.put("about.credits", "People and projects are listed in CREDITS.md in the Apricot Native repository and beside each build.");
+        map.put("about.credits", "People and project licenses are listed in CREDITS.md beside each build. Vulkan app builds include Azahar-derived PICA geometry and shader behavior under GPL-2.0-or-later.");
         map.put("advanced.reset.on", "Clear the global advanced block so every game without its own override uses built-in (and title-profile) defaults again.");
         map.put("advanced.reset.off", "No global advanced override is set. Built-in defaults already apply unless a game overrides them.");
         map.put("pause.resume", "Back to the game");

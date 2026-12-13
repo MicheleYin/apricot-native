@@ -1,0 +1,68 @@
+name: ApricotNative
+options:
+  bundleIdPrefix: com.micheleyin
+  deploymentTarget:
+    iOS: "17.0"
+    macOS: "14.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+settings:
+  base:
+    SWIFT_VERSION: "5.10"
+    MARKETING_VERSION: "0.8.19"
+    CURRENT_PROJECT_VERSION: "1"
+    PRODUCT_BUNDLE_IDENTIFIER: com.micheleyin.apricotnative
+    GENERATE_INFOPLIST_FILE: YES
+    INFOPLIST_KEY_CFBundleDisplayName: Apricot Native
+    INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.games
+    INFOPLIST_KEY_UILaunchScreen_Generation: YES
+    INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+    INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+    CODE_SIGN_STYLE: Automatic
+targets:
+  ApricotNative:
+    type: application
+    supportedDestinations: [iOS, macOS]
+    sources:
+      - path: ApricotNative
+        excludes:
+          - "**/.DS_Store"
+          - "Resources/Host/**"
+      - path: ApricotNative/Resources/Host
+        type: folder
+        buildPhase: resources
+        optional: true
+    settings:
+      base:
+        PRODUCT_NAME: Apricot Native
+        TARGETED_DEVICE_FAMILY: "1,2"
+        MACOSX_DEPLOYMENT_TARGET: "14.0"
+        IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+        ENABLE_HARDENED_RUNTIME: YES
+        COMBINE_HIDPI_IMAGES: YES
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGNING_ALLOWED: "NO"
+      configs:
+        Debug:
+          CODE_SIGNING_ALLOWED: "NO"
+        Release:
+          CODE_SIGNING_ALLOWED: "YES"
+    info:
+      path: ApricotNative/Resources/Info.plist
+      properties:
+        CFBundleDisplayName: Apricot Native
+        LSApplicationCategoryType: public.app-category.games
+        UILaunchScreen: {}
+schemes:
+  ApricotNative:
+    build:
+      targets:
+        ApricotNative: all
+    run:
+      config: Debug
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release

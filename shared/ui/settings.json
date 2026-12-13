@@ -1,0 +1,1733 @@
+{
+  "version": 1,
+  "note": "Device Settings rows shared by Android PageModels and Apple SettingsCatalog. Edit this file, then: python3 tools/regen_settings_catalog.py",
+  "advancedKeys": [
+    "skip_bottom",
+    "skip_right_eye",
+    "frame_skip",
+    "shown_only",
+    "fast",
+    "quick_checks",
+    "half_precision",
+    "plain_math",
+    "tile_copies",
+    "gpu_clears",
+    "gpu_arrays",
+    "trust_meshes",
+    "trust_textures",
+    "small_cache",
+    "cull",
+    "gpu_drawing",
+    "gpu_vertices",
+    "gpu_transfers",
+    "gpu_texture_copies",
+    "in_place",
+    "past_drawing",
+    "etc1",
+    "etc1a4",
+    "generic_shaders",
+    "generic_lighting",
+    "draw_ranges",
+    "gpu_thread",
+    "realtime_gpu",
+    "recompiled",
+    "exact_events",
+    "prewarm",
+    "read_ahead",
+    "background_shaders",
+    "stand_ins",
+    "separable_shaders",
+    "new3ds",
+    "third_core",
+    "second_core"
+  ],
+  "advancedLabels": {
+    "skip_bottom": "Bottom screen skipping",
+    "skip_right_eye": "Skip the right eye",
+    "frame_skip": "Frame skip",
+    "shown_only": "Draw only shown frames",
+    "fast": "Speed hacks",
+    "quick_checks": "Quick surface checks",
+    "half_precision": "Half-precision color",
+    "plain_math": "Fast vertex math",
+    "tile_copies": "Depth tiles on the GPU",
+    "gpu_clears": "Clears on the GPU",
+    "gpu_arrays": "Vertex arrays on the GPU",
+    "trust_meshes": "Trust cached meshes",
+    "trust_textures": "Trust cached textures",
+    "small_cache": "Small texture cache",
+    "cull": "Hide scenery out of view",
+    "gpu_drawing": "GPU renderer",
+    "gpu_vertices": "GPU vertex shading",
+    "gpu_transfers": "GPU display transfers",
+    "gpu_texture_copies": "GPU drawn texture copies",
+    "in_place": "Drawn textures in place",
+    "past_drawing": "Textures past a drawing",
+    "etc1": "Compressed textures",
+    "etc1a4": "Compressed alpha textures",
+    "generic_shaders": "Generic shaders",
+    "generic_lighting": "Generic lighting",
+    "draw_ranges": "Vertex ranges",
+    "gpu_thread": "GPU thread",
+    "realtime_gpu": "Real-time GPU",
+    "recompiled": "Recompiled CPU",
+    "exact_events": "Exact event timing",
+    "prewarm": "Shader prewarm",
+    "read_ahead": "ROM read-ahead",
+    "background_shaders": "Background shader compiling",
+    "stand_ins": "Shader stand-ins",
+    "separable_shaders": "Separable shaders",
+    "new3ds": "New 3DS mode",
+    "third_core": "New 3DS third core",
+    "second_core": "3DS second core"
+  },
+  "popupPlaces": [
+    "Top center",
+    "Top left",
+    "Top right",
+    "Bottom left",
+    "Bottom center",
+    "Bottom right"
+  ],
+  "popupTimes": [
+    "2 seconds",
+    "3 seconds",
+    "5 seconds",
+    "8 seconds"
+  ],
+  "popupSizes": [
+    "Small",
+    "Normal",
+    "Large"
+  ],
+  "popupAtOnce": [
+    "Up to four",
+    "Up to two",
+    "One at a time"
+  ],
+  "faceButtons": [
+    "A",
+    "B",
+    "X",
+    "Y",
+    "L",
+    "R",
+    "ZL",
+    "ZR",
+    "Start",
+    "Select"
+  ],
+  "sections": [
+    {
+      "id": "library",
+      "title": "Library & storage",
+      "icon": "library",
+      "summary": "Manage your library, folders, and storage.",
+      "summaryCopy": null,
+      "items": [
+        {
+          "kind": "subsection",
+          "id": "library-list",
+          "title": "Library",
+          "search": "library games rescan hidden precache",
+          "description": "Discover, manage, and prepare your game library."
+        },
+        {
+          "kind": "action",
+          "id": "rescan-games",
+          "title": "Rescan game packs",
+          "search": "rescan refresh discover packs game folders",
+          "copy": "library.rescan"
+        },
+        {
+          "kind": "action",
+          "id": "free-up-space",
+          "title": "Free up space",
+          "search": "free up space delete original dump rom 3ds cia storage",
+          "copy": "library.free_up_space"
+        },
+        {
+          "kind": "info",
+          "id": "hidden-games-summary",
+          "title": "Hidden games",
+          "search": "hidden remove from list restore packs unhide show again",
+          "descriptionBind": "hiddenGamesSummary"
+        },
+        {
+          "kind": "action",
+          "id": "manage-hidden-games",
+          "title": "Show hidden games",
+          "search": "show hidden games restore unhide remove from list packs",
+          "copy": "library.manage_hidden"
+        },
+        {
+          "kind": "setting",
+          "id": "build_precache",
+          "title": "Precache shaders",
+          "search": "precache shaders build first start",
+          "copy": "library.build_precache",
+          "choices": [
+            {
+              "label": "On",
+              "value": "true"
+            },
+            {
+              "label": "Off",
+              "value": "false"
+            }
+          ],
+          "value": {
+            "type": "boolField",
+            "key": "buildPrecache"
+          }
+        },
+        {
+          "kind": "subsection",
+          "id": "storage-list",
+          "title": "Storage",
+          "search": "storage folders packs originals space",
+          "description": "Choose folders and see how much space game data uses."
+        },
+        {
+          "kind": "info",
+          "id": "packs-summary",
+          "title": "Game packs",
+          "search": "packs settled title folders game.3ds library",
+          "descriptionBind": "storageSummary"
+        },
+        {
+          "kind": "info",
+          "id": "originals-summary",
+          "title": "Original dumps",
+          "search": "loose originals dumps roms 3ds cia build queue",
+          "descriptionBind": "originalsSummary"
+        },
+        {
+          "kind": "info",
+          "id": "storage-usage",
+          "title": "Storage used",
+          "search": "storage utilization total per game breakdown size",
+          "descriptionBind": "storageUsageSummary"
+        },
+        {
+          "kind": "action",
+          "id": "choose-packs-folder",
+          "title": "Choose packs folder",
+          "search": "packs folder settled games library game.3ds",
+          "copy": "storage.choose_packs"
+        },
+        {
+          "kind": "action",
+          "id": "choose-originals-folder",
+          "title": "Choose originals folder",
+          "search": "original dumps loose roms 3ds cia folder",
+          "copy": "storage.choose_originals"
+        },
+        {
+          "kind": "action",
+          "id": "show-storage-usage",
+          "title": "Storage breakdown",
+          "search": "storage utilization total per game breakdown",
+          "copy": "storage.breakdown"
+        }
+      ]
+    },
+    {
+      "id": "display",
+      "title": "Screen & display",
+      "icon": "display",
+      "iconBind": "displayIcon",
+      "summary": "Orientation, aspect, resolution, and secondary display.",
+      "summaryBind": "displaySummary",
+      "items": [
+        {
+          "kind": "setting",
+          "id": "orientation",
+          "title": "Orientation",
+          "search": "device turns auto landscape portrait",
+          "copy": "orientation",
+          "choices": [
+            {
+              "label": "Auto",
+              "value": "auto"
+            },
+            {
+              "label": "Landscape",
+              "value": "landscape"
+            },
+            {
+              "label": "Portrait",
+              "value": "portrait"
+            }
+          ],
+          "value": {
+            "type": "field",
+            "key": "orientation"
+          }
+        },
+        {
+          "kind": "setting",
+          "id": "aspect",
+          "title": "Aspect ratio",
+          "search": "screen shape original integer 4:3 16:10 16:9 stretch",
+          "copy": "aspect",
+          "choices": [
+            {
+              "label": "Original",
+              "value": "Original"
+            },
+            {
+              "label": "Integer scale",
+              "value": "Integer"
+            },
+            {
+              "label": "4:3",
+              "value": "FourThree"
+            },
+            {
+              "label": "16:10",
+              "value": "SixteenTen"
+            },
+            {
+              "label": "16:9",
+              "value": "SixteenNine"
+            },
+            {
+              "label": "Stretch",
+              "value": "Stretch"
+            }
+          ],
+          "value": {
+            "type": "field",
+            "key": "aspect"
+          }
+        },
+        {
+          "kind": "setting",
+          "id": "resolution",
+          "title": "Resolution",
+          "search": "sharp 3d gpu native scale",
+          "copy": "resolution",
+          "choices": [
+            {
+              "label": "Native",
+              "value": "1.0"
+            },
+            {
+              "label": "1.25x",
+              "value": "1.25"
+            },
+            {
+              "label": "1.5x",
+              "value": "1.5"
+            },
+            {
+              "label": "1.75x",
+              "value": "1.75"
+            },
+            {
+              "label": "2x",
+              "value": "2.0"
+            },
+            {
+              "label": "2.25x",
+              "value": "2.25"
+            },
+            {
+              "label": "2.5x",
+              "value": "2.5"
+            },
+            {
+              "label": "2.75x",
+              "value": "2.75"
+            },
+            {
+              "label": "3x",
+              "value": "3.0"
+            },
+            {
+              "label": "3.25x",
+              "value": "3.25"
+            },
+            {
+              "label": "3.5x",
+              "value": "3.5"
+            },
+            {
+              "label": "3.75x",
+              "value": "3.75"
+            },
+            {
+              "label": "4x",
+              "value": "4.0"
+            }
+          ],
+          "value": {
+            "type": "field",
+            "key": "resolution"
+          }
+        },
+        {
+          "kind": "setting",
+          "id": "smooth",
+          "title": "Smooth scaling",
+          "search": "blends pixels sharp scaling",
+          "copy": "smooth",
+          "choices": [
+            {
+              "label": "On",
+              "value": "true"
+            },
+            {
+              "label": "Off",
+              "value": "false"
+            }
+          ],
+          "value": {
+            "type": "field",
+            "key": "smooth"
+          }
+        },
+        {
+          "kind": "setting",
+          "id": "bottom-screen",
+          "title": "Bottom screen",
+          "search": "bottom screen second display launcher companion android",
+          "choices": [
+            {
+              "label": "On",
+              "value": "true"
+            },
+            {
+              "label": "Off",
+              "value": "false"
+            }
+          ],
+          "value": {
+            "type": "boolField",
+            "key": "bottomScreen"
+          },
+          "enabledWhen": "secondDisplay",
+          "descriptionBind": "bottomScreenHelp"
+        },
+        {
+          "kind": "setting",
+          "id": "screens",
+          "title": "Secondary display",
+          "search": "secondary display azahar companion bottom top docked monitor layout",
+          "choices": [
+            {
+              "label": "Off (both on main)",
+              "value": "off"
+            },
+            {
+              "label": "Bottom screen",
+              "value": "bottom"
+            },
+            {
+              "label": "Top screen",
+              "value": "top"
+            }
+          ],
+          "value": {
+            "type": "field",
+            "key": "screens"
+          },
+          "enabledWhen": "secondDisplay",
+          "descriptionBind": "screensHelp"
+        },
+        {
+          "kind": "setting",
+          "id": "paused-menu-screen",
+          "title": "Paused menu screen",
+          "search": "paused menu overlay second display bottom screen",
+          "choices": [
+            {
+              "label": "Main screen",
+              "value": "main"
+            },
+            {
+              "label": "Bottom screen",
+              "value": "bottom"
+            }
+          ],
+          "value": {
+            "type": "field",
+            "key": "pausedMenuScreen"
+          },
+          "enabledWhen": "secondDisplay",
+          "descriptionBind": "pausedMenuHelp"
+        }
+      ]
+    },
+    {
+      "id": "performance",
+      "title": "Performance",
+      "icon": "gauge",
+      "summaryCopy": "performance.section_summary",
+      "items": [
+        {
+          "kind": "setting",
+          "id": "gpu_backend",
+          "title": "Graphics backend",
+          "search": "graphics renderer backend vulkan opengl es next game start",
+          "copy": "gpu_backend",
+          "choices": [
+            {
+              "label": "Automatic (OpenGL ES)",
+              "value": "auto"
+            },
+            {
+              "label": "OpenGL ES",
+              "value": "gles"
+            },
+            {
+              "label": "Vulkan",
+              "value": "vulkan"
+            }
+          ],
+          "value": {
+            "type": "serialized",
+            "key": "gpu_backend"
+          },
+          "when": [
+            "vulkan"
+          ]
+        },
+        {
+          "kind": "setting",
+          "id": "gpu_driver",
+          "title": "Vulkan driver",
+          "search": "vulkan custom driver turnip mesa adreno",
+          "description": "Select the system driver or an imported Turnip/Mesa driver.",
+          "value": {
+            "type": "field",
+            "key": "gpuDriver"
+          },
+          "when": [
+            "vulkan"
+          ],
+          "platforms": [
+            "android"
+          ],
+          "choicesBind": "gpuDriverChoices"
+        },
+        {
+          "kind": "action",
+          "id": "import-gpu-driver",
+          "title": "Import GPU driver",
+          "search": "vulkan custom driver turnip mesa import zip",
+          "description": "Install a Turnip or Mesa driver from a ZIP file.",
+          "when": [
+            "vulkan"
+          ],
+          "platforms": [
+            "android"
+          ]
+        },
+        {
+          "kind": "action",
+          "id": "remove-gpu-driver",
+          "title": "Remove GPU driver",
+          "search": "vulkan custom driver turnip mesa remove",
+          "description": "Remove an imported Vulkan driver from app storage.",
+          "when": [
+            "vulkan",
+            "gpuDriversMany"
+          ],
+          "platforms": [
+            "android"
+          ]
+        },
+        {
+          "kind": "setting",
+          "id": "frame_cap",
+          "title": "Frame cap",
+          "search": "frame rate pictures per second",
+          "copy": "frame_cap",
+          "choices": [
+            {
+              "label": "15 fps",
+              "value": "15"
+            },
+            {
+              "label": "20 fps",
+              "value": "20"
+            },
+            {
+              "label": "30 fps",
+              "value": "30"
+            },
+            {
+              "label": "40 fps",
+              "value": "40"
+            },
+            {
+              "label": "45 fps",
+              "value": "45"
+            },
+            {
+              "label": "60 fps",
+              "value": "60"
+            }
+          ],
+          "value": {
+            "type": "serialized",
+            "key": "frame_cap"
+          }
+        },
+        {
+          "kind": "setting",
+          "id": "power",
+          "title": "Power",
+          "search": "cpu gpu speed saver balanced performance",
+          "copy": "power",
+          "choices": [
+            {
+              "label": "Saver",
+              "value": "Saver"
+            },
+            {
+              "label": "Balanced",
+              "value": "Balanced"
+            },
+            {
+              "label": "Performance",
+              "value": "Performance"
+            }
+          ],
+          "value": {
+            "type": "serialized",
+            "key": "power"
+          }
+        },
+        {
+          "kind": "setting",
+          "id": "interpolate_to",
+          "title": "Frame interpolation",
+          "search": "frame interpolation fps",
+          "copy": "interpolate_to",
+          "choices": [
+            {
+              "label": "Off",
+              "value": "0"
+            },
+            {
+              "label": "Up to 30 fps",
+              "value": "30"
+            },
+            {
+              "label": "Up to 60 fps",
+              "value": "60"
+            }
+          ],
+          "value": {
+            "type": "serialized",
+            "key": "interpolate_to"
+          }
+        },
+        {
+          "kind": "setting",
+          "id": "show_performance",
+          "title": "Performance HUD",
+          "search": "performance hud fps battery clock temperature",
+          "copy": "show_performance",
+          "choices": [
+            {
+              "label": "Off",
+              "value": "false"
+            },
+            {
+              "label": "On",
+              "value": "true"
+            }
+          ],
+          "value": {
+            "type": "serialized",
+            "key": "show_performance"
+          }
+        },
+        {
+          "kind": "setting",
+          "id": "show_building",
+          "title": "Shader popup",
+          "search": "shader building popup",
+          "copy": "show_building",
+          "choices": [
+            {
+              "label": "Off",
+              "value": "false"
+            },
+            {
+              "label": "On",
+              "value": "true"
+            }
+          ],
+          "value": {
+            "type": "serialized",
+            "key": "show_building"
+          }
+        },
+        {
+          "kind": "setting",
+          "id": "show_saving",
+          "title": "Saving popup",
+          "search": "saving popup",
+          "copy": "show_saving",
+          "choices": [
+            {
+              "label": "Off",
+              "value": "false"
+            },
+            {
+              "label": "On",
+              "value": "true"
+            }
+          ],
+          "value": {
+            "type": "serialized",
+            "key": "show_saving"
+          }
+        }
+      ]
+    },
+    {
+      "id": "advanced",
+      "title": "Advanced",
+      "icon": "settings",
+      "summaryCopy": "advanced.section_summary",
+      "items": [
+        {
+          "kind": "expand",
+          "id": "advanced-keys",
+          "title": "Advanced keys",
+          "search": "",
+          "expand": "advanced"
+        },
+        {
+          "kind": "action",
+          "id": "advanced-reset",
+          "title": "Reset advanced defaults",
+          "search": "reset advanced defaults global speed hacks",
+          "enabledWhen": "advancedOverride",
+          "descriptionBind": "advancedResetHelp"
+        }
+      ]
+    },
+    {
+      "id": "controls",
+      "title": "Controls",
+      "icon": "controller",
+      "summaryCopy": "controls.section_summary",
+      "items": [
+        {
+          "kind": "subsection",
+          "id": "input",
+          "title": "Input",
+          "search": "input touch sticks sensors camera microphone",
+          "description": "Input, touch, and device sensor settings."
+        },
+        {
+          "kind": "setting",
+          "id": "touch_speed",
+          "title": "Touch cursor speed",
+          "search": "touch cursor speed right stick",
+          "copy": "touch_speed",
+          "choices": [
+            {
+              "label": "Slow",
+              "value": "Slow"
+            },
+            {
+              "label": "Normal",
+              "value": "Normal"
+            },
+            {
+              "label": "Fast",
+              "value": "Fast"
+            }
+          ],
+          "value": {
+            "type": "serialized",
+            "key": "touch_speed"
+          }
+        },
+        {
+          "kind": "setting",
+          "id": "cursor",
+          "title": "Touch cursor",
+          "search": "touch cursor visibility",
+          "copy": "cursor",
+          "choices": [
+            {
+              "label": "Auto",
+              "value": "Auto"
+            },
+            {
+              "label": "Shown",
+              "value": "Shown"
+            },
+            {
+              "label": "Hidden",
+              "value": "Hidden"
+            }
+          ],
+          "value": {
+            "type": "serialized",
+            "key": "cursor"
+          }
+        },
+        {
+          "kind": "setting",
+          "id": "reverse_tilt_x",
+          "title": "Reverse tilt X",
+          "search": "reverse tilt horizontal l2",
+          "copy": "reverse_tilt_x",
+          "choices": [
+            {
+              "label": "Off",
+              "value": "false"
+            },
+            {
+              "label": "On",
+              "value": "true"
+            }
+          ],
+          "value": {
+            "type": "serialized",
+            "key": "reverse_tilt_x"
+          }
+        },
+        {
+          "kind": "setting",
+          "id": "reverse_tilt_y",
+          "title": "Reverse tilt Y",
+          "search": "reverse tilt vertical l2",
+          "copy": "reverse_tilt_y",
+          "choices": [
+            {
+              "label": "Off",
+              "value": "false"
+            },
+            {
+              "label": "On",
+              "value": "true"
+            }
+          ],
+          "value": {
+            "type": "serialized",
+            "key": "reverse_tilt_y"
+          }
+        },
+        {
+          "kind": "setting",
+          "id": "camera_enabled",
+          "title": "Camera input",
+          "search": "Allow games to use the camera when requested. Android permission is still required; changes apply when a game next starts.",
+          "copy": "camera_enabled",
+          "choices": [
+            {
+              "label": "On",
+              "value": "true"
+            },
+            {
+              "label": "Off",
+              "value": "false"
+            }
+          ],
+          "value": {
+            "type": "serialized",
+            "key": "camera_enabled"
+          }
+        },
+        {
+          "kind": "setting",
+          "id": "microphone_enabled",
+          "title": "Microphone input",
+          "search": "Allow games to use the microphone when requested. Android permission is still required; changes apply when a game next starts.",
+          "copy": "microphone_enabled",
+          "choices": [
+            {
+              "label": "On",
+              "value": "true"
+            },
+            {
+              "label": "Off",
+              "value": "false"
+            }
+          ],
+          "value": {
+            "type": "serialized",
+            "key": "microphone_enabled"
+          }
+        },
+        {
+          "kind": "setting",
+          "id": "motion_enabled",
+          "title": "Motion sensors",
+          "search": "Allow games to use the device accelerometer and gyroscope.",
+          "copy": "motion_enabled",
+          "choices": [
+            {
+              "label": "On",
+              "value": "true"
+            },
+            {
+              "label": "Off",
+              "value": "false"
+            }
+          ],
+          "value": {
+            "type": "serialized",
+            "key": "motion_enabled"
+          }
+        },
+        {
+          "kind": "setting",
+          "id": "gyro_sensitivity",
+          "title": "Gyroscope sensitivity",
+          "search": "Scale gyroscope rotation input. Games can override this value.",
+          "copy": "gyro_sensitivity",
+          "choices": [
+            {
+              "label": "0.5x",
+              "value": "50"
+            },
+            {
+              "label": "0.75x",
+              "value": "75"
+            },
+            {
+              "label": "1.0x",
+              "value": "100"
+            },
+            {
+              "label": "1.25x",
+              "value": "125"
+            },
+            {
+              "label": "1.5x",
+              "value": "150"
+            },
+            {
+              "label": "2.0x",
+              "value": "200"
+            }
+          ],
+          "value": {
+            "type": "serialized",
+            "key": "gyro_sensitivity"
+          }
+        },
+        {
+          "kind": "setting",
+          "id": "touch-controls",
+          "title": "Touch controls",
+          "search": "buttons circle pad touch gamepad auto",
+          "copy": "touch_controls",
+          "choices": [
+            {
+              "label": "Auto",
+              "value": "auto"
+            },
+            {
+              "label": "On",
+              "value": "true"
+            },
+            {
+              "label": "Off",
+              "value": "false"
+            }
+          ],
+          "value": {
+            "type": "touchControls"
+          }
+        },
+        {
+          "kind": "subsection",
+          "id": "controller-mapping",
+          "title": "Controller mapping",
+          "search": "controller mapping gamepad buttons layout",
+          "description": "Map a controller's buttons and sticks to 3DS controls."
+        },
+        {
+          "kind": "setting",
+          "id": "buttons",
+          "title": "A/B layout",
+          "search": "a b button layout nintendo xbox",
+          "copy": "buttons",
+          "choices": [
+            {
+              "label": "Nintendo",
+              "value": "Nintendo"
+            },
+            {
+              "label": "Xbox",
+              "value": "Xbox"
+            }
+          ],
+          "value": {
+            "type": "serialized",
+            "key": "buttons"
+          }
+        },
+        {
+          "kind": "setting",
+          "id": "left_stick",
+          "title": "Left stick",
+          "search": "left stick circle pad dpad touch cursor",
+          "copy": "left_stick",
+          "choices": [
+            {
+              "label": "Circle pad",
+              "value": "CirclePad"
+            },
+            {
+              "label": "D-pad",
+              "value": "Dpad"
+            },
+            {
+              "label": "Touch cursor",
+              "value": "Touch"
+            }
+          ],
+          "value": {
+            "type": "serialized",
+            "key": "left_stick"
+          }
+        },
+        {
+          "kind": "setting",
+          "id": "dpad",
+          "title": "D-pad",
+          "search": "dpad circle pad touch cursor select",
+          "copy": "dpad",
+          "choices": [
+            {
+              "label": "D-pad",
+              "value": "Dpad"
+            },
+            {
+              "label": "Circle pad",
+              "value": "CirclePad"
+            },
+            {
+              "label": "Touch cursor",
+              "value": "Touch"
+            }
+          ],
+          "value": {
+            "type": "serialized",
+            "key": "dpad"
+          }
+        },
+        {
+          "kind": "setting",
+          "id": "right_stick",
+          "title": "Right stick",
+          "search": "right stick c-stick zl zr touch cursor r3 new 3ds",
+          "copy": "right_stick",
+          "choices": [
+            {
+              "label": "C-stick + ZL/ZR",
+              "value": "CStick"
+            },
+            {
+              "label": "Touch cursor",
+              "value": "Cursor"
+            }
+          ],
+          "value": {
+            "type": "serialized",
+            "key": "right_stick"
+          }
+        },
+        {
+          "kind": "setting",
+          "id": "panel-pad",
+          "title": "Controller: pause menu",
+          "search": "controller pause menu home select start hold",
+          "copy": "panel-pad",
+          "choices": [
+            {
+              "label": "Home / Back, or hold Select and Start",
+              "value": "0"
+            },
+            {
+              "label": "Home / Back only",
+              "value": "1"
+            },
+            {
+              "label": "Hold Select and Start only",
+              "value": "2"
+            },
+            {
+              "label": "Off",
+              "value": "3"
+            }
+          ],
+          "value": {
+            "type": "serializedDefault",
+            "key": "panel_pad",
+            "default": "0"
+          }
+        },
+        {
+          "kind": "action",
+          "id": "quick-menu-button",
+          "title": "Quick menu button",
+          "search": "quick menu button controller thor pause",
+          "copy": "quick-menu-button"
+        },
+        {
+          "kind": "expand",
+          "id": "face-buttons",
+          "title": "Face buttons",
+          "search": "",
+          "expand": "faceButtons"
+        }
+      ]
+    },
+    {
+      "id": "amiibo",
+      "title": "NFC & Amiibo",
+      "icon": "game",
+      "summary": "Choose whether games can use Amiibo tags.",
+      "items": [
+        {
+          "kind": "setting",
+          "id": "amiibo_enabled",
+          "title": "Amiibo support",
+          "search": "Allow games to use catalog Amiibo, simulated .bin files, or physical NFC tags. Changes apply when a game next starts.",
+          "copy": "amiibo_enabled",
+          "choices": [
+            {
+              "label": "Off",
+              "value": "false"
+            },
+            {
+              "label": "On",
+              "value": "true"
+            }
+          ],
+          "value": {
+            "type": "serialized",
+            "key": "amiibo_enabled"
+          }
+        },
+        {
+          "kind": "info",
+          "id": "amiibo-sources",
+          "title": "Tag sources",
+          "search": "amiibo catalog virtual simulated file bin physical real tag nfc pause menu",
+          "description": "Choose a compatible Amiibo from the offline catalog, load a .bin file, or use physical NFC from the in-game pause menu."
+        },
+        {
+          "kind": "info",
+          "id": "amiibo-compatibility",
+          "title": "Keyless support",
+          "search": "amiibo keys encrypted identity compatibility keyless",
+          "description": "Apricot reads public Amiibo identity data only; games that require encrypted tag data may not work correctly."
+        }
+      ]
+    },
+    {
+      "id": "system",
+      "title": "3DS system",
+      "icon": "console",
+      "summaryCopy": "system.section_summary",
+      "items": [
+        {
+          "kind": "setting",
+          "id": "language",
+          "title": "Game language",
+          "search": "3ds game language console language",
+          "copy": "language",
+          "choices": [
+            {
+              "label": "Default (English)",
+              "value": "default"
+            },
+            {
+              "label": "Japanese",
+              "value": "0"
+            },
+            {
+              "label": "English",
+              "value": "1"
+            },
+            {
+              "label": "French",
+              "value": "2"
+            },
+            {
+              "label": "German",
+              "value": "3"
+            },
+            {
+              "label": "Italian",
+              "value": "4"
+            },
+            {
+              "label": "Spanish",
+              "value": "5"
+            },
+            {
+              "label": "Chinese (simplified)",
+              "value": "6"
+            },
+            {
+              "label": "Korean",
+              "value": "7"
+            },
+            {
+              "label": "Dutch",
+              "value": "8"
+            },
+            {
+              "label": "Portuguese",
+              "value": "9"
+            },
+            {
+              "label": "Russian",
+              "value": "10"
+            },
+            {
+              "label": "Chinese (traditional)",
+              "value": "11"
+            }
+          ],
+          "value": {
+            "type": "serialized",
+            "key": "language"
+          }
+        },
+        {
+          "kind": "setting",
+          "id": "region",
+          "title": "Game region",
+          "search": "3ds game region console region",
+          "copy": "region",
+          "choices": [
+            {
+              "label": "Default (Auto)",
+              "value": "default"
+            },
+            {
+              "label": "Japan",
+              "value": "0"
+            },
+            {
+              "label": "USA",
+              "value": "1"
+            },
+            {
+              "label": "Europe",
+              "value": "2"
+            },
+            {
+              "label": "Australia",
+              "value": "3"
+            },
+            {
+              "label": "China",
+              "value": "4"
+            },
+            {
+              "label": "Korea",
+              "value": "5"
+            },
+            {
+              "label": "Taiwan",
+              "value": "6"
+            }
+          ],
+          "value": {
+            "type": "serialized",
+            "key": "region"
+          }
+        },
+        {
+          "kind": "action",
+          "id": "edit-console-name",
+          "title": "Console name",
+          "search": "3ds console owner name system",
+          "descriptionBind": "consoleNameHelp"
+        },
+        {
+          "kind": "action",
+          "id": "add-console-keys",
+          "title": "Console keys",
+          "search": "aes_keys.txt console keys cia encrypted games",
+          "descriptionBind": "consoleKeysStatus"
+        }
+      ]
+    },
+    {
+      "id": "app",
+      "title": "App",
+      "icon": "settings",
+      "summaryCopy": "app.section_summary",
+      "items": [
+        {
+          "kind": "action",
+          "id": "check-app-update",
+          "title": "Check for update",
+          "search": "update app apk github release download install self update",
+          "copy": "app.check_update",
+          "platforms": [
+            "android"
+          ]
+        },
+        {
+          "kind": "action",
+          "id": "theme",
+          "title": "Theme",
+          "search": "theme look classic orchard mist wallpaper contrast",
+          "descriptionBind": "themeHelp"
+        },
+        {
+          "kind": "setting",
+          "id": "library_view",
+          "title": "Home view",
+          "search": "home view library layout grid row carousel cover",
+          "description": "Choose how games are arranged in the library.",
+          "value": {
+            "type": "field",
+            "key": "homeView"
+          },
+          "choicesBind": "homeViews"
+        },
+        {
+          "kind": "setting",
+          "id": "haptics",
+          "title": "Haptics",
+          "search": "haptics vibrate feel touch feedback",
+          "copy": "haptics",
+          "choices": [
+            {
+              "label": "On",
+              "value": "true"
+            },
+            {
+              "label": "Off",
+              "value": "false"
+            }
+          ],
+          "value": {
+            "type": "serializedBoolDefaultOn",
+            "key": "haptics"
+          }
+        },
+        {
+          "kind": "setting",
+          "id": "motion",
+          "title": "Motion",
+          "search": "motion animation reduced feel",
+          "copy": "motion",
+          "choices": [
+            {
+              "label": "On",
+              "value": "true"
+            },
+            {
+              "label": "Off",
+              "value": "false"
+            }
+          ],
+          "value": {
+            "type": "serializedBoolDefaultOn",
+            "key": "motion"
+          }
+        },
+        {
+          "kind": "setting",
+          "id": "menu_tones",
+          "title": "In-game menu tones",
+          "search": "in-game menu sounds tones focus choices",
+          "copy": "menu_tones",
+          "choices": [
+            {
+              "label": "On",
+              "value": "true"
+            },
+            {
+              "label": "Off",
+              "value": "false"
+            }
+          ],
+          "value": {
+            "type": "serializedBoolDefaultOff",
+            "key": "menu_tones"
+          }
+        },
+        {
+          "kind": "setting",
+          "id": "popups_on",
+          "title": "Pop-ups",
+          "search": "popups toast notification message feel",
+          "copy": "popups_on",
+          "choices": [
+            {
+              "label": "On",
+              "value": "true"
+            },
+            {
+              "label": "Off",
+              "value": "false"
+            }
+          ],
+          "value": {
+            "type": "serializedBoolDefaultOn",
+            "key": "popups_on"
+          }
+        },
+        {
+          "kind": "setting",
+          "id": "popups_place",
+          "title": "Pop-up place",
+          "search": "popup place edge corner top bottom",
+          "copy": "popups_place",
+          "choices": [
+            {
+              "label": "Top center",
+              "value": "Top center"
+            },
+            {
+              "label": "Top left",
+              "value": "Top left"
+            },
+            {
+              "label": "Top right",
+              "value": "Top right"
+            },
+            {
+              "label": "Bottom left",
+              "value": "Bottom left"
+            },
+            {
+              "label": "Bottom center",
+              "value": "Bottom center"
+            },
+            {
+              "label": "Bottom right",
+              "value": "Bottom right"
+            }
+          ],
+          "value": {
+            "type": "serializedDefault",
+            "key": "popups_place",
+            "default": "Top center"
+          },
+          "enabledWhen": "popupsOn"
+        },
+        {
+          "kind": "setting",
+          "id": "popups_time",
+          "title": "Pop-up time",
+          "search": "popup time duration seconds",
+          "copy": "popups_time",
+          "choices": [
+            {
+              "label": "2 seconds",
+              "value": "2 seconds"
+            },
+            {
+              "label": "3 seconds",
+              "value": "3 seconds"
+            },
+            {
+              "label": "5 seconds",
+              "value": "5 seconds"
+            },
+            {
+              "label": "8 seconds",
+              "value": "8 seconds"
+            }
+          ],
+          "value": {
+            "type": "serializedDefault",
+            "key": "popups_time",
+            "default": "3 seconds"
+          },
+          "enabledWhen": "popupsOn"
+        },
+        {
+          "kind": "setting",
+          "id": "popups_size",
+          "title": "Pop-up size",
+          "search": "popup size text large small",
+          "copy": "popups_size",
+          "choices": [
+            {
+              "label": "Small",
+              "value": "Small"
+            },
+            {
+              "label": "Normal",
+              "value": "Normal"
+            },
+            {
+              "label": "Large",
+              "value": "Large"
+            }
+          ],
+          "value": {
+            "type": "serializedDefault",
+            "key": "popups_size",
+            "default": "Normal"
+          },
+          "enabledWhen": "popupsOn"
+        },
+        {
+          "kind": "setting",
+          "id": "popups_at_once",
+          "title": "Pop-ups at once",
+          "search": "popup queue at once how many",
+          "copy": "popups_at_once",
+          "choices": [
+            {
+              "label": "Up to four",
+              "value": "Up to four"
+            },
+            {
+              "label": "Up to two",
+              "value": "Up to two"
+            },
+            {
+              "label": "One at a time",
+              "value": "One at a time"
+            }
+          ],
+          "value": {
+            "type": "serializedDefault",
+            "key": "popups_at_once",
+            "default": "Up to four"
+          },
+          "enabledWhen": "popupsOn"
+        },
+        {
+          "kind": "setting",
+          "id": "smooth_experience",
+          "title": "Smooth Experience",
+          "search": "smooth experience hide startup and graphics notices",
+          "copy": "smooth_experience",
+          "choices": [
+            {
+              "label": "On",
+              "value": "true"
+            },
+            {
+              "label": "Off",
+              "value": "false"
+            }
+          ],
+          "value": {
+            "type": "serializedBoolDefaultOff",
+            "key": "smooth_experience"
+          }
+        },
+        {
+          "kind": "setting",
+          "id": "smooth_start_log",
+          "title": "Start screen",
+          "search": "smooth experience startup log cover",
+          "copy": "smooth_start_log",
+          "choices": [
+            {
+              "label": "On",
+              "value": "true"
+            },
+            {
+              "label": "Off",
+              "value": "false"
+            }
+          ],
+          "value": {
+            "type": "serializedDefaultOn",
+            "key": "smooth_start_log"
+          },
+          "when": [
+            "smoothOn"
+          ]
+        },
+        {
+          "kind": "setting",
+          "id": "smooth_warm",
+          "title": "Preparing graphics notice",
+          "search": "smooth experience shader preparation notice",
+          "copy": "smooth_warm",
+          "choices": [
+            {
+              "label": "On",
+              "value": "true"
+            },
+            {
+              "label": "Off",
+              "value": "false"
+            }
+          ],
+          "value": {
+            "type": "serializedDefaultOn",
+            "key": "smooth_warm"
+          },
+          "when": [
+            "smoothOn"
+          ]
+        },
+        {
+          "kind": "setting",
+          "id": "smooth_skip",
+          "title": "Graphics driver notice",
+          "search": "smooth experience graphics driver warning",
+          "copy": "smooth_skip",
+          "choices": [
+            {
+              "label": "On",
+              "value": "true"
+            },
+            {
+              "label": "Off",
+              "value": "false"
+            }
+          ],
+          "value": {
+            "type": "serializedDefaultOn",
+            "key": "smooth_skip"
+          },
+          "when": [
+            "smoothOn"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "help",
+      "title": "Help",
+      "icon": "info",
+      "summaryCopy": "help.section_summary",
+      "items": [
+        {
+          "kind": "info",
+          "id": "help-shortcuts",
+          "title": "In-game shortcuts",
+          "search": "shortcuts hotkeys pause r3 c-stick zl zr fn l2 l3 select start help",
+          "copy": "help.shortcuts"
+        },
+        {
+          "kind": "info",
+          "id": "help-ready",
+          "title": "Ready vs build needed",
+          "search": "ready build needed packs originals free up space duplicate dump help",
+          "copy": "help.ready"
+        },
+        {
+          "kind": "info",
+          "id": "help-back",
+          "title": "Back and B",
+          "search": "back button b navigate up quit help",
+          "copy": "help.back"
+        },
+        {
+          "kind": "action",
+          "id": "save-report",
+          "title": "Save report",
+          "search": "save report logs diagnostics choose location help",
+          "copy": "help.save_report"
+        },
+        {
+          "kind": "action",
+          "id": "share-report",
+          "title": "Share report",
+          "search": "share report logs diagnostics android sheet help",
+          "copy": "help.share_report",
+          "platforms": [
+            "android"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "about",
+      "title": "About",
+      "icon": "apricot",
+      "summaryCopy": "about.section_summary",
+      "items": [
+        {
+          "kind": "info",
+          "id": "about-app",
+          "title": "Apricot Native",
+          "search": "about apricot native 3ds aot recompiler version fork",
+          "descriptionBind": "aboutAppBody",
+          "titleBind": "aboutAppTitle"
+        },
+        {
+          "kind": "info",
+          "id": "about-zakuro",
+          "title": "Zakuro host",
+          "search": "about zakuro engine host fearkov version fork credits",
+          "descriptionBind": "aboutZakuroBody",
+          "titleBind": "aboutZakuroTitle"
+        },
+        {
+          "kind": "info",
+          "id": "about-recompiler",
+          "title": "3dsrecomp",
+          "search": "about 3dsrecomp recompiler aot fearkov version credits",
+          "descriptionBind": "aboutRecompilerBody",
+          "titleBind": "aboutRecompilerTitle"
+        },
+        {
+          "kind": "info",
+          "id": "about-base",
+          "title": "Pocket Native",
+          "search": "about pocket native whovian64 original base credits",
+          "descriptionBind": "aboutBaseBody",
+          "titleBind": "aboutBaseTitle"
+        },
+        {
+          "kind": "info",
+          "id": "about-origins",
+          "title": "Fork origins",
+          "search": "about windroid genrogamer android port credits",
+          "copy": "about.origins"
+        },
+        {
+          "kind": "info",
+          "id": "about-ui",
+          "title": "Peanuts Native",
+          "search": "about peanuts native ui inspiration orchard mist credits",
+          "copy": "about.ui"
+        },
+        {
+          "kind": "info",
+          "id": "about-font",
+          "title": "Menu font",
+          "search": "about font mplus ofl citra system archives credits",
+          "copy": "about.font"
+        },
+        {
+          "kind": "info",
+          "id": "about-crates",
+          "title": "Rust crates",
+          "search": "about rust crates symphonia licenses third party credits",
+          "copy": "about.crates"
+        },
+        {
+          "kind": "info",
+          "id": "about-credits",
+          "title": "Full credits",
+          "search": "about credits contributors license",
+          "copy": "about.credits"
+        },
+        {
+          "kind": "action",
+          "id": "about-github",
+          "title": "Apricot Native on GitHub",
+          "search": "about apricot native github source repository",
+          "copy": "about.github"
+        }
+      ]
+    }
+  ]
+}

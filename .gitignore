@@ -12,6 +12,12 @@ build/
 aes_keys.txt
 /apricot-release.keystore
 .DS_Store
+xcuserdata/
+*.xcuserstate
+apple/.derivedData/
+apple/ApricotNative/Resources/Host/*
+!apple/ApricotNative/Resources/Host/.gitkeep
+.codacy/
 .old/
 .update/
 /bin/

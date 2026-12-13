@@ -9,8 +9,9 @@ final class HomeViews {
     static final int COVERS = 4;
     static final int COUNT = 5;
 
-    static final String[] KEYS = {"grid", "row", "compact", "carousel", "covers"};
-    static final String[] LABELS = {"Grid", "Row", "Compact", "Carousel", "Covers"};
+    /** Ids/labels from {@code shared/ui/kit.json} via {@link UiKit}. */
+    static final String[] KEYS = UiKit.HOME_VIEW_IDS;
+    static final String[] LABELS = UiKit.HOME_VIEW_LABELS;
     private static final String[] ICONS = {
             "pi_library", "pi_screen_landscape", "pi_list", "pi_display", "pi_picture"
     };

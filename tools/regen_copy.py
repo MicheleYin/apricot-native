@@ -17,6 +17,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 RS = ROOT / "frontend" / "src" / "copy.rs"
 JAVA = ROOT / "scripts" / "android" / "java" / "com" / "micheleyin" / "apricotnative" / "Copy.java"
+SWIFT = ROOT / "apple" / "ApricotNative" / "Generated" / "CopyCatalog.swift"
 
 
 def parse_entries(source: str) -> list[tuple[str, str]]:
@@ -108,6 +109,55 @@ final class Copy {{
 """
     JAVA.write_text(java)
     print(f"wrote {JAVA.relative_to(ROOT)} ({len(pairs)} entries)")
+
+    swift_entries = "\n".join(
+        f"        {json.dumps(key, ensure_ascii=False)}: {json.dumps(help_text, ensure_ascii=False)},"
+        for key, help_text in pairs
+    )
+    swift = f"""// GENERATED FILE — do not edit.
+// Source: frontend/src/copy.rs
+// Regenerate: python3 tools/regen_copy.py
+//
+// Mirror of Android Copy.java / Rust copy::ENTRIES for Apple Settings blurbs.
+import Foundation
+
+enum CopyCatalog {{
+    private static let byId: [String: String] = [
+{swift_entries}
+    ]
+
+    static func get(_ id: String?) -> String {{
+        guard let id, !id.isEmpty else {{
+            return byId["setting.fallback"] ?? ""
+        }}
+        if id.hasPrefix("advanced:") {{
+            return advanced(String(id.dropFirst("advanced:".count)))
+        }}
+        if id.hasPrefix("option:") {{
+            return byId["option"] ?? ""
+        }}
+        if id.hasPrefix("button:") {{
+            return byId["button"] ?? ""
+        }}
+        var key = id.hasPrefix("global:") ? String(id.dropFirst("global:".count)) : id
+        if key == "touch-controls" {{
+            key = "touch_controls"
+        }}
+        return byId[key] ?? byId["setting.fallback"] ?? ""
+    }}
+
+    static func advanced(_ key: String) -> String {{
+        byId[key] ?? byId["advanced.fallback"] ?? ""
+    }}
+
+    static func getOr(_ key: String, fallback: String) -> String {{
+        byId[key] ?? fallback
+    }}
+}}
+"""
+    SWIFT.parent.mkdir(parents=True, exist_ok=True)
+    SWIFT.write_text(swift)
+    print(f"wrote {SWIFT.relative_to(ROOT)} ({len(pairs)} entries)")
     return 0
 
 
