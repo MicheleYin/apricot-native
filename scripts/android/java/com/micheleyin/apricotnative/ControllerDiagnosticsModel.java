@@ -3,6 +3,7 @@ package com.micheleyin.apricotnative;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 
 /** Android input names and small rules shared by the diagnostics page and its JVM tests. */
 final class ControllerDiagnosticsModel {
@@ -61,6 +62,53 @@ final class ControllerDiagnosticsModel {
 
     static boolean triggerPressed(float primary, float alternate) {
         return Math.max(clampAxis(primary), clampAxis(alternate)) > AXIS_THRESHOLD;
+    }
+
+    static String controllerArtKind(String deviceName, int vendorId) {
+        String name = deviceName == null ? "" : deviceName.toLowerCase(Locale.ROOT);
+        if (name.contains("joy-con") || name.contains("joycon")) return "joycon";
+        if (name.contains("playstation") || name.contains("dualshock")
+                || name.contains("dualsense") || vendorId == 0x054c) return "ps";
+        if (name.contains("xbox") || vendorId == 0x045e) return "xbox";
+        if (name.contains("switch pro") || name.contains("pro controller")
+                || name.contains("wii u") || vendorId == 0x057e) return "pro";
+        if (name.contains("thor")) return "thor";
+        return "generic";
+    }
+
+    static String controllerArtLabels(String kind) {
+        switch (kind) {
+            case "ps": return "ps";
+            case "xbox":
+            case "generic": return "xbox";
+            case "thor": return "thor";
+            default: return "nintendo";
+        }
+    }
+
+    static String controllerArtPart(String name, String kind) {
+        if (name == null) return null;
+        boolean nintendo = kind.equals("pro") || kind.equals("joycon") || kind.equals("thor");
+        switch (name) {
+            case "A": return nintendo ? "east" : "south";
+            case "B": return nintendo ? "south" : "east";
+            case "X": return nintendo ? "north" : "west";
+            case "Y": return nintendo ? "west" : "north";
+            case "L": return "l";
+            case "R": return "r";
+            case "ZL": return "zl";
+            case "ZR": return "zr";
+            case "L3": return "ls";
+            case "R3": return "rs";
+            case "Up": return "dup";
+            case "Down": return "ddown";
+            case "Left": return "dleft";
+            case "Right": return "dright";
+            case "Start": return "plus";
+            case "Select": return "minus";
+            case "Mode": return "home";
+            default: return null;
+        }
     }
 
     static int checkInputsSeen(Iterable<String> seen) {

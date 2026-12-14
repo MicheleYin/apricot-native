@@ -11,6 +11,7 @@ cargo build --release --locked --target aarch64-linux-android -p pocket-native-a
 # on the phone takes
 rm -rf /work/assets && mkdir -p /work/assets
 cp -r titles /work/assets/
+cp scripts/android/assets/controller-art.txt /work/assets/
 # the licenses, as the kit puts them beside the program
 python3 tools/third_party.py /work/assets/THIRD_PARTY_LICENSES.txt pocket-native-android aarch64-linux-android >/dev/null
 cp LICENSE CREDITS.md assets/fonts/OFL.txt /work/assets/

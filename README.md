@@ -243,6 +243,11 @@ build/shader roots (title-ID subfolders); per-game overrides win. **Move
 game** in Details copies a whole pack to another folder and points the
 library at the new copy.
 
+**Settings › Library & storage › Storage breakdown** lists each game's pack,
+saves, shader/build data, and compiled code with storage meters. While a game
+builds, its staged output is compared with free space on the packs volume.
+**Free up space** keeps original dumps separate as reclaimable files.
+
 **Saves** on a title export or restore a ZIP (with an in-app safety backup),
 clear savedata, or pick a custom save folder. Export can write an **Apricot
 Native** ZIP or a **Citra / Azahar**-shaped ZIP; import auto-detects Apricot,
@@ -250,8 +255,10 @@ Citra/Azahar, and Checkpoint-style ZIPs. Raw DISA `.sav` dumps are recognized
 but not unpacked yet — see [docs/save-interop.md](docs/save-interop.md).
 
 **Game settings** mirror the in-game menu (Default follows global / profile /
-built-in). Advanced rows inherit **global Advanced defaults** until you
-override them.
+built-in). Inherited boolean values show their effective state (for example,
+**Default · On**) in the row and its details. On dual-screen devices, general
+settings edited from either display update the same shared setting.
+Advanced rows inherit **global Advanced defaults** until you override them.
 
 **Title updates and DLC** are read from the configured Originals (ROMs)
 folder during first builds and pack rebuilds. Keep each CIA beside its base
@@ -301,11 +308,18 @@ On a handheld with no FN button, L3 does what FN does.
 including New 3DS ZL and ZR. **Right stick for this game** selects the
 C-stick or touch cursor independently of the global default.
 
+**Settings › Controls › Controller tester** identifies connected controllers,
+shows Peanuts' controller illustrations for Xbox, PlayStation, Switch Pro,
+Joy-Con, AYN Thor, and generic controllers with live button, stick, and trigger
+feedback, and edits the global 3DS button mapping. Game-specific button
+mappings remain available separately.
+
 On Android, the touch controls cover all of this, with a Menu button in
 place of FN, and a C-stick with ZL and ZR for New 3DS games. They hide
 while you use a gamepad. **Controls > Edit touch controls** in the menu
 moves and resizes them, separately for holding the device upright and
-sideways.
+sideways. Select a control there to change its 3DS input mapping, preview the
+assignment on the control, or reset mappings to the layout defaults.
 
 ## The menu
 

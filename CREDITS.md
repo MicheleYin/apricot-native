@@ -15,6 +15,12 @@ patterns — is inspired by
 [Peanuts Native](https://github.com/MicheleYin/peanuts-native). Apricot's
 Orchard Mist chrome adapts that feel for 3DS packs and originals.
 
+The six controller illustrations in
+[`scripts/android/assets/controller-art.txt`](scripts/android/assets/controller-art.txt)
+and their geometry parser are from Peanuts Native under its MIT license.
+The drawings and live renderer are by **davdxpx**; their copyright notices
+are preserved in [LICENSE](LICENSE).
+
 ## Engine versions (this tree)
 
 Apricot Native uses its **own fork version line** in root `Cargo.toml`

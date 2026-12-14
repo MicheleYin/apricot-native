@@ -4,9 +4,6 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.Canvas;
-import android.graphics.Paint;
-import android.graphics.RectF;
 import android.hardware.input.InputManager;
 import android.os.Bundle;
 import android.os.Handler;
@@ -42,7 +39,7 @@ public final class ControllerDiagnosticsActivity extends Activity
 
     private InputManager inputManager;
     private InputDevice selected;
-    private ControllerIllustration illustration;
+    private ControllerPadView illustration;
     private TextView deviceDetails;
     private TextView eventSummary;
     private TextView axesSummary;
@@ -205,7 +202,7 @@ public final class ControllerDiagnosticsActivity extends Activity
         LinearLayout testCard = PocketUi.card(this);
         testCard.addView(PocketUi.text(this, "Live input test",
                 PocketUi.TEXT_HEADING, PocketUi.textColor(this), 600));
-        illustration = new ControllerIllustration(this);
+        illustration = new ControllerPadView(this);
         testCard.addView(illustration, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, PocketUi.dp(this, 220)));
         eventSummary = PocketUi.small(this, "Press a controller button or move a stick.");
@@ -290,6 +287,7 @@ public final class ControllerDiagnosticsActivity extends Activity
     }
 
     private void renderDeviceDetails() {
+        if (illustration != null) illustration.setDevice(selected);
         if (selected == null) {
             deviceDetails.setText("Connect a USB or Bluetooth gamepad. Input feedback is local to this page.");
             return;
@@ -445,106 +443,5 @@ public final class ControllerDiagnosticsActivity extends Activity
         return params;
     }
 
-    private static final class ControllerIllustration extends View {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF shell = new RectF();
-        private final Set<String> active = new HashSet<>();
-        private float lx, ly, rx, ry, lt, rt;
 
-        ControllerIllustration(Context context) {
-            super(context);
-            setContentDescription("Original controller diagram with live 3DS button feedback");
-            setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-        }
-
-        void setState(Set<String> pressed, float leftX, float leftY, float rightX, float rightY,
-                float leftTrigger, float rightTrigger) {
-            active.clear();
-            active.addAll(pressed);
-            lx = leftX;
-            ly = leftY;
-            rx = rightX;
-            ry = rightY;
-            lt = leftTrigger;
-            rt = rightTrigger;
-            invalidate();
-        }
-
-        @Override
-        protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            float scale = getResources().getDisplayMetrics().density;
-            float width = getWidth();
-            float height = getHeight();
-            float pad = 12f * scale;
-            shell.set(pad, height * 0.13f, width - pad, height * 0.88f);
-            paint.setColor(PocketUi.col(getContext(), ThemeIds.Role.CARD));
-            paint.setStyle(Paint.Style.FILL);
-            canvas.drawRoundRect(shell, 30f * scale, 30f * scale, paint);
-            paint.setColor(PocketUi.col(getContext(), ThemeIds.Role.CARD_STROKE));
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(1.5f * scale);
-            canvas.drawRoundRect(shell, 30f * scale, 30f * scale, paint);
-            paint.setStyle(Paint.Style.FILL);
-
-            float cx = width / 2f;
-            float cy = (shell.top + shell.bottom) / 2f;
-            float radius = Math.min(width * 0.045f, 18f * scale);
-            stick(canvas, cx - width * 0.19f, cy + 10f * scale, radius * 1.65f,
-                    lx, ly, scale);
-            dpad(canvas, cx - width * 0.34f, cy + 12f * scale, radius, scale);
-            stick(canvas, cx + width * 0.19f, cy + 10f * scale, radius * 1.65f,
-                    rx, ry, scale);
-            button(canvas, cx + width * 0.35f, cy - 19f * scale, radius,
-                    "X", active.contains("X"), scale);
-            button(canvas, cx + width * 0.40f, cy + 13f * scale, radius,
-                    "A", active.contains("A"), scale);
-            button(canvas, cx + width * 0.30f, cy + 43f * scale, radius,
-                    "B", active.contains("B"), scale);
-            button(canvas, cx + width * 0.25f, cy + 13f * scale, radius,
-                    "Y", active.contains("Y"), scale);
-            button(canvas, cx - width * 0.24f, shell.top + 17f * scale, radius * 0.72f,
-                    "L", active.contains("L") || active.contains("ZL") || lt > 0.5f, scale);
-            button(canvas, cx + width * 0.24f, shell.top + 17f * scale, radius * 0.72f,
-                    "R", active.contains("R") || active.contains("ZR") || rt > 0.5f, scale);
-            button(canvas, cx - width * 0.08f, cy + 12f * scale, radius * 0.57f,
-                    "−", active.contains("Select"), scale);
-            button(canvas, cx + width * 0.08f, cy + 12f * scale, radius * 0.57f,
-                    "+", active.contains("Start"), scale);
-        }
-
-        private void stick(Canvas canvas, float x, float y, float radius,
-                float axisX, float axisY, float scale) {
-            paint.setColor(PocketUi.col(getContext(), ThemeIds.Role.TINT));
-            canvas.drawCircle(x, y, radius, paint);
-            paint.setColor(PocketUi.col(getContext(), ThemeIds.Role.CARD_STROKE));
-            canvas.drawCircle(x, y, radius, paint);
-            paint.setColor(PocketUi.col(getContext(), ThemeIds.Role.BANANA));
-            canvas.drawCircle(x + axisX * radius * 0.58f, y + axisY * radius * 0.58f,
-                    radius * 0.48f, paint);
-        }
-
-        private void dpad(Canvas canvas, float x, float y, float radius, float scale) {
-            String[] names = {"Up", "Right", "Down", "Left"};
-            float[][] offsets = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}};
-            for (int i = 0; i < names.length; i++) {
-                button(canvas, x + offsets[i][0] * radius * 1.2f,
-                        y + offsets[i][1] * radius * 1.2f, radius * 0.63f,
-                        names[i], active.contains(names[i]), scale);
-            }
-        }
-
-        private void button(Canvas canvas, float x, float y, float radius, String label,
-                boolean selected, float scale) {
-            paint.setColor(PocketUi.col(getContext(), selected
-                    ? ThemeIds.Role.BANANA : ThemeIds.Role.TINT));
-            canvas.drawCircle(x, y, radius, paint);
-            paint.setColor(PocketUi.col(getContext(), selected
-                    ? ThemeIds.Role.ON_BANANA : ThemeIds.Role.TEXT));
-            paint.setTextAlign(Paint.Align.CENTER);
-            paint.setTextSize(Math.max(9f * scale, radius * 0.82f));
-            paint.setTypeface(PocketUi.face(600));
-            canvas.drawText(label, x, y + paint.getTextSize() * 0.34f, paint);
-        }
-    }
 }

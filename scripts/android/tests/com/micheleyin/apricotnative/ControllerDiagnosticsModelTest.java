@@ -7,6 +7,7 @@ public final class ControllerDiagnosticsModelTest {
         sourcesRequireCompleteControllerClass();
         androidKeysUseApricotLabels();
         axesAndTriggersAreBounded();
+        controllerArtworkMatchesDeviceAndButtonLayout();
         checkCountsOnlyKnownInputs();
     }
 
@@ -41,6 +42,23 @@ public final class ControllerDiagnosticsModelTest {
                 "trigger threshold is strict");
         check(ControllerDiagnosticsModel.triggerPressed(0f, 0.7f),
                 "alternate trigger axis accepted");
+    }
+
+    private static void controllerArtworkMatchesDeviceAndButtonLayout() {
+        equal("xbox", ControllerDiagnosticsModel.controllerArtKind(
+                "Xbox Wireless Controller", 0));
+        equal("ps", ControllerDiagnosticsModel.controllerArtKind(
+                "Wireless Controller", 0x054c));
+        equal("pro", ControllerDiagnosticsModel.controllerArtKind(
+                "Pro Controller", 0x057e));
+        equal("joycon", ControllerDiagnosticsModel.controllerArtKind("Joy-Con (L)", 0));
+        equal("thor", ControllerDiagnosticsModel.controllerArtKind("AYN Thor", 0));
+        equal("generic", ControllerDiagnosticsModel.controllerArtKind(null, 0));
+        equal("east", ControllerDiagnosticsModel.controllerArtPart("A", "joycon"));
+        equal("south", ControllerDiagnosticsModel.controllerArtPart("A", "xbox"));
+        equal("dright", ControllerDiagnosticsModel.controllerArtPart("Right", "generic"));
+        equal("plus", ControllerDiagnosticsModel.controllerArtPart("Start", "generic"));
+        equal("xbox", ControllerDiagnosticsModel.controllerArtLabels("generic"));
     }
 
     private static void checkCountsOnlyKnownInputs() {
