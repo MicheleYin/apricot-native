@@ -12,6 +12,7 @@ import android.hardware.input.InputManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
@@ -88,7 +89,7 @@ public final class ControllerDiagnosticsActivity extends Activity
     private float[] phoneGyroscopeValues;
     private float[] controllerGyroscopeValues;
     private boolean gyroTesting;
-    private final Handler gyroHandler = new Handler(getMainLooper());
+    private final Handler gyroHandler = new Handler(Looper.getMainLooper());
     private final Runnable gyroTicker = new Runnable() {
         @Override public void run() {
             updateGyroTestReadout();
