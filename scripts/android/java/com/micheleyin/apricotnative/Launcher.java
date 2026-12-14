@@ -170,19 +170,19 @@ public final class Launcher extends Activity {
     /** Storage facts available to the build-progress view without moving its rendering here. */
     static final class BuildProgressStorageMetadata {
         final String outputTargetPath;
-        final long currentGameUsageBytes;
-        final boolean currentGameUsageAvailable;
+        final long currentBuildBytes;
+        final boolean currentBuildBytesAvailable;
         final long outputVolumeFreeBytes;
         final String error;
-        final String currentGameError;
+        final String currentBuildError;
 
-        BuildProgressStorageMetadata(StorageUsage.OutputSpace output, String currentGameError) {
+        BuildProgressStorageMetadata(StorageUsage.OutputSpace output, String currentBuildError) {
             outputTargetPath = output.targetPath;
-            currentGameUsageBytes = output.currentGameBytes;
-            currentGameUsageAvailable = output.currentGameBytesAvailable;
+            currentBuildBytes = output.currentGameBytes;
+            currentBuildBytesAvailable = output.currentGameBytesAvailable;
             outputVolumeFreeBytes = output.freeBytes;
             error = output.error;
-            this.currentGameError = currentGameError == null ? "" : currentGameError;
+            this.currentBuildError = currentBuildError == null ? "" : currentBuildError;
         }
     }
 
@@ -205,6 +205,7 @@ public final class Launcher extends Activity {
     private volatile BuildProgressStorageMetadata buildStorageMetadata;
     private String buildStorageRequestKey = "";
     private boolean buildStorageScanInFlight;
+    private long buildStorageLastScanElapsedMs;
     private File selectedDump;
     private volatile boolean saveFlowActive;
     private volatile boolean storageMoveActive;
@@ -5508,23 +5509,30 @@ public final class Launcher extends Activity {
                         : "Live progress also stays on this card if you leave Build.");
         requestBuildStorageMetadata(activeId);
         BuildProgressStorageMetadata storage = buildStorageMetadata;
+        String storageLabel;
+        int storagePermille = 0;
+        boolean storageAvailable = false;
         if (storage == null) {
-            body += "\nChecking build output storage…";
+            storageLabel = "Checking build output storage…";
         } else if (!storage.error.isEmpty()) {
-            body += "\nOutput storage unavailable: " + storage.error;
+            storageLabel = "Output storage unavailable: " + storage.error;
+        } else if (!storage.currentBuildBytesAvailable) {
+            storageLabel = "Build output size unavailable"
+                    + (storage.currentBuildError.isEmpty()
+                            ? "" : " · " + storage.currentBuildError)
+                    + " · free: " + StorageUsage.format(storage.outputVolumeFreeBytes);
         } else {
-            body += "\nCurrent game usage: "
-                    + (storage.currentGameUsageAvailable
-                            ? StorageUsage.format(storage.currentGameUsageBytes)
-                            : (storage.currentGameError.isEmpty()
-                                    ? "not available yet"
-                                    : "unavailable · " + storage.currentGameError))
-                    + " · output volume free: " + StorageUsage.format(storage.outputVolumeFreeBytes);
+            storageLabel = "Build output: " + StorageUsage.format(storage.currentBuildBytes)
+                    + " used · " + StorageUsage.format(storage.outputVolumeFreeBytes) + " free";
+            storagePermille = StorageUsage.usedVsFreePermille(
+                    storage.currentBuildBytes, storage.outputVolumeFreeBytes);
+            storageAvailable = storagePermille >= 0;
         }
         String percentLabel = percent >= 0 ? percent + " %" : "";
         return new LibraryPage.BuildProgress(title, status, body, percentLabel,
                 Math.max(0, percent), !buildProcessFailure
-                        && (buildCurrentIndeterminate || percent < 0), iconPath);
+                        && (buildCurrentIndeterminate || percent < 0), iconPath,
+                storageLabel, storagePermille, storageAvailable);
     }
 
     /** Integration hook for progress renderers that want numeric storage metadata. */
@@ -5537,35 +5545,40 @@ public final class Launcher extends Activity {
         File target = packsRoot == null ? null : new File(packsRoot, ".building");
         String key = (activeId == null ? "" : activeId) + "|"
                 + (target == null ? "" : target.getAbsolutePath());
-        if (key.equals(buildStorageRequestKey)
-                && (buildStorageMetadata != null || buildStorageScanInFlight)) {
+        boolean sameRequest = key.equals(buildStorageRequestKey);
+        if (!sameRequest) {
+            buildStorageRequestKey = key;
+            buildStorageMetadata = null;
+        }
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (buildStorageScanInFlight
+                || (sameRequest && buildStorageMetadata != null
+                        && now - buildStorageLastScanElapsedMs < 2500L)) {
             return;
         }
-        buildStorageRequestKey = key;
-        buildStorageMetadata = null;
-        if (buildStorageScanInFlight) return;
-
-        File currentGame = activeId == null || isDumpId(activeId) ? null : findGame(activeId);
+        buildStorageLastScanElapsedMs = now;
         buildStorageScanInFlight = true;
         new Thread(() -> {
-            StorageUsage.Paths currentPaths = currentGame == null
-                    ? null : storagePathsForGame(currentGame);
-            StorageUsage.GameBreakdown gameUsage = currentPaths == null
-                    ? null : StorageUsage.measureGame(currentPaths);
-            StorageUsage.OutputSpace output = StorageUsage.measureOutput(target, packsRoot,
-                    gameUsage == null ? 0L : gameUsage.bytes,
-                    gameUsage != null && gameUsage.complete());
-            String gameError = "";
-            if (gameUsage != null) {
-                for (StorageUsage.Category category : gameUsage.categories) {
-                    if (!category.available()) {
-                        gameError = category.error;
-                        break;
-                    }
+            long currentBuildBytes = 0L;
+            boolean currentBuildBytesAvailable = false;
+            String currentBuildError = "";
+            try {
+                if (target == null || !target.isDirectory()) {
+                    currentBuildError = "build output is not available yet";
+                } else if (java.nio.file.Files.isSymbolicLink(target.toPath())) {
+                    currentBuildError = "build output is a symbolic link";
+                } else {
+                    currentBuildBytes = StorageLane.directorySize(target);
+                    currentBuildBytesAvailable = true;
                 }
+            } catch (IOException | SecurityException error) {
+                currentBuildError = error.getMessage() == null
+                        ? "could not measure build output" : error.getMessage();
             }
+            StorageUsage.OutputSpace output = StorageUsage.measureOutput(target, packsRoot,
+                    currentBuildBytes, currentBuildBytesAvailable);
             BuildProgressStorageMetadata metadata =
-                    new BuildProgressStorageMetadata(output, gameError);
+                    new BuildProgressStorageMetadata(output, currentBuildError);
             runOnUiThread(() -> {
                 buildStorageScanInFlight = false;
                 if (key.equals(buildStorageRequestKey)) {
@@ -5581,6 +5594,7 @@ public final class Launcher extends Activity {
     private void startBuilderWatch() {
         buildStorageRequestKey = "";
         buildStorageMetadata = null;
+        buildStorageLastScanElapsedMs = 0L;
         builderRunStartedAtMs = System.currentTimeMillis();
         builderRunStartedElapsedMs = android.os.SystemClock.elapsedRealtime();
         builderMissingSinceElapsedMs = 0;
@@ -7471,6 +7485,10 @@ public final class Launcher extends Activity {
         addSearchable(controlsGroup, PocketUi.action(this, "controller", "Quick menu button",
                 PocketUi.Kind.TONAL, v -> QuickButton.row(Launcher.this, null)),
                 "quick menu button controller thor pause");
+        addSearchable(controlsGroup, PocketUi.action(this, "controller",
+                "Controller tester", PocketUi.Kind.TONAL,
+                v -> ControllerDiagnosticsActivity.open(Launcher.this, -1)),
+                "controller tester gamepad buttons sticks triggers mapping");
 
         LinearLayout diagnosticsGroup = groups.get("Diagnostics");
         Button copyLogs = button("Copy game logs to Downloads", v -> copyLogs());

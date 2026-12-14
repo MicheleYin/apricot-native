@@ -366,6 +366,13 @@ final class StorageUsage {
         return String.format(Locale.ROOT, "%.1f GB", bytes / 1_000_000_000.0);
     }
 
+    static int usedVsFreePermille(long usedBytes, long freeBytes) {
+        if (usedBytes < 0 || freeBytes < 0) return -1;
+        double total = (double) usedBytes + (double) freeBytes;
+        if (total == 0d) return 0;
+        return (int) Math.max(0, Math.min(1000, Math.round(1000d * usedBytes / total)));
+    }
+
     static String summarize(Report report, int limit) {
         if (report == null || report.games.isEmpty()) return "No game data measured yet";
         StringBuilder text = new StringBuilder(report.complete ? "Total  ·  " : "At least  ·  ")

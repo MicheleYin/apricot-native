@@ -89,6 +89,11 @@ public final class StorageUsageTest {
             check(output.error.isEmpty() && output.currentGameBytes == 123L
                             && output.freeBytes > 0L,
                     "output metadata reads free space from the target volume");
+            check(StorageUsage.usedVsFreePermille(1L, 3L) == 250
+                            && StorageUsage.usedVsFreePermille(3L, 1L) == 750
+                            && StorageUsage.usedVsFreePermille(0L, 0L) == 0
+                            && StorageUsage.usedVsFreePermille(-1L, 1L) == -1,
+                    "storage meter compares used bytes with free bytes and rejects unknown values");
             check(StorageUsage.measureRoot(work).error.isEmpty()
                             && !StorageUsage.measureRoot(new File(work, "unavailable-root"))
                                     .error.isEmpty(),
