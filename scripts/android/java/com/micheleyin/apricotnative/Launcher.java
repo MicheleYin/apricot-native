@@ -4959,6 +4959,7 @@ public final class Launcher extends Activity {
         intent.putExtra("game", folder.getAbsolutePath());
         intent.putExtra("panel_pad", ControllerPrefs.panelPad(this));
         intent.putExtra("quick_key", ControllerPrefs.quickKey(this));
+        intent.putExtra("gyro_source", ControllerPrefs.gyroSource(this));
         intent.putExtra("save", save.getPath());
         File shaderData = shaderDataDirectory(folder);
         if (shaderData != null) {
@@ -6213,6 +6214,20 @@ public final class Launcher extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == TouchControlsActivity.REQUEST) {
+            if (result == RESULT_OK && data != null) {
+                applyDeviceSetting("touch-controls",
+                        data.getStringExtra("touch_mode"));
+                applyDeviceSetting("touch_speed",
+                        data.getStringExtra("touch_speed"));
+                applyDeviceSetting("cursor",
+                        data.getStringExtra("touch_cursor"));
+                deviceAtHub = false;
+                deviceSection = deviceSectionIndex("controls");
+                showDevice(true);
+            }
+            return;
+        }
         if (request == ThemePage.REQUEST) {
             if (result == RESULT_OK) recreate();
             return;
@@ -6816,6 +6831,11 @@ public final class Launcher extends Activity {
                     ThemePage.open(Launcher.this);
                 } else if ("controller-setup".equals(actionId)) {
                     ControllerDiagnosticsActivity.open(Launcher.this, -1);
+                } else if ("touch-controls".equals(actionId)) {
+                    TouchControlsActivity.open(Launcher.this,
+                            PageModels.touchControlsValue(values.touchControls),
+                            values.settingValue("touch_speed"),
+                            values.settingValue("cursor"));
                 } else if ("quick-menu-button".equals(actionId)) {
                     QuickButton.row(Launcher.this, () -> showDevice(true));
                 } else if ("advanced-reset".equals(actionId)) {

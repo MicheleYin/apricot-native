@@ -1105,11 +1105,16 @@ final class SettingsPage {
             rowView = row.view;
         } else if (item instanceof PageModels.Action) {
             PageModels.Action action = (PageModels.Action) item;
-            PocketUi.Setting row = PocketUi.setting(context, icon, action.title, view ->
-                    callbacks.onAction(action.id)).chevron(context);
-            if (!action.description.isEmpty()) {
-                row.value(action.description);
-                indentSubmenuDescription(row);
+            PocketUi.Setting row;
+            if ("controller-setup".equals(action.id) && context instanceof Activity) {
+                row = ControllerDiagnosticsActivity.settingsEntry((Activity) context);
+            } else {
+                row = PocketUi.setting(context, icon, action.title, view ->
+                        callbacks.onAction(action.id)).chevron(context);
+                if (!action.description.isEmpty()) {
+                    row.value(action.description);
+                    indentSubmenuDescription(row);
+                }
             }
             row.view.setEnabled(action.enabled);
             row.view.setAlpha(action.enabled ? 1f : 0.55f);

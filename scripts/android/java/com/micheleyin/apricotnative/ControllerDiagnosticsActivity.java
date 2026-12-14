@@ -4,9 +4,15 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
 import android.hardware.input.InputManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.view.InputDevice;
@@ -33,7 +39,7 @@ import java.util.Set;
 
 /** Device-level diagnostics for Apricot's Nintendo 3DS controller inputs. */
 public final class ControllerDiagnosticsActivity extends Activity
-        implements InputManager.InputDeviceListener {
+        implements InputManager.InputDeviceListener, SensorEventListener {
     private static final String EXTRA_DEVICE_ID = "device_id";
 
     private final Set<String> pressed = new HashSet<>();
@@ -50,7 +56,11 @@ public final class ControllerDiagnosticsActivity extends Activity
     private TextView checkSummary;
     private TextView setupStatus;
     private TextView setupPrompt;
+    private TextView gyroSourceSummary;
+    private TextView gyroTestReadout;
     private Button setupButton;
+    private Button gyroSourceButton;
+    private Button gyroTestButton;
     private LinearLayout deviceChoices;
     private LinearLayout mappingRows;
     private ControllerSetup controllerSetup;
@@ -64,6 +74,27 @@ public final class ControllerDiagnosticsActivity extends Activity
     private float leftTrigger;
     private float rightTrigger;
     private boolean checking;
+    private SensorManager phoneSensorManager;
+    private SensorManager controllerSensorManager;
+    private Sensor phoneGyroscope;
+    private Sensor controllerGyroscope;
+    private Sensor controllerAccelerometer;
+    private boolean phoneGyroscopeRegistered;
+    private boolean controllerGyroscopeRegistered;
+    private boolean controllerAccelerationRegistered;
+    private long phoneGyroscopeAt;
+    private long controllerGyroscopeAt;
+    private long controllerAccelerationAt;
+    private float[] phoneGyroscopeValues;
+    private float[] controllerGyroscopeValues;
+    private boolean gyroTesting;
+    private final Handler gyroHandler = new Handler(getMainLooper());
+    private final Runnable gyroTicker = new Runnable() {
+        @Override public void run() {
+            updateGyroTestReadout();
+            if (gyroTesting) gyroHandler.postDelayed(this, 200);
+        }
+    };
 
     public static void open(Context context) {
         open(context, -1);
@@ -120,13 +151,13 @@ public final class ControllerDiagnosticsActivity extends Activity
         InputDevice selected = connected.isEmpty() ? null : connected.get(0);
         preview.setDevice(selected);
         if (selected == null) {
-            entry.value("No controller connected · Tap to test inputs and mappings");
+            entry.value("No controller connected · Tap to set up, calibrate, or test");
         } else if (connected.size() == 1) {
             entry.value("Connected: " + selected.getName()
-                    + " · Tap to test inputs and mappings");
+                    + " · Tap to configure and test");
         } else {
             entry.value(connected.size() + " controllers connected"
-                    + " · Tap to test inputs and mappings");
+                    + " · Tap to choose, configure, and test");
         }
     }
 
@@ -164,6 +195,7 @@ public final class ControllerDiagnosticsActivity extends Activity
 
     @Override
     protected void onStop() {
+        stopGyroTest();
         if (inputManager != null) inputManager.unregisterInputDeviceListener(this);
         super.onStop();
     }
@@ -320,6 +352,22 @@ public final class ControllerDiagnosticsActivity extends Activity
                 PocketUi.Kind.TONAL, view -> toggleCheck()), top(PocketUi.SPACE_3));
         page.addView(testCard, top(PocketUi.SPACE_4));
 
+        LinearLayout gyroCard = PocketUi.card(this);
+        gyroCard.addView(PocketUi.text(this, "Gyroscope",
+                PocketUi.TEXT_HEADING, PocketUi.textColor(this), 600));
+        gyroSourceSummary = PocketUi.small(this, "");
+        gyroCard.addView(gyroSourceSummary, top(PocketUi.SPACE_1));
+        gyroSourceButton = PocketUi.button(this, "", PocketUi.Kind.SOFT,
+                view -> chooseGyroSource());
+        gyroCard.addView(gyroSourceButton, top(PocketUi.SPACE_2));
+        gyroTestReadout = PocketUi.small(this, "Start the test to read live sensor values.");
+        gyroCard.addView(gyroTestReadout, top(PocketUi.SPACE_2));
+        gyroTestButton = PocketUi.button(this, "Test gyro",
+                PocketUi.Kind.TONAL, view -> toggleGyroTest());
+        gyroCard.addView(gyroTestButton, top(PocketUi.SPACE_2));
+        page.addView(gyroCard, top(PocketUi.SPACE_4));
+        updateGyroSourceSummary();
+
         LinearLayout setupCard = PocketUi.card(this);
         setupCard.addView(PocketUi.text(this, "This controller",
                 PocketUi.TEXT_HEADING, PocketUi.textColor(this), 600));
@@ -402,6 +450,7 @@ public final class ControllerDiagnosticsActivity extends Activity
             choice.setClickable(true);
             choice.setPadding(0, PocketUi.dp(this, 8), 0, PocketUi.dp(this, 8));
             choice.setOnClickListener(view -> {
+                stopGyroTest();
                 selected = device;
                 pressed.clear();
                 seenInputs.clear();
@@ -420,6 +469,7 @@ public final class ControllerDiagnosticsActivity extends Activity
             deviceDetails.setText("Connect a USB or Bluetooth gamepad. Input feedback is local to this page.");
             controllerSetup = null;
             renderControllerSetup();
+            updateGyroSourceSummary();
             return;
         }
         controllerSetup = ControllerPrefs.setup(this, selected);
@@ -428,7 +478,164 @@ public final class ControllerDiagnosticsActivity extends Activity
                 selected.getName(), selected.getId(), selected.getVendorId(),
                 selected.getProductId()));
         renderControllerSetup();
+        updateGyroSourceSummary();
     }
+
+    private void chooseGyroSource() {
+        String[] choices = {
+                "Controller first · phone fallback",
+                "Phone first · controller fallback"
+        };
+        int selectedChoice = ControllerPrefs.gyroSource(this) == GyroSource.PHONE_FIRST ? 1 : 0;
+        AlertDialog dialog = new AlertDialog.Builder(PocketUi.dialogContext(this))
+                .setTitle("Preferred gyro source")
+                .setSingleChoiceItems(choices, selectedChoice, (shown, which) -> {
+                    ControllerPrefs.gyroSource(this, which == 1
+                            ? GyroSource.PHONE_FIRST : GyroSource.CONTROLLER_FIRST);
+                    updateGyroSourceSummary();
+                    shown.dismiss();
+                })
+                .setNegativeButton("Cancel", null)
+                .create();
+        dialog.setOnShowListener(ignored -> PocketUi.applyDialogChrome(dialog));
+        dialog.show();
+    }
+
+    private void toggleGyroTest() {
+        if (gyroTesting) {
+            stopGyroTest();
+            updateGyroSourceSummary();
+            return;
+        }
+        phoneGyroscopeAt = 0;
+        controllerGyroscopeAt = 0;
+        controllerAccelerationAt = 0;
+        phoneGyroscopeValues = null;
+        controllerGyroscopeValues = null;
+        phoneSensorManager = getSystemService(SensorManager.class);
+        phoneGyroscope = phoneSensorManager == null ? null
+                : phoneSensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
+        controllerSensorManager = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                && selected != null ? selected.getSensorManager() : null;
+        controllerGyroscope = controllerSensorManager == null ? null
+                : controllerSensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
+        controllerAccelerometer = controllerSensorManager == null ? null
+                : controllerSensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+        phoneGyroscopeRegistered = phoneGyroscope != null
+                && phoneSensorManager.registerListener(this, phoneGyroscope,
+                        SensorManager.SENSOR_DELAY_GAME);
+        controllerGyroscopeRegistered = controllerGyroscope != null
+                && controllerSensorManager.registerListener(this, controllerGyroscope,
+                        SensorManager.SENSOR_DELAY_GAME);
+        controllerAccelerationRegistered = controllerAccelerometer != null
+                && controllerSensorManager.registerListener(this, controllerAccelerometer,
+                        SensorManager.SENSOR_DELAY_GAME);
+        gyroTesting = phoneGyroscopeRegistered || controllerGyroscopeRegistered
+                || controllerAccelerationRegistered;
+        gyroTestButton.setText(gyroTesting ? "Stop gyro test" : "Test gyro");
+        if (!gyroTesting) {
+            gyroTestReadout.setText("No phone or controller gyroscope is accessible.");
+            stopGyroTest();
+            return;
+        }
+        updateGyroSourceSummary();
+        gyroTicker.run();
+    }
+
+    private void stopGyroTest() {
+        gyroTesting = false;
+        gyroHandler.removeCallbacks(gyroTicker);
+        if (phoneSensorManager != null) phoneSensorManager.unregisterListener(this);
+        if (controllerSensorManager != null) controllerSensorManager.unregisterListener(this);
+        phoneSensorManager = null;
+        controllerSensorManager = null;
+        phoneGyroscope = null;
+        controllerGyroscope = null;
+        controllerAccelerometer = null;
+        phoneGyroscopeRegistered = false;
+        controllerGyroscopeRegistered = false;
+        controllerAccelerationRegistered = false;
+        if (gyroTestButton != null) gyroTestButton.setText("Test gyro");
+    }
+
+    private void updateGyroSourceSummary() {
+        if (gyroSourceSummary == null) return;
+        boolean phoneAvailable;
+        boolean controllerAvailable;
+        if (gyroTesting) {
+            long now = SystemClock.elapsedRealtime();
+            phoneAvailable = phoneGyroscopeAt > 0 && now - phoneGyroscopeAt < 1000;
+            controllerAvailable = controllerAccelerationRegistered
+                    && controllerGyroscopeRegistered
+                    && controllerAccelerationAt > 0 && now - controllerAccelerationAt < 1000
+                    && controllerGyroscopeAt > 0 && now - controllerGyroscopeAt < 1000;
+        } else {
+            SensorManager phone = getSystemService(SensorManager.class);
+            phoneAvailable = phone != null
+                    && phone.getDefaultSensor(Sensor.TYPE_GYROSCOPE) != null;
+            SensorManager controller = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                    && selected != null ? selected.getSensorManager() : null;
+            controllerAvailable = controller != null
+                    && controller.getDefaultSensor(Sensor.TYPE_GYROSCOPE) != null
+                    && controller.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null;
+        }
+        int preference = ControllerPrefs.gyroSource(this);
+        int active = GyroSource.activeSource(preference, controllerAvailable, phoneAvailable);
+        String controllerState = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+                ? "requires Android 12+" : (controllerAvailable ? "ready" : "unavailable");
+        String phoneState = phoneAvailable ? "ready" : "unavailable";
+        gyroSourceSummary.setText("Preferred: " + GyroSource.label(preference)
+                + "\nController sensors: " + controllerState + " · Phone gyro: " + phoneState
+                + (gyroTesting ? "\nActive: " + GyroSource.sourceName(active) : ""));
+        gyroSourceButton.setText(GyroSource.label(preference));
+        if (gyroTesting) updateGyroTestReadout();
+    }
+
+    private void updateGyroTestReadout() {
+        if (!gyroTesting || gyroTestReadout == null) return;
+        long now = SystemClock.elapsedRealtime();
+        boolean phoneFresh = phoneGyroscopeRegistered && phoneGyroscopeAt > 0
+                && now - phoneGyroscopeAt < 1000;
+        boolean controllerFresh = controllerAccelerationRegistered
+                && controllerGyroscopeRegistered && controllerAccelerationAt > 0
+                && now - controllerAccelerationAt < 1000 && controllerGyroscopeAt > 0
+                && now - controllerGyroscopeAt < 1000;
+        int active = GyroSource.activeSource(ControllerPrefs.gyroSource(this),
+                controllerFresh, phoneFresh);
+        String phone = phoneGyroscopeValues == null ? "waiting"
+                : vector(phoneGyroscopeValues);
+        String controller = controllerGyroscopeValues == null ? "waiting"
+                : vector(controllerGyroscopeValues);
+        gyroTestReadout.setText("Active: " + GyroSource.sourceName(active)
+                + "\nPhone gyro (rad/s): " + phone
+                + "\nController gyro (rad/s): " + controller);
+    }
+
+    private static String vector(float[] values) {
+        return String.format(Locale.ROOT, "%+.2f / %+.2f / %+.2f",
+                values[0], values[1], values[2]);
+    }
+
+    @Override
+    public void onSensorChanged(SensorEvent event) {
+        if (event.sensor == controllerAccelerometer) {
+            controllerAccelerationAt = SystemClock.elapsedRealtime();
+        } else if (event.sensor == phoneGyroscope) {
+            phoneGyroscopeAt = SystemClock.elapsedRealtime();
+            phoneGyroscopeValues = new float[] {
+                    event.values[0], event.values[1], event.values[2]
+            };
+        } else if (event.sensor == controllerGyroscope) {
+            controllerGyroscopeAt = SystemClock.elapsedRealtime();
+            controllerGyroscopeValues = new float[] {
+                    event.values[0], event.values[1], event.values[2]
+            };
+        }
+        updateGyroTestReadout();
+    }
+
+    @Override
+    public void onAccuracyChanged(Sensor sensor, int accuracy) {}
 
     private void renderControllerSetup() {
         if (setupStatus == null) return;

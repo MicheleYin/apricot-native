@@ -84,7 +84,7 @@ save interop, and docs:
 | Title updates | — | **Stage matching update CIAs from the configured Originals folder** during builds and rebuilds; update code is recompiled, so applying an update requires a rebuild ([docs/title-updates.md](docs/title-updates.md)) |
 | DLC | — | **Stage and bake matching DLC CIAs from Originals**; expose DLC content metadata and RomFS at runtime. Ticket/license queries remain unsupported ([docs/title-updates.md](docs/title-updates.md)) |
 | Camera / microphone | — | Android camera and microphone capture can feed the guest services when enabled; Android permissions are required |
-| Motion sensors | Upstream device input | Android accelerometer and gyroscope provide motion input; motion can be enabled and gyro sensitivity adjusted |
+| Motion sensors | Upstream device input | Phone sensors remain available as fallback; compatible controller accelerometers and gyroscopes can be preferred, with source priority and live gyro testing in Controllers settings |
 | NFC / Amiibo | — | Opt-in Amiibo catalog, user-provided `.bin` tags, and physical NFC where available; keyless support has compatibility limits ([docs/amiibo-nfc.md](docs/amiibo-nfc.md)) |
 | Second display | Upstream companion | Launcher companion card (cover, Play/Details), paused menu on bottom screen, and handoff so the game can own both panels (Thor-oriented) |
 | Storage / folders | Upstream paths | **Choose folders** for packs root, optional save and build/shader roots; per-game folder overrides; **Move game** copies a pack elsewhere |
@@ -184,7 +184,7 @@ Rotation** turns the picture for a panel mounted sideways.
 | BananaOS | Played by testers on the RG DS and the RG DS Plus. Both panels are lit since 0.6.0, the picture stacked as under ROCKNIX |
 | TrimUI's own firmware | Draws on the PowerVR GPU since 0.6.0 |
 | nuubOS | Its desktop keeps the panel while a port runs, so the screens go to a Wayland window there instead, slowly so far |
-| Android 11 or newer, 64-bit | Primary test platform is the **AYN Thor**; also works on phones and the RG DS, with one screen or two. The device's motion sensors stand in for the console's, and the app can build games itself on a phone with 4 GB of memory or more (8 GB for big games). Build workers are limited by currently available memory, though Android can still stop a large build when the device is under pressure |
+| Android 11 or newer, 64-bit | Primary test platform is the **AYN Thor**; also works on phones and the RG DS, with one screen or two. Phone motion sensors or a compatible connected controller's sensors stand in for the console's; controller motion sensor access requires Android 12+. The app can build games itself on a phone with 4 GB of memory or more (8 GB for big games). Build workers are limited by currently available memory, though Android can still stop a large build when the device is under pressure |
 | AmberELEC | Not yet |
 
 ### The RG DS under ROCKNIX
@@ -308,11 +308,14 @@ On a handheld with no FN button, L3 does what FN does.
 including New 3DS ZL and ZR. **Right stick for this game** selects the
 C-stick or touch cursor independently of the global default.
 
-**Settings › Controls › Controller tester** identifies connected controllers,
-shows Peanuts' controller illustrations for Xbox, PlayStation, Switch Pro,
-Joy-Con, AYN Thor, and generic controllers with live button, stick, and trigger
-feedback, and edits the global 3DS button mapping. Game-specific button
-mappings remain available separately.
+**Settings › Controls** keeps global mappings, input options, and in-game
+shortcuts on the main page, with dedicated **Controllers** and **Touch
+controls** subpages. Controllers provides device-specific button setup and
+stick calibration, rumble testing, global 3DS button mappings, live button and
+stick feedback, and gyro source selection/testing. Controller gyro is used
+when Android exposes both controller motion sensors; the phone remains the
+configurable fallback. Game-specific button mappings remain available
+separately.
 
 On Android, the touch controls cover all of this, with a Menu button in
 place of FN, and a C-stick with ZL and ZR for New 3DS games. They hide

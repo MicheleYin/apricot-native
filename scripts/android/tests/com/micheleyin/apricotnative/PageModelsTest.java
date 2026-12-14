@@ -118,21 +118,30 @@ public final class PageModelsTest {
                 "show_building", "show_saving")),
                 "Performance exposes GPU backend/driver rows and supported serialized settings");
         check(itemIds(sections, "controls").equals(Arrays.asList(
-                "input", "touch_speed", "cursor", "reverse_tilt_x", "reverse_tilt_y",
-                "camera_enabled", "microphone_enabled", "motion_enabled", "gyro_sensitivity",
-                "touch-controls", "controller-mapping",
-                "controller-setup", "buttons", "left_stick", "dpad", "right_stick", "panel-pad",
-                "quick-menu-button", "button:A", "button:B", "button:X", "button:Y",
-                "button:L", "button:R", "button:ZL", "button:ZR", "button:Start",
-                "button:Select")),
-                "Controls separates the touch and controller-mapping subsections");
-        check(item(sections, "controls", "input") instanceof PageModels.Subsection
-                        && "Input".equals(item(sections, "controls", "input").title),
-                "Controls starts with an Input subsection");
-        check(item(sections, "controls", "controller-mapping") instanceof PageModels.Subsection,
-                "Controller mapping is a subsection within Controls");
-        check(item(sections, "controls", "controller-setup") instanceof PageModels.Action,
-                "General Settings exposes controller setup and testing");
+                "controller-setup", "touch-controls", "controller-mapping",
+                "buttons", "left_stick", "dpad", "right_stick",
+                "input", "reverse_tilt_x", "reverse_tilt_y", "camera_enabled",
+                "microphone_enabled", "motion_enabled", "gyro_sensitivity",
+                "in-game", "panel-pad", "quick-menu-button")),
+                "Controls links to controller and touch subpages before global input settings");
+        check(item(sections, "controls", "input") instanceof PageModels.Subsection,
+                "Sensor and tilt settings share a dedicated Input subsection");
+        check(item(sections, "controls", "controller-mapping") instanceof PageModels.Subsection
+                        && "Default controller mapping".equals(
+                                item(sections, "controls", "controller-mapping").title),
+                "Default input routing is distinguished from per-controller setup");
+        check(item(sections, "controls", "in-game") instanceof PageModels.Subsection,
+                "Controller shortcuts are grouped under In game");
+        check(item(sections, "controls", "controller-setup") instanceof PageModels.Action
+                        && "Controllers".equals(
+                                item(sections, "controls", "controller-setup").title),
+                "General Settings leads Controls with the Peanuts-style Controllers entry");
+        check(item(sections, "controls", "touch-controls") instanceof PageModels.Action
+                        && "Touch controls".equals(
+                                item(sections, "controls", "touch-controls").title),
+                "Touch controls open a dedicated subpage");
+        check(!itemIds(sections, "controls").contains("button:A"),
+                "3DS button maps appear only in the Controllers mapping page");
         setting(sections, "controls", "camera_enabled", "true", "true", "false");
         setting(sections, "controls", "microphone_enabled", "false", "true", "false");
         setting(sections, "controls", "motion_enabled", "true", "true", "false");
@@ -383,7 +392,6 @@ public final class PageModelsTest {
                 && "companion".equals(
                         PageModels.valueIcon("display", "paused-menu-screen", "bottom")),
                 "paused menu icon reflects the selected display");
-        setting(sections, "controls", "touch-controls", "false", "auto", "true", "false");
         setting(sections, "controls", "panel-pad", "0", "0", "1", "2", "3");
         check(item(sections, "controls", "quick-menu-button") instanceof PageModels.Action,
                 "Controller mapping has a Quick menu button action");
@@ -395,15 +403,11 @@ public final class PageModelsTest {
         setting(sections, "performance", "show_performance", "true", "false", "true");
         setting(sections, "performance", "show_building", "true", "false", "true");
         setting(sections, "performance", "show_saving", "false", "false", "true");
-        setting(sections, "controls", "touch_speed", "Normal", "Slow", "Normal", "Fast");
-        setting(sections, "controls", "cursor", "Auto", "Auto", "Shown", "Hidden");
         setting(sections, "controls", "buttons", "Nintendo", "Nintendo", "Xbox");
         setting(sections, "controls", "left_stick", "CirclePad",
                 "CirclePad", "Dpad", "Touch");
         setting(sections, "controls", "dpad", "Dpad", "Dpad", "CirclePad", "Touch");
         setting(sections, "controls", "right_stick", "CStick", "CStick", "Cursor");
-        setting(sections, "controls", "button:A", "default", "default",
-                "A", "B", "X", "Y", "L", "R", "L2", "R2", "Select", "Start", "Off");
         setting(sections, "system", "language", "default", "default",
                 "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11");
         setting(sections, "system", "region", "default", "default",

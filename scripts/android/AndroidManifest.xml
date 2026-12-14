@@ -64,6 +64,12 @@
             android:theme="@style/Theme.Pocket"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation" />
         <activity
+            android:name="com.micheleyin.apricotnative.TouchControlsActivity"
+            android:exported="false"
+            android:label="Touch controls"
+            android:theme="@style/Theme.Pocket"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation" />
+        <activity
             android:name="com.micheleyin.apricotnative.Game"
             android:exported="false"
             android:process=":game"

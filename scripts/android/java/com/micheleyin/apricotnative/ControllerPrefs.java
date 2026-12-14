@@ -44,6 +44,15 @@ final class ControllerPrefs {
         return PadPanel.OPEN_NAMES[panelPad(c)];
     }
 
+    static int gyroSource(Context c) {
+        return GyroSource.preference(profilePrefs(c).getInt("gyro_source",
+                GyroSource.CONTROLLER_FIRST));
+    }
+
+    static void gyroSource(Context c, int source) {
+        profilePrefs(c).edit().putInt("gyro_source", GyroSource.preference(source)).apply();
+    }
+
     /** Android key code that taps FN / opens the pause menu; 0 = unset. */
     static int quickKey(Context c) {
         return prefs(c).getInt("quick_key", 0);

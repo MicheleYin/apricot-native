@@ -43,6 +43,10 @@ public final class Game extends NativeActivity {
     private static final int MAX_AMIIBO_BYTES = 1024;
     private static native void nativePadConnected(boolean connected);
     private static native void nativeControllerConfig(int panelPad, int quickKey);
+    static native void nativeMotionSource(int source);
+    static native void nativeControllerMotion(int deviceId, float ax, float ay, float az,
+            float gx, float gy, float gz);
+    static native void nativeClearControllerMotion(int deviceId);
     private static native void nativeClearControllerSetups();
     private static native void nativeControllerSetup(int deviceId, float leftDeadzone,
             float rightDeadzone, float leftRange, float rightRange, String mapping);
@@ -54,11 +58,15 @@ public final class Game extends NativeActivity {
     static native void nativeMicrophoneSamples(float[] samples);
     private HostCapture hostCapture;
     private InputManager inputManager;
+    private PadMotion padMotion;
     private final InputManager.InputDeviceListener controllerListener =
             new InputManager.InputDeviceListener() {
                 @Override public void onInputDeviceAdded(int deviceId) { syncControllerSetups(); }
                 @Override public void onInputDeviceRemoved(int deviceId) { syncControllerSetups(); }
-                @Override public void onInputDeviceChanged(int deviceId) { syncControllerSetups(); }
+                @Override public void onInputDeviceChanged(int deviceId) {
+                    if (padMotion != null) padMotion.refresh(deviceId);
+                    syncControllerSetups();
+                }
             };
     private NfcAdapter nfcAdapter;
     private final AtomicBoolean physicalNfcSelected = new AtomicBoolean(false);
@@ -99,10 +107,13 @@ public final class Game extends NativeActivity {
         GameKeyboard.screen(this);
         InGameStats.screen(this);
         PauseMenu.screen(this);
+        padMotion = new PadMotion();
         int panelPad = getIntent().getIntExtra("panel_pad", ControllerPrefs.panelPad(this));
         int quickKey = getIntent().getIntExtra("quick_key", ControllerPrefs.quickKey(this));
         try {
             nativeControllerConfig(panelPad, quickKey);
+            nativeMotionSource(getIntent().getIntExtra("gyro_source",
+                    ControllerPrefs.gyroSource(this)));
             Pads.watch(getApplicationContext(), () -> {
                 try {
                     nativePadConnected(Pads.connected(Game.this));
@@ -130,6 +141,7 @@ public final class Game extends NativeActivity {
                         setup.rightDeadzone < 0f ? 0.1f : setup.rightDeadzone,
                         setup.leftRange, setup.rightRange, setup.nativeMapping());
             }
+            if (padMotion != null) padMotion.sync();
         } catch (UnsatisfiedLinkError error) {
             Log.w("ApricotNative", "Could not apply controller profiles to native input", error);
         }
@@ -462,6 +474,7 @@ public final class Game extends NativeActivity {
         super.onResume();
         activityResumed = true;
         syncControllerSetups();
+        if (padMotion != null) padMotion.resume();
         updateNfcReaderMode();
         if (hostCapture != null) hostCapture.resume();
         playSegmentStarted = SystemClock.elapsedRealtime();
@@ -470,6 +483,7 @@ public final class Game extends NativeActivity {
     @Override
     protected void onPause() {
         activityResumed = false;
+        if (padMotion != null) padMotion.pause();
         updateNfcReaderMode();
         if (activePhysicalTag.getAndSet(null) != null) {
             nativeRemoveAmiibo();
@@ -510,6 +524,10 @@ public final class Game extends NativeActivity {
     protected void onDestroy() {
         physicalNfcSelected.set(false);
         activityResumed = false;
+        if (padMotion != null) {
+            padMotion.release();
+            padMotion = null;
+        }
         updateNfcReaderMode();
         if (activePhysicalTag.getAndSet(null) != null) {
             nativeRemoveAmiibo();
