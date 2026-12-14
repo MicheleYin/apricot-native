@@ -87,27 +87,7 @@ final class StorageBreakdownDialog {
                     top(context, 2));
         }
 
-        LinearLayout meter = new LinearLayout(context);
-        meter.setOrientation(LinearLayout.HORIZONTAL);
-        meter.setGravity(Gravity.CENTER_VERTICAL);
-        meter.setContentDescription(title + " storage categories");
-        long total = game.bytes;
-        if (total > 0) {
-            for (int i = 0; i < game.categories.size(); i++) {
-                StorageUsage.Category category = game.categories.get(i);
-                if (category.bytes <= 0) continue;
-                View segment = new View(context);
-                GradientDrawable drawable = new GradientDrawable();
-                drawable.setColor(METER_COLORS[i % METER_COLORS.length]);
-                drawable.setCornerRadius(dp(context, 4));
-                segment.setBackground(drawable);
-                segment.setContentDescription(category.name + ": "
-                        + StorageUsage.format(category.bytes));
-                meter.addView(segment, new LinearLayout.LayoutParams(
-                        0, dp(context, 9), (float) category.bytes / (float) total));
-            }
-        }
-        card.addView(meter, top(context, 9));
+        card.addView(meter(context, game), top(context, 5));
 
         for (int i = 0; i < game.categories.size(); i++) {
             StorageUsage.Category category = game.categories.get(i);
@@ -124,6 +104,30 @@ final class StorageBreakdownDialog {
             card.addView(line, top(context, 4));
         }
         parent.addView(card, top(context, 10));
+    }
+
+    static View meter(Context context, StorageUsage.GameBreakdown game) {
+        LinearLayout meter = new LinearLayout(context);
+        meter.setOrientation(LinearLayout.HORIZONTAL);
+        meter.setGravity(Gravity.CENTER_VERTICAL);
+        meter.setContentDescription(game.displayName + " storage categories");
+        long total = game.bytes;
+        if (total > 0) {
+            for (int i = 0; i < game.categories.size(); i++) {
+                StorageUsage.Category category = game.categories.get(i);
+                if (category.bytes <= 0) continue;
+                View segmentView = new View(context);
+                GradientDrawable drawable = new GradientDrawable();
+                drawable.setColor(METER_COLORS[i % METER_COLORS.length]);
+                drawable.setCornerRadius(dp(context, 4));
+                segmentView.setBackground(drawable);
+                segmentView.setContentDescription(category.name + ": "
+                        + StorageUsage.format(category.bytes));
+                meter.addView(segmentView, new LinearLayout.LayoutParams(
+                        0, dp(context, 5), (float) category.bytes / (float) total));
+            }
+        }
+        return meter;
     }
 
     private static TextView text(Context context, String value, boolean strong) {

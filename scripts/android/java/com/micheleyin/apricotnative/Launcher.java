@@ -2515,6 +2515,7 @@ public final class Launcher extends Activity {
                     confirmResetCategory(folder, areaId);
                 }
             });
+            addGameStorageGraph(folder, areaId);
             View settings = gameSettingsPage.view();
             for (Map.Entry<String, JSONObject> entry : includedRows.entrySet()) {
                 GameSettingInfo info = gameSettingsRows.get(entry.getKey());
@@ -2546,6 +2547,48 @@ public final class Launcher extends Activity {
             gameSettingsPage = null;
             Popups.warning(this, "Could not read this game's settings: " + error.getMessage(), null);
             showLegacyGameSettingsFallback(folder, areaId);
+        }
+    }
+
+    private void addGameStorageGraph(File folder, String areaId) {
+        StorageUsage.Report report = storageUsageReport;
+        StorageUsage.GameBreakdown gameUsage = null;
+        if (report != null) {
+            for (StorageUsage.GameBreakdown game : report.games) {
+                if (game.id.equals(folder.getName())) {
+                    gameUsage = game;
+                    break;
+                }
+            }
+        }
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(10), dp(5), dp(10), dp(5));
+        card.setBackground(PocketUi.round(this, PocketUi.background(this),
+                PocketUi.RADIUS_CARD, PocketUi.outlineColor(this), 1));
+        String storageLabel = report == null ? "Storage · Measuring…"
+                : gameUsage == null ? "Storage · Unavailable"
+                : "Storage · " + (gameUsage.complete() ? ""
+                        : "at least ") + StorageUsage.format(gameUsage.bytes);
+        TextView summary = PocketUi.small(this, storageLabel);
+        summary.setTypeface(null, android.graphics.Typeface.BOLD);
+        card.addView(summary);
+        if (gameUsage != null) {
+            card.addView(StorageBreakdownDialog.meter(this, gameUsage),
+                    PocketUi.gapTop(this, 4));
+        }
+        gameSettingsPage.addScrollableContent(card,
+                PocketUi.gapBottom(this, PocketUi.SPACE_2));
+
+        if (report == null) {
+            requestStorageUsageRefresh(ready -> {
+                if (gameSettingsPageVisible && gameSettingsFocusFolder != null
+                        && gameSettingsFocusFolder.equals(folder)
+                        && areaId.equals(activeGameSettingsArea)) {
+                    showGameSettingsPage(folder, areaId);
+                }
+            });
         }
     }
 
@@ -7477,6 +7520,8 @@ public final class Launcher extends Activity {
                     ControllerPrefs.touchMode(Launcher.this, which);
                 }),
                 "touch controls buttons circle pad gamepad auto");
+        addSearchable(controlsGroup, ControllerDiagnosticsActivity.settingsEntry(this).view,
+                "controllers gamepad test input mapping buttons sticks");
         addSearchable(controlsGroup, choice("Controller: pause menu",
                 "How a controller opens the in-game pause menu.",
                 PadPanel.OPEN_NAMES, ControllerPrefs.panelPad(this), true,
@@ -7485,11 +7530,6 @@ public final class Launcher extends Activity {
         addSearchable(controlsGroup, PocketUi.action(this, "controller", "Quick menu button",
                 PocketUi.Kind.TONAL, v -> QuickButton.row(Launcher.this, null)),
                 "quick menu button controller thor pause");
-        addSearchable(controlsGroup, PocketUi.action(this, "controller",
-                "Controller tester", PocketUi.Kind.TONAL,
-                v -> ControllerDiagnosticsActivity.open(Launcher.this, -1)),
-                "controller tester gamepad buttons sticks triggers mapping");
-
         LinearLayout diagnosticsGroup = groups.get("Diagnostics");
         Button copyLogs = button("Copy game logs to Downloads", v -> copyLogs());
         copyLogs.setMinimumHeight(dp(PocketUi.CONTROL_MIN));

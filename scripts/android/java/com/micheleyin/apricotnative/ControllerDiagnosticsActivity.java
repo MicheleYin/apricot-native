@@ -65,6 +65,74 @@ public final class ControllerDiagnosticsActivity extends Activity
         context.startActivity(intent);
     }
 
+    static PocketUi.Setting settingsEntry(Activity activity) {
+        PocketUi.Setting entry = PocketUi.setting(activity, "", "Controllers",
+                view -> open(activity)).chevron(activity);
+        ControllerPadView preview = new ControllerPadView(activity);
+        entry.view.removeViewAt(0);
+        entry.view.addView(preview, 0, new LinearLayout.LayoutParams(
+                PocketUi.dp(activity, 104), PocketUi.dp(activity, 80)));
+        updateSettingsEntry(activity, entry, preview);
+
+        InputManager manager = activity.getSystemService(InputManager.class);
+        if (manager != null) {
+            InputManager.InputDeviceListener listener = new InputManager.InputDeviceListener() {
+                @Override public void onInputDeviceAdded(int id) {
+                    updateSettingsEntry(activity, entry, preview);
+                }
+
+                @Override public void onInputDeviceRemoved(int id) {
+                    updateSettingsEntry(activity, entry, preview);
+                }
+
+                @Override public void onInputDeviceChanged(int id) {
+                    updateSettingsEntry(activity, entry, preview);
+                }
+            };
+            entry.view.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                @Override public void onViewAttachedToWindow(View view) {
+                    manager.registerInputDeviceListener(listener, new Handler(activity.getMainLooper()));
+                    updateSettingsEntry(activity, entry, preview);
+                }
+
+                @Override public void onViewDetachedFromWindow(View view) {
+                    manager.unregisterInputDeviceListener(listener);
+                }
+            });
+        }
+        return entry;
+    }
+
+    private static void updateSettingsEntry(Activity activity, PocketUi.Setting entry,
+            ControllerPadView preview) {
+        List<InputDevice> connected = connectedControllers(activity);
+        InputDevice selected = connected.isEmpty() ? null : connected.get(0);
+        preview.setDevice(selected);
+        if (selected == null) {
+            entry.value("No controller connected · Tap to test inputs and mappings");
+        } else if (connected.size() == 1) {
+            entry.value("Connected: " + selected.getName()
+                    + " · Tap to test inputs and mappings");
+        } else {
+            entry.value(connected.size() + " controllers connected"
+                    + " · Tap to test inputs and mappings");
+        }
+    }
+
+    private static List<InputDevice> connectedControllers(Activity activity) {
+        List<InputDevice> connected = new ArrayList<>();
+        InputManager manager = activity.getSystemService(InputManager.class);
+        if (manager == null) return connected;
+        for (int id : manager.getInputDeviceIds()) {
+            InputDevice device = InputDevice.getDevice(id);
+            if (device != null && !device.isVirtual()
+                    && ControllerDiagnosticsModel.isControllerSource(device.getSources())) {
+                connected.add(device);
+            }
+        }
+        return connected;
+    }
+
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -182,11 +250,11 @@ public final class ControllerDiagnosticsActivity extends Activity
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         setContentView(scroll);
 
-        TextView title = PocketUi.text(this, "Controller diagnostics",
+        TextView title = PocketUi.text(this, "Controllers",
                 PocketUi.TEXT_TITLE, PocketUi.textColor(this), 700);
         page.addView(title);
         TextView intro = PocketUi.small(this,
-                "Check the controls Android sends to Apricot's Nintendo 3DS input layer.");
+                "Test connected controllers and configure Apricot's 3DS button mappings.");
         page.addView(intro, top(PocketUi.SPACE_2));
 
         LinearLayout deviceCard = PocketUi.card(this);
