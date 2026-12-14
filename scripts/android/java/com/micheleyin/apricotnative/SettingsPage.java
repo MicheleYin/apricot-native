@@ -16,6 +16,7 @@ import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.ArrayAdapter;
+import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -170,6 +171,8 @@ final class SettingsPage {
     private final Map<String, List<SectionBlock>> sectionBlocks = new LinkedHashMap<>();
     private final Map<String, View> itemViews = new LinkedHashMap<>();
     private final Map<String, PocketUi.Setting> settingRows = new LinkedHashMap<>();
+    private final Map<String, CompoundButton.OnCheckedChangeListener> toggleListeners =
+            new LinkedHashMap<>();
     private final List<String> visibleSectionIds = new ArrayList<>();
     private final List<TextView> sectionButtons = new ArrayList<>();
     private final List<View> sidebarEntries = new ArrayList<>();
@@ -554,6 +557,12 @@ final class SettingsPage {
         if (row != null) {
             String label = currentChoice(setting);
             row.value(label);
+            if (row.toggle != null) {
+                row.toggle.setOnCheckedChangeListener(null);
+                row.toggle.setChecked("true".equals(setting.value));
+                row.toggle.setOnCheckedChangeListener(
+                        toggleListeners.get(key(sectionId, settingId)));
+            }
             Icons.tile(row.tile, rowIcon(sectionId, settingId, setting.value));
             row.view.setContentDescription(setting.title + ": " + label);
         }
@@ -1068,9 +1077,23 @@ final class SettingsPage {
         View rowView;
         if (item instanceof PageModels.Setting) {
             PageModels.Setting setting = (PageModels.Setting) item;
-            PocketUi.Setting row = PocketUi.setting(context, icon, setting.title, view ->
-                    choose(section, setting)).chevron(context)
-                    .value(currentChoice(setting));
+            PocketUi.Setting row;
+            if (PageModels.isBooleanToggle(setting.choices)) {
+                CompoundButton.OnCheckedChangeListener toggleListener =
+                        (button, checked) -> callbacks.onSettingChanged(
+                                section.id, setting.id, checked ? "true" : "false");
+                toggleListeners.put(key(section.id, setting.id), toggleListener);
+                row = PocketUi.setting(context, icon, setting.title, view ->
+                        callbacks.onSettingChanged(section.id, setting.id,
+                                "true".equals(setting.value) ? "false" : "true"))
+                        .toggle(context, "true".equals(setting.value),
+                                toggleListener)
+                        .value(currentChoice(setting));
+            } else {
+                row = PocketUi.setting(context, icon, setting.title, view ->
+                        choose(section, setting)).chevron(context)
+                        .value(currentChoice(setting));
+            }
             row.view.setContentDescription(setting.title + ": " + currentChoice(setting));
             row.view.setEnabled(setting.enabled);
             row.view.setAlpha(setting.enabled ? 1f : 0.55f);
@@ -1300,17 +1323,8 @@ final class SettingsPage {
     }
 
     private String currentChoice(PageModels.Setting setting) {
-        String label = setting.value.isEmpty() ? "Not set" : setting.value;
-        boolean selectedDefault = false;
-        for (PageModels.Choice choice : setting.choices) {
-            if (choice.value.equals(setting.value)) {
-                label = choice.label;
-                selectedDefault = "default".equals(choice.value);
-                break;
-            }
-        }
-        label = PageModels.onOffLabel(label);
-        return setting.followsDefault && !selectedDefault ? "Default · " + label : label;
+        return PageModels.settingValueLabel(
+                setting.value, setting.choices, setting.followsDefault);
     }
 
     private List<String> sectionTitles(List<PageModels.Section> sections) {

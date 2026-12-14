@@ -828,6 +828,35 @@ final class PageModels {
         return value;
     }
 
+    static String settingValueLabel(String value, List<Choice> choices,
+            boolean followsDefault) {
+        String label = value == null || value.isEmpty() ? "Not set" : value;
+        boolean selectedDefault = false;
+        if (choices != null) {
+            for (Choice choice : choices) {
+                if (choice.value.equals(value)) {
+                    label = choice.label;
+                    selectedDefault = "default".equals(choice.value);
+                    break;
+                }
+            }
+        }
+        label = onOffLabel(label);
+        return followsDefault && !selectedDefault && !label.startsWith("Default")
+                ? "Default · " + label : label;
+    }
+
+    static boolean isBooleanToggle(List<Choice> choices) {
+        if (choices == null || choices.size() != 2) return false;
+        boolean on = false;
+        boolean off = false;
+        for (Choice choice : choices) {
+            on |= "true".equals(choice.value);
+            off |= "false".equals(choice.value);
+        }
+        return on && off;
+    }
+
     private static final Map<String, String> ADVANCED_LABELS = advancedLabels();
 
     private static Map<String, String> advancedLabels() {

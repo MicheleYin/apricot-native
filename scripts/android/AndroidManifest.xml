@@ -45,7 +45,7 @@
             android:name="com.micheleyin.apricotnative.Launcher"
             android:exported="true"
             android:launchMode="singleTask"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation">
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -55,6 +55,12 @@
             android:name="com.micheleyin.apricotnative.ThemePage"
             android:exported="false"
             android:label="Theme"
+            android:theme="@style/Theme.Pocket"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density" />
+        <activity
+            android:name="com.micheleyin.apricotnative.ControllerDiagnosticsActivity"
+            android:exported="false"
+            android:label="Controller diagnostics"
             android:theme="@style/Theme.Pocket"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation" />
         <activity

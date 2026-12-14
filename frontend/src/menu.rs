@@ -417,7 +417,7 @@ fn label(field: Field, settings: &Settings, game: &GameSettings, profile: &Profi
             }
             .into(),
         ),
-        Field::EditControls => ("Edit touch controls", "→".into()),
+        Field::EditControls => ("Edit / map touch controls", "→".into()),
         Field::Resume => ("Resume", String::new()),
         Field::Advanced => ("Advanced settings", "→".into()),
         Field::Reset => ("Reset", String::new()),

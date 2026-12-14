@@ -16,7 +16,7 @@ use crate::input::{A, B, DOWN, FN, L1, L2, LEFT, R1, R2, RIGHT, SELECT, START, U
 const BIG: usize = 0;
 const SMALL: usize = 1;
 /// the tools along the middle while the controls are edited.
-const TOOLS: [&str; 4] = ["Smaller", "Bigger", "Reset", "Done"];
+const TOOLS: [&str; 5] = ["Smaller", "Bigger", "Map", "Reset", "Done"];
 
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
@@ -67,12 +67,14 @@ pub struct Held {
 struct Custom {
     portrait: BTreeMap<String, [f32; 3]>,
     landscape: BTreeMap<String, [f32; 3]>,
+    buttons: BTreeMap<String, u16>,
 }
 
 struct Editing {
     /// the group picked, and the finger dragging it with where the group's
     /// middle is from it.
     group: Option<&'static str>,
+    button: Option<&'static str>,
     drag: Option<(i32, [f32; 2])>,
     /// the fingers down the frame before, none on the first frame, whose
     /// fingers were down already.
@@ -104,6 +106,64 @@ fn nearest(placed: &[Control], (x, y): (f32, f32), which: impl Fn(&Control) -> b
         .filter(|(distance, _)| *distance < 1.0)
         .min_by(|a, b| a.0.total_cmp(&b.0))
         .map(|(_, index)| index)
+}
+
+fn button(kind: Kind) -> Option<(&'static str, u16)> {
+    let (key, name) = match kind {
+        Kind::Round(key, name) | Kind::Flat(key, name) => (key, name),
+        Kind::Dpad | Kind::Stick | Kind::CStick => return None,
+    };
+    Some((name, key))
+}
+
+fn key_name(key: u16) -> &'static str {
+    match key {
+        A => "A",
+        B => "B",
+        X => "X",
+        Y => "Y",
+        L1 => "L",
+        R1 => "R",
+        L2 => "ZL",
+        R2 => "ZR",
+        SELECT => "Select",
+        START => "Start",
+        FN => "Menu",
+        0 => "Off",
+        _ => "?",
+    }
+}
+
+const MAPPABLE_KEYS: [u16; 12] = [A, B, X, Y, L1, R1, L2, R2, SELECT, START, FN, 0];
+
+fn next_mapping(current: u16) -> u16 {
+    let index = MAPPABLE_KEYS.iter().position(|&key| key == current).unwrap_or(MAPPABLE_KEYS.len() - 1);
+    MAPPABLE_KEYS[(index + 1) % MAPPABLE_KEYS.len()]
+}
+
+fn label_for(key: u16, name: &str) -> String {
+    if button_key(name).is_some_and(|default| default == key) {
+        name.to_owned()
+    } else {
+        format!("{name}→{}", key_name(key))
+    }
+}
+
+fn button_key(name: &str) -> Option<u16> {
+    Some(match name {
+        "A" => A,
+        "B" => B,
+        "X" => X,
+        "Y" => Y,
+        "L" => L1,
+        "R" => R1,
+        "ZL" => L2,
+        "ZR" => R2,
+        "Select" => SELECT,
+        "Start" => START,
+        "Menu" => FN,
+        _ => return None,
+    })
 }
 
 impl Controls {
@@ -180,6 +240,17 @@ impl Controls {
                 control.at = [x * w + (control.at[0] - cx) * scale, y * h + (control.at[1] - cy) * scale];
                 control.radius *= scale;
                 control.tall *= scale;
+            }
+        }
+        for control in &mut controls {
+            if let Some((name, _)) = button(control.kind) {
+                if let Some(&key) = self.custom.buttons.get(name) {
+                    control.kind = match control.kind {
+                        Kind::Round(_, name) => Kind::Round(key, name),
+                        Kind::Flat(_, name) => Kind::Flat(key, name),
+                        kind => kind,
+                    };
+                }
             }
         }
         self.placed = controls;
@@ -276,11 +347,13 @@ impl Controls {
             match control.kind {
                 Kind::Round(_, name) => {
                     canvas.disc([x, y], r, shade(on));
-                    label(canvas, BIG, name, [x, y]);
+                    let text = label_for(button(control.kind).unwrap().1, name);
+                    label(canvas, if text == name { BIG } else { SMALL }, &text, [x, y]);
                 }
                 Kind::Flat(_, name) => {
                     canvas.fill([x - r, y - control.tall, x + r, y + control.tall], shade(on));
-                    label(canvas, SMALL, name, [x, y]);
+                    let text = label_for(button(control.kind).unwrap().1, name);
+                    label(canvas, SMALL, &text, [x, y]);
                 }
                 Kind::Dpad => {
                     let arm = r * 0.36;
@@ -311,7 +384,7 @@ impl Controls {
     }
 
     pub fn start_editing(&mut self) {
-        self.editing = Some(Editing { group: None, drag: None, down: None });
+        self.editing = Some(Editing { group: None, button: None, drag: None, down: None });
     }
 
     /// the tools' middles and half widths, along the middle of the screens.
@@ -357,12 +430,28 @@ impl Controls {
                     }
                 }
                 Some(2) => {
+                    if let Some(name) = editing.button {
+                        let default = button_key(name).unwrap();
+                        let current = self.custom.buttons.get(name).copied().unwrap_or(default);
+                        let next = next_mapping(current);
+                        if next == default {
+                            self.custom.buttons.remove(name);
+                        } else {
+                            self.custom.buttons.insert(name.to_owned(), next);
+                        }
+                    }
+                }
+                Some(3) => {
                     self.custom_for(size).clear();
+                    self.custom.buttons.clear();
                     editing.group = None;
+                    editing.button = None;
                 }
                 Some(_) => done = true,
                 None => {
-                    editing.group = nearest(&self.placed, (x, y), |_| true).map(|index| self.placed[index].group);
+                    let selected = nearest(&self.placed, (x, y), |_| true);
+                    editing.group = selected.map(|index| self.placed[index].group);
+                    editing.button = selected.and_then(|index| button(self.placed[index].kind).map(|(name, _)| name));
                     editing.drag = editing.group.map(|group| {
                         let [mx, my] = self.group_middle(group);
                         (id, [mx - x, my - y])
@@ -411,9 +500,15 @@ impl Controls {
             canvas.fill([x - half, y - 0.6 * w.min(h) as f32 * 0.075, x + half, y + 0.6 * w.min(h) as f32 * 0.075], rgba([47, 111, 224], 230));
             label(&mut canvas, BIG, name, [*x, *y]);
         }
-        let hint = if group.is_some() { "Drag it, or Smaller and Bigger. Tap empty space to pick none." } else { "Drag a control to move it. Smaller and Bigger size all, or the one picked." };
+        let hint = if let Some(name) = self.editing.as_ref().and_then(|editing| editing.button) {
+            format!("{} selected. Drag to move; Map cycles its button.", name)
+        } else if group.is_some() {
+            "Drag it, or Smaller and Bigger. Tap a button before Map.".into()
+        } else {
+            "Drag a control to move it. Smaller and Bigger size all, or the one picked.".into()
+        };
         let y = tools.first().map_or(h as f32 / 2.0, |tool| tool.0[1]) - 1.5 * w.min(h) as f32 * 0.075;
-        label(&mut canvas, SMALL, hint, [w as f32 / 2.0, y]);
+        label(&mut canvas, SMALL, &hint, [w as f32 / 2.0, y]);
         finish(canvas)
     }
 }
@@ -468,5 +563,47 @@ mod tests {
         // the C-stick's finger lifted, the circle pad's still held
         let held = controls.hold(&font, size, screens, &[(1, stick[0] - 900.0, stick[1])]);
         assert!(held.c_stick.is_none() && near(held.stick, (-1.0, 0.0)));
+    }
+
+    #[test]
+    fn touch_button_mapping_changes_emitted_key_and_is_saved_compatibly() {
+        let font = Font::load();
+        let mut controls = Controls::default();
+        let size = (1080, 2340);
+        let screens = [Some([0, 0, 1080, 648]), Some([135, 648, 810, 607])];
+        controls.custom.buttons.insert("A".into(), B);
+        controls.place(&font, size, screens);
+        let at = controls.placed.iter().find(|control| matches!(control.kind, Kind::Round(_, "A"))).unwrap().at;
+        let held = controls.hold(&font, size, screens, &[(1, at[0], at[1])]);
+        assert!(held.keys.contains(&B));
+        assert!(!held.keys.contains(&A));
+        assert_eq!(label_for(B, "A"), "A→B");
+
+        let legacy: Custom = toml::from_str("portrait = { Face = [0.5, 0.5, 1.0] }").unwrap();
+        assert!(legacy.buttons.is_empty());
+        let serialized = toml::to_string(&controls.custom).unwrap();
+        let loaded: Custom = toml::from_str(&serialized).unwrap();
+        assert_eq!(loaded.buttons.get("A"), Some(&B));
+        assert_eq!(next_mapping(FN), 0);
+        assert_eq!(next_mapping(0), A);
+    }
+
+    #[test]
+    fn editor_maps_the_selected_button_without_changing_group_placement() {
+        let font = Font::load();
+        let mut controls = Controls::default();
+        let size = (1080, 2340);
+        let screens = [Some([0, 0, 1080, 648]), Some([135, 648, 810, 607])];
+        controls.start_editing();
+        controls.edit(&font, size, screens, &[], false);
+        let a = controls.placed.iter().find(|control| matches!(control.kind, Kind::Round(_, "A"))).unwrap().at;
+        controls.edit(&font, size, screens, &[(1, a[0], a[1])], false);
+        controls.edit(&font, size, screens, &[], false);
+        let map = controls.tools(&font)[2].0;
+        controls.edit(&font, size, screens, &[(2, map[0], map[1])], false);
+
+        assert_eq!(controls.custom.buttons.get("A"), Some(&B));
+        let mapped_a = controls.placed.iter().find(|control| matches!(control.kind, Kind::Round(_, "A"))).unwrap();
+        assert!(matches!(mapped_a.kind, Kind::Round(B, "A")));
     }
 }

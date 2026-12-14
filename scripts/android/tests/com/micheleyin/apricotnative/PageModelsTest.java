@@ -20,6 +20,26 @@ public final class PageModelsTest {
                 "inherited boolean settings select Default instead of the effective value");
         check(PageModels.selectedChoiceIndex(inheritedBooleanChoices, "false", false) == 1,
                 "game overrides select their explicit boolean value");
+        check(PageModels.isBooleanToggle(PageModels.choices(
+                        "On", "true", "Off", "false")),
+                "binary true/false settings use a toggle");
+        check(!PageModels.isBooleanToggle(PageModels.choices(
+                        "Auto", "auto", "On", "true", "Off", "false")),
+                "Auto remains a selectable option instead of becoming a binary toggle");
+        check("Default · On".equals(PageModels.settingValueLabel(
+                        "true", inheritedBooleanChoices, true)),
+                "inherited boolean rows show the effective value in list and focus labels");
+        check("Auto".equals(PageModels.settingValueLabel("auto",
+                        PageModels.choices("Auto", "auto", "On", "true", "Off", "false"), false)),
+                "multi-choice Auto values keep their readable label");
+        check("Default (global)".equals(PageModels.settingValueLabel(
+                        "default", inheritedBooleanChoices, true)),
+                "inherited default selection does not duplicate its Default label");
+        check("Default (C-stick)".equals(PageModels.settingValueLabel(
+                        "Default (C-stick)",
+                        PageModels.choices("Default", "default",
+                                "C-stick + ZL/ZR", "CStick", "Touch cursor", "Cursor"), true)),
+                "effective inherited labels that already say Default are not prefixed twice");
         Map<String, String> serializedSettings = new LinkedHashMap<>();
         serializedSettings.put("frame_cap", "60");
         serializedSettings.put("power", "Performance");

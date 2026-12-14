@@ -1396,7 +1396,8 @@ final class LibraryPage {
                     int leastPx = PocketUi.dp(context, 80);
                     if (roomPx < leastPx) {
                         shelfFitFallback = true;
-                        configureShelfViewport(false);
+                        configureShelfViewport(HomeViews.locksShelfScrollAfterFitFailure(
+                                next.view, next.dock, widthDp, heightDp));
                         return;
                     }
                     int widestDp = upright

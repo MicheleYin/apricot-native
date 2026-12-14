@@ -16,3 +16,5 @@ aes_keys.txt
 .update/
 /bin/
 /toolchain/
+apple/
+apple/*
