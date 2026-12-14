@@ -2323,6 +2323,10 @@ public final class Launcher extends Activity {
                 ? "Default game data and app cache" : buildData.getPath();
         View content = GamePage.filesArea(this, activeGamePageModel, activeGamePageCallbacks,
                 folder.getPath(), saveLocation, buildLocation);
+        if (content instanceof ViewGroup) {
+            ((ViewGroup) content).addView(gameStorageGraph(folder),
+                    PocketUi.gapTop(this, PocketUi.SPACE_2));
+        }
         showGameAreaPage(folder, GamePage.AREA_FILES, content);
     }
 
@@ -2515,7 +2519,6 @@ public final class Launcher extends Activity {
                     confirmResetCategory(folder, areaId);
                 }
             });
-            addGameStorageGraph(folder, areaId);
             View settings = gameSettingsPage.view();
             for (Map.Entry<String, JSONObject> entry : includedRows.entrySet()) {
                 GameSettingInfo info = gameSettingsRows.get(entry.getKey());
@@ -2550,7 +2553,7 @@ public final class Launcher extends Activity {
         }
     }
 
-    private void addGameStorageGraph(File folder, String areaId) {
+    private View gameStorageGraph(File folder) {
         StorageUsage.Report report = storageUsageReport;
         StorageUsage.GameBreakdown gameUsage = null;
         if (report != null) {
@@ -2577,19 +2580,19 @@ public final class Launcher extends Activity {
         if (gameUsage != null) {
             card.addView(StorageBreakdownDialog.meter(this, gameUsage),
                     PocketUi.gapTop(this, 4));
+            card.addView(StorageBreakdownDialog.legend(this, gameUsage),
+                    PocketUi.gapTop(this, 4));
         }
-        gameSettingsPage.addScrollableContent(card,
-                PocketUi.gapBottom(this, PocketUi.SPACE_2));
 
         if (report == null) {
             requestStorageUsageRefresh(ready -> {
-                if (gameSettingsPageVisible && gameSettingsFocusFolder != null
-                        && gameSettingsFocusFolder.equals(folder)
-                        && areaId.equals(activeGameSettingsArea)) {
-                    showGameSettingsPage(folder, areaId);
+                if (gameSettingsPageVisible && folder.equals(activeGamePageFolder)
+                        && GamePage.AREA_FILES.equals(activeGameAreaId)) {
+                    showGameFilesPage(folder);
                 }
             });
         }
+        return card;
     }
 
     private void addAmiiboCompatibilityItems(File folder, List<PageModels.Item> items) {

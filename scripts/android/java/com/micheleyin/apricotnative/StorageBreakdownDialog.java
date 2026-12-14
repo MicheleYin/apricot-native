@@ -89,6 +89,13 @@ final class StorageBreakdownDialog {
 
         card.addView(meter(context, game), top(context, 5));
 
+        card.addView(legend(context, game), top(context, 5));
+        parent.addView(card, top(context, 10));
+    }
+
+    static View legend(Context context, StorageUsage.GameBreakdown game) {
+        LinearLayout legend = new LinearLayout(context);
+        legend.setOrientation(LinearLayout.VERTICAL);
         for (int i = 0; i < game.categories.size(); i++) {
             StorageUsage.Category category = game.categories.get(i);
             String value = category.available()
@@ -101,9 +108,9 @@ final class StorageBreakdownDialog {
             swatch.setCornerRadius(dp(context, 3));
             swatch.setSize(dp(context, 10), dp(context, 10));
             line.setCompoundDrawablesWithIntrinsicBounds(swatch, null, null, null);
-            card.addView(line, top(context, 4));
+            legend.addView(line, top(context, 4));
         }
-        parent.addView(card, top(context, 10));
+        return legend;
     }
 
     static View meter(Context context, StorageUsage.GameBreakdown game) {
