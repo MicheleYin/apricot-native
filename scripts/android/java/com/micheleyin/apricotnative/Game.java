@@ -4,6 +4,7 @@ import android.app.NativeActivity;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.database.Cursor;
+import android.hardware.input.InputManager;
 import android.net.Uri;
 import android.nfc.NfcAdapter;
 import android.nfc.Tag;
@@ -42,6 +43,9 @@ public final class Game extends NativeActivity {
     private static final int MAX_AMIIBO_BYTES = 1024;
     private static native void nativePadConnected(boolean connected);
     private static native void nativeControllerConfig(int panelPad, int quickKey);
+    private static native void nativeClearControllerSetups();
+    private static native void nativeControllerSetup(int deviceId, float leftDeadzone,
+            float rightDeadzone, float leftRange, float rightRange, String mapping);
     private static native void nativePanelComboReset();
     private static native boolean nativeLoadAmiibo(byte[] bytes);
     private static native void nativeRemoveAmiibo();
@@ -49,6 +53,13 @@ public final class Game extends NativeActivity {
     static native void nativeCameraUnavailable(int port);
     static native void nativeMicrophoneSamples(float[] samples);
     private HostCapture hostCapture;
+    private InputManager inputManager;
+    private final InputManager.InputDeviceListener controllerListener =
+            new InputManager.InputDeviceListener() {
+                @Override public void onInputDeviceAdded(int deviceId) { syncControllerSetups(); }
+                @Override public void onInputDeviceRemoved(int deviceId) { syncControllerSetups(); }
+                @Override public void onInputDeviceChanged(int deviceId) { syncControllerSetups(); }
+            };
     private NfcAdapter nfcAdapter;
     private final AtomicBoolean physicalNfcSelected = new AtomicBoolean(false);
     private final AtomicReference<String> activePhysicalTag = new AtomicReference<>();
@@ -82,6 +93,7 @@ public final class Game extends NativeActivity {
         super.onCreate(state);
         loadAmiiboSetting();
         nfcAdapter = NfcAdapter.getDefaultAdapter(this);
+        inputManager = getSystemService(InputManager.class);
         hostCapture = new HostCapture(this);
         hideBars();
         GameKeyboard.screen(this);
@@ -98,7 +110,28 @@ public final class Game extends NativeActivity {
                 }
             });
             nativePadConnected(Pads.connected(this));
+            syncControllerSetups();
         } catch (UnsatisfiedLinkError ignored) {
+        }
+    }
+
+    private void syncControllerSetups() {
+        try {
+            nativeClearControllerSetups();
+            for (int deviceId : InputDevice.getDeviceIds()) {
+                InputDevice device = InputDevice.getDevice(deviceId);
+                if (device == null || device.isVirtual()
+                        || !ControllerDiagnosticsModel.isControllerSource(device.getSources())) {
+                    continue;
+                }
+                ControllerSetup setup = ControllerPrefs.setup(this, device);
+                nativeControllerSetup(deviceId,
+                        setup.leftDeadzone < 0f ? 0.1f : setup.leftDeadzone,
+                        setup.rightDeadzone < 0f ? 0.1f : setup.rightDeadzone,
+                        setup.leftRange, setup.rightRange, setup.nativeMapping());
+            }
+        } catch (UnsatisfiedLinkError error) {
+            Log.w("ApricotNative", "Could not apply controller profiles to native input", error);
         }
     }
 
@@ -416,6 +449,10 @@ public final class Game extends NativeActivity {
     @Override
     protected void onStart() {
         super.onStart();
+        if (inputManager != null) {
+            inputManager.registerInputDeviceListener(controllerListener, null);
+            syncControllerSetups();
+        }
         // Peanuts Companion.back: restore Screen-2 with the game after Home / other app.
         SecondScreen.back(this);
     }
@@ -424,6 +461,7 @@ public final class Game extends NativeActivity {
     protected void onResume() {
         super.onResume();
         activityResumed = true;
+        syncControllerSetups();
         updateNfcReaderMode();
         if (hostCapture != null) hostCapture.resume();
         playSegmentStarted = SystemClock.elapsedRealtime();
@@ -459,6 +497,7 @@ public final class Game extends NativeActivity {
 
     @Override
     protected void onStop() {
+        if (inputManager != null) inputManager.unregisterInputDeviceListener(controllerListener);
         // Peanuts Companion.away: Presentations outlive activity stop; free Screen-2
         // when Home or another app is in front (skip rotate/config recreation).
         if (!isChangingConfigurations()) {

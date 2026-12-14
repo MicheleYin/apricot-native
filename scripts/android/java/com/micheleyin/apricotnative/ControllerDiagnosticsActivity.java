@@ -7,12 +7,16 @@ import android.content.Intent;
 import android.hardware.input.InputManager;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.SeekBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -44,8 +48,15 @@ public final class ControllerDiagnosticsActivity extends Activity
     private TextView eventSummary;
     private TextView axesSummary;
     private TextView checkSummary;
+    private TextView setupStatus;
+    private TextView setupPrompt;
+    private Button setupButton;
     private LinearLayout deviceChoices;
     private LinearLayout mappingRows;
+    private ControllerSetup controllerSetup;
+    private ControllerSetup setupDraft;
+    private int setupStep;
+    private boolean settingUp;
     private float leftX;
     private float leftY;
     private float rightX;
@@ -160,6 +171,32 @@ public final class ControllerDiagnosticsActivity extends Activity
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         String name = ControllerDiagnosticsModel.buttonName(event.getKeyCode());
+        if (settingUp && name != null && belongsToSelection(event.getDeviceId())) {
+            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                for (int i = 0; i < setupStep; i++) {
+                    Integer existing = setupDraft.buttonMap.get(ControllerSetup.TARGETS[i]);
+                    if (existing != null && existing == event.getKeyCode()) {
+                        updateSetupPrompt("That button is already assigned. Press a different button.");
+                        return true;
+                    }
+                }
+                setupDraft.mapButton(ControllerSetup.TARGETS[setupStep], event.getKeyCode());
+                setupStep++;
+                if (setupStep == ControllerSetup.TARGETS.length) {
+                    setupDraft.setUp = true;
+                    controllerSetup = setupDraft;
+                    ControllerPrefs.setup(this, selected, controllerSetup);
+                    settingUp = false;
+                    setupDraft = null;
+                    Toast.makeText(this, "Controller button setup saved.",
+                            Toast.LENGTH_SHORT).show();
+                    renderControllerSetup();
+                } else {
+                    updateSetupPrompt(null);
+                }
+            }
+            return true;
+        }
         if (name == null || !belongsToSelection(event.getDeviceId())) {
             return super.dispatchKeyEvent(event);
         }
@@ -254,7 +291,7 @@ public final class ControllerDiagnosticsActivity extends Activity
                 PocketUi.TEXT_TITLE, PocketUi.textColor(this), 700);
         page.addView(title);
         TextView intro = PocketUi.small(this,
-                "Test connected controllers and configure Apricot's 3DS button mappings.");
+                "Test connected controllers and configure button maps and stick response per controller.");
         page.addView(intro, top(PocketUi.SPACE_2));
 
         LinearLayout deviceCard = PocketUi.card(this);
@@ -282,6 +319,25 @@ public final class ControllerDiagnosticsActivity extends Activity
         testCard.addView(PocketUi.button(this, "Start input check",
                 PocketUi.Kind.TONAL, view -> toggleCheck()), top(PocketUi.SPACE_3));
         page.addView(testCard, top(PocketUi.SPACE_4));
+
+        LinearLayout setupCard = PocketUi.card(this);
+        setupCard.addView(PocketUi.text(this, "This controller",
+                PocketUi.TEXT_HEADING, PocketUi.textColor(this), 600));
+        setupStatus = PocketUi.small(this, "Select a controller to configure its buttons and sticks.");
+        setupCard.addView(setupStatus, top(PocketUi.SPACE_1));
+        setupPrompt = PocketUi.small(this, "");
+        setupCard.addView(setupPrompt, top(PocketUi.SPACE_1));
+        setupButton = PocketUi.button(this, "Set up buttons",
+                PocketUi.Kind.TONAL, view -> {
+                    if (settingUp) cancelButtonSetup();
+                    else startButtonSetup();
+                });
+        setupCard.addView(setupButton, top(PocketUi.SPACE_2));
+        setupCard.addView(PocketUi.button(this, "Calibrate sticks",
+                PocketUi.Kind.SOFT, view -> showStickCalibration()), top(PocketUi.SPACE_1));
+        setupCard.addView(PocketUi.button(this, "Rumble settings and test",
+                PocketUi.Kind.SOFT, view -> showRumbleSettings()), top(PocketUi.SPACE_1));
+        page.addView(setupCard, top(PocketUi.SPACE_4));
 
         LinearLayout mapCard = PocketUi.card(this);
         mapCard.addView(PocketUi.text(this, "3DS button mappings",
@@ -311,6 +367,10 @@ public final class ControllerDiagnosticsActivity extends Activity
         if (selected == null && !devices.isEmpty()) selected = devices.get(0);
         pressed.clear();
         if (selected == null || selected.getId() != previousId) seenInputs.clear();
+        if (selected == null || selected.getId() != previousId) {
+            settingUp = false;
+            setupDraft = null;
+        }
         leftX = leftY = rightX = rightY = leftTrigger = rightTrigger = 0f;
         renderDeviceChoices();
         renderDeviceDetails();
@@ -358,12 +418,239 @@ public final class ControllerDiagnosticsActivity extends Activity
         if (illustration != null) illustration.setDevice(selected);
         if (selected == null) {
             deviceDetails.setText("Connect a USB or Bluetooth gamepad. Input feedback is local to this page.");
+            controllerSetup = null;
+            renderControllerSetup();
             return;
         }
+        controllerSetup = ControllerPrefs.setup(this, selected);
         deviceDetails.setText(String.format(Locale.ROOT,
                 "%s  ·  device %d  ·  vendor %04X  ·  product %04X",
                 selected.getName(), selected.getId(), selected.getVendorId(),
                 selected.getProductId()));
+        renderControllerSetup();
+    }
+
+    private void renderControllerSetup() {
+        if (setupStatus == null) return;
+        if (selected == null || controllerSetup == null) {
+            setupStatus.setText("Connect a controller to configure its own buttons and stick response.");
+            setupButton.setEnabled(false);
+            return;
+        }
+        setupButton.setEnabled(true);
+        setupButton.setText(settingUp ? "Cancel button setup" : "Set up buttons");
+        StringBuilder summary = new StringBuilder(String.format(Locale.ROOT,
+                "%s layout · %d button mappings · left dead zone %s · right dead zone %s",
+                ControllerSetup.layoutName(controllerSetup.layout),
+                controllerSetup.buttonMap.size(),
+                percent(controllerSetup.leftDeadzone < 0f ? 0.1f : controllerSetup.leftDeadzone),
+                percent(controllerSetup.rightDeadzone < 0f ? 0.1f : controllerSetup.rightDeadzone)));
+        for (String target : ControllerSetup.TARGETS) {
+            Integer keyCode = controllerSetup.buttonMap.get(target);
+            if (keyCode == null) continue;
+            String physical = ControllerDiagnosticsModel.buttonName(keyCode);
+            summary.append("\n").append(target).append(" \u2190 ")
+                    .append(physical == null ? keyCode : physical);
+        }
+        setupStatus.setText(summary);
+        updateSetupPrompt(null);
+    }
+
+    private void startButtonSetup() {
+        if (selected == null || controllerSetup == null) return;
+        setupDraft = controllerSetup.copy();
+        setupDraft.buttonMap.clear();
+        setupStep = 0;
+        settingUp = true;
+        setupButton.setText("Cancel button setup");
+        updateSetupPrompt(null);
+    }
+
+    private void cancelButtonSetup() {
+        settingUp = false;
+        setupDraft = null;
+        renderControllerSetup();
+    }
+
+    private void updateSetupPrompt(String message) {
+        if (setupPrompt == null) return;
+        if (!settingUp || setupDraft == null) {
+            setupPrompt.setText("Button setup records each physical button for this controller model.");
+            return;
+        }
+        if (message != null) {
+            setupPrompt.setText(message);
+            return;
+        }
+        String target = ControllerSetup.TARGETS[setupStep];
+        setupPrompt.setText(String.format(Locale.ROOT, "Step %d of %d — press the controller button for %s.",
+                setupStep + 1, ControllerSetup.TARGETS.length, target));
+    }
+
+    private static String percent(float value) {
+        return value < 0f ? "default (10%)" : String.format(Locale.ROOT, "%.0f%%", value * 100f);
+    }
+
+    private void showStickCalibration() {
+        if (selected == null || controllerSetup == null) return;
+        ControllerSetup original = controllerSetup.copy();
+        LinearLayout content = PocketUi.column(this);
+        content.addView(PocketUi.small(this,
+                "Adjust the dead zone and maximum travel independently for each stick."));
+
+        TextView leftDeadzoneLabel = PocketUi.small(this, "");
+        content.addView(leftDeadzoneLabel, top(PocketUi.SPACE_2));
+        SeekBar leftDeadzone = new SeekBar(this);
+        leftDeadzone.setMax(90);
+        leftDeadzone.setProgress(Math.round((controllerSetup.leftDeadzone < 0f
+                ? 0.1f : controllerSetup.leftDeadzone) * 100f));
+        content.addView(leftDeadzone);
+        leftDeadzone.setOnSeekBarChangeListener(slider(value -> {
+            controllerSetup.leftDeadzone = value / 100f;
+            leftDeadzoneLabel.setText("Left stick dead zone: " + value + "%");
+        }));
+        leftDeadzoneLabel.setText("Left stick dead zone: " + leftDeadzone.getProgress() + "%");
+
+        TextView leftRangeLabel = PocketUi.small(this, "");
+        content.addView(leftRangeLabel, top(PocketUi.SPACE_1));
+        SeekBar leftRange = new SeekBar(this);
+        leftRange.setMax(100);
+        leftRange.setProgress(Math.round((controllerSetup.leftRange - 0.5f) * 100f));
+        content.addView(leftRange);
+        leftRange.setOnSeekBarChangeListener(slider(value -> {
+            controllerSetup.leftRange = 0.5f + value / 100f;
+            leftRangeLabel.setText(String.format(Locale.ROOT, "Left stick range: %d%%",
+                    Math.round(controllerSetup.leftRange * 100f)));
+        }));
+        leftRangeLabel.setText(String.format(Locale.ROOT, "Left stick range: %d%%",
+                Math.round(controllerSetup.leftRange * 100f)));
+
+        TextView rightDeadzoneLabel = PocketUi.small(this, "");
+        content.addView(rightDeadzoneLabel, top(PocketUi.SPACE_2));
+        SeekBar rightDeadzone = new SeekBar(this);
+        rightDeadzone.setMax(90);
+        rightDeadzone.setProgress(Math.round((controllerSetup.rightDeadzone < 0f
+                ? 0.1f : controllerSetup.rightDeadzone) * 100f));
+        content.addView(rightDeadzone);
+        rightDeadzone.setOnSeekBarChangeListener(slider(value -> {
+            controllerSetup.rightDeadzone = value / 100f;
+            rightDeadzoneLabel.setText("Right stick dead zone: " + value + "%");
+        }));
+        rightDeadzoneLabel.setText("Right stick dead zone: " + rightDeadzone.getProgress() + "%");
+
+        TextView rightRangeLabel = PocketUi.small(this, "");
+        content.addView(rightRangeLabel, top(PocketUi.SPACE_1));
+        SeekBar rightRange = new SeekBar(this);
+        rightRange.setMax(100);
+        rightRange.setProgress(Math.round((controllerSetup.rightRange - 0.5f) * 100f));
+        content.addView(rightRange);
+        rightRange.setOnSeekBarChangeListener(slider(value -> {
+            controllerSetup.rightRange = 0.5f + value / 100f;
+            rightRangeLabel.setText(String.format(Locale.ROOT, "Right stick range: %d%%",
+                    Math.round(controllerSetup.rightRange * 100f)));
+        }));
+        rightRangeLabel.setText(String.format(Locale.ROOT, "Right stick range: %d%%",
+                Math.round(controllerSetup.rightRange * 100f)));
+
+        AlertDialog dialog = new AlertDialog.Builder(PocketUi.dialogContext(this))
+                .setTitle("Stick calibration")
+                .setView(content)
+                .setPositiveButton("Save", (shown, which) -> saveControllerSetup())
+                .setNegativeButton("Cancel", (shown, which) -> {
+                    controllerSetup = original;
+                    renderControllerSetup();
+                })
+                .create();
+        dialog.setOnShowListener(ignored -> PocketUi.applyDialogChrome(dialog));
+        dialog.setOnCancelListener(ignored -> {
+            controllerSetup = original;
+            renderControllerSetup();
+        });
+        dialog.show();
+    }
+
+    private interface SliderValue {
+        void changed(int value);
+    }
+
+    private static SeekBar.OnSeekBarChangeListener slider(SliderValue callback) {
+        return new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                callback.changed(progress);
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+        };
+    }
+
+    private void showRumbleSettings() {
+        if (selected == null || controllerSetup == null) return;
+        ControllerSetup original = controllerSetup.copy();
+        LinearLayout content = PocketUi.column(this);
+        content.addView(PocketUi.small(this,
+                "Choose a test strength. Apricot does not yet receive game rumble output from its emulation runtime."));
+        TextView level = PocketUi.small(this, "");
+        content.addView(level, top(PocketUi.SPACE_2));
+        SeekBar strength = new SeekBar(this);
+        strength.setMax(3);
+        strength.setProgress(controllerSetup.rumble);
+        content.addView(strength);
+        strength.setOnSeekBarChangeListener(slider(value -> {
+            controllerSetup.rumble = value;
+            level.setText("Test strength: " + new String[] {"Off", "Weak", "Normal", "Strong"}[value]);
+        }));
+        level.setText("Test strength: "
+                + new String[] {"Off", "Weak", "Normal", "Strong"}[controllerSetup.rumble]);
+        content.addView(PocketUi.button(this, "Test rumble",
+                PocketUi.Kind.TONAL, view -> testRumble(controllerSetup.rumble)),
+                top(PocketUi.SPACE_2));
+
+        AlertDialog dialog = new AlertDialog.Builder(PocketUi.dialogContext(this))
+                .setTitle("Rumble")
+                .setView(content)
+                .setPositiveButton("Save", (shown, which) -> saveControllerSetup())
+                .setNegativeButton("Cancel", (shown, which) -> {
+                    controllerSetup = original;
+                    renderControllerSetup();
+                })
+                .create();
+        dialog.setOnShowListener(ignored -> PocketUi.applyDialogChrome(dialog));
+        dialog.setOnCancelListener(ignored -> {
+            controllerSetup = original;
+            renderControllerSetup();
+        });
+        dialog.show();
+    }
+
+    private void testRumble(int strength) {
+        if (selected == null || strength == 0) {
+            Toast.makeText(this, "Rumble is off.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Vibrator vibrator = selected.getVibrator();
+        if (vibrator == null || !vibrator.hasVibrator()) {
+            Toast.makeText(this, "This controller does not expose a vibrator.",
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+        int amplitude = Math.min(255, strength * 70);
+        vibrator.vibrate(VibrationEffect.createOneShot(250, amplitude));
+    }
+
+    private void saveControllerSetup() {
+        if (selected == null || controllerSetup == null) return;
+        ControllerPrefs.setup(this, selected, controllerSetup);
+        renderControllerSetup();
+        Toast.makeText(this, "Controller settings saved.", Toast.LENGTH_SHORT).show();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (settingUp) {
+            cancelButtonSetup();
+        } else {
+            super.onBackPressed();
+        }
     }
 
     private void updateFeedback(String message) {

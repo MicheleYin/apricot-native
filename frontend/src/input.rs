@@ -85,6 +85,8 @@ pub struct Pad {
     /// once: a phone's back gesture comes down and up at once.
     pub let_go: HashSet<u16>,
     pub axes: [i32; 8],
+    /// Android applies the selected per-controller calibration before storing these axes.
+    pub axes_calibrated: bool,
     /// the fingers on the screen, each's id and where it is in the layout's
     /// size, from a handheld's touch screen, and those lifted since the
     /// frontend last looked, which it takes as down once.
@@ -648,6 +650,25 @@ pub fn stick(value: i32) -> f32 {
     if value.abs() < 200 { 0.0 } else { (value as f32 / STICK).clamp(-1.0, 1.0) }
 }
 
+pub fn stick_with_calibration(value: i32, calibrated: bool) -> f32 {
+    if calibrated {
+        (value as f32 / STICK).clamp(-1.0, 1.0)
+    } else {
+        stick(value)
+    }
+}
+
+/// a calibrated stick position, with a circular dead zone and adjustable travel.
+pub fn calibrate_stick(value: f32, deadzone: f32, range: f32) -> f32 {
+    let value = value.clamp(-1.0, 1.0);
+    let deadzone = deadzone.clamp(0.0, 0.9);
+    let magnitude = value.abs();
+    if magnitude <= deadzone {
+        return 0.0;
+    }
+    (value.signum() * ((magnitude - deadzone) / (1.0 - deadzone) * range)).clamp(-1.0, 1.0)
+}
+
 /// how far along its travel a stick counts as pushed all the way: the
 /// Miyoo Flip's reaches 93 % of its declared range on an easy spin and
 /// games like A Link Between Worlds drop out of a run below full push.
@@ -698,6 +719,16 @@ pub fn circle(x: i32, y: i32) -> (f32, f32) {
 /// the title's buttons and circle pad for the keys held and the sticks,
 /// with the game's own mapping over the controls' A and B.
 pub fn controls(keys: &HashSet<u16>, axes: &[i32; 8], settings: &Settings, mapping: &BTreeMap<String, Key>) -> (PadState, f32, f32) {
+    controls_with_calibration(keys, axes, settings, mapping, false)
+}
+
+pub fn controls_with_calibration(
+    keys: &HashSet<u16>,
+    axes: &[i32; 8],
+    settings: &Settings,
+    mapping: &BTreeMap<String, Key>,
+    calibrated: bool,
+) -> (PadState, f32, f32) {
     let mut buttons = PadState::empty();
     for (key, button) in BUTTONS {
         let mapped = MAPPED
@@ -729,7 +760,10 @@ pub fn controls(keys: &HashSet<u16>, axes: &[i32; 8], settings: &Settings, mappi
             let (x, y) = circle(axes[0], axes[1]);
             (x, -y)
         }
-        _ => (stick(axes[0]), -stick(axes[1])),
+        _ => (
+            stick_with_calibration(axes[0], calibrated),
+            -stick_with_calibration(axes[1], calibrated),
+        ),
     };
     match settings.left_stick {
         Stick::CirclePad => (buttons, x, y),
@@ -762,8 +796,36 @@ pub fn cursor_step(speed: Speed) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{exit_combo, osh_pb_axis, osh_pb_button, osh_pb_pad, pad_among, set_hat_dpad, sticks_in_order, A, B, DOWN, FN, L1, L2, L3, LEFT, RIGHT, R1, R2, R3, SELECT, START, UP, X, Y};
+    use super::{calibrate_stick, exit_combo, osh_pb_axis, osh_pb_button, osh_pb_pad, pad_among, set_hat_dpad, stick_with_calibration, sticks_in_order, A, B, DOWN, FN, L1, L2, L3, LEFT, RIGHT, R1, R2, R3, SELECT, START, UP, X, Y};
     use std::collections::HashSet;
+
+    #[test]
+    fn stick_calibration_applies_dead_zone_and_range() {
+        assert_eq!(calibrate_stick(0.1, 0.1, 1.0), 0.0);
+        assert!((calibrate_stick(0.55, 0.1, 1.0) - 0.5).abs() < 0.0001);
+        assert_eq!(calibrate_stick(-1.0, 0.1, 1.5), -1.0);
+        assert!((calibrate_stick(0.5, 0.1, 0.5) - 0.22222222).abs() < 0.0001);
+        assert_eq!(stick_with_calibration(90, false), 0.0);
+        assert!((stick_with_calibration(90, true) - 0.05).abs() < 0.0001);
+    }
+
+    #[test]
+    fn calibrated_axes_reach_the_game_below_the_legacy_noise_floor() {
+        use crate::settings::Settings;
+        let keys = HashSet::new();
+        let axes = [90, 0, 0, 0, 0, 0, 0, 0];
+        let mapping = std::collections::BTreeMap::new();
+        let settings = Settings::default();
+        assert_eq!(
+            super::controls_with_calibration(&keys, &axes, &settings, &mapping, false).1,
+            0.0
+        );
+        assert!(
+            (super::controls_with_calibration(&keys, &axes, &settings, &mapping, true).1 - 0.05)
+                .abs()
+                < 0.0001
+        );
+    }
 
     #[test]
     fn a_trimui_pad_is_found_under_spruceos() {

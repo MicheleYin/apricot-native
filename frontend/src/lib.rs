@@ -578,13 +578,22 @@ pub fn run_with_media(
     let hint = if probe.is_none() { hint::Hint::new(frame) } else { None };
     loop {
         let began = Instant::now();
-        let (mut keys, mut axes, fingers, second_touch, pad_used, osh_pb, motion) = {
+        let (mut keys, mut axes, axes_calibrated, fingers, second_touch, pad_used, osh_pb, motion) = {
             let mut pad = pad.lock().unwrap();
             let keys: HashSet<u16> = pad.keys.union(&pad.let_go).copied().collect();
             let fingers: Vec<(i32, f32, f32)> = pad.fingers.iter().chain(&pad.lifted).copied().collect();
             pad.let_go.clear();
             pad.lifted.clear();
-            (keys, pad.axes, fingers, pad.second_touch, pad.pad_used, pad.osh_pb, pad.motion)
+            (
+                keys,
+                pad.axes,
+                pad.axes_calibrated,
+                fingers,
+                pad.second_touch,
+                pad.pad_used,
+                pad.osh_pb,
+                pad.motion,
+            )
         };
         let menu_touch_edge = second_touch.is_some() && !menu_touch_held;
         menu_touch_held = second_touch.is_some();
@@ -801,7 +810,14 @@ pub fn run_with_media(
                 let (x, y) = second_touch.unwrap();
                 menu.touch(x * PANEL.0 as f32, y * PANEL.1 as f32, &mut settings, &mut game, &profile)
             } else {
-                menu.input(&keys, &axes, &mut settings, &mut game, &profile)
+                menu.input_with_calibration(
+                    &keys,
+                    &axes,
+                    &mut settings,
+                    &mut game,
+                    &profile,
+                    axes_calibrated,
+                )
             };
             input::MENU_OPEN.store(menu.open, std::sync::atomic::Ordering::Relaxed);
             held = keys.clone();
@@ -887,7 +903,12 @@ pub fn run_with_media(
         let c_stick = right_stick == RightStick::CStick || on_screen.is_some();
         let reversed = |reverse: bool| if reverse { -1.0 } else { 1.0 };
         let tilt = if keys.contains(&L2) && !c_stick {
-            (input::stick(axes[3]) * reversed(settings.reverse_tilt_x), input::stick(axes[4]) * reversed(settings.reverse_tilt_y))
+            (
+                input::stick_with_calibration(axes[3], axes_calibrated)
+                    * reversed(settings.reverse_tilt_x),
+                input::stick_with_calibration(axes[4], axes_calibrated)
+                    * reversed(settings.reverse_tilt_y),
+            )
         } else {
             (0.0, 0.0)
         };
@@ -940,18 +961,45 @@ pub fn run_with_media(
         let cap = fixed_cap.unwrap_or(settings.frame_cap as f64);
         let unshown = shown_only && as_played && settings.interpolate_to == 0 && frame_number + 1 < presented + (60.0 / cap).ceil() as u64;
         system.skip_frames(skip, unshown, most_skipped);
-        let (mut buttons, circle_x, circle_y) = if hotkey { (Default::default(), 0.0, 0.0) } else { input::controls(&keys, &axes, &settings, &game.buttons) };
+        let (mut buttons, circle_x, circle_y) = if hotkey {
+            (Default::default(), 0.0, 0.0)
+        } else {
+            input::controls_with_calibration(
+                &keys,
+                &axes,
+                &settings,
+                &game.buttons,
+                axes_calibrated,
+            )
+        };
         if !c_stick {
             buttons.remove(PadState::ZL | PadState::ZR);
         }
-        let (c_stick_x, c_stick_y) = if c_stick && !hotkey { (input::stick(axes[3]), -input::stick(axes[4])) } else { (0.0, 0.0) };
+        let (c_stick_x, c_stick_y) = if c_stick && !hotkey {
+            (
+                input::stick_with_calibration(axes[3], axes_calibrated),
+                -input::stick_with_calibration(axes[4], axes_calibrated),
+            )
+        } else {
+            (0.0, 0.0)
+        };
         let step = input::cursor_step(settings.touch_speed);
         if c_stick || !keys.contains(&L2) {
             let (mut across, mut down) = if settings.dpad == Dpad::Touch { input::dpad(&keys) } else { (0.0, 0.0) };
             if settings.left_stick == Stick::Touch {
-                (across, down) = (across + input::stick(axes[0]), down + input::stick(axes[1]));
+                (across, down) = (
+                    across + input::stick_with_calibration(axes[0], axes_calibrated),
+                    down + input::stick_with_calibration(axes[1], axes_calibrated),
+                );
             }
-            let (x, y) = if c_stick { (0.0, 0.0) } else { (input::stick(axes[3]), input::stick(axes[4])) };
+            let (x, y) = if c_stick {
+                (0.0, 0.0)
+            } else {
+                (
+                    input::stick_with_calibration(axes[3], axes_calibrated),
+                    input::stick_with_calibration(axes[4], axes_calibrated),
+                )
+            };
             let was = cursor;
             cursor.0 = (cursor.0 + (x + across).clamp(-1.0, 1.0) * step).clamp(0.0, 319.0);
             cursor.1 = (cursor.1 + (y + down).clamp(-1.0, 1.0) * step).clamp(0.0, 239.0);

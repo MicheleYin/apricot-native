@@ -21,7 +21,7 @@
 
 mod builder;
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicPtr, AtomicU8, Ordering};
@@ -44,6 +44,45 @@ const OPEN_OFF: i32 = 3;
 static PANEL_PAD: AtomicI32 = AtomicI32::new(OPEN_BOTH);
 static QUICK_KEY: AtomicI32 = AtomicI32::new(0);
 
+#[derive(Clone)]
+struct ControllerSetup {
+    left_deadzone: f32,
+    right_deadzone: f32,
+    left_range: f32,
+    right_range: f32,
+    button_map: HashMap<i32, u16>,
+    mapped_targets: HashSet<u16>,
+}
+
+impl Default for ControllerSetup {
+    fn default() -> Self {
+        Self {
+            left_deadzone: 0.1,
+            right_deadzone: 0.1,
+            left_range: 1.0,
+            right_range: 1.0,
+            button_map: HashMap::new(),
+            mapped_targets: HashSet::new(),
+        }
+    }
+}
+
+static CONTROLLER_SETUPS: OnceLock<Mutex<HashMap<i32, ControllerSetup>>> = OnceLock::new();
+
+fn controller_setups() -> &'static Mutex<HashMap<i32, ControllerSetup>> {
+    CONTROLLER_SETUPS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn controller_setup(device_id: i32) -> ControllerSetup {
+    match controller_setups().lock() {
+        Ok(setups) => setups.get(&device_id).cloned().unwrap_or_default(),
+        Err(error) => {
+            log::error!("Android controller profiles are unavailable: {error}");
+            ControllerSetup::default()
+        }
+    }
+}
+
 #[no_mangle]
 pub extern "system" fn Java_com_micheleyin_apricotnative_Game_nativePadConnected(
     _env: JNIEnv,
@@ -63,6 +102,85 @@ pub extern "system" fn Java_com_micheleyin_apricotnative_Game_nativeControllerCo
     let how = if (0..=3).contains(&panel_pad) { panel_pad } else { OPEN_BOTH };
     PANEL_PAD.store(how, Ordering::Relaxed);
     QUICK_KEY.store(quick_key.max(0), Ordering::Relaxed);
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_micheleyin_apricotnative_Game_nativeClearControllerSetups(
+    _env: JNIEnv,
+    _class: JClass,
+) {
+    match controller_setups().lock() {
+        Ok(mut setups) => setups.clear(),
+        Err(error) => log::error!("Could not clear Android controller profiles: {error}"),
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_micheleyin_apricotnative_Game_nativeControllerSetup(
+    mut env: JNIEnv,
+    _class: JClass,
+    device_id: jint,
+    left_deadzone: jfloat,
+    right_deadzone: jfloat,
+    left_range: jfloat,
+    right_range: jfloat,
+    mapping: JString,
+) {
+    let mut setup = ControllerSetup {
+        left_deadzone: if left_deadzone.is_finite() {
+            left_deadzone.clamp(0.0, 0.9)
+        } else {
+            0.1
+        },
+        right_deadzone: if right_deadzone.is_finite() {
+            right_deadzone.clamp(0.0, 0.9)
+        } else {
+            0.1
+        },
+        left_range: if left_range.is_finite() {
+            left_range.clamp(0.5, 1.5)
+        } else {
+            1.0
+        },
+        right_range: if right_range.is_finite() {
+            right_range.clamp(0.5, 1.5)
+        } else {
+            1.0
+        },
+        ..ControllerSetup::default()
+    };
+    if let Ok(mapping) = env.get_string(&mapping) {
+        let mapping: String = mapping.into();
+        for pair in mapping.split(',') {
+            let Some((source, target)) = pair.split_once(':') else {
+                continue;
+            };
+            let (Ok(source), Ok(target)) =
+                (source.parse::<i32>(), target.parse::<i32>())
+            else {
+                continue;
+            };
+            let Some(target) = controller_pad_code(target) else { continue };
+            setup.button_map.insert(source, target);
+            setup.mapped_targets.insert(target);
+        }
+    }
+    match controller_setups().lock() {
+        Ok(mut setups) => {
+            setups.insert(device_id, setup);
+        }
+        Err(error) => log::error!("Could not store Android controller profile: {error}"),
+    }
+}
+
+fn controller_pad_code(code: i32) -> Option<u16> {
+    let target = u16::try_from(code).ok()?;
+    match target {
+        A | B | X | Y | L1 | R1 | L2 | R2 | L3 | R3 | SELECT | START | UP | DOWN | LEFT | RIGHT => {
+            Some(target)
+        }
+        _ => None,
+    }
 }
 
 #[no_mangle]
@@ -622,7 +740,20 @@ fn handle(event: &InputEvent, pad: &std::sync::Mutex<Pad>, size: (i32, i32)) -> 
                 return InputStatus::Unhandled;
             }
 
-            let Some(code) = button(keycode) else { return InputStatus::Unhandled };
+            let setup = controller_setup(key.device_id());
+            let default_code = button(keycode);
+            let code = setup
+                .button_map
+                .get(&raw)
+                .copied()
+                .or_else(|| default_code.filter(|code| !setup.mapped_targets.contains(code)));
+            let Some(code) = code else {
+                return if default_code.is_some_and(|code| setup.mapped_targets.contains(&code)) {
+                    InputStatus::Handled
+                } else {
+                    InputStatus::Unhandled
+                };
+            };
             let mut pad = pad.lock().unwrap();
             // a phone's own back and menu keys leave the touch controls up
             pad.pad_used |= !matches!(keycode, Keycode::Back | Keycode::Menu);
@@ -664,6 +795,7 @@ fn handle(event: &InputEvent, pad: &std::sync::Mutex<Pad>, size: (i32, i32)) -> 
             } else if source & JOYSTICK == JOYSTICK {
                 let pointer = motion.pointer_at_index(0);
                 let axis = |axis: Axis| pointer.axis_value(axis);
+                let setup = controller_setup(motion.device_id());
                 // the right stick is Z and RZ on most Android pads, RX and RY on some
                 let (right_x, right_y) = if axis(Axis::Z) == 0.0 && axis(Axis::Rz) == 0.0 {
                     (axis(Axis::Rx), axis(Axis::Ry))
@@ -671,10 +803,27 @@ fn handle(event: &InputEvent, pad: &std::sync::Mutex<Pad>, size: (i32, i32)) -> 
                     (axis(Axis::Z), axis(Axis::Rz))
                 };
                 pad.pad_used |= [Axis::X, Axis::Y, Axis::HatX, Axis::HatY].iter().any(|&moved| axis(moved).abs() > 0.5);
-                pad.axes[0] = (axis(Axis::X) * STICK) as i32;
-                pad.axes[1] = (axis(Axis::Y) * STICK) as i32;
-                pad.axes[3] = (right_x * STICK) as i32;
-                pad.axes[4] = (right_y * STICK) as i32;
+                pad.axes[0] = (input::calibrate_stick(
+                    axis(Axis::X),
+                    setup.left_deadzone,
+                    setup.left_range,
+                ) * STICK) as i32;
+                pad.axes[1] = (input::calibrate_stick(
+                    axis(Axis::Y),
+                    setup.left_deadzone,
+                    setup.left_range,
+                ) * STICK) as i32;
+                pad.axes[3] = (input::calibrate_stick(
+                    right_x,
+                    setup.right_deadzone,
+                    setup.right_range,
+                ) * STICK) as i32;
+                pad.axes[4] = (input::calibrate_stick(
+                    right_y,
+                    setup.right_deadzone,
+                    setup.right_range,
+                ) * STICK) as i32;
+                pad.axes_calibrated = true;
                 // triggers and a d-pad that come as axes, as buttons
                 let held = [
                     (L2, axis(Axis::Ltrigger).max(axis(Axis::Brake)) > 0.5),

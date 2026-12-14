@@ -2,8 +2,9 @@ package com.micheleyin.apricotnative;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.view.InputDevice;
 
-/** Launcher + game prefs for controller chords and the quick-menu key (not rumble). */
+/** Launcher + game preferences for controller chords, profiles, and touch controls. */
 final class ControllerPrefs {
     private static final String FILE = "apricot_controls";
 
@@ -11,6 +12,24 @@ final class ControllerPrefs {
 
     private static SharedPreferences prefs(Context c) {
         return c.getApplicationContext().getSharedPreferences(FILE, Context.MODE_PRIVATE);
+    }
+
+    @SuppressWarnings("deprecation")
+    private static SharedPreferences profilePrefs(Context c) {
+        return c.getApplicationContext().getSharedPreferences(FILE, Context.MODE_MULTI_PROCESS);
+    }
+
+    static ControllerSetup setup(Context c, InputDevice device) {
+        String key = "setup:" + ControllerSetup.modelKey(
+                device.getVendorId(), device.getProductId(), device.getName());
+        return ControllerSetup.decode(profilePrefs(c).getString(key, null), device.getName(),
+                device.getVendorId());
+    }
+
+    static void setup(Context c, InputDevice device, ControllerSetup setup) {
+        String key = "setup:" + ControllerSetup.modelKey(
+                device.getVendorId(), device.getProductId(), device.getName());
+        profilePrefs(c).edit().putString(key, setup.encode()).apply();
     }
 
     static int panelPad(Context c) {
