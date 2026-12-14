@@ -121,7 +121,7 @@ public final class PageModelsTest {
                 "input", "touch_speed", "cursor", "reverse_tilt_x", "reverse_tilt_y",
                 "camera_enabled", "microphone_enabled", "motion_enabled", "gyro_sensitivity",
                 "touch-controls", "controller-mapping",
-                "buttons", "left_stick", "dpad", "right_stick", "panel-pad",
+                "controller-setup", "buttons", "left_stick", "dpad", "right_stick", "panel-pad",
                 "quick-menu-button", "button:A", "button:B", "button:X", "button:Y",
                 "button:L", "button:R", "button:ZL", "button:ZR", "button:Start",
                 "button:Select")),
@@ -131,6 +131,8 @@ public final class PageModelsTest {
                 "Controls starts with an Input subsection");
         check(item(sections, "controls", "controller-mapping") instanceof PageModels.Subsection,
                 "Controller mapping is a subsection within Controls");
+        check(item(sections, "controls", "controller-setup") instanceof PageModels.Action,
+                "General Settings exposes controller setup and testing");
         setting(sections, "controls", "camera_enabled", "true", "true", "false");
         setting(sections, "controls", "microphone_enabled", "false", "true", "false");
         setting(sections, "controls", "motion_enabled", "true", "true", "false");

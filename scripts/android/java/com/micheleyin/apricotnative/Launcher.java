@@ -6814,6 +6814,8 @@ public final class Launcher extends Activity {
                     }
                 } else if ("theme".equals(actionId)) {
                     ThemePage.open(Launcher.this);
+                } else if ("controller-setup".equals(actionId)) {
+                    ControllerDiagnosticsActivity.open(Launcher.this, -1);
                 } else if ("quick-menu-button".equals(actionId)) {
                     QuickButton.row(Launcher.this, () -> showDevice(true));
                 } else if ("advanced-reset".equals(actionId)) {

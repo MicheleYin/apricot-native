@@ -583,6 +583,10 @@ final class PageModels {
         controls.add(new Subsection("controller-mapping", "Controller mapping",
                 "Map a controller's buttons and sticks to 3DS controls.",
                 "controller mapping gamepad buttons layout"));
+        controls.add(new Action("controller-setup", "Controller setup & testing",
+                "Configure buttons, calibrate sticks, and test connected controllers.",
+                "controller gamepad setup test input mapping buttons sticks calibration rumble",
+                true));
         controls.add(shared("buttons", "A/B layout", values.settingValue("buttons"),
                         choices("Nintendo", "Nintendo", "Xbox", "Xbox"),
                         "a b button layout nintendo xbox", true));
