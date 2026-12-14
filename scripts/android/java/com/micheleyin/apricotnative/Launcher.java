@@ -156,10 +156,10 @@ public final class Launcher extends Activity {
             this.value = value;
             this.followsDefault = followsDefault;
             this.choices = choices;
-            String label = valueLabel == null
+            String resolvedValueLabel = valueLabel == null
                     ? PageModels.onOffLabel(value) : valueLabel;
-            this.valueLabel = followsDefault && !label.startsWith("Default")
-                    ? "Default · " + label : label;
+            this.valueLabel = followsDefault && !resolvedValueLabel.startsWith("Default")
+                    ? "Default · " + resolvedValueLabel : resolvedValueLabel;
         }
 
         String displayValue() {
