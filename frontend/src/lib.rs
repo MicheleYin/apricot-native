@@ -6,6 +6,13 @@ include!("handheld.rs");
 #[cfg(all(target_os = "android", feature = "android-vulkan"))]
 mod android_vulkan;
 
+/// Shared settings / title-profile modules for the macOS MoltenVK host
+/// (handheld already declares these inside `handheld.rs`).
+#[cfg(target_os = "macos")]
+pub mod settings;
+#[cfg(target_os = "macos")]
+mod profile;
+
 #[cfg(target_os = "macos")]
 mod macos;
 

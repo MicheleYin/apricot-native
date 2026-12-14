@@ -1,6 +1,7 @@
 import Foundation
 
-/// Discovers packs and loose dumps — mirrors Android `GameLibraryScan`.
+/// Discovers packs and loose dumps — mirrors Android `GameLibraryScan` +
+/// `LibraryCoverage` (hide dumps superseded by a pack; skip update/DLC CIAs).
 enum LibraryScanner {
     static let defaultMaxDepth = 6
     static let romExtensions = [".3ds", ".cci", ".cia", ".zcci", ".zcia"]
@@ -13,12 +14,18 @@ enum LibraryScanner {
     static func scan(packsRoot: URL?, originalsRoot: URL?) -> ScanResult {
         var packs: [GameItem] = []
         var dumps: [GameItem] = []
-        var seenIds = Set<String>()
+        var packIds = Set<String>()
+        var rememberedDumpPaths = Set<String>()
 
         if let packsRoot {
             for folder in findGameFolders(root: packsRoot) {
+                // Ensure icon/name for packs that settled without banner extract.
+                ensureBanner(pack: folder, rom: folder.appendingPathComponent("game.3ds"))
                 let item = makePackItem(folder: folder)
-                seenIds.insert(item.id.uppercased())
+                packIds.insert(item.id.uppercased())
+                if let original = readOriginalMarker(folder) {
+                    rememberedDumpPaths.formUnion(normalizedPaths(original))
+                }
                 packs.append(item)
             }
         }
@@ -26,9 +33,10 @@ enum LibraryScanner {
         let originals = originalsRoot ?? packsRoot
         if let originals {
             for rom in findLooseRoms(root: originals) {
-                let item = makeDumpItem(rom: rom)
-                if seenIds.contains(item.id.uppercased()) { continue }
-                dumps.append(item)
+                if dumpSuperseded(rom: rom, packIds: packIds, remembered: rememberedDumpPaths) {
+                    continue
+                }
+                dumps.append(makeDumpItem(rom: rom))
             }
         }
 
@@ -76,6 +84,44 @@ enum LibraryScanner {
             || FileManager.default.fileExists(atPath: dylib.path)
     }
 
+    // MARK: - Coverage (Android LibraryCoverage)
+
+    private static func dumpSuperseded(
+        rom: URL, packIds: Set<String>, remembered: Set<String>
+    ) -> Bool {
+        let paths = normalizedPaths(rom.path)
+        if !remembered.isDisjoint(with: paths) { return true }
+        if let titleId = RomMetadata.tryReadTitleId(rom: rom),
+           packIds.contains(titleId.uppercased()) {
+            return true
+        }
+        return false
+    }
+
+    private static func readOriginalMarker(_ pack: URL) -> String? {
+        let marker = pack.appendingPathComponent("original.txt")
+        guard let text = try? String(contentsOf: marker, encoding: .utf8) else { return nil }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    private static func normalizedPaths(_ path: String) -> Set<String> {
+        var out: Set<String> = [path]
+        if let resolved = try? URL(fileURLWithPath: path).resolvingSymlinksInPath().path {
+            out.insert(resolved)
+        }
+        return out
+    }
+
+    private static func ensureBanner(pack: URL, rom: URL) {
+        let icon = pack.appendingPathComponent("icon.png")
+        let name = pack.appendingPathComponent("name.txt")
+        let needIcon = !FileManager.default.fileExists(atPath: icon.path)
+        let needName = !FileManager.default.fileExists(atPath: name.path)
+        guard needIcon || needName, FileManager.default.fileExists(atPath: rom.path) else { return }
+        RomMetadata.extractBanner(rom: rom, into: pack)
+    }
+
     // MARK: - walkers
 
     private static func walkGames(
@@ -108,7 +154,8 @@ enum LibraryScanner {
         for child in children {
             if child.isRegularFile,
                isSupportedRom(child),
-               child.lastPathComponent.lowercased() != "game.3ds" {
+               child.lastPathComponent.lowercased() != "game.3ds",
+               !RomMetadata.isAddonContent(fileName: child.lastPathComponent) {
                 found.append(child)
             } else if child.isDirectory, depth < maxDepth {
                 walkRoms(directory: child, depth: depth + 1, maxDepth: maxDepth, found: &found)
@@ -145,7 +192,7 @@ enum LibraryScanner {
 
     private static func makeDumpItem(rom: URL) -> GameItem {
         let stem = rom.deletingPathExtension().lastPathComponent
-        let id = "dump:" + stem
+        let id = "dump:" + rom.path
         let size = byteCount(rom)
         return GameItem(
             id: id,

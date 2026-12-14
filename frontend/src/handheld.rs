@@ -302,22 +302,7 @@ fn reload_pause_settings(
 }
 
 fn apply_game_settings(settings: &mut Settings, game: &GameSettings) {
-    settings.layout = game.layout.unwrap_or(settings.layout);
-    settings.swapped = game.swapped.unwrap_or(settings.swapped);
-    settings.aspect = game.aspect.unwrap_or(settings.aspect);
-    settings.resolution = game.resolution.unwrap_or(settings.resolution);
-    settings.smooth = game.smooth.unwrap_or(settings.smooth);
-    settings.interpolate_to = game.interpolate_to.unwrap_or(settings.interpolate_to);
-    settings.show_performance = game.show_performance.unwrap_or(settings.show_performance);
-    settings.show_building = game.show_building.unwrap_or(settings.show_building);
-    settings.show_saving = game.show_saving.unwrap_or(settings.show_saving);
-    settings.frame_cap = game.frame_cap.unwrap_or(settings.frame_cap);
-    settings.power = game.power.unwrap_or(settings.power);
-    settings.touch_speed = game.touch_speed.unwrap_or(settings.touch_speed);
-    settings.cursor = game.cursor.unwrap_or(settings.cursor);
-    settings.buttons = game.buttons_layout.unwrap_or(settings.buttons);
-    settings.left_stick = game.left_stick.unwrap_or(settings.left_stick);
-    settings.dpad = game.dpad.unwrap_or(settings.dpad);
+    settings::apply_game_settings(settings, game);
 }
 
 fn save_settings(

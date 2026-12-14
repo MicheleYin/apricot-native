@@ -55,6 +55,16 @@ struct GameDetailView: View {
         .onChange(of: gameId) { _, _ in
             wideAreaId = nil
         }
+        .onChange(of: game?.ready) { _, ready in
+            if ready != true, let open = wideAreaId, open != "build" {
+                wideAreaId = nil
+            }
+        }
+        .onChange(of: game?.building) { _, building in
+            if building == true, let open = wideAreaId, open != "build" {
+                wideAreaId = nil
+            }
+        }
     }
 
     // MARK: - Wide (≥600)
@@ -335,9 +345,11 @@ struct GameDetailView: View {
     }
 
     private func areaEnabled(_ area: GameArea) -> Bool {
+        // Android / Peanuts: Build stays reachable; other areas need a ready pack
+        // and no in-flight compile.
         if area.id == "build" { return true }
         guard let game else { return false }
-        return !game.building
+        return game.ready && !game.building
     }
 
     #if os(macOS)

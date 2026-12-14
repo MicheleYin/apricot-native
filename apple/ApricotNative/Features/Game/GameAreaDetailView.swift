@@ -12,6 +12,12 @@ struct GameAreaDetailView: View {
     var embedded: Bool = false
     @State private var saveSummary = "Checking…"
     @State private var alertMessage: String?
+    @State private var rows: [GameSettingsStore.Row] = []
+    @State private var openChoiceId: String?
+
+    private var settingsAreas: Set<String> {
+        ["graphics", "profile-options", "controls", "amiibo", "advanced"]
+    }
 
     var body: some View {
         ScrollView {
@@ -25,9 +31,11 @@ struct GameAreaDetailView: View {
                             Text(area.line)
                                 .font(ANType.body)
                                 .foregroundStyle(OrchardMist.muted(scheme))
-                            Text(saveSummary)
-                                .font(ANType.small)
-                                .foregroundStyle(OrchardMist.muted(scheme))
+                            if area.id == "saves" {
+                                Text(saveSummary)
+                                    .font(ANType.small)
+                                    .foregroundStyle(OrchardMist.muted(scheme))
+                            }
                         }
                     }
                 } else if area.id == "saves" {
@@ -41,11 +49,21 @@ struct GameAreaDetailView: View {
                     savesActions
                 case "files":
                     filesActions
-                default:
+                case "build", "help":
                     ANCard {
-                        Text("Per-game \(area.title.lowercased()) prefs bind to the same catalog keys as Android. Device defaults live in Settings.")
+                        Text(area.line)
                             .font(ANType.small)
                             .foregroundStyle(OrchardMist.muted(scheme))
+                    }
+                default:
+                    if settingsAreas.contains(area.id) {
+                        gameSettingsContent
+                    } else {
+                        ANCard {
+                            Text(area.line)
+                                .font(ANType.small)
+                                .foregroundStyle(OrchardMist.muted(scheme))
+                        }
                     }
                 }
             }
@@ -57,7 +75,13 @@ struct GameAreaDetailView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
-        .onAppear(perform: refreshSaveInfo)
+        .onAppear {
+            refreshSaveInfo()
+            reloadGameSettings()
+        }
+        .onChange(of: area.id) { _, _ in
+            reloadGameSettings()
+        }
         .alert("Saves", isPresented: Binding(
             get: { alertMessage != nil },
             set: { if !$0 { alertMessage = nil } }
@@ -65,6 +89,90 @@ struct GameAreaDetailView: View {
             Button("OK", role: .cancel) { alertMessage = nil }
         } message: {
             Text(alertMessage ?? "")
+        }
+    }
+
+    @ViewBuilder
+    private var gameSettingsContent: some View {
+        Text("Default follows global Settings. Changing a row writes this pack’s data/settings.toml.")
+            .font(ANType.caption)
+            .foregroundStyle(OrchardMist.muted(scheme))
+
+        ANCard(padding: 6) {
+            VStack(spacing: 0) {
+                ForEach(rows) { row in
+                    gameSettingRow(row)
+                    if row.id != rows.last?.id {
+                        Divider().overlay(OrchardMist.stroke(scheme))
+                    }
+                }
+            }
+        }
+
+        ANButton(title: "Reset \(area.title) to defaults", kind: .soft, systemImage: "arrow.counterclockwise") {
+            GameSettingsStore.shared.resetCategory(area.id)
+            reloadGameSettings()
+            store.toast = "\(area.title) reset to Default"
+        }
+    }
+
+    @ViewBuilder
+    private func gameSettingRow(_ row: GameSettingsStore.Row) -> some View {
+        let display: String = {
+            if row.followsDefault {
+                return row.choices.first { $0.value == "default" }?.label ?? "Default"
+            }
+            return row.choices.first { $0.value == row.value }?.label ?? row.value
+        }()
+        Button {
+            openChoiceId = openChoiceId == row.id ? nil : row.id
+        } label: {
+            ANSettingRowLabel(
+                title: row.title,
+                subtitle: row.followsDefault ? "Following global" : "Override for this game",
+                value: display,
+                systemImage: area.systemImage,
+                showsChevron: true
+            )
+        }
+        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .popover(isPresented: Binding(
+            get: { openChoiceId == row.id },
+            set: { if !$0 { openChoiceId = nil } }
+        ), arrowEdge: .trailing) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(row.choices, id: \.value) { choice in
+                        Button {
+                            GameSettingsStore.shared.set(
+                                id: row.id,
+                                value: choice.value,
+                                global: SettingsStore.shared.allValues()
+                            )
+                            openChoiceId = nil
+                            reloadGameSettings()
+                        } label: {
+                            HStack(spacing: ANSpace.s3) {
+                                Image(systemName: choice.value == row.value ? "checkmark" : "")
+                                    .font(.system(size: 12, weight: .bold))
+                                    .foregroundStyle(OrchardMist.primary)
+                                    .frame(width: 14)
+                                Text(choice.label)
+                                    .font(ANType.body)
+                                    .foregroundStyle(OrchardMist.text(scheme))
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, ANSpace.s4)
+                            .padding(.vertical, ANSpace.s3)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .frame(minWidth: 240)
+            }
+            .frame(maxHeight: 360)
         }
     }
 
@@ -107,6 +215,22 @@ struct GameAreaDetailView: View {
         }
     }
 
+    private func reloadGameSettings() {
+        guard settingsAreas.contains(area.id) else {
+            rows = []
+            return
+        }
+        guard let pack = SaveService.packFolder(for: game, folders: store.folders) else {
+            rows = []
+            return
+        }
+        GameSettingsStore.shared.load(packFolder: pack)
+        rows = GameSettingsStore.shared.rows(
+            for: area.id,
+            global: SettingsStore.shared.allValues()
+        )
+    }
+
     private func refreshSaveInfo() {
         do {
             let info = try SaveService.info(for: game, folders: store.folders)
@@ -121,45 +245,48 @@ struct GameAreaDetailView: View {
         }
     }
 
+    #if os(macOS)
     private func exportSave() {
-        #if os(macOS)
         let panel = NSSavePanel()
-        panel.title = "Export savedata"
         panel.nameFieldStringValue = "\(game.id)-save.zip"
         panel.allowedContentTypes = [.zip]
         panel.begin { response in
-            guard response == .OK, let url = panel.url else { return }
-            do {
-                try SaveService.exportZip(game: game, folders: store.folders, to: url)
-                store.toast = "Exported save"
-            } catch {
-                alertMessage = error.localizedDescription
+            Task { @MainActor in
+                guard response == .OK, let dest = panel.url else { return }
+                do {
+                    try SaveService.exportZip(game: game, folders: store.folders, to: dest)
+                    store.toast = "Exported save"
+                } catch {
+                    alertMessage = error.localizedDescription
+                }
             }
         }
-        #else
-        alertMessage = SaveError.unsupported.localizedDescription
-        #endif
     }
 
     private func importSave() {
-        #if os(macOS)
         let panel = NSOpenPanel()
-        panel.title = "Import savedata"
         panel.allowedContentTypes = [.zip]
-        panel.canChooseFiles = true
-        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
         panel.begin { response in
-            guard response == .OK, let url = panel.url else { return }
-            do {
-                try SaveService.importZip(game: game, folders: store.folders, from: url)
-                store.toast = "Imported save"
-                refreshSaveInfo()
-            } catch {
-                alertMessage = error.localizedDescription
+            Task { @MainActor in
+                guard response == .OK, let url = panel.url else { return }
+                do {
+                    try SaveService.importZip(game: game, folders: store.folders, from: url)
+                    store.toast = "Imported save"
+                    refreshSaveInfo()
+                } catch {
+                    alertMessage = error.localizedDescription
+                }
             }
         }
-        #else
-        alertMessage = SaveError.unsupported.localizedDescription
-        #endif
     }
+    #else
+    private func exportSave() {
+        alertMessage = "Export is available on macOS."
+    }
+
+    private func importSave() {
+        alertMessage = "Import is available on macOS."
+    }
+    #endif
 }

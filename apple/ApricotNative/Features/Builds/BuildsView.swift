@@ -32,6 +32,8 @@ struct BuildsView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
+        .onAppear { store.syncLiveBuilds() }
+        .animation(.easeInOut(duration: 0.2), value: store.buildNow?.percent)
     }
 
     @ViewBuilder

@@ -17,12 +17,14 @@
 		29734E5CB4E1E12145058D2A /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26C7E10B96EE6FE14419CFC3 /* Models.swift */; };
 		2D13CF6C5D1E54CC543CF78C /* SaveService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92D23F402272681B50180B4B /* SaveService.swift */; };
 		3F99BF9351BC10702779ECC5 /* PlayBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44C1ABFC70D0266395AE4B3E /* PlayBridge.swift */; };
+		68116D64621C3FAE72B40014 /* GameSettingsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6A4AD73D45579A8D2E3251B /* GameSettingsStore.swift */; };
 		684ADFAABAC027A8B92FF380 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A0409C5054C263F73BD515AF /* Assets.xcassets */; };
 		72D768FB0570FD32D667069F /* HomeShelfView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA5A71A1DB602A84097D5D72 /* HomeShelfView.swift */; };
 		7EFD4F8763699CD2F6C1B8AA /* PlayHostLocator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92BC2F9CAED9FA12FE401EDB /* PlayHostLocator.swift */; };
 		821FF5BA5A2EED63B2B796B5 /* ANComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59796F00D7735C5EEFE5D7F0 /* ANComponents.swift */; };
 		888C592AA7AAE9AD74926C1A /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7996A118A44B0EE853C8B022 /* SettingsView.swift */; };
 		8D7DCD15C4B140D7F3F5FC9D /* LibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6D7DC8E0470C8E41980668E /* LibraryView.swift */; };
+		8EC41A6468D878EFA96C6B70 /* RomMetadata.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61BB34389A9A90286F58F377 /* RomMetadata.swift */; };
 		982CBD5516E2EADB164566C5 /* BuildHostLocator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18E7894D7BB08D26E15F1CA6 /* BuildHostLocator.swift */; };
 		A3118C3CE253DE0A6AB5ED79 /* GameDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F02BEEC8D8A5EA37E9285F12 /* GameDetailView.swift */; };
 		A776E5573DA2CB265E3447BA /* GameAreaDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F825E29FA2F7A194F6ADF2BE /* GameAreaDetailView.swift */; };
@@ -35,11 +37,13 @@
 		DA3086A427B5E12C3D344250 /* CopyCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 466330380A3395443F5A3244 /* CopyCatalog.swift */; };
 		EAEC771F59FF051DFED92479 /* BuildRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 451AC511F06782331924EF07 /* BuildRunner.swift */; };
 		ECADB425B2AC79EEA1504A90 /* SettingsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01C42A347315E0CB3E72F59C /* SettingsStore.swift */; };
+		ED73FF309D3375023A8F0A25 /* CoverBuildPill.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E0356BD27A63665487BC5F4 /* CoverBuildPill.swift */; };
 		FABD37987852B793F1A018BC /* LibraryScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C787A5756CBF59427B5A3D5 /* LibraryScanner.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		01C42A347315E0CB3E72F59C /* SettingsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsStore.swift; sourceTree = "<group>"; };
+		0E0356BD27A63665487BC5F4 /* CoverBuildPill.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoverBuildPill.swift; sourceTree = "<group>"; };
 		18E7894D7BB08D26E15F1CA6 /* BuildHostLocator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildHostLocator.swift; sourceTree = "<group>"; };
 		261B82F2CAFF46144344ABFA /* UiKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UiKit.swift; sourceTree = "<group>"; };
 		26C7E10B96EE6FE14419CFC3 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
@@ -51,6 +55,7 @@
 		4C787A5756CBF59427B5A3D5 /* LibraryScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryScanner.swift; sourceTree = "<group>"; };
 		517AA46ABCDBAF5098C9EBB6 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		59796F00D7735C5EEFE5D7F0 /* ANComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ANComponents.swift; sourceTree = "<group>"; };
+		61BB34389A9A90286F58F377 /* RomMetadata.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RomMetadata.swift; sourceTree = "<group>"; };
 		61C56536243AD552020B75FE /* CoverCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoverCell.swift; sourceTree = "<group>"; };
 		67D4058738874C37220FD645 /* Host */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Host; path = ApricotNative/Resources/Host; sourceTree = SOURCE_ROOT; };
 		7996A118A44B0EE853C8B022 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
@@ -62,6 +67,7 @@
 		BB2ADB20F4872F9125F94EB6 /* AppNavigation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppNavigation.swift; sourceTree = "<group>"; };
 		C094F49557588E1185D35D65 /* LauncherStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LauncherStore.swift; sourceTree = "<group>"; };
 		D1FE0B228CDA44CB164B73F7 /* ApricotNative.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = ApricotNative.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		D6A4AD73D45579A8D2E3251B /* GameSettingsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameSettingsStore.swift; sourceTree = "<group>"; };
 		D6D7DC8E0470C8E41980668E /* LibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryView.swift; sourceTree = "<group>"; };
 		DA5A71A1DB602A84097D5D72 /* HomeShelfView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeShelfView.swift; sourceTree = "<group>"; };
 		E69229E703F0AFF4CC4CBF77 /* FolderBookmarks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderBookmarks.swift; sourceTree = "<group>"; };
@@ -126,11 +132,13 @@
 				18E7894D7BB08D26E15F1CA6 /* BuildHostLocator.swift */,
 				451AC511F06782331924EF07 /* BuildRunner.swift */,
 				E69229E703F0AFF4CC4CBF77 /* FolderBookmarks.swift */,
+				D6A4AD73D45579A8D2E3251B /* GameSettingsStore.swift */,
 				FDE2B461BF6110FFBD7788FE /* HomeViews.swift */,
 				C094F49557588E1185D35D65 /* LauncherStore.swift */,
 				4C787A5756CBF59427B5A3D5 /* LibraryScanner.swift */,
 				44C1ABFC70D0266395AE4B3E /* PlayBridge.swift */,
 				92BC2F9CAED9FA12FE401EDB /* PlayHostLocator.swift */,
+				61BB34389A9A90286F58F377 /* RomMetadata.swift */,
 				92D23F402272681B50180B4B /* SaveService.swift */,
 				01C42A347315E0CB3E72F59C /* SettingsStore.swift */,
 			);
@@ -162,6 +170,7 @@
 		B3C2622D5A4DA307029127F7 /* Library */ = {
 			isa = PBXGroup;
 			children = (
+				0E0356BD27A63665487BC5F4 /* CoverBuildPill.swift */,
 				61C56536243AD552020B75FE /* CoverCell.swift */,
 				DA5A71A1DB602A84097D5D72 /* HomeShelfView.swift */,
 				D6D7DC8E0470C8E41980668E /* LibraryView.swift */,
@@ -300,10 +309,12 @@
 				EAEC771F59FF051DFED92479 /* BuildRunner.swift in Sources */,
 				C50BADE7011749551889C609 /* BuildsView.swift in Sources */,
 				DA3086A427B5E12C3D344250 /* CopyCatalog.swift in Sources */,
+				ED73FF309D3375023A8F0A25 /* CoverBuildPill.swift in Sources */,
 				D0FBD0AC5F54F1ED3B62A7E6 /* CoverCell.swift in Sources */,
 				0D633715473C6807B4E4518E /* FolderBookmarks.swift in Sources */,
 				A776E5573DA2CB265E3447BA /* GameAreaDetailView.swift in Sources */,
 				A3118C3CE253DE0A6AB5ED79 /* GameDetailView.swift in Sources */,
+				68116D64621C3FAE72B40014 /* GameSettingsStore.swift in Sources */,
 				72D768FB0570FD32D667069F /* HomeShelfView.swift in Sources */,
 				25099DDF9D05221BED877BCD /* HomeViews.swift in Sources */,
 				AAA1CA60169072B43977446A /* LauncherStore.swift in Sources */,
@@ -313,6 +324,7 @@
 				1DDE5FB86543076894145751 /* OrchardMist.swift in Sources */,
 				3F99BF9351BC10702779ECC5 /* PlayBridge.swift in Sources */,
 				7EFD4F8763699CD2F6C1B8AA /* PlayHostLocator.swift in Sources */,
+				8EC41A6468D878EFA96C6B70 /* RomMetadata.swift in Sources */,
 				10AAACA2AFFF8F34335712B7 /* RootView.swift in Sources */,
 				2D13CF6C5D1E54CC543CF78C /* SaveService.swift in Sources */,
 				0EA34753746BBF0DBD012ECA /* SettingsCatalog.swift in Sources */,

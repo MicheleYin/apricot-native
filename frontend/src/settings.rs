@@ -819,6 +819,34 @@ pub fn config_dir() -> PathBuf {
     base.unwrap_or_else(|| ".".into()).join("apricot-native")
 }
 
+/// Apply per-game Option overrides on top of a loaded global `Settings`
+/// snapshot (layout, picture, performance, and basic controls).
+pub fn apply_game_settings(settings: &mut Settings, game: &GameSettings) {
+    settings.layout = game.layout.unwrap_or(settings.layout);
+    settings.swapped = game.swapped.unwrap_or(settings.swapped);
+    settings.aspect = game.aspect.unwrap_or(settings.aspect);
+    settings.resolution = game.resolution.unwrap_or(settings.resolution);
+    settings.smooth = game.smooth.unwrap_or(settings.smooth);
+    settings.gpu_backend = game.gpu_backend.unwrap_or(settings.gpu_backend);
+    settings.interpolate_to = game.interpolate_to.unwrap_or(settings.interpolate_to);
+    settings.show_performance = game.show_performance.unwrap_or(settings.show_performance);
+    settings.show_building = game.show_building.unwrap_or(settings.show_building);
+    settings.show_saving = game.show_saving.unwrap_or(settings.show_saving);
+    settings.frame_cap = game.frame_cap.unwrap_or(settings.frame_cap);
+    settings.power = game.power.unwrap_or(settings.power);
+    settings.touch_speed = game.touch_speed.unwrap_or(settings.touch_speed);
+    settings.cursor = game.cursor.unwrap_or(settings.cursor);
+    settings.buttons = game.buttons_layout.unwrap_or(settings.buttons);
+    settings.left_stick = game.left_stick.unwrap_or(settings.left_stick);
+    settings.dpad = game.dpad.unwrap_or(settings.dpad);
+    settings.right_stick = game.right_stick.unwrap_or(settings.right_stick);
+    settings.motion_enabled = game.motion_enabled.unwrap_or(settings.motion_enabled);
+    settings.camera_enabled = game.camera_enabled.unwrap_or(settings.camera_enabled);
+    settings.microphone_enabled = game.microphone_enabled.unwrap_or(settings.microphone_enabled);
+    settings.amiibo_enabled = game.amiibo_enabled.unwrap_or(settings.amiibo_enabled);
+    settings.gyro_sensitivity = game.gyro_sensitivity.unwrap_or(settings.gyro_sensitivity);
+}
+
 pub fn load<T: for<'de> Deserialize<'de> + Default>(path: &Path) -> T {
     match std::fs::read_to_string(path) {
         Ok(text) => toml::from_str(&text).unwrap_or_else(|error| {

@@ -23,6 +23,7 @@ struct LibraryView: View {
             }
         }
         .background(OrchardMist.background(scheme).ignoresSafeArea())
+        .onAppear { store.syncLiveBuilds() }
         .onChange(of: store.viewMode) { _, mode in
             if HomeViews.shelf(mode) {
                 shelfIndex = min(shelfIndex, max(0, store.displayedGames.count - 1))

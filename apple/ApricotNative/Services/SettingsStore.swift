@@ -102,27 +102,39 @@ final class SettingsStore {
         let swapped = values["swapped"] == "true" ? "true" : "false"
         let menuBottom = (values["paused-menu-screen"] == "true" || values["menu_bottom_screen"] == "true") ? "true" : "false"
         let secondary: String = {
-            switch values["screens"] ?? "bottom" {
-            case "off": return "\"Off\""
-            case "top": return "\"Top\""
+            switch values["screens"] ?? values["secondary_display"] ?? "bottom" {
+            case "off", "Off": return "\"Off\""
+            case "top", "Top": return "\"Top\""
             default: return "\"Bottom\""
             }
         }()
         let rotation: String = {
-            switch values["orientation"] ?? "Auto" {
+            switch values["orientation"] ?? values["rotation"] ?? "Auto" {
             case "clockwise", "Clockwise": return "\"Clockwise\""
             case "counter_clockwise", "CounterClockwise": return "\"CounterClockwise\""
             case "off", "Off": return "\"Off\""
             default: return "\"Auto\""
             }
         }()
+        let languageLine: String = {
+            let raw = values["language"] ?? "default"
+            if raw == "default" || raw.isEmpty { return "" }
+            return "language = \(raw)\n"
+        }()
+        let regionLine: String = {
+            let raw = values["region"] ?? "default"
+            if raw == "default" || raw.isEmpty { return "" }
+            return "region = \(raw)\n"
+        }()
+        let consoleName = str("name", fallback: "Player")
+        let advancedBlock = renderAdvancedTable()
 
         return """
         layout = "BigTop"
         swapped = \(swapped)
         smooth = \(bool("smooth", fallback: true))
         gpu_backend = \(enu("gpu_backend", fallback: "auto"))
-        stretched = "Off"
+        stretched = \(enu("stretched", fallback: "Off"))
         secondary_display = \(secondary)
         aspect = \(enu("aspect", fallback: "Original"))
         resolution = \(resolution)
@@ -154,8 +166,29 @@ final class SettingsStore {
         amiibo_enabled = \(bool("amiibo_enabled", fallback: true))
         gyro_sensitivity = \(gyro)
         touch_controls = false
-        name = "Player"
+        name = \(consoleName)
+        \(languageLine)\(regionLine)\(advancedBlock)
         """
+    }
+
+    /// Writes `[advanced]` when any `advanced:*` catalog value differs from
+    /// built-in defaults (Android `advanced_override`).
+    private func renderAdvancedTable() -> String {
+        var lines: [String] = []
+        var anyOverride = false
+        for item in GameSettingsStore.advancedDefaults {
+            let key = "advanced:\(item.id)"
+            let stored = values[key] ?? values[item.id]
+            let value = stored ?? item.strongDefault
+            if stored != nil { anyOverride = true }
+            if value == "true" || value == "false" || Double(value) != nil {
+                lines.append("\(item.id) = \(value)")
+            } else {
+                lines.append("\(item.id) = \"\(value)\"")
+            }
+        }
+        guard anyOverride || values["advanced_override"] == "true" else { return "" }
+        return "\n[advanced]\n" + lines.joined(separator: "\n") + "\n"
     }
 
     private static func parseSimpleToml(_ text: String) -> [String: String] {

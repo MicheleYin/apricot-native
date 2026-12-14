@@ -11,6 +11,9 @@ final class BuildRunner {
     private var active: Process?
     private var queue: [String] = []
     private var cancelling = false
+    /// Path printed by `3dsrecomp` (`installed …dylib`). Libraries are named by
+    /// title id (`00040000….dylib`), never by dump/`dump:` library ids.
+    private var lastInstalledLibrary: URL?
 
     var isBusy: Bool { active?.isRunning == true || !queue.isEmpty }
 
@@ -82,6 +85,7 @@ final class BuildRunner {
         }
         refreshWaiting()
         store.toast = "Building \(title)"
+        lastInstalledLibrary = nil
 
         let process = Process()
         process.executableURL = recomp
@@ -158,6 +162,13 @@ final class BuildRunner {
                 percent = 96
                 detail = "Installing…"
                 step = 3
+                // `installed /path/to/00040000….dylib, which Zakuro runs…`
+                let rest = trimmed.dropFirst("installed ".count)
+                let pathPart = rest.split(separator: ",", maxSplits: 1).first
+                    .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) } ?? ""
+                if !pathPart.isEmpty, pathPart.hasSuffix(".dylib") || pathPart.hasSuffix(".so") {
+                    lastInstalledLibrary = URL(fileURLWithPath: pathPart)
+                }
             }
 
             store.buildNow?.percent = min(percent, 99)
@@ -283,49 +294,124 @@ final class BuildRunner {
         return nil
     }
 
-    /// Copy installed `{TITLE}.dylib` into the pack as `title.dylib`.
-    /// Loose dumps get a new pack folder under packs when possible.
+    /// Copy installed `{TITLE_ID}.dylib` into the pack as `title.dylib`.
+    /// Loose dumps settle into `$packs/<titleId>/` like Android.
     private func adoptBuild(gameId: String) throws {
         guard let store else { return }
         let fm = FileManager.default
-        let home = fm.homeDirectoryForCurrentUser
-        let installed = home
-            .appendingPathComponent("Library/Application Support/3dsrecomp", isDirectory: true)
-            .appendingPathComponent("\(gameId.uppercased()).dylib")
-        guard fm.fileExists(atPath: installed.path) else {
-            throw BuildRunnerError.missingLibrary(installed.path)
+        let installed = try resolveInstalledLibrary()
+        let titleId = titleId(fromLibrary: installed)
+            ?? titleIdFallback(gameId: gameId)
+        guard let titleId else {
+            throw BuildRunnerError.missingLibrary(
+                "could not read title id from \(installed.lastPathComponent)"
+            )
         }
 
-        let pack = try ensurePackFolder(gameId: gameId)
+        let pack = try ensurePackFolder(gameId: gameId, titleId: titleId)
         let dest = pack.appendingPathComponent("title.dylib")
         if fm.fileExists(atPath: dest.path) {
             try fm.removeItem(at: dest)
         }
         try fm.copyItem(at: installed, to: dest)
 
+        // Keep a pack-local copy of the ROM so Ready does not depend on the dump path.
+        let sourceRom = resolveRom(gameId: gameId)
+        let gameRom = pack.appendingPathComponent("game.3ds")
+        if !fm.fileExists(atPath: gameRom.path), let rom = sourceRom {
+            try fm.copyItem(at: rom, to: gameRom)
+        }
+
+        // Remember the loose dump so LibraryCoverage can hide the duplicate cover.
+        if let rom = sourceRom, store.game(id: gameId)?.isOriginalDump == true {
+            let marker = pack.appendingPathComponent("original.txt")
+            try rom.path.write(to: marker, atomically: true, encoding: .utf8)
+        }
+
+        // name.txt + icon.png from SMDH (Android Launcher.banner).
+        let bannerRom = fm.fileExists(atPath: gameRom.path) ? gameRom : sourceRom
+        if let bannerRom {
+            RomMetadata.extractBanner(rom: bannerRom, into: pack)
+        }
+        if !fm.fileExists(atPath: pack.appendingPathComponent("name.txt").path),
+           let name = store.game(id: gameId)?.title, !name.isEmpty {
+            try name.write(
+                to: pack.appendingPathComponent("name.txt"),
+                atomically: true,
+                encoding: .utf8
+            )
+        }
+
         let stamp = pack.appendingPathComponent("built.txt")
-        try "\(ISO8601DateFormatter().string(from: Date()))\n".write(to: stamp, atomically: true, encoding: .utf8)
+        try "\(ISO8601DateFormatter().string(from: Date()))\nApricot Native\n".write(
+            to: stamp, atomically: true, encoding: .utf8
+        )
 
         store.rememberPlayPath(gameId: gameId, url: pack)
+        lastInstalledLibrary = nil
     }
 
-    private func ensurePackFolder(gameId: String) throws -> URL {
+    private func resolveInstalledLibrary() throws -> URL {
+        let fm = FileManager.default
+        if let captured = lastInstalledLibrary, fm.isExecutableFile(atPath: captured.path)
+            || fm.fileExists(atPath: captured.path) {
+            return captured
+        }
+        // Fallback: newest `XXXXXXXXXXXXXXXX.dylib` under Application Support/3dsrecomp.
+        let dir = fm.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/3dsrecomp", isDirectory: true)
+        let entries = (try? fm.contentsOfDirectory(
+            at: dir,
+            includingPropertiesForKeys: [.contentModificationDateKey],
+            options: [.skipsHiddenFiles]
+        )) ?? []
+        let libs = entries.filter { url in
+            let name = url.deletingPathExtension().lastPathComponent
+            let ext = url.pathExtension.lowercased()
+            return (ext == "dylib" || ext == "so")
+                && name.count == 16
+                && name.allSatisfy(\.isHexDigit)
+        }
+        if let newest = libs.max(by: { a, b in
+            let da = (try? a.resourceValues(forKeys: [.contentModificationDateKey])
+                .contentModificationDate) ?? .distantPast
+            let db = (try? b.resourceValues(forKeys: [.contentModificationDateKey])
+                .contentModificationDate) ?? .distantPast
+            return da < db
+        }) {
+            return newest
+        }
+        throw BuildRunnerError.missingLibrary(dir.appendingPathComponent("<titleId>.dylib").path)
+    }
+
+    private func titleId(fromLibrary url: URL) -> String? {
+        let name = url.deletingPathExtension().lastPathComponent.uppercased()
+        guard name.count == 16, name.allSatisfy(\.isHexDigit) else { return nil }
+        return name
+    }
+
+    /// Pack folders already use the hex title id; dump ids (`dump:…`) do not.
+    private func titleIdFallback(gameId: String) -> String? {
+        if gameId.hasPrefix("dump:") { return nil }
+        let id = gameId.uppercased()
+        guard id.count == 16, id.allSatisfy(\.isHexDigit) else { return nil }
+        return id
+    }
+
+    private func ensurePackFolder(gameId: String, titleId: String) throws -> URL {
         guard let store else {
             throw BuildRunnerError.missingLibrary("no store")
         }
         let fm = FileManager.default
+        // Prefer an existing pack folder for this title id.
         if let packs = store.folders.packsURL {
-            let pack = packs.appendingPathComponent(gameId.uppercased(), isDirectory: true)
+            let pack = packs.appendingPathComponent(titleId, isDirectory: true)
             if !fm.fileExists(atPath: pack.path) {
                 try fm.createDirectory(at: pack, withIntermediateDirectories: true)
             }
-            let gameRom = pack.appendingPathComponent("game.3ds")
-            if !fm.fileExists(atPath: gameRom.path), let rom = resolveRom(gameId: gameId) {
-                try fm.copyItem(at: rom, to: gameRom)
-            }
             return pack
         }
-        // Already a pack path.
+        // Already a pack path (rebuilding an existing settled title).
         if let path = store.game(id: gameId)?.playPath {
             var isDir: ObjCBool = false
             if fm.fileExists(atPath: path, isDirectory: &isDir), isDir.boolValue {

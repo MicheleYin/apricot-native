@@ -19,7 +19,8 @@ use zakuro_gpu_standard::{
     Overlay, PresentError, Presenter, ScreenFilter, ScreenImage, ScreenLayout,
 };
 
-use serde::Deserialize;
+use crate::profile;
+use crate::settings::{self, Advanced, GameSettings, Rotation, Settings};
 
 const AUDIO_RATE: f64 = 32_768.0;
 const FRAME_TIME: Duration = Duration::from_nanos(16_666_667);
@@ -567,53 +568,56 @@ fn resolve_play_args(args: &[String]) -> Result<(PathBuf, PathBuf), Box<dyn Erro
 }
 
 
-#[derive(Debug, Deserialize)]
-#[serde(default)]
-struct DeviceSettings {
-    resolution: f32,
-    frame_cap: u32,
-    smooth: bool,
-    show_fps: bool,
-    show_performance: bool,
-}
+/// Global `settings.toml` plus pack `data/settings.toml`, merged the way
+/// handheld does (`apply_game_settings` + `Advanced::of`).
+fn load_merged_settings(data: &std::path::Path, rom: &std::path::Path) -> (Settings, GameSettings, Advanced) {
+    let global_path = settings::config_dir().join("settings.toml");
+    let mut settings: Settings = settings::load(&global_path);
+    let game_path = data.join("settings.toml");
+    let game: GameSettings = settings::load(&game_path);
+    log::info!(
+        "loaded settings from {} and {}",
+        global_path.display(),
+        game_path.display()
+    );
 
-impl Default for DeviceSettings {
-    fn default() -> Self {
-        Self {
-            resolution: 2.0,
-            frame_cap: 60,
-            smooth: true,
-            show_fps: false,
-            show_performance: false,
+    let title_id = title_id_from_rom(rom);
+    let profile = title_id
+        .and_then(|id| profile::find(&profile::titles_dir(), id))
+        .unwrap_or_default();
+    let advanced = Advanced::of(&game, &profile, &settings.advanced);
+    advanced.export();
+
+    settings::apply_game_settings(&mut settings, &game);
+    if game.swapped.is_none() {
+        match settings.secondary_display {
+            settings::SecondaryDisplay::Top => settings.swapped = true,
+            settings::SecondaryDisplay::Bottom => settings.swapped = false,
+            settings::SecondaryDisplay::Off => {}
         }
     }
+    match settings.rotation {
+        Rotation::Auto => {}
+        Rotation::Clockwise => std::env::set_var("ZAKURO_PANEL_ROTATE", "90"),
+        Rotation::CounterClockwise => std::env::set_var("ZAKURO_PANEL_ROTATE", "270"),
+        Rotation::Off => std::env::set_var("ZAKURO_PANEL_ROTATE", "0"),
+    }
+    (settings, game, advanced)
 }
 
-fn config_dir() -> PathBuf {
-    if let Some(dir) = std::env::var_os("POCKET_NATIVE_CONFIG") {
-        return PathBuf::from(dir);
+fn title_id_from_rom(rom: &std::path::Path) -> Option<u64> {
+    // Prefer pack folder name when it is already a hex title id.
+    if let Some(name) = rom.parent().and_then(|p| p.file_name()).and_then(|n| n.to_str()) {
+        if name.len() == 16 && name.chars().all(|c| c.is_ascii_hexdigit()) {
+            return u64::from_str_radix(name, 16).ok();
+        }
     }
-    let base = std::env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")));
-    base.unwrap_or_else(|| PathBuf::from(".")).join("apricot-native")
-}
-
-fn load_device_settings() -> DeviceSettings {
-    let path = config_dir().join("settings.toml");
-    match std::fs::read_to_string(&path) {
-        Ok(text) => match toml::from_str(&text) {
-            Ok(settings) => {
-                log::info!("loaded device settings from {}", path.display());
-                settings
-            }
-            Err(error) => {
-                log::warn!("{} is not readable, {error}, using defaults", path.display());
-                DeviceSettings::default()
-            }
-        },
-        Err(_) => DeviceSettings::default(),
+    if let Some(name) = rom.file_stem().and_then(|n| n.to_str()) {
+        if name.len() == 16 && name.chars().all(|c| c.is_ascii_hexdigit()) {
+            return u64::from_str_radix(name, 16).ok();
+        }
     }
+    None
 }
 
 pub fn run(args: Vec<String>) {
@@ -629,18 +633,19 @@ fn run_inner(args: Vec<String>) -> Result<(), Box<dyn Error>> {
     std::fs::create_dir_all(&data)?;
     log::info!("playing {} (data {})", rom.display(), data.display());
 
-    let device_settings = load_device_settings();
+    let (settings, game, advanced) = load_merged_settings(&data, &rom);
     log::info!(
-        "device settings (resolution {}, frame_cap {}, smooth {}, hud {})",
-        device_settings.resolution,
-        device_settings.frame_cap,
-        device_settings.smooth,
-        device_settings.show_performance || device_settings.show_fps
+        "device settings (resolution {}, frame_cap {}, smooth {}, hud {}, advanced.fast {})",
+        settings.resolution,
+        settings.frame_cap,
+        settings.smooth,
+        settings.show_performance || settings.show_fps,
+        advanced.fast
     );
 
     let mut event_loop = EventLoop::new()?;
     let mut app = MacWindow {
-        show_hud: device_settings.show_fps || device_settings.show_performance,
+        show_hud: settings.show_fps || settings.show_performance,
         ..MacWindow::default()
     };
     event_loop.pump_app_events(Some(Duration::ZERO), &mut app);
@@ -652,7 +657,7 @@ fn run_inner(args: Vec<String>) -> Result<(), Box<dyn Error>> {
     }
     if let Some(presenter) = &mut app.presenter {
         presenter.set_scaling(
-            if device_settings.smooth {
+            if settings.smooth {
                 ScreenFilter::Smooth
             } else {
                 ScreenFilter::Pixels
@@ -662,15 +667,35 @@ fn run_inner(args: Vec<String>) -> Result<(), Box<dyn Error>> {
     }
 
     let gpu_device = app.presenter.as_ref().and_then(VulkanPresenter::shared_device);
+    let language = game
+        .language
+        .or(settings.language)
+        .unwrap_or(zakuro_core::services::cfg::LANGUAGE_ENGLISH);
+    let region = game
+        .region
+        .or(settings.region)
+        .unwrap_or(zakuro_core::services::cfg::REGION_USA);
     let mut config = zakuro_core::Config {
         hardware_renderer: true,
+        software_draws: !advanced.gpu_drawing,
         gpu_device,
         data_dir: Some(data),
         find_recompiled: true,
+        language,
+        region,
+        user_name: settings.name.clone(),
+        new3ds: advanced.new3ds,
         ..zakuro_core::Config::default()
     };
-    config.resolution = device_settings.resolution.clamp(1.0, 4.0);
+    config.resolution = std::env::var("ZAKURO_RESOLUTION")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(settings.resolution)
+        .clamp(1.0, 4.0);
     let mut system = zakuro_core::loader::load(&rom, config)?;
+    if std::env::var_os("ZAKURO_SYNC_GPU").is_none() {
+        system.realtime_gpu = std::env::var_os("ZAKURO_GPU_REALTIME").is_some();
+    }
     let (audio, audio_output) = audio_stream()?;
     let _audio = audio;
     let mut gilrs = match Gilrs::new() {
@@ -690,7 +715,7 @@ fn run_inner(args: Vec<String>) -> Result<(), Box<dyn Error>> {
             std::io::Error::new(std::io::ErrorKind::InvalidInput, error)
         })?,
         Err(std::env::VarError::NotPresent) => {
-            let cap = device_settings.frame_cap;
+            let cap = settings.frame_cap;
             if cap == 0 {
                 frame_period(Some("0")).expect("uncapped")
             } else {

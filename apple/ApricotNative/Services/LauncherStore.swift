@@ -144,9 +144,45 @@ final class LauncherStore: ObservableObject {
                 merged[index].playPath = stored
             }
         }
+        // Keep in-flight build chrome across rescan / Settings ↔ Library navigation.
+        reapplyLiveBuilds(to: &merged)
         games = merged
         isScanning = false
         refreshSettingsSummaries()
+    }
+
+    /// Re-stamps building / queued / percent from `buildNow` + `buildWaiting`
+    /// so a library rescan does not wipe the cover pill or Builds › Now card.
+    func reapplyLiveBuilds(to games: inout [GameItem]) {
+        let waitingById = Dictionary(uniqueKeysWithValues: buildWaiting.map { ($0.id, $0) })
+        for index in games.indices {
+            let id = games[index].id
+            if let now = buildNow, now.gameId == id {
+                games[index].building = true
+                games[index].queued = false
+                games[index].ready = false
+                games[index].status = "Building"
+                games[index].buildPercent = now.percent
+                games[index].buildDetail = now.detail
+                games[index].queuePlace = 0
+            } else if let waiting = waitingById[id] {
+                games[index].building = true
+                games[index].queued = true
+                games[index].ready = false
+                games[index].status = "Queued"
+                games[index].buildPercent = 0
+                games[index].buildDetail = "Place \(waiting.place)"
+                games[index].queuePlace = waiting.place
+            }
+        }
+    }
+
+    /// Call when Library / Builds reappear after Settings so cover pills stay live.
+    func syncLiveBuilds() {
+        guard buildNow != nil || !buildWaiting.isEmpty else { return }
+        var copy = games
+        reapplyLiveBuilds(to: &copy)
+        games = copy
     }
 
     func updateSetting(sectionId: String, itemId: String, value: String) {
