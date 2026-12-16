@@ -310,14 +310,14 @@ C-stick or touch cursor independently of the global default.
 
 **Settings › Controls** keeps global mappings, input options, and in-game
 shortcuts on the main page, with dedicated **Controllers** and **Touch
-controls** subpages. Controllers provides device-specific button setup and
-stick calibration, rumble strength and testing for UI navigation feedback,
-global 3DS button mappings, live button and stick feedback, and gyro source
-selection/testing. Controller navigation haptics use the controller vibrator
-when Android exposes one, with phone haptics as fallback. Controller gyro is
-used when Android exposes both controller motion sensors; the phone remains
-the configurable fallback. Game-specific button mappings remain available
-separately.
+controls** subpages. Controllers shows every connected pad in a compact
+switcher, with external controllers first and device-specific button setup,
+stick calibration, and navigation haptics. It also provides global 3DS button
+mappings, live input feedback, and gyro source selection/testing. Controller
+navigation haptics use the controller vibrator when Android exposes one, with
+phone haptics as fallback. Controller gyro is used when Android exposes both
+controller motion sensors; the phone remains the configurable fallback.
+Game-specific button mappings remain available separately.
 
 On Android, the touch controls cover all of this, with a Menu button in
 place of FN, and a C-stick with ZL and ZR for New 3DS games. They hide

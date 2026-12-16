@@ -16,6 +16,10 @@ public final class ControllerDiagnosticsModelTest {
                 ControllerDiagnosticsModel.SOURCE_GAMEPAD), "gamepad source accepted");
         check(ControllerDiagnosticsModel.isControllerSource(
                 ControllerDiagnosticsModel.SOURCE_JOYSTICK), "joystick source accepted");
+        check(ControllerDiagnosticsModel.isControllerSource(
+                ControllerDiagnosticsModel.SOURCE_GAMEPAD
+                        | ControllerDiagnosticsModel.SOURCE_JOYSTICK),
+                "combined gamepad and joystick sources accepted");
         check(!ControllerDiagnosticsModel.isControllerSource(0x00000101),
                 "keyboard source rejected");
         check(!ControllerDiagnosticsModel.isControllerSource(0x00000001),

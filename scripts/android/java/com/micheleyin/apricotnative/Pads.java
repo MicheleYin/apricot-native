@@ -47,8 +47,7 @@ final class Pads {
 
     static boolean isController(InputDevice device) {
         return device != null && !device.isVirtual()
-                && (device.supportsSource(InputDevice.SOURCE_GAMEPAD)
-                || device.supportsSource(InputDevice.SOURCE_JOYSTICK));
+                && ControllerDiagnosticsModel.isControllerSource(device.getSources());
     }
 
     /**

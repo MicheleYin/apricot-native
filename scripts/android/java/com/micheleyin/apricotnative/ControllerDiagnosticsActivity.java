@@ -16,12 +16,15 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.view.Gravity;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.ScrollView;
@@ -42,6 +45,8 @@ import java.util.Set;
 public final class ControllerDiagnosticsActivity extends Activity
         implements InputManager.InputDeviceListener, SensorEventListener {
     private static final String EXTRA_DEVICE_ID = "device_id";
+    private static final String CHECK_INPUTS_LABEL = "Check all inputs";
+    private static final String INPUT_TEST_PROMPT = "Press a control to test it.";
 
     private final Set<String> pressed = new HashSet<>();
     private final Set<String> seenInputs = new HashSet<>();
@@ -51,6 +56,8 @@ public final class ControllerDiagnosticsActivity extends Activity
     private InputManager inputManager;
     private InputDevice selected;
     private ControllerPadView illustration;
+    private TextView deviceCount;
+    private TextView selectedName;
     private TextView deviceDetails;
     private TextView eventSummary;
     private TextView axesSummary;
@@ -60,11 +67,20 @@ public final class ControllerDiagnosticsActivity extends Activity
     private TextView gyroSourceSummary;
     private TextView gyroTestReadout;
     private Button setupButton;
+    private Button stickButton;
+    private Button hapticsButton;
+    private Button inputCheckButton;
     private Button gyroSourceButton;
     private Button gyroTestButton;
     private LinearLayout deviceChoices;
     private LinearLayout mappingRows;
+    private LinearLayout page;
+    private LinearLayout motionCard;
+    private LinearLayout mapCard;
+    private LinearLayout lowerCards;
+    private AlertDialog setupDialog;
     private ControllerSetup controllerSetup;
+    private int controllerSetupDeviceId = -1;
     private ControllerSetup setupDraft;
     private int setupStep;
     private boolean settingUp;
@@ -168,12 +184,20 @@ public final class ControllerDiagnosticsActivity extends Activity
         if (manager == null) return connected;
         for (int id : manager.getInputDeviceIds()) {
             InputDevice device = InputDevice.getDevice(id);
-            if (device != null && !device.isVirtual()
-                    && ControllerDiagnosticsModel.isControllerSource(device.getSources())) {
+            if (Pads.isController(device)) {
                 connected.add(device);
             }
         }
+        orderControllers(connected);
         return connected;
+    }
+
+    private static void orderControllers(List<InputDevice> controllers) {
+        controllers.sort((first, second) -> {
+            int external = Boolean.compare(second.isExternal(), first.isExternal());
+            if (external != 0) return external;
+            return Integer.compare(first.getId(), second.getId());
+        });
     }
 
     @Override
@@ -183,6 +207,16 @@ public final class ControllerDiagnosticsActivity extends Activity
         readMappings();
         buildPage();
         refreshDevices(getIntent().getIntExtra(EXTRA_DEVICE_ID, -1));
+    }
+
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration configuration) {
+        super.onConfigurationChanged(configuration);
+        if (page == null) return;
+        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) page.getLayoutParams();
+        params.width = PocketUi.dp(this, Math.min(960, configuration.screenWidthDp));
+        page.setLayoutParams(params);
+        updateLowerCardLayout();
     }
 
     @Override
@@ -314,118 +348,173 @@ public final class ControllerDiagnosticsActivity extends Activity
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(PocketUi.background(this));
-        LinearLayout page = PocketUi.page(this);
+        page = PocketUi.page(this);
         PocketUi.padBottomForSystemBars(scroll, PocketUi.SPACE_5);
-        scroll.addView(page, new ScrollView.LayoutParams(
+        FrameLayout centered = new FrameLayout(this);
+        centered.addView(page, new FrameLayout.LayoutParams(
+                PocketUi.dp(this, Math.min(960,
+                        getResources().getConfiguration().screenWidthDp)),
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+        scroll.addView(centered, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         setContentView(scroll);
 
-        TextView title = PocketUi.text(this, "Controllers",
-                PocketUi.TEXT_TITLE, PocketUi.textColor(this), 700);
-        page.addView(title);
-        TextView intro = PocketUi.small(this,
-                "Test connected controllers and configure button maps and stick response per controller.");
-        page.addView(intro, top(PocketUi.SPACE_2));
+        LinearLayout titleRow = PocketUi.row(this);
+        titleRow.addView(PocketUi.title(this, "Controllers"), PocketUi.weight());
+        deviceCount = PocketUi.chip(this, "0 connected");
+        titleRow.addView(deviceCount);
+        page.addView(titleRow);
 
-        LinearLayout deviceCard = PocketUi.card(this);
-        deviceCard.addView(PocketUi.text(this, "Connected controller",
-                PocketUi.TEXT_HEADING, PocketUi.textColor(this), 600));
+        LinearLayout deviceCard = compactCard();
+        LinearLayout selectorHeading = PocketUi.row(this);
+        selectorHeading.addView(PocketUi.section(this, "CONNECTED PADS"),
+                PocketUi.weight());
         deviceChoices = new LinearLayout(this);
-        deviceChoices.setOrientation(LinearLayout.VERTICAL);
-        deviceCard.addView(deviceChoices, top(PocketUi.SPACE_2));
-        deviceDetails = PocketUi.small(this, "Looking for controllers…");
-        deviceCard.addView(deviceDetails, top(PocketUi.SPACE_2));
-        page.addView(deviceCard, top(PocketUi.SPACE_4));
+        deviceChoices.setOrientation(LinearLayout.HORIZONTAL);
+        HorizontalScrollView deviceScroll = new HorizontalScrollView(this);
+        deviceScroll.setHorizontalScrollBarEnabled(false);
+        deviceScroll.setClipToPadding(false);
+        deviceScroll.addView(deviceChoices, new HorizontalScrollView.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        deviceCard.addView(selectorHeading);
+        deviceCard.addView(deviceScroll, top(PocketUi.SPACE_2));
+        page.addView(deviceCard, top(PocketUi.SPACE_3));
 
-        LinearLayout testCard = PocketUi.card(this);
-        testCard.addView(PocketUi.text(this, "Live input test",
-                PocketUi.TEXT_HEADING, PocketUi.textColor(this), 600));
+        LinearLayout testCard = compactCard();
+        selectedName = PocketUi.heading(this, "No controller connected");
+        testCard.addView(selectedName);
+        deviceDetails = PocketUi.small(this, "Connect a controller by USB or Bluetooth.");
+        testCard.addView(deviceDetails, top(PocketUi.SPACE_1));
         illustration = new ControllerPadView(this);
         testCard.addView(illustration, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, PocketUi.dp(this, 220)));
-        eventSummary = PocketUi.small(this, "Press a controller button or move a stick.");
-        testCard.addView(eventSummary, top(PocketUi.SPACE_2));
+                ViewGroup.LayoutParams.MATCH_PARENT, PocketUi.dp(this, 164)));
+        LinearLayout liveRow = PocketUi.row(this);
+        eventSummary = PocketUi.body(this, INPUT_TEST_PROMPT);
+        liveRow.addView(eventSummary, PocketUi.weight());
+        checkSummary = PocketUi.small(this, "0/16");
+        liveRow.addView(checkSummary);
+        testCard.addView(liveRow, top(PocketUi.SPACE_1));
         axesSummary = PocketUi.small(this, "");
         testCard.addView(axesSummary, top(PocketUi.SPACE_1));
-        checkSummary = PocketUi.small(this, "Input check not started.");
-        testCard.addView(checkSummary, top(PocketUi.SPACE_2));
-        testCard.addView(PocketUi.button(this, "Start input check",
-                PocketUi.Kind.TONAL, view -> toggleCheck()), top(PocketUi.SPACE_3));
-        page.addView(testCard, top(PocketUi.SPACE_4));
+        inputCheckButton = PocketUi.button(this, CHECK_INPUTS_LABEL,
+                PocketUi.Kind.TONAL, view -> toggleCheck());
+        testCard.addView(inputCheckButton, top(PocketUi.SPACE_2));
 
-        LinearLayout gyroCard = PocketUi.card(this);
-        gyroCard.addView(PocketUi.text(this, "Gyroscope",
-                PocketUi.TEXT_HEADING, PocketUi.textColor(this), 600));
-        gyroSourceSummary = PocketUi.small(this, "");
-        gyroCard.addView(gyroSourceSummary, top(PocketUi.SPACE_1));
-        gyroSourceButton = PocketUi.button(this, "", PocketUi.Kind.SOFT,
-                view -> chooseGyroSource());
-        gyroCard.addView(gyroSourceButton, top(PocketUi.SPACE_2));
-        gyroTestReadout = PocketUi.small(this, "Start the test to read live sensor values.");
-        gyroCard.addView(gyroTestReadout, top(PocketUi.SPACE_2));
-        gyroTestButton = PocketUi.button(this, "Test gyro",
-                PocketUi.Kind.TONAL, view -> toggleGyroTest());
-        gyroCard.addView(gyroTestButton, top(PocketUi.SPACE_2));
-        page.addView(gyroCard, top(PocketUi.SPACE_4));
-        updateGyroSourceSummary();
-
-        LinearLayout setupCard = PocketUi.card(this);
-        setupCard.addView(PocketUi.text(this, "This controller",
-                PocketUi.TEXT_HEADING, PocketUi.textColor(this), 600));
-        setupStatus = PocketUi.small(this, "Select a controller to configure its buttons and sticks.");
-        setupCard.addView(setupStatus, top(PocketUi.SPACE_1));
-        setupPrompt = PocketUi.small(this, "");
-        setupCard.addView(setupPrompt, top(PocketUi.SPACE_1));
-        setupButton = PocketUi.button(this, "Set up buttons",
-                PocketUi.Kind.TONAL, view -> {
+        LinearLayout actions = PocketUi.row(this);
+        setupStatus = PocketUi.small(this, "Xbox · 0 mapped · sticks 10% / 10%");
+        stickButton = PocketUi.button(this, "Sticks", PocketUi.Kind.SOFT,
+                view -> showStickCalibration());
+        hapticsButton = PocketUi.button(this, "UI feel", PocketUi.Kind.SOFT,
+                view -> showRumbleSettings());
+        setupButton = PocketUi.button(this, "Set up", PocketUi.Kind.PRIMARY,
+                view -> {
                     if (settingUp) cancelButtonSetup();
                     else startButtonSetup();
                 });
-        setupCard.addView(setupButton, top(PocketUi.SPACE_2));
-        setupCard.addView(PocketUi.button(this, "Calibrate sticks",
-                PocketUi.Kind.SOFT, view -> showStickCalibration()), top(PocketUi.SPACE_1));
-        setupCard.addView(PocketUi.button(this, "Rumble settings and test",
-                PocketUi.Kind.SOFT, view -> showRumbleSettings()), top(PocketUi.SPACE_1));
-        page.addView(setupCard, top(PocketUi.SPACE_4));
+        addAction(actions, setupButton);
+        addAction(actions, stickButton);
+        addAction(actions, hapticsButton);
+        testCard.addView(setupStatus, top(PocketUi.SPACE_2));
+        testCard.addView(actions, top(PocketUi.SPACE_2));
+        setupPrompt = PocketUi.small(this, "");
+        setupPrompt.setVisibility(View.GONE);
+        testCard.addView(setupPrompt, top(PocketUi.SPACE_1));
+        page.addView(testCard, top(PocketUi.SPACE_3));
 
-        LinearLayout mapCard = PocketUi.card(this);
-        mapCard.addView(PocketUi.text(this, "3DS button mappings",
-                PocketUi.TEXT_HEADING, PocketUi.textColor(this), 600));
-        mapCard.addView(PocketUi.small(this,
-                "These are Apricot's global game defaults. A game's own Controls settings can override them."),
+        motionCard = compactCard();
+        motionCard.addView(PocketUi.heading(this, "Motion"));
+        gyroSourceSummary = PocketUi.small(this, "");
+        motionCard.addView(gyroSourceSummary, top(PocketUi.SPACE_1));
+        LinearLayout motionActions = PocketUi.row(this);
+        gyroSourceButton = PocketUi.button(this, "Controller first",
+                PocketUi.Kind.SOFT,
+                view -> chooseGyroSource());
+        gyroTestButton = PocketUi.button(this, "Test",
+                PocketUi.Kind.TONAL, view -> toggleGyroTest());
+        addAction(motionActions, gyroSourceButton);
+        addAction(motionActions, gyroTestButton);
+        motionCard.addView(motionActions, top(PocketUi.SPACE_2));
+        gyroTestReadout = PocketUi.small(this, "");
+        gyroTestReadout.setVisibility(View.GONE);
+        motionCard.addView(gyroTestReadout, top(PocketUi.SPACE_2));
+
+        mapCard = compactCard();
+        mapCard.addView(PocketUi.heading(this, "3DS buttons"));
+        mapCard.addView(PocketUi.small(this, "Defaults for every game"),
                 top(PocketUi.SPACE_1));
         mappingRows = PocketUi.column(this);
         mapCard.addView(mappingRows, top(PocketUi.SPACE_2));
-        page.addView(mapCard, top(PocketUi.SPACE_4));
+
+        lowerCards = PocketUi.row(this);
+        updateLowerCardLayout();
+        updateGyroSourceSummary();
         renderMappingRows();
+    }
+
+    private void updateLowerCardLayout() {
+        if (page == null || motionCard == null || mapCard == null) return;
+        removeFromParent(lowerCards);
+        lowerCards.removeAllViews();
+        removeFromParent(motionCard);
+        removeFromParent(mapCard);
+        if (getResources().getConfiguration().screenWidthDp >= 600) {
+            addLowerCard(lowerCards, motionCard);
+            addLowerCard(lowerCards, mapCard);
+            page.addView(lowerCards, top(PocketUi.SPACE_3));
+        } else {
+            page.addView(motionCard, top(PocketUi.SPACE_3));
+            page.addView(mapCard, top(PocketUi.SPACE_3));
+        }
+    }
+
+    private static void removeFromParent(View view) {
+        if (view.getParent() instanceof ViewGroup) {
+            ((ViewGroup) view.getParent()).removeView(view);
+        }
+    }
+
+    private LinearLayout compactCard() {
+        LinearLayout card = PocketUi.card(this);
+        int inset = PocketUi.dp(this, 14);
+        card.setPadding(inset, inset, inset, inset);
+        return card;
+    }
+
+    private void addAction(LinearLayout row, Button action) {
+        LinearLayout.LayoutParams params = PocketUi.weight();
+        if (row.getChildCount() > 0) params.leftMargin = PocketUi.dp(this, PocketUi.SPACE_1);
+        row.addView(action, params);
+    }
+
+    private void addLowerCard(LinearLayout row, LinearLayout card) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        if (row.getChildCount() > 0) params.leftMargin = PocketUi.dp(this, PocketUi.SPACE_3);
+        row.addView(card, params);
     }
 
     private void refreshDevices(int preferredId) {
         int previousId = selected == null ? -1 : selected.getId();
         devices.clear();
-        if (inputManager != null) {
-            for (int id : inputManager.getInputDeviceIds()) {
-                InputDevice device = InputDevice.getDevice(id);
-                if (device != null && !device.isVirtual()
-                        && ControllerDiagnosticsModel.isControllerSource(device.getSources())) {
-                    devices.add(device);
-                }
-            }
-        }
+        if (inputManager != null) devices.addAll(connectedControllers(this));
         selected = findDevice(preferredId);
         if (selected == null && !devices.isEmpty()) selected = devices.get(0);
-        pressed.clear();
-        if (selected == null || selected.getId() != previousId) seenInputs.clear();
-        if (selected == null || selected.getId() != previousId) {
+        int selectedId = selected == null ? -1 : selected.getId();
+        if (selectedId != previousId) {
+            dismissSetupDialog();
+            stopGyroTest();
+            checking = false;
+            checkSummary.setText("0/" + ControllerDiagnosticsModel.CHECK_INPUTS.size());
+            inputCheckButton.setText(CHECK_INPUTS_LABEL);
+            pressed.clear();
+            seenInputs.clear();
+            leftX = leftY = rightX = rightY = leftTrigger = rightTrigger = 0f;
             settingUp = false;
             setupDraft = null;
         }
-        leftX = leftY = rightX = rightY = leftTrigger = rightTrigger = 0f;
         renderDeviceChoices();
         renderDeviceDetails();
-        updateFeedback(selected == null
-                ? "No controller connected. Connect one with Bluetooth or USB."
-                : "Press any button to see its input.");
+        updateFeedback(selected == null ? "Connect a controller." : INPUT_TEST_PROMPT);
     }
 
     private InputDevice findDevice(int id) {
@@ -437,47 +526,60 @@ public final class ControllerDiagnosticsActivity extends Activity
 
     private void renderDeviceChoices() {
         deviceChoices.removeAllViews();
+        deviceCount.setText(devices.size() + " connected");
         if (devices.isEmpty()) {
-            deviceChoices.addView(PocketUi.small(this, "No game controller detected."));
+            deviceChoices.addView(PocketUi.small(this, "Connect a controller"));
             return;
         }
-        for (InputDevice device : devices) {
-            String label = device.getName() + (selected != null
-                    && selected.getId() == device.getId() ? " · Selected" : "");
-            TextView choice = PocketUi.text(this, label, PocketUi.TEXT_BODY,
-                    selected != null && selected.getId() == device.getId()
-                            ? PocketUi.accentColor(this) : PocketUi.textColor(this), 600);
-            choice.setFocusable(true);
-            choice.setClickable(true);
-            choice.setPadding(0, PocketUi.dp(this, 8), 0, PocketUi.dp(this, 8));
-            choice.setOnClickListener(view -> {
-                stopGyroTest();
-                selected = device;
-                pressed.clear();
-                seenInputs.clear();
-                leftX = leftY = rightX = rightY = leftTrigger = rightTrigger = 0f;
-                renderDeviceChoices();
-                renderDeviceDetails();
-                updateFeedback("Press a button on " + device.getName() + ".");
-            });
+        for (int i = 0; i < devices.size(); i++) {
+            InputDevice device = devices.get(i);
+            boolean isSelected = selected != null && selected.getId() == device.getId();
+            String label = (i + 1) + " · " + device.getName();
+            Button choice = PocketUi.filterButton(this, label, isSelected,
+                    view -> selectDevice(device));
+            choice.setMaxWidth(PocketUi.dp(this, 190));
+            choice.setContentDescription("Controller " + (i + 1) + ", " + device.getName()
+                    + (isSelected ? ", selected" : ""));
             deviceChoices.addView(choice);
         }
+    }
+
+    private void selectDevice(InputDevice device) {
+        if (selected != null && selected.getId() == device.getId()) return;
+        dismissSetupDialog();
+        stopGyroTest();
+        selected = device;
+        settingUp = false;
+        setupDraft = null;
+        checking = false;
+        checkSummary.setText("0/" + ControllerDiagnosticsModel.CHECK_INPUTS.size());
+        inputCheckButton.setText(CHECK_INPUTS_LABEL);
+        pressed.clear();
+        seenInputs.clear();
+        leftX = leftY = rightX = rightY = leftTrigger = rightTrigger = 0f;
+        renderDeviceChoices();
+        renderDeviceDetails();
+        updateFeedback(INPUT_TEST_PROMPT);
     }
 
     private void renderDeviceDetails() {
         if (illustration != null) illustration.setDevice(selected);
         if (selected == null) {
-            deviceDetails.setText("Connect a USB or Bluetooth gamepad. Input feedback is local to this page.");
+            selectedName.setText("No controller connected");
+            deviceDetails.setText("Connect a controller by USB or Bluetooth.");
             controllerSetup = null;
+            controllerSetupDeviceId = -1;
             renderControllerSetup();
             updateGyroSourceSummary();
             return;
         }
-        controllerSetup = ControllerPrefs.setup(this, selected);
-        deviceDetails.setText(String.format(Locale.ROOT,
-                "%s  ·  device %d  ·  vendor %04X  ·  product %04X",
-                selected.getName(), selected.getId(), selected.getVendorId(),
-                selected.getProductId()));
+        if (controllerSetup == null || controllerSetupDeviceId != selected.getId()) {
+            controllerSetup = ControllerPrefs.setup(this, selected);
+            controllerSetupDeviceId = selected.getId();
+        }
+        selectedName.setText(selected.getName());
+        deviceDetails.setText((selected.isExternal() ? "External" : "Built-in")
+                + " · " + ControllerSetup.layoutName(controllerSetup.layout));
         renderControllerSetup();
         updateGyroSourceSummary();
     }
@@ -533,12 +635,14 @@ public final class ControllerDiagnosticsActivity extends Activity
                         SensorManager.SENSOR_DELAY_GAME);
         gyroTesting = phoneGyroscopeRegistered || controllerGyroscopeRegistered
                 || controllerAccelerationRegistered;
-        gyroTestButton.setText(gyroTesting ? "Stop gyro test" : "Test gyro");
+        gyroTestButton.setText(gyroTesting ? "Stop" : "Test");
         if (!gyroTesting) {
-            gyroTestReadout.setText("No phone or controller gyroscope is accessible.");
             stopGyroTest();
+            gyroTestReadout.setText("No motion sensor available.");
+            gyroTestReadout.setVisibility(View.VISIBLE);
             return;
         }
+        gyroTestReadout.setVisibility(View.VISIBLE);
         updateGyroSourceSummary();
         gyroTicker.run();
     }
@@ -556,60 +660,61 @@ public final class ControllerDiagnosticsActivity extends Activity
         phoneGyroscopeRegistered = false;
         controllerGyroscopeRegistered = false;
         controllerAccelerationRegistered = false;
-        if (gyroTestButton != null) gyroTestButton.setText("Test gyro");
+        if (gyroTestButton != null) gyroTestButton.setText("Test");
+        if (gyroTestReadout != null) gyroTestReadout.setVisibility(View.GONE);
     }
 
     private void updateGyroSourceSummary() {
         if (gyroSourceSummary == null) return;
-        boolean phoneAvailable;
-        boolean controllerAvailable;
-        if (gyroTesting) {
-            long now = SystemClock.elapsedRealtime();
-            phoneAvailable = phoneGyroscopeAt > 0 && now - phoneGyroscopeAt < 1000;
-            controllerAvailable = controllerAccelerationRegistered
-                    && controllerGyroscopeRegistered
-                    && controllerAccelerationAt > 0 && now - controllerAccelerationAt < 1000
-                    && controllerGyroscopeAt > 0 && now - controllerGyroscopeAt < 1000;
-        } else {
-            SensorManager phone = getSystemService(SensorManager.class);
-            phoneAvailable = phone != null
-                    && phone.getDefaultSensor(Sensor.TYPE_GYROSCOPE) != null;
-            SensorManager controller = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                    && selected != null ? selected.getSensorManager() : null;
-            controllerAvailable = controller != null
-                    && controller.getDefaultSensor(Sensor.TYPE_GYROSCOPE) != null
-                    && controller.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null;
-        }
+        long now = SystemClock.elapsedRealtime();
+        boolean phoneAvailable = phoneGyroscopeAvailable(now);
+        boolean controllerAvailable = controllerMotionAvailable(now);
         int preference = ControllerPrefs.gyroSource(this);
         int active = GyroSource.activeSource(preference, controllerAvailable, phoneAvailable);
-        String controllerState = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
-                ? "requires Android 12+" : (controllerAvailable ? "ready" : "unavailable");
-        String phoneState = phoneAvailable ? "ready" : "unavailable";
-        gyroSourceSummary.setText("Preferred: " + GyroSource.label(preference)
-                + "\nController sensors: " + controllerState + " · Phone gyro: " + phoneState
-                + (gyroTesting ? "\nActive: " + GyroSource.sourceName(active) : ""));
-        gyroSourceButton.setText(GyroSource.label(preference));
+        String controllerState = controllerMotionLabel(controllerAvailable);
+        String phoneState = phoneAvailable ? "Phone ready" : "Phone unavailable";
+        gyroSourceSummary.setText(controllerState + " · " + phoneState
+                + (gyroTesting ? " · " + GyroSource.sourceName(active) : ""));
+        gyroSourceButton.setText(preference == GyroSource.PHONE_FIRST
+                ? "Phone first" : "Controller first");
         if (gyroTesting) updateGyroTestReadout();
+    }
+
+    private boolean phoneGyroscopeAvailable(long now) {
+        if (gyroTesting) return isFresh(phoneGyroscopeAt, now);
+        SensorManager phone = getSystemService(SensorManager.class);
+        return phone != null && phone.getDefaultSensor(Sensor.TYPE_GYROSCOPE) != null;
+    }
+
+    private boolean controllerMotionAvailable(long now) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || selected == null) return false;
+        if (gyroTesting) {
+            return controllerAccelerationRegistered && controllerGyroscopeRegistered
+                    && isFresh(controllerAccelerationAt, now)
+                    && isFresh(controllerGyroscopeAt, now);
+        }
+        SensorManager controller = selected.getSensorManager();
+        return controller != null
+                && controller.getDefaultSensor(Sensor.TYPE_GYROSCOPE) != null
+                && controller.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null;
+    }
+
+    private static boolean isFresh(long timestamp, long now) {
+        return timestamp > 0 && now - timestamp < 1000;
+    }
+
+    private static String controllerMotionLabel(boolean available) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return "Android 12 required";
+        return available ? "Controller ready" : "Controller unavailable";
     }
 
     private void updateGyroTestReadout() {
         if (!gyroTesting || gyroTestReadout == null) return;
-        long now = SystemClock.elapsedRealtime();
-        boolean phoneFresh = phoneGyroscopeRegistered && phoneGyroscopeAt > 0
-                && now - phoneGyroscopeAt < 1000;
-        boolean controllerFresh = controllerAccelerationRegistered
-                && controllerGyroscopeRegistered && controllerAccelerationAt > 0
-                && now - controllerAccelerationAt < 1000 && controllerGyroscopeAt > 0
-                && now - controllerGyroscopeAt < 1000;
-        int active = GyroSource.activeSource(ControllerPrefs.gyroSource(this),
-                controllerFresh, phoneFresh);
         String phone = phoneGyroscopeValues == null ? "waiting"
                 : vector(phoneGyroscopeValues);
         String controller = controllerGyroscopeValues == null ? "waiting"
                 : vector(controllerGyroscopeValues);
-        gyroTestReadout.setText("Active: " + GyroSource.sourceName(active)
-                + "\nPhone gyro (rad/s): " + phone
-                + "\nController gyro (rad/s): " + controller);
+        gyroTestReadout.setText("Phone  " + phone + "\nController  " + controller);
     }
 
     private static String vector(float[] values) {
@@ -641,25 +746,25 @@ public final class ControllerDiagnosticsActivity extends Activity
     private void renderControllerSetup() {
         if (setupStatus == null) return;
         if (selected == null || controllerSetup == null) {
-            setupStatus.setText("Connect a controller to configure its own buttons and stick response.");
+            setupStatus.setText("No controller selected");
             setupButton.setEnabled(false);
+            stickButton.setEnabled(false);
+            hapticsButton.setEnabled(false);
+            inputCheckButton.setEnabled(false);
+            setupPrompt.setVisibility(View.GONE);
             return;
         }
         setupButton.setEnabled(true);
-        setupButton.setText(settingUp ? "Cancel button setup" : "Set up buttons");
-        StringBuilder summary = new StringBuilder(String.format(Locale.ROOT,
-                "%s layout · %d button mappings · left dead zone %s · right dead zone %s",
+        stickButton.setEnabled(!settingUp);
+        hapticsButton.setEnabled(!settingUp);
+        inputCheckButton.setEnabled(!settingUp);
+        setupButton.setText(settingUp ? "Cancel" : "Set up");
+        String summary = String.format(Locale.ROOT,
+                "%s · %d mapped · sticks %s / %s",
                 ControllerSetup.layoutName(controllerSetup.layout),
                 controllerSetup.buttonMap.size(),
                 percent(controllerSetup.leftDeadzone < 0f ? 0.1f : controllerSetup.leftDeadzone),
-                percent(controllerSetup.rightDeadzone < 0f ? 0.1f : controllerSetup.rightDeadzone)));
-        for (String target : ControllerSetup.TARGETS) {
-            Integer keyCode = controllerSetup.buttonMap.get(target);
-            if (keyCode == null) continue;
-            String physical = ControllerDiagnosticsModel.buttonName(keyCode);
-            summary.append("\n").append(target).append(" \u2190 ")
-                    .append(physical == null ? keyCode : physical);
-        }
+                percent(controllerSetup.rightDeadzone < 0f ? 0.1f : controllerSetup.rightDeadzone));
         setupStatus.setText(summary);
         updateSetupPrompt(null);
     }
@@ -670,8 +775,7 @@ public final class ControllerDiagnosticsActivity extends Activity
         setupDraft.buttonMap.clear();
         setupStep = 0;
         settingUp = true;
-        setupButton.setText("Cancel button setup");
-        updateSetupPrompt(null);
+        renderControllerSetup();
     }
 
     private void cancelButtonSetup() {
@@ -683,20 +787,21 @@ public final class ControllerDiagnosticsActivity extends Activity
     private void updateSetupPrompt(String message) {
         if (setupPrompt == null) return;
         if (!settingUp || setupDraft == null) {
-            setupPrompt.setText("Button setup records each physical button for this controller model.");
+            setupPrompt.setVisibility(View.GONE);
             return;
         }
+        setupPrompt.setVisibility(View.VISIBLE);
         if (message != null) {
             setupPrompt.setText(message);
             return;
         }
         String target = ControllerSetup.TARGETS[setupStep];
-        setupPrompt.setText(String.format(Locale.ROOT, "Step %d of %d — press the controller button for %s.",
-                setupStep + 1, ControllerSetup.TARGETS.length, target));
+        setupPrompt.setText((setupStep + 1) + "/" + ControllerSetup.TARGETS.length
+                + " · Press " + target);
     }
 
     private static String percent(float value) {
-        return value < 0f ? "default (10%)" : String.format(Locale.ROOT, "%.0f%%", value * 100f);
+        return String.format(Locale.ROOT, "%.0f%%", value * 100f);
     }
 
     private void showStickCalibration() {
@@ -769,6 +874,10 @@ public final class ControllerDiagnosticsActivity extends Activity
                     renderControllerSetup();
                 })
                 .create();
+        setupDialog = dialog;
+        dialog.setOnDismissListener(dismissed -> {
+            if (setupDialog == dialog) setupDialog = null;
+        });
         dialog.setOnShowListener(ignored -> PocketUi.applyDialogChrome(dialog));
         dialog.setOnCancelListener(ignored -> {
             controllerSetup = original;
@@ -796,7 +905,7 @@ public final class ControllerDiagnosticsActivity extends Activity
         ControllerSetup original = controllerSetup.copy();
         LinearLayout content = PocketUi.column(this);
         content.addView(PocketUi.small(this,
-                "Choose this controller's UI navigation strength. If Android cannot vibrate the controller, UI feedback uses the phone."));
+                "For controller navigation. Unsupported pads use phone haptics."));
         TextView level = PocketUi.small(this, "");
         content.addView(level, top(PocketUi.SPACE_2));
         SeekBar strength = new SeekBar(this);
@@ -805,17 +914,17 @@ public final class ControllerDiagnosticsActivity extends Activity
         content.addView(strength);
         strength.setOnSeekBarChangeListener(slider(value -> {
             controllerSetup.rumble = value;
-            level.setText("UI haptic strength: "
+            level.setText("Strength · "
                     + new String[] {"Off", "Weak", "Normal", "Strong"}[value]);
         }));
-        level.setText("UI haptic strength: "
+        level.setText("Strength · "
                 + new String[] {"Off", "Weak", "Normal", "Strong"}[controllerSetup.rumble]);
-        content.addView(PocketUi.button(this, "Test rumble",
+        content.addView(PocketUi.button(this, "Test haptic",
                 PocketUi.Kind.TONAL, view -> testRumble(controllerSetup.rumble)),
                 top(PocketUi.SPACE_2));
 
         AlertDialog dialog = new AlertDialog.Builder(PocketUi.dialogContext(this))
-                .setTitle("Rumble")
+                .setTitle("Navigation haptics")
                 .setView(content)
                 .setPositiveButton("Save", (shown, which) -> saveControllerSetup())
                 .setNegativeButton("Cancel", (shown, which) -> {
@@ -823,6 +932,10 @@ public final class ControllerDiagnosticsActivity extends Activity
                     renderControllerSetup();
                 })
                 .create();
+        setupDialog = dialog;
+        dialog.setOnDismissListener(dismissed -> {
+            if (setupDialog == dialog) setupDialog = null;
+        });
         dialog.setOnShowListener(ignored -> PocketUi.applyDialogChrome(dialog));
         dialog.setOnCancelListener(ignored -> {
             controllerSetup = original;
@@ -833,23 +946,22 @@ public final class ControllerDiagnosticsActivity extends Activity
 
     private void testRumble(int strength) {
         if (selected == null || strength == 0) {
-            Toast.makeText(this, "Rumble is off.", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-            Toast.makeText(this,
-                    "Controller vibration needs Android 12 or later. UI feedback will use the phone.",
-                    Toast.LENGTH_LONG).show();
-            return;
-        }
-        Vibrator vibrator = selected.getVibrator();
-        if (vibrator == null || !vibrator.hasVibrator()) {
-            Toast.makeText(this, "This controller does not expose a vibrator.",
-                    Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Navigation haptics are off.", Toast.LENGTH_SHORT).show();
             return;
         }
         int amplitude = Math.min(255, strength * 70);
-        vibrator.vibrate(VibrationEffect.createOneShot(250, amplitude));
+        Vibrator vibrator = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                ? selected.getVibrator() : null;
+        boolean controller = vibrator != null && vibrator.hasVibrator();
+        if (!controller) vibrator = getSystemService(Vibrator.class);
+        if (vibrator == null || !vibrator.hasVibrator()) {
+            Toast.makeText(this, "No haptic actuator is available.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        vibrator.vibrate(VibrationEffect.createOneShot(40, amplitude));
+        if (!controller) {
+            Toast.makeText(this, "Testing phone haptics.", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void saveControllerSetup() {
@@ -857,6 +969,12 @@ public final class ControllerDiagnosticsActivity extends Activity
         ControllerPrefs.setup(this, selected, controllerSetup);
         renderControllerSetup();
         Toast.makeText(this, "Controller settings saved.", Toast.LENGTH_SHORT).show();
+    }
+
+    private void dismissSetupDialog() {
+        AlertDialog dialog = setupDialog;
+        setupDialog = null;
+        if (dialog != null) dialog.dismiss();
     }
 
     @Override
@@ -872,7 +990,7 @@ public final class ControllerDiagnosticsActivity extends Activity
         if (eventSummary == null) return;
         eventSummary.setText(message);
         axesSummary.setText(String.format(Locale.ROOT,
-                "Circle pad  %+.2f / %+.2f     C-stick  %+.2f / %+.2f     Triggers  %.2f / %.2f",
+                "L  %+.2f / %+.2f    C  %+.2f / %+.2f    Trig  %.2f / %.2f",
                 leftX, leftY, rightX, rightY, leftTrigger, rightTrigger));
         if (illustration != null) {
             illustration.setState(pressed, leftX, leftY, rightX, rightY,
@@ -880,11 +998,10 @@ public final class ControllerDiagnosticsActivity extends Activity
         }
         if (checking) {
             int count = ControllerDiagnosticsModel.checkInputsSeen(seenInputs);
-            checkSummary.setText(count == ControllerDiagnosticsModel.CHECK_INPUTS.size()
-                    ? "Input check complete. All 16 buttons, directions, and sticks were received."
-                    : "Input check: " + count + " of "
-                            + ControllerDiagnosticsModel.CHECK_INPUTS.size()
-                            + " buttons, directions, and sticks seen. Try the unlit controls.");
+            checkSummary.setText(count + "/" + ControllerDiagnosticsModel.CHECK_INPUTS.size()
+                    + (count == ControllerDiagnosticsModel.CHECK_INPUTS.size()
+                            ? " · done" : ""));
+            inputCheckButton.setText("Reset check");
         }
     }
 
@@ -892,11 +1009,13 @@ public final class ControllerDiagnosticsActivity extends Activity
         if (checking) {
             checking = false;
             seenInputs.clear();
-            checkSummary.setText("Input check cleared.");
+            checkSummary.setText("0/" + ControllerDiagnosticsModel.CHECK_INPUTS.size());
+            inputCheckButton.setText(CHECK_INPUTS_LABEL);
         } else {
             checking = true;
             seenInputs.clear();
-            checkSummary.setText("Press each button and D-pad direction; move both sticks and triggers.");
+            checkSummary.setText("0/" + ControllerDiagnosticsModel.CHECK_INPUTS.size());
+            inputCheckButton.setText("Reset check");
         }
     }
 
@@ -935,26 +1054,32 @@ public final class ControllerDiagnosticsActivity extends Activity
     private void renderMappingRows() {
         if (mappingRows == null) return;
         mappingRows.removeAllViews();
-        for (String target : ControllerDiagnosticsModel.MAPPED_BUTTONS) {
+        String[] targets = ControllerDiagnosticsModel.MAPPED_BUTTONS;
+        for (int i = 0; i < targets.length; i += 2) {
             LinearLayout row = PocketUi.row(this);
-            TextView label = PocketUi.text(this, "3DS " + target, PocketUi.TEXT_BODY,
-                    PocketUi.textColor(this), 500);
-            row.addView(label, PocketUi.weight());
-            TextView value = PocketUi.small(this, mappingLabel(mappings.get(target)));
-            row.addView(value);
-            row.setFocusable(true);
-            row.setClickable(true);
-            row.setPadding(PocketUi.dp(this, PocketUi.SPACE_2),
-                    PocketUi.dp(this, PocketUi.SPACE_2),
-                    PocketUi.dp(this, PocketUi.SPACE_2),
-                    PocketUi.dp(this, PocketUi.SPACE_2));
-            row.setOnClickListener(view -> chooseMapping(target));
+            addMappingCell(row, targets[i]);
+            if (i + 1 < targets.length) addMappingCell(row, targets[i + 1]);
             mappingRows.addView(row);
-            if (!target.equals(ControllerDiagnosticsModel.MAPPED_BUTTONS[
-                    ControllerDiagnosticsModel.MAPPED_BUTTONS.length - 1])) {
-                mappingRows.addView(PocketUi.divider(this));
-            }
+            if (i + 2 < targets.length) mappingRows.addView(PocketUi.divider(this));
         }
+    }
+
+    private void addMappingCell(LinearLayout row, String target) {
+        LinearLayout cell = PocketUi.row(this);
+        TextView label = PocketUi.label(this, target);
+        cell.addView(label, new LinearLayout.LayoutParams(
+                PocketUi.dp(this, 48), ViewGroup.LayoutParams.WRAP_CONTENT));
+        cell.addView(PocketUi.small(this, mappingLabel(mappings.get(target))),
+                PocketUi.weight());
+        cell.setMinimumHeight(PocketUi.dp(this, 48));
+        cell.setFocusable(true);
+        cell.setClickable(true);
+        cell.setContentDescription("3DS " + target + ", "
+                + mappingLabel(mappings.get(target)) + ". Change mapping");
+        cell.setOnClickListener(view -> chooseMapping(target));
+        LinearLayout.LayoutParams params = PocketUi.weight();
+        if (row.getChildCount() > 0) params.leftMargin = PocketUi.dp(this, PocketUi.SPACE_2);
+        row.addView(cell, params);
     }
 
     private void chooseMapping(String target) {
