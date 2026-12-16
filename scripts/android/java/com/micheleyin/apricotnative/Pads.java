@@ -38,15 +38,17 @@ final class Pads {
         InputDevice built = null;
         for (int id : im.getInputDeviceIds()) {
             InputDevice d = InputDevice.getDevice(id);
-            if (d == null || d.isVirtual()
-                    || !(d.supportsSource(InputDevice.SOURCE_GAMEPAD)
-                    || d.supportsSource(InputDevice.SOURCE_JOYSTICK))) {
-                continue;
-            }
+            if (!isController(d)) continue;
             if (d.isExternal()) return d;
             if (built == null) built = d;
         }
         return built;
+    }
+
+    static boolean isController(InputDevice device) {
+        return device != null && !device.isVirtual()
+                && (device.supportsSource(InputDevice.SOURCE_GAMEPAD)
+                || device.supportsSource(InputDevice.SOURCE_JOYSTICK));
     }
 
     /**

@@ -796,7 +796,7 @@ public final class ControllerDiagnosticsActivity extends Activity
         ControllerSetup original = controllerSetup.copy();
         LinearLayout content = PocketUi.column(this);
         content.addView(PocketUi.small(this,
-                "Choose a test strength. Apricot does not yet receive game rumble output from its emulation runtime."));
+                "Choose this controller's UI navigation strength. If Android cannot vibrate the controller, UI feedback uses the phone."));
         TextView level = PocketUi.small(this, "");
         content.addView(level, top(PocketUi.SPACE_2));
         SeekBar strength = new SeekBar(this);
@@ -805,9 +805,10 @@ public final class ControllerDiagnosticsActivity extends Activity
         content.addView(strength);
         strength.setOnSeekBarChangeListener(slider(value -> {
             controllerSetup.rumble = value;
-            level.setText("Test strength: " + new String[] {"Off", "Weak", "Normal", "Strong"}[value]);
+            level.setText("UI haptic strength: "
+                    + new String[] {"Off", "Weak", "Normal", "Strong"}[value]);
         }));
-        level.setText("Test strength: "
+        level.setText("UI haptic strength: "
                 + new String[] {"Off", "Weak", "Normal", "Strong"}[controllerSetup.rumble]);
         content.addView(PocketUi.button(this, "Test rumble",
                 PocketUi.Kind.TONAL, view -> testRumble(controllerSetup.rumble)),
@@ -833,6 +834,12 @@ public final class ControllerDiagnosticsActivity extends Activity
     private void testRumble(int strength) {
         if (selected == null || strength == 0) {
             Toast.makeText(this, "Rumble is off.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            Toast.makeText(this,
+                    "Controller vibration needs Android 12 or later. UI feedback will use the phone.",
+                    Toast.LENGTH_LONG).show();
             return;
         }
         Vibrator vibrator = selected.getVibrator();

@@ -74,7 +74,7 @@ save interop, and docs:
 | Saves | Upstream save folder | Per-game **export / import / clear**, custom save folders, and **Citra/Azahar/Checkpoint ZIP interop** ([docs/save-interop.md](docs/save-interop.md)) |
 | Pack resilience | — | **`title.so` kept in the pack** so a reinstall can adopt code without rebuilding |
 | Settings shell | Upstream Android settings | **Peanuts-inspired hub**, sidebar, sheets, icons, motion; second screen **explains the focused row** |
-| Controllers | Upstream pads | Peanuts-like **Select+Start** hold and QuickButton timing (no rumble); **unbuffered joystick** dispatch so sticks are not a frame late |
+| Controllers | Upstream pads | Peanuts-like **Select+Start** hold and QuickButton timing; controller-backed UI navigation haptics with phone fallback; **unbuffered joystick** dispatch so sticks are not a frame late |
 | In-game pause | Rust GPU overlay menu | Android **PocketUi pause Settings sheet** (Orchard Mist cards, MenuFeel); Rust overlay kept for Linux / fallback; stick + D-pad nav; settings kept across Restart/Quit |
 | Performance HUD | Upstream overlay / second-display stats | One **Performance HUD** toggle: Peanuts-style dark **pill** (FPS, level bars, 1%L, temp, battery, clock) while playing |
 | GPU rendering | Android GLES host path | Uses OpenGL ES 3.1; bottom-screen transfers synchronize their source to prevent stale/duplicated output. Vulkan presentation and custom-driver loading are not wired into the app — see [GPU rendering](docs/gpu-backends.md) and [GLES transfer findings](docs/gles-screen-transfer-findings.md) |
@@ -311,10 +311,12 @@ C-stick or touch cursor independently of the global default.
 **Settings › Controls** keeps global mappings, input options, and in-game
 shortcuts on the main page, with dedicated **Controllers** and **Touch
 controls** subpages. Controllers provides device-specific button setup and
-stick calibration, rumble testing, global 3DS button mappings, live button and
-stick feedback, and gyro source selection/testing. Controller gyro is used
-when Android exposes both controller motion sensors; the phone remains the
-configurable fallback. Game-specific button mappings remain available
+stick calibration, rumble strength and testing for UI navigation feedback,
+global 3DS button mappings, live button and stick feedback, and gyro source
+selection/testing. Controller navigation haptics use the controller vibrator
+when Android exposes one, with phone haptics as fallback. Controller gyro is
+used when Android exposes both controller motion sensors; the phone remains
+the configurable fallback. Game-specific button mappings remain available
 separately.
 
 On Android, the touch controls cover all of this, with a Menu button in

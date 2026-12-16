@@ -11,6 +11,8 @@ import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
 import android.provider.Settings;
+import android.util.Log;
+import android.view.InputDevice;
 import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.View;
@@ -122,6 +124,10 @@ final class Haptics {
     }
 
     private static void play(View v, Word w, int viewConstant) {
+        play(v, w, viewConstant, -1);
+    }
+
+    private static void play(View v, Word w, int viewConstant, int controllerDeviceId) {
         if (off || systemOff || v == null || Looper.myLooper() != Looper.getMainLooper()) return;
         boolean lightWord = w == Word.TICK || w == Word.EDGE;
         long now = SystemClock.uptimeMillis();
@@ -132,8 +138,30 @@ final class Haptics {
         if (now - lastAt[i] < GAP_MS[i]) return;
         lastAt[i] = now;
         if (!lightWord) lastStrongAt = now;
+        if (controllerHaptic(v, w, controllerDeviceId)) return;
         if (v.isHapticFeedbackEnabled() && v.performHapticFeedback(viewConstant)) return;
         fallback(w);
+    }
+
+    private static boolean controllerHaptic(View view, Word word, int deviceId) {
+        if (deviceId < 0 || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false;
+        InputDevice device = InputDevice.getDevice(deviceId);
+        if (!Pads.isController(device)) return false;
+
+        ControllerSetup setup = ControllerPrefs.setup(view.getContext(), device);
+        if (setup.rumble == 0) return true;
+
+        try {
+            Vibrator actuator = device.getVibrator();
+            if (actuator == null || !actuator.hasVibrator()) return false;
+            long duration = word == Word.EDGE ? 32 : 20;
+            int amplitude = Math.min(255, setup.rumble * 70);
+            actuator.vibrate(VibrationEffect.createOneShot(duration, amplitude));
+            return true;
+        } catch (RuntimeException error) {
+            Log.w("ApricotNative", "Could not vibrate controller for UI feedback", error);
+            return false;
+        }
     }
 
     private static void fallback(Word w) {
@@ -198,12 +226,12 @@ final class Haptics {
         if (to == null || to == v) {
             if (edgeArmed) {
                 edgeArmed = false;
-                play(v, Word.EDGE);
+                play(v, Word.EDGE, constant(Word.EDGE), e.getDeviceId());
             }
             return;
         }
         edgeArmed = true;
-        if (!repeat) play(v, Word.TICK);
+        if (!repeat) play(v, Word.TICK, constant(Word.TICK), e.getDeviceId());
     }
 
     static final View.OnKeyListener KEYS = (v, code, e) -> {
