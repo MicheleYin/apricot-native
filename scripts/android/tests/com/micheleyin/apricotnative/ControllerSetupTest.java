@@ -4,6 +4,8 @@ public final class ControllerSetupTest {
     public static void main(String[] args) {
         modelDefaultsFollowControllerFamily();
         profileRoundTripsPerButtonMappingAndCalibration();
+        partialSetupKeepsSkippedButtonsAndMovesCapturedKeys();
+        individualButtonChangesSwapAndReset();
         invalidProfileValuesAreBounded();
         nativeMappingsUseFrontendButtonCodes();
         System.out.println("ControllerSetupTest: ok");
@@ -38,6 +40,38 @@ public final class ControllerSetupTest {
         near(0.8f, restored.rightRange);
         equal(3, restored.rumble);
         check(restored.setUp, "completed setup is retained");
+    }
+
+    private static void partialSetupKeepsSkippedButtonsAndMovesCapturedKeys() {
+        ControllerSetup setup = new ControllerSetup();
+        setup.mapButton("A", 96);
+        setup.mapButton("B", 97);
+        setup.mapButton("Start", 108);
+
+        java.util.Map<String, Integer> captured = new java.util.LinkedHashMap<>();
+        captured.put("A", 97);
+        captured.put("Up", 19);
+        setup.applyCaptured(captured);
+
+        equal(97, setup.buttonMap.get("A"));
+        equal(96, setup.buttonMap.get("B"));
+        equal(108, setup.buttonMap.get("Start"));
+        equal(null, setup.buttonMap.get("Up"));
+        check(setup.setUp, "partial setup is saved");
+    }
+
+    private static void individualButtonChangesSwapAndReset() {
+        ControllerSetup setup = new ControllerSetup();
+        setup.mapButton("A", 96);
+        setup.mapButton("B", 97);
+
+        setup.assignButton("A", 97);
+        equal(97, setup.buttonMap.get("A"));
+        equal(96, setup.buttonMap.get("B"));
+
+        setup.clearButton("A");
+        equal(null, setup.buttonMap.get("A"));
+        equal(null, setup.buttonMap.get("B"));
     }
 
     private static void invalidProfileValuesAreBounded() {

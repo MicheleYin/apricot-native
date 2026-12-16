@@ -69,6 +69,67 @@ final class ControllerSetup {
         if (padCode(target) != 0 && keyCode > 0) buttonMap.put(target, keyCode);
     }
 
+    void assignButton(String target, int keyCode) {
+        if (padCode(target) == 0 || keyCode <= 0) return;
+        String displacedTarget = null;
+        for (String candidate : TARGETS) {
+            if (!candidate.equals(target) && sourceFor(candidate) == keyCode) {
+                displacedTarget = candidate;
+                break;
+            }
+        }
+        int previousKey = sourceFor(target);
+        if (displacedTarget != null) setSource(displacedTarget, previousKey);
+        setSource(target, keyCode);
+        setUp = true;
+    }
+
+    void clearButton(String target) {
+        int defaultSource = defaultKeyCode(target);
+        if (defaultSource > 0) assignButton(target, defaultSource);
+        else buttonMap.remove(target);
+    }
+
+    void applyCaptured(Map<String, Integer> captured) {
+        for (String target : TARGETS) {
+            Integer keyCode = captured.get(target);
+            if (keyCode != null) assignButton(target, keyCode);
+        }
+        setUp = true;
+    }
+
+    private int sourceFor(String target) {
+        Integer custom = buttonMap.get(target);
+        return custom == null ? defaultKeyCode(target) : custom;
+    }
+
+    private void setSource(String target, int keyCode) {
+        if (keyCode == defaultKeyCode(target)) buttonMap.remove(target);
+        else buttonMap.put(target, keyCode);
+    }
+
+    static int defaultKeyCode(String target) {
+        switch (target) {
+            case "A": return 96;
+            case "B": return 97;
+            case "X": return 99;
+            case "Y": return 100;
+            case "L": return 102;
+            case "R": return 103;
+            case "ZL": return 104;
+            case "ZR": return 105;
+            case "L3": return 106;
+            case "R3": return 107;
+            case "Start": return 108;
+            case "Select": return 109;
+            case "Up": return 19;
+            case "Down": return 20;
+            case "Left": return 21;
+            case "Right": return 22;
+            default: return 0;
+        }
+    }
+
     String nativeMapping() {
         StringBuilder result = new StringBuilder();
         for (String target : TARGETS) {
