@@ -1,6 +1,6 @@
 # Bring Pocket Native 0.7.1 into Apricot without replacing the UI
 
-**Status:** Stage 1 engine merge in progress on `cursor/merge-pocket-native-0.7.1-84ce`. UI frozen.  
+**Status:** Stage 2 settings plumbing on `cursor/settings-pocket-native-0.7.1-84ce`, stacked on Stage 1.  
 **Branch:** `cursor/plan-pocket-native-0.7.1-84ce`  
 **Apricot now:** 0.9.0, based on Pocket Native **0.6.6** (`BuildInfo.POCKET_NATIVE_BASE`)  
 **Upstream latest:** [Pocket Native 0.7.1](https://github.com/whovian64/pocket-native/releases/tag/v0.7.1) (`v0.7.1`, commit `9753379`), published 19 Dec 2026 14:34 Europe/Rome.  

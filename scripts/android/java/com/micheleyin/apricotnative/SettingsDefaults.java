@@ -18,12 +18,19 @@ final class SettingsDefaults {
             case "build_precache": return "On";
             case "orientation": return "Auto";
             case "aspect": return "Original";
+            case "layout": return "Big top";
+            case "widescreen": return "Auto";
+            case "filter": return "Off";
+            case "small_corner": return "Bottom right";
+            case "small_size": return "35%";
+            case "small_solid": return "75%";
             case "resolution": return "1x on standard devices; 2x on strong devices";
             case "smooth": return "On";
             case "bottom-screen": return "On when a second screen is available";
             case "screens": return "Bottom screen";
             case "paused-menu-screen": return "Main screen";
             case "frame_cap": return "30 fps on standard devices; 60 fps on strong devices";
+            case "fast_forward": return "2×";
             case "power": return "Performance";
             case "interpolate_to": return "Off";
             case "show_performance": return "Off";
@@ -99,6 +106,8 @@ final class SettingsDefaults {
             case "third_core":
             case "second_core":
                 return "On";
+            case "unlock_frame_rate":
+                return "Off";
             case "shown_only":
             case "generic_shaders":
             case "generic_lighting":

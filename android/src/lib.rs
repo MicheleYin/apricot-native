@@ -567,6 +567,11 @@ fn android_main(app: AndroidApp) {
     let stacked = window_height * 2 == window_width * 3;
     zakuro_gpu::set_stacked(stacked);
     zakuro_gpu::set_window(window.ptr().as_ptr().cast());
+    let refresh = display_refresh(&app);
+    if refresh > 0.0 {
+        log::info!("the display refreshes up to {refresh:.0} Hz");
+        zakuro_gpu::set_refresh_rate(refresh as f64);
+    }
     for axis in [Axis::Z, Axis::Rz, Axis::Rx, Axis::Ry, Axis::HatX, Axis::HatY, Axis::Ltrigger, Axis::Rtrigger, Axis::Gas, Axis::Brake] {
         app.enable_motion_axis(axis);
     }
@@ -618,6 +623,8 @@ fn android_main(app: AndroidApp) {
 
     let mut window = Some(window);
     let mut last_size = None;
+    // the frame rate the window was asked for, the game's wish
+    let mut asked = (0.0, std::ptr::null_mut());
     loop {
         app.poll_events(Some(Duration::from_millis(8)), |event| match event {
             // the app away holds the game still, back it goes on
@@ -648,6 +655,22 @@ fn android_main(app: AndroidApp) {
             }
             _ => {}
         });
+        // the refresh rate the game wants, interpolating above 60, asked
+        // of the window, again of a new one
+        let wanted = (
+            zakuro_gpu::asked_frame_rate(),
+            window.as_ref().map_or(std::ptr::null_mut(), |window| window.ptr().as_ptr()),
+        );
+        if wanted != asked && !wanted.1.is_null() {
+            if wanted.0 > 0.0 || asked.0 > 0.0 {
+                // SAFETY: the activity's window, which it keeps while it is
+                // ours; 0 is the default compatibility
+                let result = unsafe { ANativeWindow_setFrameRate(wanted.1, wanted.0 as f32, 0) };
+                log::info!("asked the display for {} fps, {result}", wanted.0);
+                refresh_at(wanted.0 as f32);
+            }
+            asked = wanted;
+        }
         // the window's size now, which turns with the phone
         let size = window.as_ref().map(|window| (window.width(), window.height()));
         // which way the device is turned, for the motion sensors' axes
@@ -1551,6 +1574,62 @@ pub extern "system" fn Java_com_micheleyin_apricotnative_Game_nativeMicrophoneSa
         }
         Err(error) => log::error!("Android microphone sample queue is unavailable: {error}"),
     }
+}
+
+/// the display's mode set to refresh so many times a second, 0 for the one
+/// the system picks, where a window's frame rate alone leaves it at 60.
+fn refresh_at(rate: f32) {
+    let (vm, activity) = (VM.load(Ordering::Relaxed), ACTIVITY.load(Ordering::Relaxed));
+    if vm.is_null() || activity.is_null() {
+        return;
+    }
+    // SAFETY: the VM and activity android_main was given, which live as long
+    // as the app
+    let Ok(vm) = (unsafe { JavaVM::from_raw(vm.cast()) }) else { return };
+    let Ok(mut env) = vm.attach_current_thread_permanently() else { return };
+    let activity = unsafe { JObject::from_raw(activity.cast()) };
+    let _ = env.call_method(&activity, "refreshAt", "(F)V", &[JValue::Float(rate)]);
+    if env.exception_check().unwrap_or(false) {
+        let _ = env.exception_clear();
+    }
+}
+
+/// the highest refresh rate the display has at its resolution, 0 when not
+/// known: a 120 Hz phone's, which goes there when asked.
+fn display_refresh(app: &AndroidApp) -> f32 {
+    // SAFETY: the activity's VM and activity, which live as long as the app
+    let Ok(vm) = (unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) }) else { return 0.0 };
+    let activity = unsafe { JObject::from_raw(app.activity_as_ptr().cast()) };
+    let Ok(mut env) = vm.attach_current_thread_permanently() else { return 0.0 };
+    let rate = (|| -> jni::errors::Result<f32> {
+        let manager = env.call_method(&activity, "getWindowManager", "()Landroid/view/WindowManager;", &[])?.l()?;
+        let display = env.call_method(&manager, "getDefaultDisplay", "()Landroid/view/Display;", &[])?.l()?;
+        let mode = env.call_method(&display, "getMode", "()Landroid/view/Display$Mode;", &[])?.l()?;
+        let size = |env: &mut JNIEnv, mode: &JObject| -> jni::errors::Result<(i32, i32)> {
+            Ok((env.call_method(mode, "getPhysicalWidth", "()I", &[])?.i()?, env.call_method(mode, "getPhysicalHeight", "()I", &[])?.i()?))
+        };
+        let current = size(&mut env, &mode)?;
+        let mut most = env.call_method(&mode, "getRefreshRate", "()F", &[])?.f()?;
+        let modes = jni::objects::JObjectArray::from(env.call_method(&display, "getSupportedModes", "()[Landroid/view/Display$Mode;", &[])?.l()?);
+        for index in 0..env.get_array_length(&modes)? {
+            let other = env.get_object_array_element(&modes, index)?;
+            if size(&mut env, &other)? == current {
+                most = most.max(env.call_method(&other, "getRefreshRate", "()F", &[])?.f()?);
+            }
+        }
+        Ok(most)
+    })();
+    if env.exception_check().unwrap_or(false) {
+        let _ = env.exception_clear();
+    }
+    rate.unwrap_or(0.0)
+}
+
+// in libnativewindow, which an app has to name: libandroid doesn't carry it
+// in the app's namespace, and nothing loaded without it
+#[link(name = "nativewindow")]
+unsafe extern "C" {
+    fn ANativeWindow_setFrameRate(window: *mut android_activity::ndk_sys::ANativeWindow, frame_rate: f32, compatibility: i8) -> i32;
 }
 
 /// the display's rotation, Display.getRotation, 0 when it cannot be asked.

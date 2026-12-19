@@ -21,9 +21,11 @@ mod font;
 mod hint;
 pub mod input;
 mod keyboard;
+mod filters;
 mod layout;
 pub mod frame_bridge;
 mod menu;
+mod pacing;
 mod performance;
 mod probe;
 mod profile;
@@ -65,7 +67,10 @@ use crate::input::{Pad, B, FN, L1, L2, L3, R1, R2, R3, SELECT, START};
 use crate::menu::{Action, Menu, Status};
 use crate::performance::FrameHistory;
 use crate::profile::Profile;
-use crate::settings::{Advanced, Cursor, Dpad, GameSettings, Layout, Power, RightStick, Rotation, Settings, Stick};
+use crate::settings::{
+    Advanced, Cursor, Dpad, GameSettings, Layout, Power, RightStick, Rotation, Settings, Stick,
+    Widescreen,
+};
 
 /// the exit code that asks the launcher to start the game again.
 const RESET: i32 = 3;
@@ -305,6 +310,13 @@ fn apply_game_settings(settings: &mut Settings, game: &GameSettings) {
     settings.layout = game.layout.unwrap_or(settings.layout);
     settings.swapped = game.swapped.unwrap_or(settings.swapped);
     settings.aspect = game.aspect.unwrap_or(settings.aspect);
+    settings.widescreen = game.widescreen.unwrap_or(settings.widescreen);
+    settings.filter = game.filter.clone().unwrap_or(settings.filter.clone());
+    settings.small_corner = game.small_corner.unwrap_or(settings.small_corner);
+    settings.small_size = game.small_size.unwrap_or(settings.small_size);
+    settings.small_solid = game.small_solid.unwrap_or(settings.small_solid);
+    settings.custom_sideways = game.custom_sideways.or(settings.custom_sideways);
+    settings.custom_upright = game.custom_upright.or(settings.custom_upright);
     settings.resolution = game.resolution.unwrap_or(settings.resolution);
     settings.smooth = game.smooth.unwrap_or(settings.smooth);
     settings.interpolate_to = game.interpolate_to.unwrap_or(settings.interpolate_to);
@@ -312,6 +324,7 @@ fn apply_game_settings(settings: &mut Settings, game: &GameSettings) {
     settings.show_building = game.show_building.unwrap_or(settings.show_building);
     settings.show_saving = game.show_saving.unwrap_or(settings.show_saving);
     settings.frame_cap = game.frame_cap.unwrap_or(settings.frame_cap);
+    settings.fast_forward = game.fast_forward.unwrap_or(settings.fast_forward);
     settings.power = game.power.unwrap_or(settings.power);
     settings.touch_speed = game.touch_speed.unwrap_or(settings.touch_speed);
     settings.cursor = game.cursor.unwrap_or(settings.cursor);
@@ -329,6 +342,13 @@ fn save_settings(
     global.layout = global_settings.layout;
     global.swapped = global_settings.swapped;
     global.aspect = global_settings.aspect;
+    global.widescreen = global_settings.widescreen;
+    global.filter = global_settings.filter.clone();
+    global.small_corner = global_settings.small_corner;
+    global.small_size = global_settings.small_size;
+    global.small_solid = global_settings.small_solid;
+    global.custom_sideways = global_settings.custom_sideways;
+    global.custom_upright = global_settings.custom_upright;
     global.resolution = global_settings.resolution;
     global.smooth = global_settings.smooth;
     global.interpolate_to = global_settings.interpolate_to;
@@ -336,6 +356,7 @@ fn save_settings(
     global.show_building = global_settings.show_building;
     global.show_saving = global_settings.show_saving;
     global.frame_cap = global_settings.frame_cap;
+    global.fast_forward = global_settings.fast_forward;
     global.power = global_settings.power;
     global.touch_speed = global_settings.touch_speed;
     global.cursor = global_settings.cursor;
@@ -354,6 +375,21 @@ fn save_game_controls(game: &mut GameSettings, settings: &Settings, global: &Set
     }
     if game.aspect.is_some() || settings.aspect != global.aspect {
         game.aspect = Some(settings.aspect);
+    }
+    if game.widescreen.is_some() || settings.widescreen != global.widescreen {
+        game.widescreen = Some(settings.widescreen);
+    }
+    if game.filter.is_some() || settings.filter != global.filter {
+        game.filter = Some(settings.filter.clone());
+    }
+    if game.small_corner.is_some() || settings.small_corner != global.small_corner {
+        game.small_corner = Some(settings.small_corner);
+    }
+    if game.small_size.is_some() || settings.small_size != global.small_size {
+        game.small_size = Some(settings.small_size);
+    }
+    if game.small_solid.is_some() || settings.small_solid != global.small_solid {
+        game.small_solid = Some(settings.small_solid);
     }
     if game.resolution.is_some() || settings.resolution != global.resolution {
         game.resolution = Some(settings.resolution);
@@ -375,6 +411,9 @@ fn save_game_controls(game: &mut GameSettings, settings: &Settings, global: &Set
     }
     if game.frame_cap.is_some() || settings.frame_cap != global.frame_cap {
         game.frame_cap = Some(settings.frame_cap);
+    }
+    if game.fast_forward.is_some() || settings.fast_forward != global.fast_forward {
+        game.fast_forward = Some(settings.fast_forward);
     }
     if game.power.is_some() || settings.power != global.power {
         game.power = Some(settings.power);
@@ -442,6 +481,7 @@ pub fn run_with_media(
     let data = PathBuf::from(std::env::var_os("ZAKURO_DATA").unwrap_or_else(|| ".".into()));
     let game_path = data.join("settings.toml");
     let mut game: GameSettings = settings::load(&game_path);
+    layout::set_flat(game.flat == Some(true));
     let settings_path = settings::config_dir().join("settings.toml");
     let mut settings: Settings = settings::load(&settings_path);
     let mut global_settings = settings.clone();
@@ -467,6 +507,9 @@ pub fn run_with_media(
     }
     // Apply this game's overrides over the global settings snapshot.
     apply_game_settings(&mut settings, &game);
+    if settings.widescreen != Widescreen::Off {
+        zakuro_gpu::may_widen();
+    }
     // Azahar-style secondary display: when dual is on and this game has no
     // explicit swap, Top/Bottom pick which 3DS screen sits on the companion.
     if game.swapped.is_none() {
@@ -503,6 +546,7 @@ pub fn run_with_media(
         // ZAKURO_CLOCK=milliseconds since 1900 starts the clock there, as boot
         // takes it, so that a scripted run meets the same encounters
         clock: std::env::var("ZAKURO_CLOCK").ok().and_then(|v| v.parse().ok()),
+        wireless: local_wireless(&settings),
         ..Config::default()
     };
     let mut system = match loader::load(&path, config) {
@@ -575,6 +619,22 @@ pub fn run_with_media(
     let mut performance_overlay: Option<Arc<Overlay>> = None;
     let mut frame_history = FrameHistory::default();
     let mut last_performance_draw = Instant::now();
+    let hung = filters::load(&data);
+    if let Some(hung) = &hung {
+        log::warn!("the filter {hung} ended the last start, it is off now");
+        if settings.filter == *hung {
+            settings.filter.clear();
+        }
+        if global_settings.filter == *hung {
+            global_settings.filter.clear();
+        }
+        if game.filter.as_deref() == Some(hung.as_str()) {
+            game.filter = Some(String::new());
+        }
+        settings::save(&settings_path, &global_settings);
+        settings::save(&game_path, &game);
+    }
+    filters::apply(&settings.filter);
     frame_bridge::mark_started();
     frame_bridge::set_rates(0, 0, settings.frame_cap);
     let mut controls = touch::Controls::load();
@@ -607,6 +667,9 @@ pub fn run_with_media(
     let fixed_skip: Option<u32> = std::env::var("ZAKURO_FRAMESKIP").ok().and_then(|value| value.parse().ok());
     let mut most_skipped = fixed_skip.unwrap_or(advanced.frame_skip);
     let mut shown_only = advanced.shown_only;
+    let mut unlock = advanced.unlock_frame_rate;
+    let mut to_cap_speed = pacing::ToCap::default();
+    let mut pinned_speed: Option<f64> = None;
     // a probe timing as a player plays leaves out the unshown frames too
     let as_played = !probing || std::env::var_os("ZAKURO_PROBE_NO_WATCH").is_some();
     let mut skipped = 0;
@@ -864,10 +927,13 @@ pub fn run_with_media(
                                 );
                                 apply_options(&mut system, &game, &profile, &base_drops, &settings);
                                 let advanced = Advanced::of(&game, &profile, &settings.advanced);
-                                (most_skipped, shown_only) = (
+                                (most_skipped, shown_only, unlock) = (
                                     fixed_skip.unwrap_or(advanced.frame_skip),
                                     advanced.shown_only,
+                                    advanced.unlock_frame_rate,
                                 );
+                                filters::apply(&settings.filter);
+                                layout::set_flat(game.flat == Some(true));
                                 apply_power(settings.power);
                                 save_settings(&settings_path, &settings, &global_settings);
                                 save_game_controls(&mut game, &settings, &global_settings);
@@ -1036,6 +1102,15 @@ pub fn run_with_media(
         }
         held = keys.clone();
 
+        let wanted = unlock && pacing::to_cap(settings.frame_cap, settings.interpolate_to > 0);
+        if wanted && frame_number.is_multiple_of(60) {
+            to_cap_speed.window(frame_number, system.top_pictures(), settings.frame_cap);
+        }
+        let to_cap = Some(to_cap_speed.speed).filter(|&aim| wanted && aim > 1.0);
+        if to_cap != pinned_speed {
+            pinned_speed = to_cap;
+            system.set_vblanks(60.0 * to_cap.unwrap_or(1.0));
+        }
         let behind = match probe.as_mut() {
             Some(probe) => probe.behind(),
             None => Instant::now() > next + frame / 2,
@@ -1045,11 +1120,20 @@ pub fn run_with_media(
         if skip {
             last_skip = frame_number;
         }
-        let interpolating = settings.interpolate_to > 0 && frame_number > last_skip + 60;
+        let shown_rate = fixed_cap.unwrap_or_else(|| {
+            pacing::shown(settings.frame_cap, zakuro_gpu::refresh_rate())
+        });
+        zakuro_gpu::ask_frame_rate(if shown_rate > 60.0 { shown_rate } else { 0.0 });
+        let interpolating = (settings.interpolate_to > 0 || shown_rate > 60.0)
+            && frame_number > last_skip + 60;
+        let every = if interpolating && shown_rate <= 60.0 {
+            60 / settings.interpolate_to.max(1) as u64
+        } else {
+            pacing::every(shown_rate.min(60.0).max(1.0))
+        };
         // a frame the panel will not show, which a title making a picture
         // every frame need not draw
-        let cap = fixed_cap.unwrap_or(settings.frame_cap as f64);
-        let unshown = shown_only && as_played && settings.interpolate_to == 0 && frame_number + 1 < presented + (60.0 / cap).ceil() as u64;
+        let unshown = shown_only && as_played && settings.interpolate_to == 0 && frame_number + 1 < presented + every;
         system.skip_frames(skip, unshown, most_skipped);
         let (mut buttons, circle_x, circle_y) = if hotkey {
             (Default::default(), 0.0, 0.0)
@@ -1215,10 +1299,25 @@ pub fn run_with_media(
         if !skip {
             rendered += 1;
         }
-        let every = if interpolating { 60 / settings.interpolate_to as u64 } else { (60.0 / cap).ceil().max(1.0) as u64 };
         if !skip && frame_number >= presented + every {
             presented = frame_number;
-            let second = status_since.elapsed() >= Duration::from_secs(1);
+            let per_frame = shown_rate / 60.0;
+            let presents = if interpolating && per_frame > 1.0 {
+                pacing::presents(frame_number, per_frame)
+            } else {
+                vec![0.0]
+            };
+            for at in presents {
+                if at > 0.0 {
+                    let due = next + frame.mul_f64(at);
+                    let now = Instant::now();
+                    if due > now {
+                        std::thread::sleep(due - now);
+                    } else if now - due > frame.div_f64(per_frame.max(1.0)) {
+                        continue;
+                    }
+                }
+                let second = status_since.elapsed() >= Duration::from_secs(1);
             if second {
                 status_since = Instant::now();
             }
@@ -1286,8 +1385,13 @@ pub fn run_with_media(
             if let Some(controls) = &controls_overlay {
                 shown_overlays.push(controls.clone());
             }
-            let timing = interpolating.then_some(zakuro_gpu::Timing { at: frame_number as f64, step: 1.0 });
+            let timing = interpolating.then_some(zakuro_gpu::Timing {
+                at: frame_number as f64 + at,
+                step: if per_frame > 1.0 { 1.0 / per_frame } else { 1.0 },
+            });
             system.present_panel(areas, pointer, shown_overlays, settings.smooth, timing);
+            filters::lasted();
+            }
         }
 
         if let Some(limit) = slow {
@@ -1349,6 +1453,12 @@ pub fn run_with_media(
             &mut global_settings,
         );
     }
+    filters::ended();
+    game.flat = match zakuro_gpu::drew_in_perspective() {
+        true => None,
+        false if frame_number >= 18000 => Some(true),
+        false => game.flat,
+    };
     save_settings(&settings_path, &settings, &global_settings);
     save_game_controls(&mut game, &settings, &global_settings);
     settings::save(&game_path, &game);
@@ -1357,6 +1467,18 @@ pub fn run_with_media(
         before(exit_code);
     }
     std::process::exit(exit_code);
+}
+
+/// local wireless stays off unless the hidden setting or ZAKURO_WIRELESS says
+/// otherwise. Multiplayer UI is a later stage.
+fn local_wireless(settings: &Settings) -> Option<zakuro_core::wireless::Settings> {
+    let on = std::env::var("ZAKURO_WIRELESS").map_or(settings.local_wireless, |value| value != "0");
+    if !on {
+        return None;
+    }
+    let mut wireless = zakuro_core::wireless::Settings::default();
+    wireless.name = settings.name.clone();
+    Some(wireless)
 }
 
 /// the overlays drawn over the screens, the menu or the status line, then

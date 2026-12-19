@@ -114,7 +114,7 @@ public final class PageModelsTest {
                 && item(sections, "advanced", "advanced-reset").enabled,
                 "Reset advanced defaults is enabled when a global override exists");
         check(itemIds(sections, "performance").equals(Arrays.asList(
-                "frame_cap", "power", "interpolate_to", "show_performance",
+                "frame_cap", "fast_forward", "power", "interpolate_to", "show_performance",
                 "show_building", "show_saving")),
                 "Performance exposes GPU backend/driver rows and supported serialized settings");
         check(itemIds(sections, "controls").equals(Arrays.asList(
@@ -372,9 +372,19 @@ public final class PageModelsTest {
                 "orientation uses value-specific icons where matching assets exist");
         setting(sections, "display", "aspect", "SixteenNine",
                 "Original", "Integer", "FourThree", "SixteenTen", "SixteenNine", "Stretch");
+        setting(sections, "display", "widescreen", "Auto", "Auto", "On", "Off");
+        setting(sections, "display", "filter", "off", "off", "LCD grid", "Scanlines");
+        java.util.ArrayList<String> resolutionValues = new java.util.ArrayList<>();
+        for (PageModels.Choice choice : PageModels.resolutionChoices()) {
+            resolutionValues.add(choice.value);
+        }
+        check(resolutionValues.contains("1.0") && resolutionValues.contains("4.0")
+                        && resolutionValues.get(resolutionValues.size() - 1)
+                                .equals(PageModels.resolutionMax() == 10.0f ? "10.0"
+                                        : PageModels.resolutionMax() == 6.0f ? "6.0" : "4.0"),
+                "resolution choices reach the device memory cap");
         setting(sections, "display", "resolution", "2.5",
-                "1.0", "1.25", "1.5", "1.75", "2.0", "2.25", "2.5",
-                "2.75", "3.0", "3.25", "3.5", "3.75", "4.0");
+                resolutionValues.toArray(new String[0]));
         setting(sections, "display", "smooth", "false", "true", "false");
         setting(sections, "display", "bottom-screen", "true", "true", "false");
         check("companion".equals(PageModels.valueIcon("display", "bottom-screen", "true"))
@@ -396,7 +406,11 @@ public final class PageModelsTest {
         check(item(sections, "controls", "quick-menu-button") instanceof PageModels.Action,
                 "Controller mapping has a Quick menu button action");
         setting(sections, "performance", "frame_cap", "60",
-                "15", "20", "30", "40", "45", "60");
+                "15", "20", "30", "40", "45", "60", "90", "120", "1000");
+        setting(sections, "performance", "fast_forward", "2",
+                "2", "3", "4", "1000");
+        check(item(sections, "advanced", "advanced:unlock_frame_rate") instanceof PageModels.Setting,
+                "Advanced exposes unlock frame rate");
         setting(sections, "performance", "power", "Performance",
                 "Saver", "Balanced", "Performance");
         setting(sections, "performance", "interpolate_to", "0", "0", "30", "60");

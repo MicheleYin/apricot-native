@@ -13,10 +13,15 @@ final class Copy {
     /*
 // BEGIN CATALOG
 {
-  "layout": "Where the screens go. Swap with FN+L1 (or tap L2 in touch-cursor mode). FN+R1 toggles one big screen.",
+  "layout": "Where the screens go, including Overlay, Hybrid and Custom. Swap with FN+L1. FN+R1 toggles one big screen.",
   "layout.dual": "Secondary display is on: this only swaps which panel shows which. Set Secondary display to Off for Big top / Side by side on one panel.",
   "layout.main": "Where the screens go on the main panel when Secondary display is Off.",
   "aspect": "Shape of the screens: original, integer, ratios, stretch to fill, or crop. Dual-screen uses keep-shape or stretch only.",
+  "widescreen": "Auto widens 3D on a panel wider than 5:3, including Thor. After five minutes with no 3D, Auto stays 5:3. Needs a restart.",
+  "filter": "LCD grid, Scanlines, or a filter file in the filters folder. Kept per game.",
+  "small_corner": "Where Overlay puts the small screen on the big one.",
+  "small_size": "How tall Overlay's small screen is, as a percent of the big one.",
+  "small_solid": "How solid Overlay's small screen is. Lower shows more of the big screen through it.",
   "stretched": "With a screen on each display: letterbox to keep shape, or stretch one/both panels to fill (no bars, out of shape).",
   "resolution": "How sharp the 3D is drawn, times the 3DS's own. Higher takes more GPU. Restart after changing.",
   "smooth": "Filters pixels when scaling to the panel. Off keeps sharp (sometimes uneven) pixels.",
@@ -31,7 +36,8 @@ final class Copy {
   "paused-menu-screen": "Show the in-game menu over the bottom screen while paused. Both game screens stay in place; B, Back or Menu resumes.",
   "paused-menu-screen.unavailable": "Needs an active second display. Without one, the menu stays on the main screen.",
   "rotation": "Turns the picture for a screen that shows it the wrong way round. Takes effect when the game starts again.",
-  "frame_cap": "The most pictures shown a second. Lower lasts longer and runs cooler.",
+  "frame_cap": "The most pictures shown a second. 90, 120 and Unlimited need a display that refreshes that fast.",
+  "fast_forward": "How many times as fast the game runs while fast forward is on. The shortcut comes later.",
   "power": "How fast the CPU and GPU run. Performance is fastest and warmest; Saver lasts longest.",
   "show_performance": "Live FPS, frame bars, 1% low, temp, battery and clock while playing.",
   "show_building": "Top-left notice while new shaders build. Off hides it; they still build.",
@@ -95,6 +101,7 @@ final class Copy {
   "new3ds": "On by default: New 3DS memory and features for titles that have a New mode. Off if slower or wrong.",
   "third_core": "On by default: third CPU core on its own thread. Helps on 6+ cores; try Off on 4-core devices.",
   "second_core": "Second 3DS core on its own thread. Often even; try On for a slow title.",
+  "unlock_frame_rate": "Lets the game draw up to the frame cap. Games that count frames run faster.",
   "option": "Profile option for this title. Default follows the profile.",
   "button": "Handheld button that presses this 3DS button. Default follows the A/B layout.",
   "advanced.fallback": "Speed or graphics switch. Most need a restart.",
@@ -191,10 +198,15 @@ final class Copy {
 
     private static Map<String, String> load() {
         Map<String, String> map = new LinkedHashMap<>();
-        map.put("layout", "Where the screens go. Swap with FN+L1 (or tap L2 in touch-cursor mode). FN+R1 toggles one big screen.");
+        map.put("layout", "Where the screens go, including Overlay, Hybrid and Custom. Swap with FN+L1. FN+R1 toggles one big screen.");
         map.put("layout.dual", "Secondary display is on: this only swaps which panel shows which. Set Secondary display to Off for Big top / Side by side on one panel.");
         map.put("layout.main", "Where the screens go on the main panel when Secondary display is Off.");
         map.put("aspect", "Shape of the screens: original, integer, ratios, stretch to fill, or crop. Dual-screen uses keep-shape or stretch only.");
+        map.put("widescreen", "Auto widens 3D on a panel wider than 5:3, including Thor. After five minutes with no 3D, Auto stays 5:3. Needs a restart.");
+        map.put("filter", "LCD grid, Scanlines, or a filter file in the filters folder. Kept per game.");
+        map.put("small_corner", "Where Overlay puts the small screen on the big one.");
+        map.put("small_size", "How tall Overlay's small screen is, as a percent of the big one.");
+        map.put("small_solid", "How solid Overlay's small screen is. Lower shows more of the big screen through it.");
         map.put("stretched", "With a screen on each display: letterbox to keep shape, or stretch one/both panels to fill (no bars, out of shape).");
         map.put("resolution", "How sharp the 3D is drawn, times the 3DS's own. Higher takes more GPU. Restart after changing.");
         map.put("smooth", "Filters pixels when scaling to the panel. Off keeps sharp (sometimes uneven) pixels.");
@@ -209,7 +221,8 @@ final class Copy {
         map.put("paused-menu-screen", "Show the in-game menu over the bottom screen while paused. Both game screens stay in place; B, Back or Menu resumes.");
         map.put("paused-menu-screen.unavailable", "Needs an active second display. Without one, the menu stays on the main screen.");
         map.put("rotation", "Turns the picture for a screen that shows it the wrong way round. Takes effect when the game starts again.");
-        map.put("frame_cap", "The most pictures shown a second. Lower lasts longer and runs cooler.");
+        map.put("frame_cap", "The most pictures shown a second. 90, 120 and Unlimited need a display that refreshes that fast.");
+        map.put("fast_forward", "How many times as fast the game runs while fast forward is on. The shortcut comes later.");
         map.put("power", "How fast the CPU and GPU run. Performance is fastest and warmest; Saver lasts longest.");
         map.put("show_performance", "Live FPS, frame bars, 1% low, temp, battery and clock while playing.");
         map.put("show_building", "Top-left notice while new shaders build. Off hides it; they still build.");
@@ -273,6 +286,7 @@ final class Copy {
         map.put("new3ds", "On by default: New 3DS memory and features for titles that have a New mode. Off if slower or wrong.");
         map.put("third_core", "On by default: third CPU core on its own thread. Helps on 6+ cores; try Off on 4-core devices.");
         map.put("second_core", "Second 3DS core on its own thread. Often even; try On for a slow title.");
+        map.put("unlock_frame_rate", "Lets the game draw up to the frame cap. Games that count frames run faster.");
         map.put("option", "Profile option for this title. Default follows the profile.");
         map.put("button", "Handheld button that presses this 3DS button. Default follows the A/B layout.");
         map.put("advanced.fallback", "Speed or graphics switch. Most need a restart.");
