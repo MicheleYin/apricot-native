@@ -35,6 +35,7 @@ pub mod settings_help;
 pub mod game_settings;
 mod sound;
 mod touch;
+mod touch_map;
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -578,10 +579,12 @@ pub fn run_with_media(
     let hint = if probe.is_none() { hint::Hint::new(frame) } else { None };
     loop {
         let began = Instant::now();
-        let (mut keys, mut axes, axes_calibrated, fingers, second_touch, pad_used, osh_pb, motion) = {
+        let (mut keys, mut axes, axes_calibrated, fingers, held_fingers, lifted, second_touch, pad_used, osh_pb, motion) = {
             let mut pad = pad.lock().unwrap();
             let keys: HashSet<u16> = pad.keys.union(&pad.let_go).copied().collect();
             let fingers: Vec<(i32, f32, f32)> = pad.fingers.iter().chain(&pad.lifted).copied().collect();
+            let held_fingers = pad.fingers.clone();
+            let lifted = pad.lifted.clone();
             pad.let_go.clear();
             pad.lifted.clear();
             (
@@ -589,6 +592,8 @@ pub fn run_with_media(
                 pad.axes,
                 pad.axes_calibrated,
                 fingers,
+                held_fingers,
+                lifted,
                 pad.second_touch,
                 pad.pad_used,
                 pad.osh_pb,
@@ -605,6 +610,7 @@ pub fn run_with_media(
         // away: nothing runs, the screens only go up now and then, which is
         // when the renderer lets go of a window that went
         if input::PAUSED.load(std::sync::atomic::Ordering::Relaxed) {
+            controls.rest();
             system.present_panel(layout::shown(&settings), None, Vec::new(), settings.smooth, false);
             std::thread::sleep(frame);
             next = Instant::now();
@@ -616,6 +622,7 @@ pub fn run_with_media(
         // the touch controls moved and sized with the game paused under them,
         // until Done or FN
         if controls.editing() {
+            controls.rest();
             let fn_pressed = keys.contains(&FN) && !held.contains(&FN);
             if controls.edit(&font, zakuro_gpu::layout_size(), layout::shown(&settings), &fingers, fn_pressed) {
                 next = Instant::now();
@@ -630,10 +637,16 @@ pub fn run_with_media(
         // the touch controls hold keys and the circle pad as the gamepad
         // would, and the fingers on none of them touch the screens
         let pad_connected = input::PAD_CONNECTED.load(std::sync::atomic::Ordering::Relaxed);
+        let shown = layout::shown(&settings);
+        let bottom_alone = zakuro_gpu::second_window() && !settings.swapped;
+        let picture = if bottom_alone { None } else { shown[1] };
         let on_screen = settings
             .touch_controls
             .show(pad_used, pad_connected)
-            .then(|| controls.hold(&font, zakuro_gpu::layout_size(), layout::shown(&settings), &fingers));
+            .then(|| controls.hold(&font, zakuro_gpu::layout_size(), shown, picture, &held_fingers, &lifted));
+        if on_screen.is_none() {
+            controls.rest();
+        }
         let screen_touch = match &on_screen {
             Some(held) => {
                 keys.extend(&held.keys);

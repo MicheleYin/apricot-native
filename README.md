@@ -304,8 +304,10 @@ Orchard Mist tokens.
 
 On a handheld with no FN button, L3 does what FN does.
 
-**Controls > Button mapping** maps your handheld's buttons to each 3DS button,
-including New 3DS ZL and ZR. **Right stick for this game** selects the
+A game's **Controls** page groups **Button mapping**, touch cursor rows,
+**Controller mapping**, and **Input**, matching Settings › Controls.
+**Button mapping** maps your handheld's buttons to each 3DS button,
+including New 3DS ZL and ZR. **Right stick** selects the
 C-stick or touch cursor independently of the global default.
 
 **Settings › Controls** keeps face-button layout, stick routing, input
@@ -322,10 +324,14 @@ title.
 
 On Android, the touch controls cover all of this, with a Menu button in
 place of FN, and a C-stick with ZL and ZR for New 3DS games. They hide
-while you use a gamepad. **Controls > Edit touch controls** in the menu
-moves and resizes them, separately for holding the device upright and
-sideways. Select a control there to change its 3DS input mapping, preview the
-assignment on the control, or reset mappings to the layout defaults.
+while you use a gamepad. A finger on a face button or the D-pad can slide
+onto a neighbour; between two face buttons it can press both. A finger that
+lands on a stick keeps that stick until it lifts. Touches that miss the
+controls and land on the bottom screen are the 3DS touch screen.
+**Controls > Edit touch controls** in the menu opens the layout editor,
+separately for holding the device upright and sideways. Drag a control to
+move it, tap it for size, presses, look and hide, pinch with two fingers to
+resize, and use Undo, Grid, Buttons, Colors, Reset and Done along the top.
 
 ## The menu
 

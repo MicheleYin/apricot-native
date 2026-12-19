@@ -172,7 +172,7 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "edit_controls",
-        "Move and size the touch controls for how the screen is held now. Done or FN to finish.",
+        "Move, size, hide and map the touch controls for how the screen is held now. Done or FN to finish.",
     ),
     // System
     (
@@ -569,7 +569,7 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "pause.edit_controls",
-        "Move and size the on-screen pad",
+        "Move, size, hide and map the on-screen pad",
     ),
     (
         "pause.advanced",
@@ -741,7 +741,7 @@ fn lookup(id: &str) -> Option<&'static str> {
         .map(|(_, help)| *help)
 }
 
-/// Help for a settings row id (`frame_cap`, `global:right_stick`, `advanced:fast`, …).
+/// Help for a settings row id (`frame_cap`, `right_stick`, `advanced:fast`, …).
 pub fn for_id(id: &str) -> &'static str {
     if let Some(key) = id.strip_prefix("advanced:") {
         return advanced(key);

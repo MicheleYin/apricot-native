@@ -5,9 +5,14 @@ import android.app.AlertDialog;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 /**
  * Press-to-capture button mapping for 3DS buttons (Peanuts {@code PadMapUi} feel).
@@ -20,25 +25,46 @@ final class ButtonMapUi {
 
     private ButtonMapUi() {}
 
+    static String label(String folderPath, String internalPath) {
+        int mapped = 0;
+        String encoded = GameSettingsBridge.snapshot(folderPath, internalPath);
+        if (encoded != null) {
+            try {
+                JSONArray rows = new JSONObject(encoded).getJSONArray("rows");
+                for (int i = 0; i < rows.length(); i++) {
+                    JSONObject row = rows.getJSONObject(i);
+                    if (row.optString("id").startsWith("button:")
+                            && !row.optBoolean("followsDefault", true)) {
+                        mapped++;
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        if (mapped == 0) return "Default. Follows Settings.";
+        return mapped == 1 ? "1 button mapped" : mapped + " buttons mapped";
+    }
+
     static void forGame(Activity a, String folderPath, String internalPath, String gameName,
             Runnable done) {
         LinearLayout box = new LinearLayout(a);
         box.setOrientation(LinearLayout.VERTICAL);
+        int inset = PocketUi.dp(a, PocketUi.SPACE_5);
+        box.setPadding(inset, PocketUi.dp(a, PocketUi.SPACE_3), inset,
+                PocketUi.dp(a, PocketUi.SPACE_3));
         TextView description = PocketUi.small(a,
                 "For " + gameName + ". Tap a 3DS button, then press the controller button for it. "
-                        + "Applies from the next start.");
-        int descriptionInset = PocketUi.dp(a, PocketUi.SPACE_3);
-        description.setPadding(descriptionInset, PocketUi.dp(a, PocketUi.SPACE_2),
-                descriptionInset, PocketUi.dp(a, PocketUi.SPACE_2));
+                        + "Default follows Settings. Applies from the next start.");
+        description.setPadding(0, PocketUi.dp(a, PocketUi.SPACE_2),
+                0, PocketUi.dp(a, PocketUi.SPACE_2));
         box.addView(description);
         PocketUi.Setting[] rows = new PocketUi.Setting[TARGETS.length];
-        String[] assigned = new String[TARGETS.length];
-        for (int i = 0; i < TARGETS.length; i++) {
-            assigned[i] = "Default";
-        }
+        String[] assigned = loadAssigned(folderPath, internalPath);
         Runnable refresh = () -> {
             for (int i = 0; i < TARGETS.length; i++) {
-                rows[i].value("Controller: " + assigned[i]);
+                rows[i].value("Default".equals(assigned[i])
+                        ? "Default mapping"
+                        : "Controller: " + assigned[i]);
             }
         };
         for (int i = 0; i < TARGETS.length; i++) {
@@ -51,15 +77,18 @@ final class ButtonMapUi {
             box.addView(rows[i].view, PocketUi.gapTop(a, PocketUi.SPACE_2));
         }
         refresh.run();
+        ScrollView scroll = new ScrollView(a);
+        scroll.addView(box, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         PocketUi.dialog(a)
                 .setTitle("Button mapping")
-                .setView(box)
+                .setView(scroll)
                 .setPositiveButton("Save", (d, w) -> {
                     boolean ok = true;
                     for (int i = 0; i < TARGETS.length; i++) {
-                        if ("Default".equals(assigned[i])) continue;
+                        String value = "Default".equals(assigned[i]) ? "default" : assigned[i];
                         if (!GameSettingsBridge.set(folderPath, internalPath,
-                                "button:" + TARGETS[i], assigned[i])) {
+                                "button:" + TARGETS[i], value)) {
                             ok = false;
                         }
                     }
@@ -83,8 +112,37 @@ final class ButtonMapUi {
                 .show();
     }
 
+    private static String[] loadAssigned(String folderPath, String internalPath) {
+        String[] assigned = new String[TARGETS.length];
+        for (int i = 0; i < TARGETS.length; i++) assigned[i] = "Default";
+        String encoded = GameSettingsBridge.snapshot(folderPath, internalPath);
+        if (encoded == null) return assigned;
+        try {
+            JSONArray rows = new JSONObject(encoded).getJSONArray("rows");
+            for (int i = 0; i < rows.length(); i++) {
+                JSONObject row = rows.getJSONObject(i);
+                String id = row.optString("id");
+                if (!id.startsWith("button:")) continue;
+                String target = id.substring("button:".length());
+                for (int t = 0; t < TARGETS.length; t++) {
+                    if (!TARGETS[t].equals(target)) continue;
+                    if (row.optBoolean("followsDefault", true)) {
+                        assigned[t] = "Default";
+                    } else {
+                        String value = row.optString("value", "Default");
+                        assigned[t] = value.isEmpty() ? "Default" : value;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return assigned;
+    }
+
     private static void capture(Activity a, String target, java.util.function.Consumer<String> picked) {
         FrameLayout f = new FrameLayout(a);
+        int inset = PocketUi.dp(a, PocketUi.SPACE_5);
+        f.setPadding(inset, inset, inset, inset);
         TextView t = PocketUi.small(a, "Press the controller button for 3DS " + target + ".");
         t.setTextSize(16);
         f.addView(t);

@@ -855,12 +855,12 @@ public final class ControllerDiagnosticsActivity extends Activity
                 "Set each stick’s dead zone and travel."));
 
         TextView leftDeadzoneLabel = PocketUi.small(this, "");
-        content.addView(leftDeadzoneLabel, top(PocketUi.SPACE_2));
+        content.addView(leftDeadzoneLabel, top(PocketUi.SPACE_4));
         SeekBar leftDeadzone = new SeekBar(this);
         leftDeadzone.setMax(90);
         leftDeadzone.setProgress(Math.round((controllerSetup.leftDeadzone < 0f
                 ? 0.1f : controllerSetup.leftDeadzone) * 100f));
-        content.addView(leftDeadzone);
+        content.addView(leftDeadzone, sliderParams());
         leftDeadzone.setOnSeekBarChangeListener(slider(value -> {
             controllerSetup.leftDeadzone = value / 100f;
             leftDeadzoneLabel.setText("Left stick dead zone: " + value + "%");
@@ -868,11 +868,11 @@ public final class ControllerDiagnosticsActivity extends Activity
         leftDeadzoneLabel.setText("Left stick dead zone: " + leftDeadzone.getProgress() + "%");
 
         TextView leftRangeLabel = PocketUi.small(this, "");
-        content.addView(leftRangeLabel, top(PocketUi.SPACE_1));
+        content.addView(leftRangeLabel, top(PocketUi.SPACE_3));
         SeekBar leftRange = new SeekBar(this);
         leftRange.setMax(100);
         leftRange.setProgress(Math.round((controllerSetup.leftRange - 0.5f) * 100f));
-        content.addView(leftRange);
+        content.addView(leftRange, sliderParams());
         leftRange.setOnSeekBarChangeListener(slider(value -> {
             controllerSetup.leftRange = 0.5f + value / 100f;
             leftRangeLabel.setText(String.format(Locale.ROOT, "Left stick range: %d%%",
@@ -882,12 +882,12 @@ public final class ControllerDiagnosticsActivity extends Activity
                 Math.round(controllerSetup.leftRange * 100f)));
 
         TextView rightDeadzoneLabel = PocketUi.small(this, "");
-        content.addView(rightDeadzoneLabel, top(PocketUi.SPACE_2));
+        content.addView(rightDeadzoneLabel, top(PocketUi.SPACE_4));
         SeekBar rightDeadzone = new SeekBar(this);
         rightDeadzone.setMax(90);
         rightDeadzone.setProgress(Math.round((controllerSetup.rightDeadzone < 0f
                 ? 0.1f : controllerSetup.rightDeadzone) * 100f));
-        content.addView(rightDeadzone);
+        content.addView(rightDeadzone, sliderParams());
         rightDeadzone.setOnSeekBarChangeListener(slider(value -> {
             controllerSetup.rightDeadzone = value / 100f;
             rightDeadzoneLabel.setText("Right stick dead zone: " + value + "%");
@@ -895,11 +895,11 @@ public final class ControllerDiagnosticsActivity extends Activity
         rightDeadzoneLabel.setText("Right stick dead zone: " + rightDeadzone.getProgress() + "%");
 
         TextView rightRangeLabel = PocketUi.small(this, "");
-        content.addView(rightRangeLabel, top(PocketUi.SPACE_1));
+        content.addView(rightRangeLabel, top(PocketUi.SPACE_3));
         SeekBar rightRange = new SeekBar(this);
         rightRange.setMax(100);
         rightRange.setProgress(Math.round((controllerSetup.rightRange - 0.5f) * 100f));
-        content.addView(rightRange);
+        content.addView(rightRange, sliderParams());
         rightRange.setOnSeekBarChangeListener(slider(value -> {
             controllerSetup.rightRange = 0.5f + value / 100f;
             rightRangeLabel.setText(String.format(Locale.ROOT, "Right stick range: %d%%",
@@ -910,7 +910,7 @@ public final class ControllerDiagnosticsActivity extends Activity
 
         AlertDialog dialog = new AlertDialog.Builder(PocketUi.dialogContext(this))
                 .setTitle("Stick calibration")
-                .setView(content)
+                .setView(paddedDialogContent(content))
                 .setPositiveButton("Save", (shown, which) -> saveControllerSetup())
                 .setNegativeButton("Cancel", (shown, which) -> {
                     controllerSetup = original;
@@ -950,11 +950,11 @@ public final class ControllerDiagnosticsActivity extends Activity
         content.addView(PocketUi.caption(this,
                 "For menu feedback. Phone haptics are used when needed."));
         TextView level = PocketUi.small(this, "");
-        content.addView(level, top(PocketUi.SPACE_2));
+        content.addView(level, top(PocketUi.SPACE_4));
         SeekBar strength = new SeekBar(this);
         strength.setMax(3);
         strength.setProgress(controllerSetup.rumble);
-        content.addView(strength);
+        content.addView(strength, sliderParams());
         strength.setOnSeekBarChangeListener(slider(value -> {
             controllerSetup.rumble = value;
             level.setText("Strength · "
@@ -964,11 +964,11 @@ public final class ControllerDiagnosticsActivity extends Activity
                 + new String[] {"Off", "Weak", "Normal", "Strong"}[controllerSetup.rumble]);
         content.addView(PocketUi.button(this, "Test haptic",
                 PocketUi.Kind.TONAL, view -> testRumble(controllerSetup.rumble)),
-                top(PocketUi.SPACE_2));
+                top(PocketUi.SPACE_4));
 
         AlertDialog dialog = new AlertDialog.Builder(PocketUi.dialogContext(this))
                 .setTitle("Navigation haptics")
-                .setView(content)
+                .setView(paddedDialogContent(content))
                 .setPositiveButton("Save", (shown, which) -> saveControllerSetup())
                 .setNegativeButton("Cancel", (shown, which) -> {
                     controllerSetup = original;
@@ -1248,6 +1248,24 @@ public final class ControllerDiagnosticsActivity extends Activity
         } else {
             pressed.remove(name);
         }
+    }
+
+    private View paddedDialogContent(LinearLayout content) {
+        int horizontal = PocketUi.dp(this, PocketUi.SPACE_6);
+        int vertical = PocketUi.dp(this, PocketUi.SPACE_5);
+        content.setPadding(horizontal, vertical, horizontal, vertical);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(content, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return scroll;
+    }
+
+    private LinearLayout.LayoutParams sliderParams() {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.topMargin = PocketUi.dp(this, PocketUi.SPACE_1);
+        params.bottomMargin = PocketUi.dp(this, PocketUi.SPACE_1);
+        return params;
     }
 
     private LinearLayout.LayoutParams top(int marginDp) {

@@ -626,20 +626,6 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
             ])
             .collect(),
     ));
-    rows.push(row(
-        "Controls",
-        "global:right_stick",
-        "Right stick",
-        match global.right_stick {
-            RightStick::Cursor => "Cursor",
-            RightStick::CStick => "CStick",
-        },
-        false,
-        vec![
-            choice("C-stick + ZL/ZR", "CStick"),
-            choice("Touch cursor", "Cursor"),
-        ],
-    ));
     for (id, label, enabled) in [
         (
             "camera_enabled",
@@ -836,7 +822,7 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
     rows.push(row(
         "Controls",
         "right_stick",
-        "Right stick for this game",
+        "Right stick",
         right_stick_value,
         game.right_stick.is_none(),
         vec![
@@ -2201,7 +2187,7 @@ mod tests {
         );
         let stick_help = rows
             .iter()
-            .find(|row| row["id"] == "global:right_stick")
+            .find(|row| row["id"] == "right_stick")
             .unwrap()["help"]
             .as_str()
             .unwrap()
@@ -2209,6 +2195,10 @@ mod tests {
         assert!(
             stick_help.contains("c-stick") || stick_help.contains("zl"),
             "controls rows carry concrete help: {stick_help}"
+        );
+        assert!(
+            rows.iter().all(|row| row["id"] != "global:right_stick"),
+            "game Controls uses the per-game right stick override"
         );
         assert_eq!(
             rows.iter().find(|row| row["id"] == "language").unwrap()["requiresRestart"],

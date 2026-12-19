@@ -2089,6 +2089,11 @@ public final class Launcher extends Activity {
                         }
                     }
                     if (area == null || counts.getOrDefault(area, 0) >= 2) continue;
+                    String rowId = row.optString("id", "");
+                    if (GamePage.AREA_CONTROLS.equals(area)
+                            && (rowId.startsWith("button:") || rowId.startsWith("global:"))) {
+                        continue;
+                    }
                     String value = row.optString("value", "").trim();
                     if (value.isEmpty()) continue;
                     String part = row.optString("label", "Setting") + " · " + value;
@@ -2374,6 +2379,10 @@ public final class Launcher extends Activity {
                 String sourceSection = row.getString("section");
                 String id = row.getString("id");
                 if (!gameSettingsAreaIncludes(areaId, sourceSection)) continue;
+                if (GamePage.AREA_CONTROLS.equals(areaId)
+                        && (id.startsWith("button:") || id.startsWith("global:"))) {
+                    continue;
+                }
                 String sectionTitle = gameSettingsDisplaySection(areaId, sourceSection, id);
                 String sectionId = generatedByTitle.get(sectionTitle);
                 if (sectionId == null) {
@@ -2414,6 +2423,13 @@ public final class Launcher extends Activity {
             if (GamePage.AREA_AMIIBO.equals(areaId)) {
                 List<PageModels.Item> amiiboItems = grouped.get("NFC / Amiibo");
                 if (amiiboItems != null) addAmiiboCompatibilityItems(folder, amiiboItems);
+            }
+            if (GamePage.AREA_CONTROLS.equals(areaId)) {
+                List<PageModels.Item> controlItems = grouped.get("Controls");
+                if (controlItems != null) {
+                    arrangeGameControls(folder, controlItems);
+                    gameSettingsFirstRow.put("Controls", "game-button-mapping");
+                }
             }
 
             List<PageModels.Section> sections = new ArrayList<>();
@@ -2469,6 +2485,21 @@ public final class Launcher extends Activity {
                     } else if (actionId.startsWith(RESET_AMIIBO_DATA_ACTION)) {
                         resetAmiiboGameData(folder,
                                 actionId.substring(RESET_AMIIBO_DATA_ACTION.length()));
+                    } else if ("game-button-mapping".equals(actionId)) {
+                        if (titleIsRunning(folder)) {
+                            Popups.warning(Launcher.this,
+                                    "Close this game before changing its settings",
+                                    "close-game-settings");
+                            return;
+                        }
+                        gameSettingsFocusId = actionId;
+                        gameSettingsSectionName = "Controls";
+                        gameSettingsNavFocused = false;
+                        ButtonMapUi.forGame(Launcher.this, folder.getAbsolutePath(),
+                                getFilesDir().getAbsolutePath(), name(folder), () -> {
+                                    refreshGameSettingsRowsInPlace(folder);
+                                    updateLauncherSecondDisplay();
+                                });
                     }
                 }
 
@@ -2593,6 +2624,37 @@ public final class Launcher extends Activity {
             });
         }
         return card;
+    }
+
+    private void arrangeGameControls(File folder, List<PageModels.Item> items) {
+        Map<String, PageModels.Item> byId = new LinkedHashMap<>();
+        for (PageModels.Item item : items) byId.put(item.id, item);
+        items.clear();
+        items.add(new PageModels.Action("game-button-mapping", "Button mapping",
+                ButtonMapUi.label(folder.getAbsolutePath(), getFilesDir().getAbsolutePath()),
+                "button mapping 3ds a b x y l r zl zr start select controller", true));
+        items.add(new PageModels.Subsection("touch", "Touch controls",
+                "Touch cursor speed and visibility for this game. Unset values follow Settings.",
+                "touch controls cursor speed visibility"));
+        addGameControlRows(items, byId, "touch_speed", "cursor");
+        items.add(new PageModels.Subsection("controller-mapping", "Controller mapping",
+                "Face-button layout and stick routing for this game. Unset values follow Settings.",
+                "controller mapping a b layout left stick d-pad right stick"));
+        addGameControlRows(items, byId, "buttons_layout", "left_stick", "dpad", "right_stick");
+        items.add(new PageModels.Subsection("input", "Input",
+                "Camera, microphone, motion sensors, and gyroscope for this game.",
+                "input camera microphone motion gyro sensitivity"));
+        addGameControlRows(items, byId, "camera_enabled", "microphone_enabled",
+                "motion_enabled", "gyro_sensitivity");
+        for (PageModels.Item leftover : byId.values()) items.add(leftover);
+    }
+
+    private static void addGameControlRows(List<PageModels.Item> items,
+            Map<String, PageModels.Item> byId, String... ids) {
+        for (String id : ids) {
+            PageModels.Item item = byId.remove(id);
+            if (item != null) items.add(item);
+        }
     }
 
     private void addAmiiboCompatibilityItems(File folder, List<PageModels.Item> items) {
@@ -2853,9 +2915,6 @@ public final class Launcher extends Activity {
     }
 
     private String gameSettingsDisplaySection(String areaId, String sourceSection, String id) {
-        if (GamePage.AREA_CONTROLS.equals(areaId) && "Controls".equals(sourceSection)) {
-            return id.startsWith("button:") ? "Button mapping" : "Input";
-        }
         return sourceSection;
     }
 
@@ -3794,13 +3853,23 @@ public final class Launcher extends Activity {
                                 choiceLabel, choice.getString("value")));
                     }
                 }
-                gameSettingsPage.applySettingValue(sectionId, id, value, followsDefault);
+                if (gameSettingsRows.containsKey(id)) {
+                    gameSettingsPage.applySettingValue(sectionId, id, value, followsDefault);
+                }
                 GameSettingInfo info = gameSettingsRows.get(id);
                 if (info != null) {
                     gameSettingsRows.put(id, new GameSettingInfo(info.sectionId, info.section,
                             info.label,
                             info.description, value, followsDefault, choiceLabels,
                             PageModels.settingValueLabel(value, choices, followsDefault)));
+                }
+            }
+            if (GamePage.AREA_CONTROLS.equals(activeGameSettingsArea)) {
+                String sectionId = sectionIdByTitle.get("Controls");
+                if (sectionId != null) {
+                    gameSettingsPage.applyActionState(sectionId, "game-button-mapping",
+                            true, ButtonMapUi.label(folder.getAbsolutePath(),
+                                    getFilesDir().getAbsolutePath()));
                 }
             }
             gameSettingsPage.setResetCategoryEnabled(
@@ -3868,7 +3937,8 @@ public final class Launcher extends Activity {
                             ? ("language".equals(id) || "region".equals(id)
                                     || id.startsWith("option:"))
                     : GamePage.AREA_CONTROLS.equals(areaId)
-                            ? id.startsWith("button:")
+                            ? "Controls".equals(row.optString("section", ""))
+                                    && !id.startsWith("global:")
                             : GamePage.AREA_AMIIBO.equals(areaId)
                                     && "amiibo_enabled".equals(id);
             if (categorySetting && !row.optBoolean("followsDefault", true)) return true;

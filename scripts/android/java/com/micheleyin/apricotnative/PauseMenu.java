@@ -930,7 +930,7 @@ final class PauseMenu {
         if ("Speed".equals(section)) return "Performance settings";
         if ("Game options".equals(section)) return "Language, region, and title options";
         if ("Controls".equals(section)) {
-            return "Input, button mappings, motion, camera, and microphone";
+            return "Button mapping, touch controls, sticks, and input";
         }
         if ("NFC / Amiibo".equals(section)) return "Amiibo support for this game";
         if ("Advanced".equals(section)) return "Performance and compatibility options";
@@ -944,23 +944,8 @@ final class PauseMenu {
         LinearLayout page = PocketUi.page(activity);
         try {
             if ("Controls".equals(title)) {
-                LinearLayout inputs = PocketUi.listCard(activity);
-                LinearLayout mappings = PocketUi.listCard(activity);
-                for (JSONObject row : rows) {
-                    PocketUi.Setting setting = settingRow(activity, folder, row, changed,
-                            requestRestart, action, done);
-                    if (row.getString("id").startsWith("button:")) {
-                        mappings.addView(setting.view);
-                    } else {
-                        inputs.addView(setting.view);
-                    }
-                }
-                page.addView(PocketUi.section(activity, "Input"),
-                        PocketUi.gapTop(activity, PocketUi.SECTION_GAP));
-                page.addView(inputs, PocketUi.gapTop(activity, PocketUi.SPACE_2));
-                page.addView(PocketUi.section(activity, "Button mapping"),
-                        PocketUi.gapTop(activity, PocketUi.SECTION_GAP));
-                page.addView(mappings, PocketUi.gapTop(activity, PocketUi.SPACE_2));
+                addPauseControls(activity, page, folder, rows, changed, requestRestart,
+                        action, done);
             } else {
                 LinearLayout card = PocketUi.listCard(activity);
                 for (JSONObject row : rows) {
@@ -1098,6 +1083,57 @@ final class PauseMenu {
         } catch (Exception error) {
             Popups.warning(activity, "Could not open advanced settings", "open-advanced");
         }
+    }
+
+    private static void addPauseControls(Game activity, LinearLayout page, File folder,
+            List<JSONObject> rows, AtomicBoolean changed, Runnable requestRestart,
+            AtomicReference<String> action, CountDownLatch done) throws Exception {
+        Map<String, JSONObject> byId = new LinkedHashMap<>();
+        for (JSONObject row : rows) byId.put(row.getString("id"), row);
+        String folderPath = folder.getAbsolutePath();
+        String internalPath = activity.getFilesDir().getAbsolutePath();
+        String mapping = ButtonMapUi.label(folderPath, internalPath);
+        PocketUi.Setting[] mappingRow = new PocketUi.Setting[1];
+        mappingRow[0] = actionRow(activity, "controller", "Button mapping",
+                mapping, view -> {
+                    MenuFeel.select(view);
+                    ButtonMapUi.forGame(activity, folderPath, internalPath, folder.getName(),
+                            () -> {
+                                changed.set(true);
+                                mappingRow[0].value(ButtonMapUi.label(folderPath, internalPath));
+                            });
+                });
+        mappingRow[0].value(mapping);
+        LinearLayout mappingCard = PocketUi.listCard(activity);
+        mappingCard.addView(mappingRow[0].view);
+        page.addView(mappingCard);
+
+        addPauseControlGroup(activity, page, folder, byId, changed, requestRestart, action, done,
+                "Touch controls", "touch_speed", "cursor");
+        addPauseControlGroup(activity, page, folder, byId, changed, requestRestart, action, done,
+                "Controller mapping", "buttons_layout", "left_stick", "dpad", "right_stick");
+        addPauseControlGroup(activity, page, folder, byId, changed, requestRestart, action, done,
+                "Input", "camera_enabled", "microphone_enabled", "motion_enabled",
+                "gyro_sensitivity");
+    }
+
+    private static void addPauseControlGroup(Game activity, LinearLayout page, File folder,
+            Map<String, JSONObject> byId, AtomicBoolean changed, Runnable requestRestart,
+            AtomicReference<String> action, CountDownLatch done, String heading, String... ids)
+            throws Exception {
+        LinearLayout card = PocketUi.listCard(activity);
+        int added = 0;
+        for (String id : ids) {
+            JSONObject row = byId.get(id);
+            if (row == null) continue;
+            card.addView(settingRow(activity, folder, row, changed, requestRestart,
+                    action, done).view);
+            added++;
+        }
+        if (added == 0) return;
+        page.addView(PocketUi.section(activity, heading),
+                PocketUi.gapTop(activity, PocketUi.SECTION_GAP));
+        page.addView(card, PocketUi.gapTop(activity, PocketUi.SPACE_2));
     }
 
     private static PocketUi.Setting settingRow(Game activity, File folder, JSONObject row,
