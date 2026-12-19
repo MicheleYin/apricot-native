@@ -49,7 +49,7 @@ final class Copy {
   "amiibo_enabled": "Allow this game to use Amiibo from the compatible offline catalog, simulated .bin files, or physical NFC. Choose Default to follow global Settings; changing this takes effect after restarting the game.",
   "motion_enabled": "Allow this game to use the device accelerometer and gyroscope. Motion input can be changed while playing.",
   "gyro_sensitivity": "Scale this game's gyroscope rotation input. Choose Default to follow the global Controls setting.",
-  "touch_controls": "On-screen pad with C-stick, ZL and ZR. Auto hides while a gamepad is used. Edit from pause.",
+  "touch_controls": "On-screen pad with C-stick, ZL and ZR. Auto hides while a gamepad is used. Edit layout from Settings or pause.",
   "panel-pad": "How a gamepad opens pause: Back/Home, hold Select+Start, both, or neither.",
   "quick-menu-button": "Extra pad button that opens pause (handy on AYN Thor when Home/Back is awkward).",
   "edit_controls": "Move, size, hide and map the touch controls for how the screen is held now. Done or FN to finish.",
@@ -227,7 +227,7 @@ final class Copy {
         map.put("amiibo_enabled", "Allow this game to use Amiibo from the compatible offline catalog, simulated .bin files, or physical NFC. Choose Default to follow global Settings; changing this takes effect after restarting the game.");
         map.put("motion_enabled", "Allow this game to use the device accelerometer and gyroscope. Motion input can be changed while playing.");
         map.put("gyro_sensitivity", "Scale this game's gyroscope rotation input. Choose Default to follow the global Controls setting.");
-        map.put("touch_controls", "On-screen pad with C-stick, ZL and ZR. Auto hides while a gamepad is used. Edit from pause.");
+        map.put("touch_controls", "On-screen pad with C-stick, ZL and ZR. Auto hides while a gamepad is used. Edit layout from Settings or pause.");
         map.put("panel-pad", "How a gamepad opens pause: Back/Home, hold Select+Start, both, or neither.");
         map.put("quick-menu-button", "Extra pad button that opens pause (handy on AYN Thor when Home/Back is awkward).");
         map.put("edit_controls", "Move, size, hide and map the touch controls for how the screen is held now. Done or FN to finish.");

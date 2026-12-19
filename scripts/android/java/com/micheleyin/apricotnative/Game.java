@@ -94,7 +94,10 @@ public final class Game extends NativeActivity {
         // which game this process plays, for the launcher to bring it back
         // rather than start another over it
         try (FileOutputStream out = new FileOutputStream(GameRunMarker.file(getFilesDir()))) {
-            out.write(String.valueOf(getIntent().getStringExtra("game")).getBytes(StandardCharsets.UTF_8));
+            String running = "true".equals(getIntent().getStringExtra("edit_touch"))
+                    ? "touch-editor"
+                    : String.valueOf(getIntent().getStringExtra("game"));
+            out.write(running.getBytes(StandardCharsets.UTF_8));
         } catch (IOException error) {
             Log.w("ApricotNative", "Could not record the active game", error);
         }

@@ -160,7 +160,7 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "touch_controls",
-        "On-screen pad with C-stick, ZL and ZR. Auto hides while a gamepad is used. Edit from pause.",
+        "On-screen pad with C-stick, ZL and ZR. Auto hides while a gamepad is used. Edit layout from Settings or pause.",
     ),
     (
         "panel-pad",

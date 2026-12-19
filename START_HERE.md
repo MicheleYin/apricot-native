@@ -289,7 +289,8 @@ library to the new copy while leaving the original in place.
 - The on-screen **Menu** button, Android **Back**, and controller
   **Back/Mode** or **Menu** all open the same in-game menu. Press one again,
   or **B**, to close it and resume.
-- **Controls > Edit touch controls** in the menu lets you drag the
+- **Settings › Controls › Touch controls › Edit touch controls**, or
+  **Controls > Edit touch controls** in the menu, lets you drag the
   buttons and sticks where you want them and make them bigger or
   smaller, separately for holding the device upright and sideways.
   Tap a control for its size, presses, look and hide. Face buttons

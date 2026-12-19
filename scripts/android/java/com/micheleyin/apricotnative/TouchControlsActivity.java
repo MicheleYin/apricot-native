@@ -1,9 +1,11 @@
 package com.micheleyin.apricotnative;
 
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.os.Bundle;
+import android.view.Display;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -64,6 +66,12 @@ public final class TouchControlsActivity extends Activity {
                 top(PocketUi.SPACE_1));
         modeRow = choiceRow(controls, "Touch controls", "On-screen button visibility",
                 this::chooseMode, MODE_LABELS[indexOf(mode, MODE_VALUES)]);
+        PocketUi.Setting edit = PocketUi.setting(this, "controller", "Edit touch controls",
+                view -> openEditor()).chevron(this);
+        edit.value("Move, size, hide and map the on-screen pad");
+        edit.view.setContentDescription("Edit touch controls. "
+                + Copy.get("edit_controls"));
+        controls.addView(edit.view, top(PocketUi.SPACE_2));
         page.addView(controls, top(PocketUi.SPACE_4));
 
         LinearLayout cursorCard = PocketUi.card(this);
@@ -129,6 +137,32 @@ public final class TouchControlsActivity extends Activity {
                 .create();
         dialog.setOnShowListener(ignored -> PocketUi.applyDialogChrome(dialog));
         dialog.show();
+    }
+
+    private void openEditor() {
+        if (gameProcess() != 0) {
+            Popups.warning(this, "Close the running game before editing touch controls",
+                    "close-game-touch-editor");
+            return;
+        }
+        Intent intent = new Intent(this, Game.class);
+        intent.putExtra("edit_touch", "true");
+        intent.putExtra("orientation",
+                getSharedPreferences("launcher", MODE_PRIVATE).getString("orientation", "auto"));
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        android.app.ActivityOptions options = android.app.ActivityOptions.makeBasic();
+        options.setLaunchDisplayId(Display.DEFAULT_DISPLAY);
+        startActivity(intent, options.toBundle());
+    }
+
+    private int gameProcess() {
+        String process = getPackageName() + ":game";
+        ActivityManager manager = getSystemService(ActivityManager.class);
+        if (manager == null) return 0;
+        for (ActivityManager.RunningAppProcessInfo info : manager.getRunningAppProcesses()) {
+            if (process.equals(info.processName)) return info.pid;
+        }
+        return 0;
     }
 
     private void save() {

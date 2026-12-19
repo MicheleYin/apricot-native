@@ -4984,7 +4984,9 @@ public final class Launcher extends Activity {
             android.os.Process.killProcess(pid);
             playAgain(folder);
         } else {
-            String other = running == null ? "Another game" : name(new File(running));
+            String other = running == null ? "Another game"
+                    : "touch-editor".equals(running) ? "The touch controls editor"
+                    : name(new File(running));
             PocketUi.dialog(this)
                     .setMessage(other + " is still running. End it and play " + name(folder) + "? Anything not saved in it is lost.")
                     .setPositiveButton("End it", (dialog, which) -> {

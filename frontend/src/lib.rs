@@ -111,6 +111,70 @@ pub fn set_pause_ui_handler(handler: PauseUiHandler) {
     }
 }
 
+/// Settings › Touch controls › Edit touch controls: the same layout editor as
+/// pause, without loading a game. Done, FN or Back saves and leaves.
+pub fn edit_touch_controls() {
+    let file = std::env::var_os("POCKET_NATIVE_LOG").and_then(|path| {
+        let path = std::path::PathBuf::from(path);
+        let _ = std::fs::rename(&path, path.with_extension("prev.txt"));
+        std::fs::File::create(path).ok()
+    });
+    let mut logger = env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info"));
+    if let Some(file) = file {
+        logger.target(env_logger::Target::Pipe(Box::new(file)));
+    }
+    let _ = logger.try_init();
+
+    let settings: Settings = settings::load(&settings::config_dir().join("settings.toml"));
+    let config = zakuro_core::Config {
+        hardware_renderer: true,
+        data_dir: Some(settings::config_dir()),
+        ..zakuro_core::Config::default()
+    };
+    let mut system = zakuro_core::System::new(config);
+    system.enable_async_gpu();
+    let font = Font::load();
+    let mut controls = touch::Controls::load();
+    controls.start_editing();
+    let Some(pad) = input::shared() else {
+        log::error!("touch editor: no shared pad");
+        std::process::exit(1);
+    };
+    let frame = Duration::from_secs_f64(1.0 / 60.0);
+    let mut held = HashSet::new();
+    loop {
+        if input::QUIT.load(std::sync::atomic::Ordering::Relaxed) {
+            break;
+        }
+        let (keys, fingers) = {
+            let mut pad = pad.lock().unwrap();
+            let keys: HashSet<u16> = pad.keys.union(&pad.let_go).copied().collect();
+            let fingers: Vec<(i32, f32, f32)> = pad.fingers.iter().chain(&pad.lifted).copied().collect();
+            pad.let_go.clear();
+            pad.lifted.clear();
+            (keys, fingers)
+        };
+        if input::PAUSED.load(std::sync::atomic::Ordering::Relaxed) {
+            system.present_panel(layout::shown(&settings), None, Vec::new(), settings.smooth, false);
+            std::thread::sleep(frame);
+            continue;
+        }
+        let fn_pressed = keys.contains(&FN) && !held.contains(&FN);
+        if controls.edit(&font, zakuro_gpu::layout_size(), layout::shown(&settings), &fingers, fn_pressed) {
+            break;
+        }
+        let edited = controls.edit_overlay(&font);
+        system.present_panel(layout::shown(&settings), None, vec![edited], settings.smooth, false);
+        held = keys;
+        std::thread::sleep(frame);
+    }
+    system.stop_gpu();
+    if let Some(before) = BEFORE_EXIT.get() {
+        before(0);
+    }
+    std::process::exit(0);
+}
+
 fn external_text_input(request: &zakuro_core::services::keyboard::Request) -> Option<(String, usize)> {
     let handler = *TEXT_INPUT_HANDLER.get()?;
     if request.buttons.is_empty() {

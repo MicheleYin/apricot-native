@@ -516,23 +516,35 @@ const TOUCHSCREEN: u32 = 0x0000_1002;
 #[no_mangle]
 fn android_main(app: AndroidApp) {
     let own = app.internal_data_path().unwrap_or_else(|| PathBuf::from("/data/local/tmp/apricot-native"));
-    let folder = match game_extra(&app) {
-        Ok(Some(folder)) => PathBuf::from(folder),
-        // started without a game, from a shortcut to this activity
-        _ => std::process::exit(2),
+    let editing = activity_extra(&app, "edit_touch").ok().flatten().as_deref() == Some("true");
+    let folder = if editing {
+        own.join("touch-editor")
+    } else {
+        match game_extra(&app) {
+            Ok(Some(folder)) => PathBuf::from(folder),
+            // started without a game, from a shortcut to this activity
+            _ => std::process::exit(2),
+        }
     };
     let data = folder.join("data");
     let save = activity_extra(&app, "save").ok().flatten().map(PathBuf::from);
     let shader_data = activity_extra(&app, "shader_data").ok().flatten().map(PathBuf::from);
     let _ = std::fs::create_dir_all(&data);
     let _ = std::fs::create_dir_all(own.join("config"));
-    set_up(
-        &own,
-        &folder,
-        &data,
-        save.as_deref(),
-        shader_data.as_deref(),
-    );
+    if editing {
+        let _ = std::env::set_current_dir(&folder);
+        std::env::set_var("POCKET_NATIVE_LOG", data.join("log.txt"));
+        std::env::set_var("POCKET_NATIVE_CONFIG", own.join("config"));
+        std::env::set_var("TMPDIR", &data);
+    } else {
+        set_up(
+            &own,
+            &folder,
+            &data,
+            save.as_deref(),
+            shader_data.as_deref(),
+        );
+    }
     std::panic::set_hook(Box::new(|info| {
         log::error!("{info}");
         let _ = std::fs::write("data/panic.txt", info.to_string());
@@ -589,14 +601,18 @@ fn android_main(app: AndroidApp) {
     }
     let rom = folder.join("game.3ds").to_string_lossy().into_owned();
     let game = std::thread::Builder::new()
-        .name("game".into())
+        .name(if editing { "touch-editor".into() } else { "game".into() })
         .spawn(move || {
-            pocket_native::run_with_media(
-                vec![rom],
-                Some(Box::new(AndroidCamera)),
-                Some(Box::new(AndroidMicrophone { phase: 0.0 })),
-                Some(Box::new(AndroidNfc)),
-            )
+            if editing {
+                pocket_native::edit_touch_controls();
+            } else {
+                pocket_native::run_with_media(
+                    vec![rom],
+                    Some(Box::new(AndroidCamera)),
+                    Some(Box::new(AndroidMicrophone { phase: 0.0 })),
+                    Some(Box::new(AndroidNfc)),
+                )
+            }
         })
         .expect("a thread for the game");
 

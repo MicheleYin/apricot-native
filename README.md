@@ -328,7 +328,8 @@ while you use a gamepad. A finger on a face button or the D-pad can slide
 onto a neighbour; between two face buttons it can press both. A finger that
 lands on a stick keeps that stick until it lifts. Touches that miss the
 controls and land on the bottom screen are the 3DS touch screen.
-**Controls > Edit touch controls** in the menu opens the layout editor,
+**Settings › Controls › Touch controls › Edit touch controls**, or
+**Controls > Edit touch controls** in the menu, opens the layout editor,
 separately for holding the device upright and sideways. Drag a control to
 move it, tap it for size, presses, look and hide, pinch with two fingers to
 resize, and use Undo, Grid, Buttons, Colors, Reset and Done along the top.
