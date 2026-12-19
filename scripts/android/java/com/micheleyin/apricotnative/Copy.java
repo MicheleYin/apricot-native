@@ -25,6 +25,10 @@ final class Copy {
   "stretched": "With a screen on each display: letterbox to keep shape, or stretch one/both panels to fill (no bars, out of shape).",
   "resolution": "How sharp the 3D is drawn, times the 3DS's own. Higher takes more GPU. Restart after changing.",
   "smooth": "Filters pixels when scaling to the panel. Off keeps sharp (sometimes uneven) pixels.",
+  "renderer": "OpenGL ES or Vulkan from the next start. OpenGL ES stays the default. A Vulkan crash falls back to it.",
+  "gpu_driver": "The driver Vulkan draws with. System uses the device driver. Needs a restart.",
+  "import-gpu-driver": "Add a Vulkan driver from a zip or a 64-bit ARM library. It stays in the app's drivers folder.",
+  "remove-gpu-driver": "Remove a driver you added. The system driver and a built-in Turnip stay.",
   "interpolate_to": "Fills in pictures halfway between a game's, up to 30 or 60 a second.",
   "orientation": "How games are held. Auto turns with the device.",
   "screens": "Off keeps both screens on the main panel (layouts apply). Bottom or Top sends that screen to the companion display.",
@@ -214,6 +218,10 @@ final class Copy {
         map.put("stretched", "With a screen on each display: letterbox to keep shape, or stretch one/both panels to fill (no bars, out of shape).");
         map.put("resolution", "How sharp the 3D is drawn, times the 3DS's own. Higher takes more GPU. Restart after changing.");
         map.put("smooth", "Filters pixels when scaling to the panel. Off keeps sharp (sometimes uneven) pixels.");
+        map.put("renderer", "OpenGL ES or Vulkan from the next start. OpenGL ES stays the default. A Vulkan crash falls back to it.");
+        map.put("gpu_driver", "The driver Vulkan draws with. System uses the device driver. Needs a restart.");
+        map.put("import-gpu-driver", "Add a Vulkan driver from a zip or a 64-bit ARM library. It stays in the app's drivers folder.");
+        map.put("remove-gpu-driver", "Remove a driver you added. The system driver and a built-in Turnip stay.");
         map.put("interpolate_to", "Fills in pictures halfway between a game's, up to 30 or 60 a second.");
         map.put("orientation", "How games are held. Auto turns with the device.");
         map.put("screens", "Off keeps both screens on the main panel (layouts apply). Bottom or Top sends that screen to the companion display.");

@@ -39,6 +39,16 @@ llvm=$(sed -n 's/.*String LLVM = "\(.*\)";/\1/p' "$repo/scripts/android/java/com
 [ -n "${LLVM_ZIP:-}" ] && [ -f "$LLVM_ZIP" ] || { echo "LLVM_ZIP names llvm-$llvm-android.zip, which kit/build-llvm.sh android makes"; exit 2; }
 [ "$(basename "$LLVM_ZIP")" = "llvm-$llvm-android.zip" ] || { echo "LLVM_ZIP must be named llvm-$llvm-android.zip for Builder.java version $llvm"; exit 2; }
 cp "$LLVM_ZIP" "$out/.work-android/llvm-$llvm-android.zip"
+# Turnip and libadrenotools are optional. Without them the app still builds,
+# and Vulkan uses the system driver or one imported in Settings.
+if [ -n "${TURNIP_PACK:-}" ] && [ -f "$TURNIP_PACK" ]; then
+    cp "$TURNIP_PACK" "$out/.work-android/turnip.zip"
+fi
+if [ -n "${ADRENOTOOLS:-}" ] && [ -f "$ADRENOTOOLS/lib/libadrenotools.a" ] && [ -f "$ADRENOTOOLS/hooks/arm64-v8a/libmain_hook.so" ]; then
+    rm -rf "$out/.work-android/adrenotools"
+    mkdir -p "$out/.work-android/adrenotools"
+    cp -a "$ADRENOTOOLS/." "$out/.work-android/adrenotools/"
+fi
 user=(--user "$(id -u):$(id -g)")
 [ "$(basename "$engine")" = podman ] && user=(--userns=keep-id)
 mounts=(-v "$repo:/src:ro" -v "$out/.work-android:/work" -v "$out:/out")

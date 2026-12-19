@@ -19,3 +19,7 @@ toml = "1.1.6"
 
 [target.'cfg(target_os = "android")'.dependencies]
 ndk = { version = "0.9.0", features = ["audio"] }
+zakuro-gpu = { workspace = true, features = ["vulkan"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zakuro-gpu = { workspace = true, features = ["vulkan"] }

@@ -1804,6 +1804,26 @@ fn set_global(internal: &Path, id: &str, value: &str) -> Result<(), String> {
                 .parse::<bool>()
                 .map_err(|_| "invalid motion setting")?;
         }
+        "renderer" => {
+            settings.renderer = match value {
+                "gles" => Some(settings::Renderer::Gles),
+                "vulkan" => Some(settings::Renderer::Vulkan),
+                _ => return Err("unknown renderer".into()),
+            };
+        }
+        "gpu_driver" => {
+            if value.is_empty()
+                || value.len() > 64
+                || !value.bytes().enumerate().all(|(at, byte)| {
+                    byte.is_ascii_alphanumeric()
+                        || byte == b'_'
+                        || (at > 0 && matches!(byte, b'.' | b'-'))
+                })
+            {
+                return Err("unknown GPU driver".into());
+            }
+            settings.gpu_driver = Some(value.to_owned());
+        }
         "gyro_sensitivity" => {
             let percent = value
                 .parse::<u16>()
@@ -1859,6 +1879,17 @@ pub fn global_settings_snapshot(internal: &Path) -> Result<String, String> {
         );
     }
     rows.insert("save_states".into(), json!(settings.save_states.to_string()));
+    rows.insert(
+        "renderer".into(),
+        json!(match settings.renderer {
+            Some(settings::Renderer::Vulkan) => "vulkan",
+            _ => "gles",
+        }),
+    );
+    rows.insert(
+        "gpu_driver".into(),
+        json!(settings.gpu_driver.as_deref().unwrap_or("system")),
+    );
     rows.insert("local_wireless".into(), json!(settings.local_wireless.to_string()));
     rows.insert(
         "fast_forward_shortcut".into(),
@@ -2763,7 +2794,7 @@ mod tests {
     }
 
     #[test]
-    fn legacy_gpu_settings_are_ignored_and_not_exposed() {
+    fn legacy_gpu_backend_is_ignored_and_vulkan_is_opt_in() {
         let fixture = Fixture::new();
         let folder = fixture.folder();
         let internal = &fixture.0;
@@ -2784,7 +2815,19 @@ mod tests {
             .iter()
             .all(|row| row["id"] != "gpu_backend" && row["id"] != "gpu_driver"));
         assert!(set(&folder, internal, "gpu_backend", "vulkan").is_err());
-        assert!(set(&folder, internal, "gpu_driver", "turnip").is_err());
+
+        let global: Value =
+            serde_json::from_str(&global_settings_snapshot(internal).unwrap()).unwrap();
+        assert_eq!(global["renderer"], "gles");
+        assert_eq!(global["gpu_driver"], "system");
+        set(internal, internal, "global:renderer", "vulkan").unwrap();
+        set(internal, internal, "global:gpu_driver", "system").unwrap();
+        let global: Value =
+            serde_json::from_str(&global_settings_snapshot(internal).unwrap()).unwrap();
+        assert_eq!(global["renderer"], "vulkan");
+        let saved = fs::read_to_string(internal.join("config/settings.toml")).unwrap();
+        assert!(saved.contains("renderer = \"vulkan\""));
+        assert!(!saved.contains("gpu_backend"));
 
         fixture.drop_fixture();
     }

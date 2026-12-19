@@ -112,6 +112,16 @@ impl From<Spot> for [f32; 4] {
     }
 }
 
+/// what draws the games, from the next start: OpenGL ES, or Vulkan where
+/// the build has it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Renderer {
+    #[default]
+    Gles,
+    Vulkan,
+}
+
 /// widescreen on, off, or on where the display is wider than 5:3.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Widescreen {
@@ -423,6 +433,13 @@ pub struct Settings {
     /// the combo that toggles fast forward. Empty leaves it off.
     #[serde(default)]
     pub fast_forward_shortcut: String,
+    /// what draws once chosen. Unset stays OpenGL ES, including on Adreno.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub renderer: Option<Renderer>,
+    /// the driver Vulkan draws with once chosen: "system", or a folder in
+    /// the drivers folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gpu_driver: Option<String>,
 }
 
 /// a player kept in a list, by their device's address in local play.
@@ -512,8 +529,221 @@ impl Default for Settings {
             room_password: String::new(),
             save_states: false,
             fast_forward_shortcut: String::new(),
+            renderer: None,
+            gpu_driver: None,
         }
     }
+}
+
+/// the PanVK Linux engines may carry beside the program.
+pub const PANVK: &str = "panvk";
+
+/// the Turnip an Android build may carry, and its version.
+pub const BUILT_IN: &str = "turnip";
+pub const TURNIP: &str = "26.3.2";
+
+/// what the player is told once, the start after the crash.
+pub const CRASHED_NOTE: &str = "Vulkan crashed last time, using OpenGL ES";
+
+/// how Vulkan started went before: not crashed, crashed the last time, or
+/// crashed some time before that.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Crashed {
+    No,
+    LastTime,
+    Before,
+}
+
+impl Settings {
+    /// OpenGL ES unless the player chose Vulkan, or a Linux Mali-G52 with a
+    /// carried PanVK draws better on Vulkan and Vulkan has not crashed.
+    pub fn renderer(&self, gpu: &str, crashed: bool) -> Renderer {
+        if let Some(renderer) = self.renderer {
+            return renderer;
+        }
+        if linux_vulkan_default(gpu, crashed) {
+            Renderer::Vulkan
+        } else {
+            Renderer::Gles
+        }
+    }
+
+    /// the driver chosen, else the one the device default names.
+    pub fn gpu_driver(&self, gpu: &str, crashed: bool) -> &str {
+        if let Some(driver) = self.gpu_driver.as_deref() {
+            return driver;
+        }
+        if self.renderer.is_none() && linux_vulkan_default(gpu, crashed) {
+            PANVK
+        } else {
+            "system"
+        }
+    }
+
+    /// what a game draws with: none for OpenGL ES, else Vulkan with a
+    /// driver's folder, none for the system's. ZAKURO_VULKAN and
+    /// ZAKURO_VULKAN_DRIVER, a folder or a name in the drivers folder, set by
+    /// hand over the settings.
+    pub fn vulkan(&self, gpu: &str, crashed: bool) -> Option<Option<PathBuf>> {
+        let vulkan = std::env::var_os("ZAKURO_VULKAN").is_some()
+            || self.renderer(gpu, crashed) == Renderer::Vulkan;
+        let driver = std::env::var("ZAKURO_VULKAN_DRIVER")
+            .unwrap_or_else(|_| self.gpu_driver(gpu, crashed).to_owned());
+        vulkan.then(|| match driver.as_str() {
+            "" | "system" => None,
+            folder if folder.contains(['/', '\\']) => Some(folder.into()),
+            name => Some(driver_folder(name)),
+        })
+    }
+}
+
+/// Vulkan by default only on a Linux Mali-G52 under Panfrost, and only when
+/// the program carries PanVK. Android, including Adreno and Thor, stays on
+/// OpenGL ES until the player chooses Vulkan.
+pub fn linux_vulkan_default(gpu: &str, crashed: bool) -> bool {
+    !cfg!(target_os = "android")
+        && !crashed
+        && panvk_draws_on(gpu)
+        && carried_dir().is_some_and(|dir| dir.join(PANVK).join("meta.json").is_file())
+}
+
+/// whether GL's name for the GPU is one the carried PanVK drew faster on
+/// than OpenGL ES: the Mali-G52 under Panfrost.
+pub fn panvk_draws_on(gpu: &str) -> bool {
+    gpu.contains("Mali-G52") && gpu.contains("(Panfrost)")
+}
+
+/// vulkan.crashed for every start after a start that left vulkan.starting.
+pub fn crashed_in(dir: &Path) -> Crashed {
+    let crashed = dir.join("vulkan.crashed");
+    if std::fs::rename(dir.join("vulkan.starting"), &crashed).is_ok() {
+        Crashed::LastTime
+    } else if crashed.exists() {
+        Crashed::Before
+    } else {
+        Crashed::No
+    }
+}
+
+/// vulkan.starting, as Vulkan starts.
+pub fn starting_in(dir: &Path) {
+    if let Err(error) = std::fs::create_dir_all(dir).and_then(|()| std::fs::write(dir.join("vulkan.starting"), b"")) {
+        log::warn!("could not mark Vulkan starting, {error}");
+    }
+}
+
+/// whether vulkan.starting is there, Vulkan started this time.
+pub fn starting(dir: &Path) -> bool {
+    dir.join("vulkan.starting").exists()
+}
+
+/// vulkan.starting gone, a picture up or the game ended.
+pub fn started_in(dir: &Path) {
+    let _ = std::fs::remove_file(dir.join("vulkan.starting"));
+}
+
+/// crashed_in for the configuration directory, looked at once.
+pub fn crashed() -> Crashed {
+    static CRASHED: std::sync::OnceLock<Crashed> = std::sync::OnceLock::new();
+    *CRASHED.get_or_init(|| crashed_in(&config_dir()))
+}
+
+/// POCKET_NATIVE_DRIVERS, or drivers in the configuration directory.
+pub fn drivers_dir() -> PathBuf {
+    std::env::var_os("POCKET_NATIVE_DRIVERS")
+        .map_or_else(|| config_dir().join("drivers"), PathBuf::from)
+}
+
+/// the drivers the program carries in its own folder, on Linux.
+pub fn carried_dir() -> Option<PathBuf> {
+    if cfg!(target_os = "android") {
+        return None;
+    }
+    std::env::var_os("POCKET_NATIVE_CARRIED_DRIVERS")
+        .map(PathBuf::from)
+        .or_else(|| std::env::current_exe().ok()?.parent().map(|dir| dir.join("drivers")))
+}
+
+/// the Vulkan drivers to pick from: the system's, a Turnip the app carries,
+/// then folders with a meta.json.
+pub fn drivers(dir: &Path, built_in: bool) -> Vec<(String, String)> {
+    let listed = |dir: &Path| {
+        let mut names: Vec<String> = std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|entry| entry.file_name().into_string().ok())
+            .filter(|name| {
+                driver_name(name)
+                    && !(built_in && name == BUILT_IN)
+                    && dir.join(name).join("meta.json").is_file()
+            })
+            .collect();
+        names.sort();
+        names
+    };
+    let carried = carried_dir();
+    let carried_names = carried.as_deref().map(listed).unwrap_or_default();
+    let mut drivers = vec![("system".to_owned(), "System".to_owned())];
+    if built_in {
+        drivers.push((BUILT_IN.to_owned(), format!("Turnip {TURNIP} (built in)")));
+    }
+    if let Some(carried) = &carried {
+        drivers.extend(
+            carried_names
+                .iter()
+                .filter(|name| !dir.join(name).join("meta.json").is_file())
+                .map(|name| (name.clone(), driver_label(&carried.join(name), name, "built in"))),
+        );
+    }
+    drivers.extend(listed(dir).into_iter().map(|name| {
+        (
+            name.clone(),
+            driver_label(&dir.join(&name), &name, "added"),
+        )
+    }));
+    drivers
+}
+
+/// a driver's folder by name: one added, else one the program carries.
+pub fn driver_folder(name: &str) -> PathBuf {
+    let added = drivers_dir().join(name);
+    match carried_dir().map(|dir| dir.join(name)) {
+        Some(carried) if !added.join("meta.json").is_file() && carried.join("meta.json").is_file() => {
+            carried
+        }
+        _ => added,
+    }
+}
+
+fn driver_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.bytes().enumerate().all(|(at, byte)| {
+            byte.is_ascii_alphanumeric() || byte == b'_' || (at > 0 && matches!(byte, b'.' | b'-'))
+        })
+}
+
+fn driver_label(folder: &Path, name: &str, marked: &str) -> String {
+    let meta = std::fs::read(folder.join("meta.json"))
+        .ok()
+        .filter(|bytes| bytes.len() <= 1 << 16)
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
+    let label = match meta.filter(serde_json::Value::is_object) {
+        Some(meta) => format!(
+            "{} {}",
+            meta["name"].as_str().unwrap_or(name),
+            meta["driverVersion"].as_str().unwrap_or("")
+        ),
+        None => name.to_owned(),
+    };
+    let label: String = label
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    format!(
+        "{} ({marked})",
+        label.trim().chars().take(60).collect::<String>()
+    )
 }
 
 /// a resolution from the file, kept to 1 to 10 times.
@@ -1047,7 +1277,10 @@ pub fn write_safely(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Advanced, Settings, Widescreen};
+    use super::{
+        crashed_in, drivers, linux_vulkan_default, starting_in, Advanced, Crashed, Renderer,
+        Settings, Widescreen,
+    };
 
     #[test]
     fn paused_menu_screen_defaults_to_main_and_loads_saved_choice() {
@@ -1101,6 +1334,9 @@ mod tests {
         assert!(!defaults.local_wireless);
         assert!(!defaults.save_states);
         assert!(defaults.fast_forward_shortcut.is_empty());
+        assert!(defaults.renderer.is_none());
+        assert!(defaults.gpu_driver.is_none());
+        assert_eq!(defaults.renderer("Adreno (TM) 740", false), Renderer::Gles);
         assert_eq!(defaults.fast_forward, 2);
         assert!(defaults.filter.is_empty());
         assert!(!Advanced::default().unlock_frame_rate);
@@ -1117,5 +1353,43 @@ mod tests {
         assert!(settings.hides_preparing_notice());
         settings.smooth_warm = false;
         assert!(!settings.hides_preparing_notice());
+    }
+
+    #[test]
+    fn vulkan_stays_off_until_chosen_and_a_crash_is_remembered() {
+        let defaults = Settings::default();
+        assert_eq!(defaults.vulkan("Adreno (TM) 740", false), None);
+        assert!(!linux_vulkan_default("Adreno (TM) 740", false));
+        let mut chosen = Settings::default();
+        chosen.renderer = Some(Renderer::Vulkan);
+        chosen.gpu_driver = Some("system".into());
+        assert_eq!(chosen.vulkan("Adreno (TM) 740", false), Some(None));
+        let dir = std::env::temp_dir().join(format!("apricot-vulkan-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(crashed_in(&dir), Crashed::No);
+        starting_in(&dir);
+        assert_eq!(crashed_in(&dir), Crashed::LastTime);
+        assert_eq!(crashed_in(&dir), Crashed::Before);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn drivers_list_system_then_added_folders() {
+        let dir = std::env::temp_dir().join(format!("apricot-drivers-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("mesa-25")).unwrap();
+        std::fs::write(
+            dir.join("mesa-25").join("meta.json"),
+            r#"{"name": "Mesa Turnip", "driverVersion": "25.1.0"}"#,
+        )
+        .unwrap();
+        std::fs::create_dir_all(dir.join("empty")).unwrap();
+        let listed = drivers(&dir, false)
+            .into_iter()
+            .map(|(name, label)| format!("{name}: {label}"))
+            .collect::<Vec<_>>();
+        assert_eq!(listed, ["system: System", "mesa-25: Mesa Turnip 25.1.0 (added)"]);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -386,6 +386,14 @@ public final class PageModelsTest {
         setting(sections, "display", "resolution", "2.5",
                 resolutionValues.toArray(new String[0]));
         setting(sections, "display", "smooth", "false", "true", "false");
+        setting(sections, "display", "renderer", "gles", "gles", "vulkan");
+        setting(sections, "display", "gpu_driver", "system", "system");
+        check(item(sections, "display", "import-gpu-driver") instanceof PageModels.Action,
+                "custom GPU driver import is a Settings action");
+        check(SettingsDefaults.forItem(item(sections, "display", "renderer")).equals("OpenGL ES")
+                        && SettingsDefaults.forItem(item(sections, "display", "gpu_driver"))
+                                .equals("System"),
+                "graphics defaults stay on OpenGL ES and the system driver");
         setting(sections, "display", "bottom-screen", "true", "true", "false");
         check("companion".equals(PageModels.valueIcon("display", "bottom-screen", "true"))
                 && "screens-android".equals(

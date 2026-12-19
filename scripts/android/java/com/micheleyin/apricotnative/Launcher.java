@@ -102,6 +102,7 @@ public final class Launcher extends Activity {
     private static final int IMPORT_MOD = 20;
     private static final int IMPORT_CHEATS = 21;
     private static final int IMPORT_TEXTURES = 22;
+    private static final int IMPORT_GPU_DRIVER = 23;
     private static final String[] DEVICE_SECTIONS = {
         "Library & storage", "Screen & display", "Performance", "Advanced", "Controls",
         "3DS system", "App", "Help", "About"
@@ -4964,6 +4965,88 @@ public final class Launcher extends Activity {
         page.addView(list, PocketUi.gapTop(this, PocketUi.SPACE_2));
     }
 
+    private File gpuDriversDir() {
+        return new File(getFilesDir(), "drivers");
+    }
+
+    private boolean builtInTurnip() {
+        if (new File(gpuDriversDir(), GpuDrivers.BUILT_IN + "/meta.json").isFile()) return true;
+        try {
+            getAssets().open("drivers/turnip/meta.json").close();
+            return true;
+        } catch (IOException ignored) {
+            return false;
+        }
+    }
+
+    private String gpuDriverChoices() {
+        StringBuilder packed = new StringBuilder();
+        for (String name : GpuDrivers.list(gpuDriversDir(), builtInTurnip())) {
+            if (packed.length() > 0) packed.append('\n');
+            packed.append(name).append('\t').append(GpuDrivers.label(gpuDriversDir(), name));
+        }
+        return packed.toString();
+    }
+
+    private void startGpuDriverImport() {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivityForResult(pick, IMPORT_GPU_DRIVER);
+        } catch (ActivityNotFoundException error) {
+            Popups.warning(this, "Could not open the picker: " + error.getMessage(), null);
+        }
+    }
+
+    private void finishGpuDriverImport(Uri uri) {
+        try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+            if (in == null) throw new IOException("could not open it");
+            String name = GpuDrivers.install(gpuDriversDir(), in, displayName(uri));
+            applyDeviceSetting("gpu_driver", name);
+            showDevice(true);
+        } catch (IOException | RuntimeException error) {
+            Popups.warning(this, "Could not add that driver: " + error.getMessage(), "gpu-driver");
+        }
+    }
+
+    private String displayName(Uri uri) {
+        try (android.database.Cursor cursor = getContentResolver().query(uri,
+                new String[] {android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                return new File(cursor.getString(0)).getName();
+            }
+        } catch (RuntimeException ignored) {
+        }
+        return null;
+    }
+
+    private void removeGpuDriver() {
+        List<String> added = new ArrayList<>();
+        for (String name : GpuDrivers.list(gpuDriversDir(), builtInTurnip())) {
+            if (!"system".equals(name) && !GpuDrivers.BUILT_IN.equals(name)) added.add(name);
+        }
+        if (added.isEmpty()) {
+            Popups.info(this, "No added GPU driver to remove", null);
+            return;
+        }
+        String[] labels = new String[added.size()];
+        for (int i = 0; i < added.size(); i++) labels[i] = GpuDrivers.label(gpuDriversDir(), added.get(i));
+        new AlertDialog.Builder(this).setTitle("Remove added GPU driver")
+                .setItems(labels, (dialog, which) -> {
+                    String name = added.get(which);
+                    try {
+                        GpuDrivers.delete(gpuDriversDir(), name, settingsFile());
+                        if (name.equals(serializedSetting("gpu_driver", "system"))) {
+                            applyDeviceSetting("gpu_driver", "system");
+                        }
+                        showDevice(true);
+                    } catch (IOException error) {
+                        Popups.warning(this, "Could not remove that driver", "gpu-driver");
+                    }
+                }).show();
+    }
+
     private void startContentImport(File folder, int request) {
         if (!contentAllowed(folder)) return;
         contentPack = folder;
@@ -6716,6 +6799,11 @@ public final class Launcher extends Activity {
             }
             return;
         }
+        if (request == IMPORT_GPU_DRIVER) {
+            if (result != RESULT_OK || data == null || data.getData() == null) return;
+            finishGpuDriverImport(data.getData());
+            return;
+        }
         if (request == IMPORT_MOD || request == IMPORT_CHEATS || request == IMPORT_TEXTURES) {
             if (result != RESULT_OK || data == null || data.getData() == null) {
                 contentPack = null;
@@ -7290,6 +7378,10 @@ public final class Launcher extends Activity {
                     editConsoleName();
                 } else if ("add-console-keys".equals(actionId)) {
                     startActivityForResult(openable(), PICK_KEYS);
+                } else if ("import-gpu-driver".equals(actionId)) {
+                    startGpuDriverImport();
+                } else if ("remove-gpu-driver".equals(actionId)) {
+                    removeGpuDriver();
                 } else if ("check-app-update".equals(actionId)) {
                     update();
                 } else if ("about-github".equals(actionId)) {
@@ -7610,6 +7702,13 @@ public final class Launcher extends Activity {
         values.put("smooth_start_log", serializedSetting("smooth_start_log", "true"));
         values.put("smooth_warm", serializedSetting("smooth_warm", "true"));
         values.put("smooth_skip", serializedSetting("smooth_skip", "true"));
+        values.put("renderer", serializedSetting("renderer", "gles"));
+        values.put("gpu_driver", serializedSetting("gpu_driver", "system"));
+        values.put("gpu_drivers", gpuDriverChoices());
+        File config = new File(getFilesDir(), "config");
+        if (new File(config, "vulkan.starting").exists() || new File(config, "vulkan.crashed").exists()) {
+            values.put("renderer_note", "Vulkan crashed last time, using OpenGL ES.");
+        }
         values.put("launcher_theme", Themes.current(this));
         values.put("popups_on", Popups.enabled(this) ? "true" : "false");
         values.put("popups_place", PopupQueue.PLACES[Popups.placeIndex(this)]);
@@ -7728,6 +7827,7 @@ public final class Launcher extends Activity {
                 || "small_size".equals(id) || "small_solid".equals(id)
                 || "fast_forward".equals(id) || "save_states".equals(id)
                 || "fast_forward_shortcut".equals(id) || "local_wireless".equals(id)
+                || "renderer".equals(id) || "gpu_driver".equals(id)
                 || "room".equals(id) || "room_address".equals(id) || "room_password".equals(id)
                 || "wireless_peers".equals(id) || "name".equals(id)
                 || "player_favorite".equals(id) || "player_block".equals(id)

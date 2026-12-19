@@ -1,6 +1,6 @@
 # Bring Pocket Native 0.7.1 into Apricot without replacing the UI
 
-**Status:** Stage 4 pause extras (save states behind a default-off toggle, fast-forward shortcut, Multiplayer) on `cursor/play-pocket-native-0.7.1-84ce`, stacked on Stage 3. Download Play stays deferred.  
+**Status:** Stage 5 Vulkan is opt-in on `cursor/vulkan-pocket-native-0.7.1-84ce`, stacked on Stage 4. OpenGL ES stays the default, including on Thor. Download Play stays deferred.  
 **Branch:** `cursor/plan-pocket-native-0.7.1-84ce`  
 **Apricot now:** 0.9.0, based on Pocket Native **0.6.6** (`BuildInfo.POCKET_NATIVE_BASE`)  
 **Upstream latest:** [Pocket Native 0.7.1](https://github.com/whovian64/pocket-native/releases/tag/v0.7.1) (`v0.7.1`, commit `9753379`), published 19 Dec 2026 14:34 Europe/Rome.  

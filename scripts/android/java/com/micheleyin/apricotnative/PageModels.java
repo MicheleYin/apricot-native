@@ -503,6 +503,24 @@ final class PageModels {
         display.add(shared("smooth", "Smooth scaling", values.smooth,
                 choices("On", "true", "Off", "false"),
                 "blends pixels sharp scaling", true));
+        String renderer = or(values.settingValue("renderer"), "gles");
+        String rendererHelp = Copy.get("renderer");
+        String crash = values.settingValue("renderer_note");
+        if (!crash.isEmpty()) rendererHelp = crash;
+        display.add(setting("renderer", "Graphics API", rendererHelp, renderer,
+                choices("OpenGL ES", "gles", "Vulkan", "vulkan"),
+                "graphics api renderer vulkan opengl gles driver", true));
+        List<Choice> driverChoices = driverChoices(values.settingValue("gpu_drivers"));
+        String driver = or(values.settingValue("gpu_driver"), "system");
+        display.add(shared("gpu_driver", "GPU driver", driver, driverChoices,
+                "gpu driver vulkan turnip system custom", "vulkan".equals(renderer)));
+        display.add(new Action("import-gpu-driver", "Import GPU driver",
+                Copy.get("import-gpu-driver"),
+                "import gpu driver vulkan zip library", true));
+        display.add(new Action("remove-gpu-driver", "Remove added GPU driver",
+                Copy.get("remove-gpu-driver"),
+                "remove delete gpu driver vulkan",
+                driverChoices.size() > 1));
         String bottomHelp = !values.secondDisplayAvailable
                 ? Copy.get("bottom-screen.unavailable")
                 : (values.bottomScreen
@@ -894,6 +912,21 @@ final class PageModels {
                 "15 fps", "15", "20 fps", "20", "30 fps", "30",
                 "40 fps", "40", "45 fps", "45", "60 fps", "60",
                 "90 fps", "90", "120 fps", "120", "Unlimited", "1000");
+    }
+
+    /** Driver rows packed as name, tab, label, one driver a line. */
+    static List<Choice> driverChoices(String packed) {
+        List<Choice> choices = new ArrayList<>();
+        choices.add(new Choice("System", "system"));
+        if (packed == null || packed.isEmpty()) return Collections.unmodifiableList(choices);
+        for (String line : packed.split("\n")) {
+            int tab = line.indexOf('\t');
+            if (tab <= 0) continue;
+            String name = line.substring(0, tab);
+            if ("system".equals(name)) continue;
+            choices.add(new Choice(line.substring(tab + 1), name));
+        }
+        return Collections.unmodifiableList(choices);
     }
 
     static List<Choice> choices(String... labelValuePairs) {

@@ -61,6 +61,22 @@ const ENTRIES: &[(&str, &str)] = &[
         "Filters pixels when scaling to the panel. Off keeps sharp (sometimes uneven) pixels.",
     ),
     (
+        "renderer",
+        "OpenGL ES or Vulkan from the next start. OpenGL ES stays the default. A Vulkan crash falls back to it.",
+    ),
+    (
+        "gpu_driver",
+        "The driver Vulkan draws with. System uses the device driver. Needs a restart.",
+    ),
+    (
+        "import-gpu-driver",
+        "Add a Vulkan driver from a zip or a 64-bit ARM library. It stays in the app's drivers folder.",
+    ),
+    (
+        "remove-gpu-driver",
+        "Remove a driver you added. The system driver and a built-in Turnip stay.",
+    ),
+    (
         "interpolate_to",
         "Fills in pictures halfway between a game's, up to 30 or 60 a second.",
     ),

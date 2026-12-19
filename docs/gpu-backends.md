@@ -1,14 +1,28 @@
 # GPU rendering
 
 The app's Android and handheld renderer uses OpenGL ES 3.1 through
-`zakuro-gpu`. The Settings UI does not offer a backend selector or custom
-driver installation: Vulkan presentation and custom Vulkan ICD loading are
-not wired into the active app renderer.
+`zakuro-gpu` by default. Settings › Screen & display can switch the graphics
+API to Vulkan and pick a GPU driver. The choice applies from the next start.
+OpenGL ES stays the default on every device, including Adreno and the AYN
+Thor. Vulkan is opt-in until a Thor playtest says otherwise.
+
+If Vulkan fails to start, the game draws with OpenGL ES and says so. If a
+start with Vulkan crashes before a picture is up, the next start uses
+OpenGL ES, including when Vulkan was the player's own choice.
+
+A custom driver is a zip or a 64-bit ARM library imported from Settings. It
+is kept in the app's `drivers` folder. The system driver stays available.
+A build may also carry Turnip and libadrenotools when `TURNIP_PACK` and
+`ADRENOTOOLS` are set; without them, Vulkan uses the system driver or an
+imported one.
+
+On Linux, Vulkan is the default only for a Mali-G52 under Panfrost when the
+program carries PanVK beside it. Other Mali GPUs stay on OpenGL ES unless
+switched. A crash falls back the same way.
 
 The workspace also vendors upstream `zakuro-gpu-standard`, which contains
 Vulkan, OpenGL, and JIT implementations. It is not connected to the active
-`zakuro-core` renderer path. Its presence does not enable Vulkan selection or
-custom drivers in Apricot Native.
+`zakuro-core` renderer path.
 
 The in-game **Advanced > Renderer** option is separate. It switches PICA
 drawing between software and the active host GPU renderer; it does not select

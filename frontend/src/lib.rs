@@ -504,6 +504,28 @@ pub fn run_with_media(
     layout::set_flat(game.flat == Some(true));
     let settings_path = settings::config_dir().join("settings.toml");
     let mut settings: Settings = settings::load(&settings_path);
+    // a crash while Vulkan was starting draws with OpenGL ES from now on,
+    // including a Vulkan the player chose, so the next start can still open
+    if settings::crashed() == settings::Crashed::LastTime {
+        log::warn!("Vulkan crashed last time, OpenGL ES from now on");
+        if settings.renderer == Some(settings::Renderer::Vulkan) {
+            settings.renderer = Some(settings::Renderer::Gles);
+            settings::save(&settings_path, &settings);
+        }
+    }
+    let config_dir = settings::config_dir();
+    let (chosen, marks, crashed) = (
+        settings.clone(),
+        config_dir.clone(),
+        settings::crashed() != settings::Crashed::No,
+    );
+    zakuro_gpu::choose_vulkan(move |gpu| {
+        let vulkan = chosen.vulkan(gpu, crashed);
+        if vulkan.is_some() && std::env::var_os("ZAKURO_VULKAN").is_none() {
+            settings::starting_in(&marks);
+        }
+        vulkan
+    });
     let mut global_settings = settings.clone();
     // a game made only for Europe or Australia starts on a console of its own region
     let default_region = if game.region.is_none()
@@ -729,6 +751,8 @@ pub fn run_with_media(
     let mut building_since: Option<Instant> = None;
     // what the screen says for a moment after a hotkey, and since when
     let mut note: Option<(&str, Instant)> = None;
+    let mut vulkan_said = false;
+    let mut starting = settings::starting(&config_dir).then(zakuro_gpu::shown);
     let mut fn_alone = false;
     let mut exit_code = 0;
 
@@ -1494,6 +1518,13 @@ pub fn run_with_media(
                 let second = status_since.elapsed() >= Duration::from_secs(1);
             if second {
                 status_since = Instant::now();
+                let crashed = (settings::crashed() == settings::Crashed::LastTime
+                    && settings.renderer != Some(settings::Renderer::Vulkan))
+                    .then_some(settings::CRASHED_NOTE);
+                if let Some(said) = zakuro_gpu::vulkan_note().or(crashed).filter(|_| !vulkan_said) {
+                    note = Some((said, Instant::now() + Duration::from_secs(4)));
+                    vulkan_said = true;
+                }
             }
             let target = if settings.interpolate_to > 0 {
                 settings.interpolate_to
@@ -1565,6 +1596,10 @@ pub fn run_with_media(
             });
             system.present_panel(areas, pointer, shown_overlays, settings.smooth, timing);
             filters::lasted();
+            if starting.is_some_and(|before| zakuro_gpu::shown() > before) {
+                settings::started_in(&config_dir);
+                starting = None;
+            }
             }
         }
 
@@ -1637,6 +1672,9 @@ pub fn run_with_media(
     };
     save_settings(&settings_path, &settings, &global_settings);
     save_game_controls(&mut game, &settings, &global_settings);
+    if starting.is_some() {
+        settings::started_in(&config_dir);
+    }
     settings::save(&game_path, &game);
     system.stop_gpu();
     if let Some(before) = BEFORE_EXIT.get() {
@@ -1700,6 +1738,17 @@ fn prepare_shaders(system: &mut System, font: &Font, settings: &Settings, pad: &
         std::thread::sleep(Duration::from_millis(20));
     }
     log::info!("prepared {} shaders in {:.1} s", zakuro_gpu::preparing().0, started.elapsed().as_secs_f64());
+}
+
+/// the folder of the Vulkan driver the next game may draw with, none for
+/// the system's or OpenGL ES, and the drivers folder.
+pub fn vulkan_driver() -> (Option<PathBuf>, PathBuf) {
+    let settings: Settings = settings::load(&settings::config_dir().join("settings.toml"));
+    let crashed = settings::crashed() != settings::Crashed::No;
+    (
+        settings.vulkan("", crashed).flatten(),
+        settings::drivers_dir(),
+    )
 }
 
 fn overlays(overlay: &Option<Arc<Overlay>>, controls: &Option<Arc<Overlay>>) -> Vec<Arc<Overlay>> {

@@ -26,6 +26,8 @@ final class SettingsDefaults {
             case "small_solid": return "75%";
             case "resolution": return "1x on standard devices; 2x on strong devices";
             case "smooth": return "On";
+            case "renderer": return "OpenGL ES";
+            case "gpu_driver": return "System";
             case "bottom-screen": return "On when a second screen is available";
             case "screens": return "Bottom screen";
             case "paused-menu-screen": return "Main screen";

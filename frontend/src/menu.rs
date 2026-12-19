@@ -50,6 +50,8 @@ enum Field {
     Filter,
     Resolution,
     Smooth,
+    Renderer,
+    GpuDriver,
     Stretch,
     Interpolate,
     MenuBottomScreen,
@@ -255,6 +257,7 @@ fn useful(field: Field) -> bool {
         Field::Stretch | Field::MenuBottomScreen => zakuro_gpu::second_window() || zakuro_gpu::stacked(),
         Field::Rotation => crate::input::shared().is_none(),
         Field::Power => std::env::var_os("POCKET_NATIVE_POWER").is_some(),
+        Field::Renderer | Field::GpuDriver => zakuro_gpu::VULKAN_BUILT,
         _ => true,
     }
 }
@@ -273,6 +276,8 @@ fn sections(page: Page, profile: &Profile) -> Vec<(&'static str, Vec<Field>)> {
                     Field::Filter,
                     Field::Resolution,
                     Field::Smooth,
+                    Field::Renderer,
+                    Field::GpuDriver,
                     Field::Stretch,
                     Field::Interpolate,
                     Field::MenuBottomScreen,
@@ -358,6 +363,23 @@ fn label(field: Field, settings: &Settings, game: &GameSettings, profile: &Profi
             .into(),
         ),
         Field::Resolution => ("Resolution", if settings.resolution == 1.0 { "Native".into() } else { format!("{}x", settings.resolution) }),
+        Field::Renderer => (
+            "Graphics API",
+            if settings.renderer == Some(crate::settings::Renderer::Vulkan) {
+                "Vulkan".into()
+            } else {
+                "OpenGL ES".into()
+            },
+        ),
+        Field::GpuDriver => {
+            let chosen = settings.gpu_driver.as_deref().unwrap_or("system");
+            let label = crate::settings::drivers(&crate::settings::drivers_dir(), false)
+                .into_iter()
+                .find(|(name, _)| name == chosen)
+                .map(|(_, label)| label)
+                .unwrap_or_else(|| chosen.to_owned());
+            ("GPU driver", label)
+        }
         Field::Smooth => (
             "Smooth filtering",
             if settings.smooth { "On (softer)" } else { "Off (sharp)" }.into(),
@@ -562,6 +584,23 @@ fn change(field: Field, by: isize, settings: &mut Settings, game: &mut GameSetti
         Field::Resolution => {
             settings.resolution = step(&crate::settings::resolutions(), settings.resolution, by)
         }
+        Field::Renderer => {
+            settings.renderer = Some(if settings.renderer == Some(crate::settings::Renderer::Vulkan) {
+                crate::settings::Renderer::Gles
+            } else {
+                crate::settings::Renderer::Vulkan
+            });
+        }
+        Field::GpuDriver => {
+            let names: Vec<String> = crate::settings::drivers(&crate::settings::drivers_dir(), false)
+                .into_iter()
+                .map(|(name, _)| name)
+                .collect();
+            let current = settings.gpu_driver.clone().unwrap_or_else(|| "system".into());
+            let at = names.iter().position(|name| name == &current).unwrap_or(0) as isize;
+            let next = (at + by).rem_euclid(names.len() as isize) as usize;
+            settings.gpu_driver = Some(names[next].clone());
+        }
         Field::Smooth => settings.smooth = !settings.smooth,
         Field::Stretch => {
             let at = Stretch::ALL.iter().position(|&stretch| stretch == settings.stretched).unwrap_or(0) as isize;
@@ -692,6 +731,8 @@ fn help(field: Field, profile: &Profile) -> &str {
         Field::Filter => copy::get("filter").unwrap(),
         Field::Resolution => copy::get("resolution").unwrap(),
         Field::Smooth => copy::get("smooth").unwrap(),
+        Field::Renderer => copy::get("renderer").unwrap(),
+        Field::GpuDriver => copy::get("gpu_driver").unwrap(),
         Field::Stretch => copy::get("stretched").unwrap(),
         Field::Interpolate => copy::get("interpolate_to").unwrap(),
         Field::MenuBottomScreen => copy::get("menu_bottom_screen").unwrap(),
