@@ -734,11 +734,7 @@ pub fn controls_with_calibration(
         let mapped = MAPPED
             .iter()
             .find(|(_, mapped, _)| *mapped == button)
-            .and_then(|(name, ..)| {
-                mapping
-                    .get(*name)
-                    .or_else(|| settings.button_mapping.get(*name))
-            });
+            .and_then(|(name, ..)| mapping.get(*name));
         let key = match (mapped, settings.buttons, key) {
             (Some(&chosen), ..) => match key_code(chosen) {
                 Some(key) => key,
@@ -964,6 +960,24 @@ mod tests {
         assert_eq!(pressed(&[START]), PadState::empty());
         // B as the controls have it, from the handheld's A under Xbox
         assert_eq!(pressed(&[A]), PadState::B);
+    }
+
+    /// leftover global maps in settings.toml do not press a 3DS button.
+    #[test]
+    fn leftover_global_mapping_is_ignored() {
+        use crate::settings::{Key, Settings};
+        use zakuro_core::services::hid::PadState;
+        let mut settings = Settings::default();
+        settings.button_mapping.insert("A".into(), Key::B);
+        let mapping = std::collections::BTreeMap::new();
+        assert_eq!(
+            super::controls(&[A].into_iter().collect(), &[0; 8], &settings, &mapping).0,
+            PadState::A
+        );
+        assert_eq!(
+            super::controls(&[B].into_iter().collect(), &[0; 8], &settings, &mapping).0,
+            PadState::B
+        );
     }
 
     #[test]

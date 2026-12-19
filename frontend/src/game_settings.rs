@@ -851,7 +851,6 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
         let selected = game
             .buttons
             .get(name)
-            .or_else(|| global.button_mapping.get(name))
             .map(|key| format!("{key:?}"))
             .unwrap_or_else(|| "Default".into());
         let button_choices = std::iter::once(choice("Default", "default"))
@@ -1437,34 +1436,6 @@ fn set_global(internal: &Path, id: &str, value: &str) -> Result<(), String> {
                 Some(region)
             };
         }
-        _ if id.starts_with("button:") => {
-            let name = &id["button:".len()..];
-            if !crate::input::MAPPED
-                .iter()
-                .any(|(mapped, ..)| *mapped == name)
-            {
-                return Err("unknown 3DS button".into());
-            }
-            if value == "default" {
-                settings.button_mapping.remove(name);
-            } else {
-                let key = match value {
-                    "A" => Key::A,
-                    "B" => Key::B,
-                    "X" => Key::X,
-                    "Y" => Key::Y,
-                    "L" => Key::L,
-                    "R" => Key::R,
-                    "L2" => Key::L2,
-                    "R2" => Key::R2,
-                    "Select" => Key::Select,
-                    "Start" => Key::Start,
-                    "Off" => Key::Off,
-                    _ => return Err("unknown handheld button".into()),
-                };
-                settings.button_mapping.insert(name.to_owned(), key);
-            }
-        }
         _ if id.starts_with("profile_option:") => {
             let (title_id, name) = id["profile_option:".len()..]
                 .split_once(':')
@@ -1568,13 +1539,6 @@ pub fn global_settings_snapshot(internal: &Path) -> Result<String, String> {
         "region".into(),
         json!(settings.region.map(|value| value.to_string()).unwrap_or_else(|| "default".into())),
     );
-    let mut buttons = serde_json::Map::new();
-    for (name, ..) in crate::input::MAPPED {
-        if let Some(value) = settings.button_mapping.get(name) {
-            buttons.insert(name.to_owned(), json!(format!("{value:?}")));
-        }
-    }
-    rows.insert("buttonMapping".into(), Value::Object(buttons));
     rows.insert(
         "profileOptions".into(),
         Value::Array(global_profile_option_rows(internal, &settings)?),
@@ -1929,19 +1893,19 @@ mod tests {
     }
 
     #[test]
-    fn language_region_and_button_mapping_inherit_general_defaults() {
+    fn language_and_region_inherit_general_defaults() {
         let fixture = Fixture::new();
         let folder = fixture.folder();
         let internal = &fixture.0;
         set(&folder, internal, "global:language", "2").unwrap();
         set(&folder, internal, "global:region", "3").unwrap();
-        set(&folder, internal, "global:button:A", "B").unwrap();
+        assert!(set(&folder, internal, "global:button:A", "B").is_err());
 
         let global: Value =
             serde_json::from_str(&global_settings_snapshot(internal).unwrap()).unwrap();
         assert_eq!(global["language"], "2");
         assert_eq!(global["region"], "3");
-        assert_eq!(global["buttonMapping"]["A"], "B");
+        assert!(global.get("buttonMapping").is_none());
 
         let read_row = |id: &str| {
             let encoded = snapshot(&folder, internal).unwrap();
@@ -1962,7 +1926,7 @@ mod tests {
         assert_eq!(region["value"], "Australia");
         assert_eq!(region["followsDefault"], true);
         let button = read_row("button:A");
-        assert_eq!(button["value"], "B");
+        assert_eq!(button["value"], "Default");
         assert_eq!(button["followsDefault"], true);
 
         set(&folder, internal, "language", "1").unwrap();
@@ -1978,7 +1942,7 @@ mod tests {
         assert_eq!(read_row("language")["value"], "French");
         assert_eq!(read_row("language")["followsDefault"], true);
         assert_eq!(read_row("region")["value"], "Australia");
-        assert_eq!(read_row("button:A")["value"], "B");
+        assert_eq!(read_row("button:A")["value"], "Default");
         assert_eq!(read_row("button:A")["followsDefault"], true);
 
         fixture.drop_fixture();

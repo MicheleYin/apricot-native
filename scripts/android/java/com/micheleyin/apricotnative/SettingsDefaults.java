@@ -7,7 +7,7 @@ final class SettingsDefaults {
     static String forItem(PageModels.Item item) {
         String id = item.id;
         if (id.startsWith("advanced:")) return advanced(id.substring("advanced:".length()));
-        if (id.startsWith("button:")) return "General controller mapping";
+        if (id.startsWith("button:")) return "A/B layout";
         if (id.startsWith("option:")) return "General profile default";
         if (id.startsWith("profile_option:")) return "Title profile default";
         switch (id) {

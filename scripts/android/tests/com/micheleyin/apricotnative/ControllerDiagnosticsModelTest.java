@@ -58,6 +58,22 @@ public final class ControllerDiagnosticsModelTest {
         equal("joycon", ControllerDiagnosticsModel.controllerArtKind("Joy-Con (L)", 0));
         equal("thor", ControllerDiagnosticsModel.controllerArtKind("AYN Thor", 0));
         equal("generic", ControllerDiagnosticsModel.controllerArtKind(null, 0));
+        equal("thor", ControllerDiagnosticsModel.controllerArtKind(
+                "Odin Controller", ControllerDiagnosticsModel.AYN, true, true));
+        equal("generic", ControllerDiagnosticsModel.controllerArtKind(
+                "Odin Controller", ControllerDiagnosticsModel.AYN, true, false));
+        equal("xbox", ControllerDiagnosticsModel.controllerArtKind(
+                "Xbox Wireless Controller", ControllerDiagnosticsModel.AYN, true, true));
+        equal("thor", ControllerDiagnosticsModel.controllerArtKind(
+                "gpio-keys", 0, false, true));
+        equal("generic", ControllerDiagnosticsModel.controllerArtKind(
+                "gpio-keys", 0, false, false));
+        check(ControllerDiagnosticsModel.handheldPad(
+                "Odin Controller", ControllerDiagnosticsModel.AYN, true),
+                "Thor Odin Controller is the handheld pad");
+        check(!ControllerDiagnosticsModel.handheldPad(
+                "Xbox Wireless Controller", ControllerDiagnosticsModel.AYN, true),
+                "AYN-mapped Xbox pad is not the handheld");
         equal("east", ControllerDiagnosticsModel.controllerArtPart("A", "joycon"));
         equal("south", ControllerDiagnosticsModel.controllerArtPart("A", "xbox"));
         equal("dright", ControllerDiagnosticsModel.controllerArtPart("Right", "generic"));

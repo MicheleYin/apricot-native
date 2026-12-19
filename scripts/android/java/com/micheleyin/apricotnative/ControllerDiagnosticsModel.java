@@ -10,13 +10,9 @@ final class ControllerDiagnosticsModel {
     static final int SOURCE_GAMEPAD = 0x00000401;
     static final int SOURCE_JOYSTICK = 0x01000010;
     static final float AXIS_THRESHOLD = 0.5f;
+    /** AYN vendor ID. The Thor's own "Odin Controller" uses this and reports as external. */
+    static final int AYN = 0x2020;
 
-    static final String[] MAPPED_BUTTONS = {
-            "A", "B", "X", "Y", "L", "R", "ZL", "ZR", "Start", "Select"
-    };
-    static final String[] MAPPING_VALUES = {
-            "default", "A", "B", "X", "Y", "L", "R", "L2", "R2", "Select", "Start", "Off"
-    };
     static final List<String> CHECK_INPUTS = Collections.unmodifiableList(Arrays.asList(
             "A", "B", "X", "Y", "L", "R", "ZL", "ZR", "Start", "Select",
             "Up", "Down", "Left", "Right", "Left stick", "Right stick"));
@@ -64,7 +60,30 @@ final class ControllerDiagnosticsModel {
         return Math.max(clampAxis(primary), clampAxis(alternate)) > AXIS_THRESHOLD;
     }
 
+    /**
+     * AYN's own controls. On the Thor that pad is named "Odin Controller", vendor
+     * 0x2020, and Android marks it external. AYN's mapping service re-sends other
+     * pads with the same vendor ID and the original name, so the name is required.
+     */
+    static boolean aynOwn(String deviceName) {
+        return deviceName != null
+                && deviceName.trim().toLowerCase(Locale.ROOT).startsWith("odin");
+    }
+
+    /** Handheld controls: a built-in pad, or the Thor's Odin Controller. */
+    static boolean handheldPad(String deviceName, int vendorId, boolean external) {
+        return !external || (vendorId == AYN && aynOwn(deviceName));
+    }
+
     static String controllerArtKind(String deviceName, int vendorId) {
+        return controllerArtKind(deviceName, vendorId, true, false);
+    }
+
+    static String controllerArtKind(String deviceName, int vendorId, boolean external,
+            boolean thorDevice) {
+        if (handheldPad(deviceName, vendorId, external)) {
+            return thorDevice ? "thor" : "generic";
+        }
         String name = deviceName == null ? "" : deviceName.toLowerCase(Locale.ROOT);
         if (name.contains("joy-con") || name.contains("joycon")) return "joycon";
         if (name.contains("playstation") || name.contains("dualshock")

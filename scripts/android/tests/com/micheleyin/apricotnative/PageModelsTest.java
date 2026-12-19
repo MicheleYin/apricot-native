@@ -141,7 +141,7 @@ public final class PageModelsTest {
                                 item(sections, "controls", "touch-controls").title),
                 "Touch controls open a dedicated subpage");
         check(!itemIds(sections, "controls").contains("button:A"),
-                "3DS button maps appear only in the Controllers mapping page");
+                "3DS button maps stay on per-game Controls, not general Settings");
         setting(sections, "controls", "camera_enabled", "true", "true", "false");
         setting(sections, "controls", "microphone_enabled", "false", "true", "false");
         setting(sections, "controls", "motion_enabled", "true", "true", "false");

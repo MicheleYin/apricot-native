@@ -7120,11 +7120,6 @@ public final class Launcher extends Activity {
         values.put("gyro_sensitivity", serializedSetting("gyro_sensitivity", "100"));
         values.put("language", serializedSetting("language", "\"default\""));
         values.put("region", serializedSetting("region", "\"default\""));
-        for (String name : new String[] {
-                "A", "B", "X", "Y", "L", "R", "ZL", "ZR", "Start", "Select"
-        }) {
-            values.put("button:" + name, "default");
-        }
         values.put("name", serializedSetting("name", "\"\""));
         values.put("haptics", Haptics.hapticsOff(this) ? "false" : "true");
         values.put("motion", Motion.motionReduced(this) ? "false" : "true");
@@ -7160,14 +7155,6 @@ public final class Launcher extends Activity {
             for (String key : PageModels.ADVANCED_SETTING_KEYS) {
                 String id = "advanced:" + key;
                 if (json.has(id)) values.put(id, json.optString(id, ""));
-            }
-            JSONObject buttonMapping = json.optJSONObject("buttonMapping");
-            for (String name : new String[] {
-                    "A", "B", "X", "Y", "L", "R", "ZL", "ZR", "Start", "Select"
-            }) {
-                values.put("button:" + name,
-                        buttonMapping == null ? "default"
-                                : buttonMapping.optString(name, "default"));
             }
             JSONArray options = json.optJSONArray("profileOptions");
             if (options != null) {
@@ -7234,8 +7221,7 @@ public final class Launcher extends Activity {
 
     private void applyDeviceSetting(String id, String value) {
         if ("language".equals(id) || "region".equals(id)
-                || (id != null && (id.startsWith("button:")
-                        || id.startsWith("profile_option:")))) {
+                || (id != null && id.startsWith("profile_option:"))) {
             try {
                 Builder.ensureNative();
                 if (!GameSettingsBridge.set(getFilesDir().getAbsolutePath(),

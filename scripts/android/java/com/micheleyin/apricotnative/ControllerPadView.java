@@ -77,13 +77,12 @@ final class ControllerPadView extends View {
     }
 
     void setDevice(InputDevice device) {
-        String name = device == null ? "" : device.getName().toLowerCase(Locale.ROOT);
+        String name = device == null ? "" : device.getName();
         int vendor = device == null ? 0 : device.getVendorId();
-        kind = ControllerDiagnosticsModel.controllerArtKind(name, vendor);
-        if (kind.equals("generic") && device != null && !device.isExternal()
-                && Build.MODEL.toLowerCase(Locale.ROOT).contains("thor")) {
-            kind = "thor";
-        }
+        boolean external = device == null || device.isExternal();
+        boolean thor = Build.MODEL != null
+                && Build.MODEL.toLowerCase(Locale.ROOT).contains("thor");
+        kind = ControllerDiagnosticsModel.controllerArtKind(name, vendor, external, thor);
         labelSet = ControllerDiagnosticsModel.controllerArtLabels(kind);
         selectArt();
         Arrays.fill(live.on, false);

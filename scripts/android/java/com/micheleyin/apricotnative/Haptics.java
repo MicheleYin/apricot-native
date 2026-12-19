@@ -152,10 +152,14 @@ final class Haptics {
         if (setup.rumble == 0) return true;
 
         try {
-            Vibrator actuator = device.getVibrator();
+            VibratorManager manager = device.getVibratorManager();
+            Vibrator actuator = manager != null && manager.getVibratorIds().length > 0
+                    ? manager.getDefaultVibrator() : null;
             if (actuator == null || !actuator.hasVibrator()) return false;
             long duration = word == Word.EDGE ? 32 : 20;
-            int amplitude = Math.min(255, setup.rumble * 70);
+            int amplitude = actuator.hasAmplitudeControl()
+                    ? Math.min(255, setup.rumble * 70)
+                    : VibrationEffect.DEFAULT_AMPLITUDE;
             actuator.vibrate(VibrationEffect.createOneShot(duration, amplitude));
             return true;
         } catch (RuntimeException error) {
