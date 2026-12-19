@@ -15,6 +15,12 @@ patterns — is inspired by
 [Peanuts Native](https://github.com/MicheleYin/peanuts-native). Apricot's
 Orchard Mist chrome adapts that feel for 3DS packs and originals.
 
+The six controller illustrations in
+[`scripts/android/assets/controller-art.txt`](scripts/android/assets/controller-art.txt)
+and their geometry parser are from Peanuts Native under its MIT license.
+The drawings and live renderer are by **davdxpx**; their copyright notices
+are preserved in [LICENSE](LICENSE).
+
 ## Engine versions (this tree)
 
 Apricot Native uses its **own fork version line** in root `Cargo.toml`
@@ -23,7 +29,7 @@ Android About screen and `BuildInfo.java` show:
 
 | What | Version in this tree | Notes |
 |---|---|---|
-| **Apricot Native** (app) | **0.8.19** (Cargo.toml) | This fork’s version — not Pocket Native’s |
+| **Apricot Native** (app) | **0.9.0** (Cargo.toml) | This fork’s version — not Pocket Native’s |
 | Based on Pocket Native | **0.6.6** (`BuildInfo.POCKET_NATIVE_BASE`) | Upstream release this tree diverged from |
 | **Zakuro host** (`engine/` crates `zakuro-*`) | same as Apricot Cargo.toml | [fearkov/zakuro](https://github.com/fearkov/zakuro) |
 | **Zakuro GPU (standard)** (`engine/gpu-standard`) | fearkov/zakuro **v0.2.33** | Desktop Vulkan / OpenGL / JIT; Android stays on `zakuro-gpu` + GLES |

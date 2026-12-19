@@ -14,6 +14,17 @@ public final class HomeViewsTest {
         check(!HomeViews.locksShelfScroll(HomeViews.ROW, true)
                         && !HomeViews.locksShelfScroll(HomeViews.GRID, false),
                 "docked shelves and grids can scroll");
+        check(HomeViews.locksShelfScrollAfterFitFailure(
+                        HomeViews.CAROUSEL, false, 844, 390),
+                "wide carousel stays vertically locked when its shelf cannot fit");
+        check(!HomeViews.locksShelfScrollAfterFitFailure(
+                        HomeViews.CAROUSEL, false, 390, 844),
+                "upright carousel can use vertical scrolling after a fit failure");
+        check(!HomeViews.locksShelfScrollAfterFitFailure(
+                        HomeViews.ROW, false, 844, 390)
+                        && !HomeViews.locksShelfScrollAfterFitFailure(
+                        HomeViews.CAROUSEL, true, 844, 390),
+                "fit-failure scrolling remains available outside wide unfolded carousel mode");
         check(HomeViews.controllerKeyBar(HomeViews.ROW)
                         && HomeViews.controllerKeyBar(HomeViews.CAROUSEL),
                 "controller hints show in row and carousel");

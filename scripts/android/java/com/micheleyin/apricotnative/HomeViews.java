@@ -54,6 +54,12 @@ final class HomeViews {
         return shelf(view) && !docked;
     }
 
+    static boolean locksShelfScrollAfterFitFailure(int view, boolean docked,
+            int widthDp, int heightDp) {
+        return widthDp >= heightDp && clamp(view) == CAROUSEL
+                && locksShelfScroll(view, docked);
+    }
+
     static boolean controllerKeyBar(int view) {
         return shelf(view);
     }

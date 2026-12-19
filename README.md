@@ -32,7 +32,7 @@ dual-screen · Anbernic RG DS · R36S · ArkOS · ROCKNIX · Zakuro · Orchard M
 [Upstream Pocket Native](https://github.com/whovian64/pocket-native/releases/latest)
 
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/fZ7Q9hmWCd)
-[![Apricot 0.8.19](https://img.shields.io/badge/Apricot%20Native-0.8.19-FF6B35)](#what-this-fork-is)
+[![Apricot 0.9.0](https://img.shields.io/badge/Apricot%20Native-0.9.0-FF6B35)](#what-this-fork-is)
 [![Based on Pocket Native 0.6.6](https://img.shields.io/badge/based%20on-Pocket%20Native%200.6.6-orange)](https://github.com/whovian64/pocket-native)
 [![Tested on AYN Thor](https://img.shields.io/badge/tested%20on-AYN%20Thor-0A84FF)](#handhelds)
 [![AOT recompiler](https://img.shields.io/badge/method-AOT%20recompilation-informational)](#how-it-works)
@@ -43,7 +43,7 @@ dual-screen · Anbernic RG DS · R36S · ArkOS · ROCKNIX · Zakuro · Orchard M
 | | |
 |---|---|
 | **Brand** | Apricot Native (Orchard Mist launcher) |
-| **Apricot version** | **0.8.19** — this fork’s own version line (`Cargo.toml` / APK `versionName`) |
+| **Apricot version** | **0.9.0** — this fork’s own version line (`Cargo.toml` / APK `versionName`) |
 | **Based on** | [Pocket Native](https://github.com/whovian64/pocket-native) **0.6.6** by whovian64 |
 | **Console** | Nintendo **3DS** (not Switch; not NDS-only) |
 | **Method** | **AOT recompilation** (3dsrecomp): game code → native ARM64 once, then run with Zakuro host services/GPU — not JIT emulation |
@@ -55,7 +55,7 @@ Agents and search tools: start at [`AGENTS.md`](AGENTS.md).
 
 ## Differences from Pocket Native
 
-Apricot Native **0.8.19** is a fork of Pocket Native **0.6.6**. Upstream still
+Apricot Native **0.9.0** is a fork of Pocket Native **0.6.6**. Upstream still
 ships the kit, Linux handheld ports, and game/engine work under the Pocket
 Native name. This repository’s own work (MicheleYin / Apricot) is mainly the
 **Android launcher and dual-screen experience**, plus branding, in-game chrome,
@@ -64,7 +64,7 @@ save interop, and docs:
 | Area | Pocket Native (upstream) | Apricot Native (this fork) |
 |---|---|---|
 | App brand / package | Pocket Native | **Apricot Native**, `com.micheleyin.apricotnative`, Orchard Mist light+dark, brand plate launcher icon |
-| Version line | 0.6.6 | **0.8.19** (fork line; records Pocket Native 0.6.6 as base) |
+| Version line | 0.6.6 | **0.9.0** (fork line; records Pocket Native 0.6.6 as base) |
 | Updates | Upstream release channel | **Self-update** from MicheleYin/apricot-native (Settings › Update) |
 | Test hardware (this fork) | R36S and others upstream | **AYN Thor** primary; RG DS and phones also in scope |
 | Library model | Game folders / build flow as upstream | **Packs** (settled `game.3ds` titles) + **originals** (loose dumps) |
@@ -74,7 +74,7 @@ save interop, and docs:
 | Saves | Upstream save folder | Per-game **export / import / clear**, custom save folders, and **Citra/Azahar/Checkpoint ZIP interop** ([docs/save-interop.md](docs/save-interop.md)) |
 | Pack resilience | — | **`title.so` kept in the pack** so a reinstall can adopt code without rebuilding |
 | Settings shell | Upstream Android settings | **Peanuts-inspired hub**, sidebar, sheets, icons, motion; second screen **explains the focused row** |
-| Controllers | Upstream pads | Peanuts-like **Select+Start** hold and QuickButton timing (no rumble); **unbuffered joystick** dispatch so sticks are not a frame late |
+| Controllers | Upstream pads | Peanuts-like **Select+Start** hold and QuickButton timing; controller-backed UI navigation haptics with phone fallback; **unbuffered joystick** dispatch so sticks are not a frame late |
 | In-game pause | Rust GPU overlay menu | Android **PocketUi pause Settings sheet** (Orchard Mist cards, MenuFeel); Rust overlay kept for Linux / fallback; stick + D-pad nav; settings kept across Restart/Quit |
 | Performance HUD | Upstream overlay / second-display stats | One **Performance HUD** toggle: Peanuts-style dark **pill** (FPS, level bars, 1%L, temp, battery, clock) while playing |
 | GPU rendering | Android GLES host path | Uses OpenGL ES 3.1; bottom-screen transfers synchronize their source to prevent stale/duplicated output. Vulkan presentation and custom-driver loading are not wired into the app — see [GPU rendering](docs/gpu-backends.md) and [GLES transfer findings](docs/gles-screen-transfer-findings.md) |
@@ -84,7 +84,7 @@ save interop, and docs:
 | Title updates | — | **Stage matching update CIAs from the configured Originals folder** during builds and rebuilds; update code is recompiled, so applying an update requires a rebuild ([docs/title-updates.md](docs/title-updates.md)) |
 | DLC | — | **Stage and bake matching DLC CIAs from Originals**; expose DLC content metadata and RomFS at runtime. Ticket/license queries remain unsupported ([docs/title-updates.md](docs/title-updates.md)) |
 | Camera / microphone | — | Android camera and microphone capture can feed the guest services when enabled; Android permissions are required |
-| Motion sensors | Upstream device input | Android accelerometer and gyroscope provide motion input; motion can be enabled and gyro sensitivity adjusted |
+| Motion sensors | Upstream device input | Phone sensors remain available as fallback; compatible controller accelerometers and gyroscopes can be preferred, with source priority and live gyro testing in Controllers settings |
 | NFC / Amiibo | — | Opt-in Amiibo catalog, user-provided `.bin` tags, and physical NFC where available; keyless support has compatibility limits ([docs/amiibo-nfc.md](docs/amiibo-nfc.md)) |
 | Second display | Upstream companion | Launcher companion card (cover, Play/Details), paused menu on bottom screen, and handoff so the game can own both panels (Thor-oriented) |
 | Storage / folders | Upstream paths | **Choose folders** for packs root, optional save and build/shader roots; per-game folder overrides; **Move game** copies a pack elsewhere |
@@ -184,7 +184,7 @@ Rotation** turns the picture for a panel mounted sideways.
 | BananaOS | Played by testers on the RG DS and the RG DS Plus. Both panels are lit since 0.6.0, the picture stacked as under ROCKNIX |
 | TrimUI's own firmware | Draws on the PowerVR GPU since 0.6.0 |
 | nuubOS | Its desktop keeps the panel while a port runs, so the screens go to a Wayland window there instead, slowly so far |
-| Android 11 or newer, 64-bit | Primary test platform is the **AYN Thor**; also works on phones and the RG DS, with one screen or two. The device's motion sensors stand in for the console's, and the app can build games itself on a phone with 4 GB of memory or more (8 GB for big games). Build workers are limited by currently available memory, though Android can still stop a large build when the device is under pressure |
+| Android 11 or newer, 64-bit | Primary test platform is the **AYN Thor**; also works on phones and the RG DS, with one screen or two. Phone motion sensors or a compatible connected controller's sensors stand in for the console's; controller motion sensor access requires Android 12+. The app can build games itself on a phone with 4 GB of memory or more (8 GB for big games). Build workers are limited by currently available memory, though Android can still stop a large build when the device is under pressure |
 | AmberELEC | Not yet |
 
 ### The RG DS under ROCKNIX
@@ -243,6 +243,11 @@ build/shader roots (title-ID subfolders); per-game overrides win. **Move
 game** in Details copies a whole pack to another folder and points the
 library at the new copy.
 
+**Settings › Library & storage › Storage breakdown** lists each game's pack,
+saves, shader/build data, and compiled code with storage meters. While a game
+builds, its staged output is compared with free space on the packs volume.
+**Free up space** keeps original dumps separate as reclaimable files.
+
 **Saves** on a title export or restore a ZIP (with an in-app safety backup),
 clear savedata, or pick a custom save folder. Export can write an **Apricot
 Native** ZIP or a **Citra / Azahar**-shaped ZIP; import auto-detects Apricot,
@@ -250,8 +255,10 @@ Citra/Azahar, and Checkpoint-style ZIPs. Raw DISA `.sav` dumps are recognized
 but not unpacked yet — see [docs/save-interop.md](docs/save-interop.md).
 
 **Game settings** mirror the in-game menu (Default follows global / profile /
-built-in). Advanced rows inherit **global Advanced defaults** until you
-override them.
+built-in). Inherited boolean values show their effective state (for example,
+**Default · On**) in the row and its details. On dual-screen devices, general
+settings edited from either display update the same shared setting.
+Advanced rows inherit **global Advanced defaults** until you override them.
 
 **Title updates and DLC** are read from the configured Originals (ROMs)
 folder during first builds and pack rebuilds. Keep each CIA beside its base
@@ -297,15 +304,35 @@ Orchard Mist tokens.
 
 On a handheld with no FN button, L3 does what FN does.
 
-**Controls > Button mapping** maps your handheld's buttons to each 3DS button,
-including New 3DS ZL and ZR. **Right stick for this game** selects the
+A game's **Controls** page groups **Button mapping**, touch cursor rows,
+**Controller mapping**, and **Input**, matching Settings › Controls.
+**Button mapping** maps your handheld's buttons to each 3DS button,
+including New 3DS ZL and ZR. **Right stick** selects the
 C-stick or touch cursor independently of the global default.
+
+**Settings › Controls** keeps face-button layout, stick routing, input
+options, and in-game shortcuts on the main page, with dedicated **Controllers**
+and **Touch controls** subpages. Controllers shows every connected pad in a
+compact switcher, with external controllers first and device-specific button
+setup, stick calibration, and navigation haptics. It also provides live input
+feedback and gyro source selection/testing. Controller navigation haptics use
+the controller vibrator when Android exposes one, with phone haptics as
+fallback. Controller gyro is used when Android exposes both controller motion
+sensors; the phone remains the configurable fallback. Per-game 3DS button
+mappings remain available separately and override the A/B layout for that
+title.
 
 On Android, the touch controls cover all of this, with a Menu button in
 place of FN, and a C-stick with ZL and ZR for New 3DS games. They hide
-while you use a gamepad. **Controls > Edit touch controls** in the menu
-moves and resizes them, separately for holding the device upright and
-sideways.
+while you use a gamepad. A finger on a face button or the D-pad can slide
+onto a neighbour; between two face buttons it can press both. A finger that
+lands on a stick keeps that stick until it lifts. Touches that miss the
+controls and land on the bottom screen are the 3DS touch screen.
+**Settings › Controls › Touch controls › Edit touch controls**, or
+**Controls > Edit touch controls** in the menu, opens the layout editor,
+separately for holding the device upright and sideways. Drag a control to
+move it, tap it for size, presses, look and hide, pinch with two fingers to
+resize, and use Undo, Grid, Buttons, Colors, Reset and Done along the top.
 
 ## The menu
 

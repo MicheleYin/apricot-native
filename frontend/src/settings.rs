@@ -253,7 +253,8 @@ pub struct Settings {
     /// per-title profile-option defaults, keyed by title ID and option name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub profile_options: BTreeMap<String, bool>,
-    /// default handheld key for each remappable 3DS button.
+    /// leftover global 3DS maps from earlier builds; ignored at runtime.
+    /// Per-game `buttons` and per-controller profiles are the live layers.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub button_mapping: BTreeMap<String, Key>,
     /// tilting with L2 and the right stick the other way, left and right

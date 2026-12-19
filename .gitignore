@@ -16,3 +16,8 @@ aes_keys.txt
 .update/
 /bin/
 /toolchain/
+apple/
+apple/*
+
+#Ignore vscode AI rules
+.github/instructions/codacy.instructions.md

@@ -195,10 +195,22 @@ final class LauncherSecondDisplay {
 
     private final WeakReference<Activity> activityReference;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    /** OEM dual-screen devices can spam onDisplayChanged; coalesce before rebuild. */
+    private static final long DISPLAY_CHANGE_DEBOUNCE_MS = 400;
+    private final Runnable reconcileSoon = this::reconcile;
     private final DisplayManager.DisplayListener displayListener = new DisplayManager.DisplayListener() {
-        @Override public void onDisplayAdded(int displayId) { reconcile(); }
-        @Override public void onDisplayRemoved(int displayId) { reconcile(); }
-        @Override public void onDisplayChanged(int displayId) { reconcile(); }
+        @Override public void onDisplayAdded(int displayId) {
+            mainHandler.removeCallbacks(reconcileSoon);
+            reconcile();
+        }
+        @Override public void onDisplayRemoved(int displayId) {
+            mainHandler.removeCallbacks(reconcileSoon);
+            reconcile();
+        }
+        @Override public void onDisplayChanged(int displayId) {
+            mainHandler.removeCallbacks(reconcileSoon);
+            mainHandler.postDelayed(reconcileSoon, DISPLAY_CHANGE_DEBOUNCE_MS);
+        }
     };
 
     private Actions actions;
@@ -274,6 +286,7 @@ final class LauncherSecondDisplay {
 
     void pause() {
         resumed = false;
+        mainHandler.removeCallbacks(reconcileSoon);
         DisplayManager manager = displayManager;
         displayManager = null;
         if (manager != null) {
@@ -583,8 +596,11 @@ final class LauncherSecondDisplay {
             }
             DisplayMetrics metrics = new DisplayMetrics();
             display.getRealMetrics(metrics);
-            return metrics.widthPixels == madeW && metrics.heightPixels == madeH
-                    && metrics.densityDpi == madeDpi;
+            // Exact equality was recreating the Presentation on Thor metric jitter
+            // (themed wallpaper + onDisplayChanged), which fed Launcher config churn.
+            return Math.abs(metrics.widthPixels - madeW) <= 2
+                    && Math.abs(metrics.heightPixels - madeH) <= 2
+                    && Math.abs(metrics.densityDpi - madeDpi) <= 1;
         }
 
         void bind(State state) {

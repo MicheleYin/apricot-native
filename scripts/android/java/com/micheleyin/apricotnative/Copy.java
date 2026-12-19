@@ -49,10 +49,10 @@ final class Copy {
   "amiibo_enabled": "Allow this game to use Amiibo from the compatible offline catalog, simulated .bin files, or physical NFC. Choose Default to follow global Settings; changing this takes effect after restarting the game.",
   "motion_enabled": "Allow this game to use the device accelerometer and gyroscope. Motion input can be changed while playing.",
   "gyro_sensitivity": "Scale this game's gyroscope rotation input. Choose Default to follow the global Controls setting.",
-  "touch_controls": "On-screen pad with C-stick, ZL and ZR. Auto hides while a gamepad is used. Edit from pause.",
+  "touch_controls": "On-screen pad with C-stick, ZL and ZR. Auto hides while a gamepad is used. Edit layout from Settings or pause.",
   "panel-pad": "How a gamepad opens pause: Back/Home, hold Select+Start, both, or neither.",
   "quick-menu-button": "Extra pad button that opens pause (handy on AYN Thor when Home/Back is awkward).",
-  "edit_controls": "Move and size the touch controls for how the screen is held now. Done or FN to finish.",
+  "edit_controls": "Move, size, hide and map the touch controls for how the screen is held now. Done or FN to finish.",
   "language": "Console language the game is told. Games without it pick their own.",
   "region": "Console region the game is told. Another region's dump may want its own.",
   "name": "Console owner name every game is told, and their Mii's. A save keeps the name it was made with.",
@@ -150,7 +150,7 @@ final class Copy {
   "advanced.reset.on": "Clear the global advanced block so every game without its own override uses built-in (and title-profile) defaults again.",
   "advanced.reset.off": "No global advanced override is set. Built-in defaults already apply unless a game overrides them.",
   "pause.resume": "Back to the game",
-  "pause.edit_controls": "Move and size the on-screen pad",
+  "pause.edit_controls": "Move, size, hide and map the on-screen pad",
   "pause.advanced": "Speed hacks and graphics that need a restart",
   "pause.restart": "Reload this game; unsaved progress is lost",
   "pause.quit": "Leave the game; unsaved progress is lost",
@@ -227,10 +227,10 @@ final class Copy {
         map.put("amiibo_enabled", "Allow this game to use Amiibo from the compatible offline catalog, simulated .bin files, or physical NFC. Choose Default to follow global Settings; changing this takes effect after restarting the game.");
         map.put("motion_enabled", "Allow this game to use the device accelerometer and gyroscope. Motion input can be changed while playing.");
         map.put("gyro_sensitivity", "Scale this game's gyroscope rotation input. Choose Default to follow the global Controls setting.");
-        map.put("touch_controls", "On-screen pad with C-stick, ZL and ZR. Auto hides while a gamepad is used. Edit from pause.");
+        map.put("touch_controls", "On-screen pad with C-stick, ZL and ZR. Auto hides while a gamepad is used. Edit layout from Settings or pause.");
         map.put("panel-pad", "How a gamepad opens pause: Back/Home, hold Select+Start, both, or neither.");
         map.put("quick-menu-button", "Extra pad button that opens pause (handy on AYN Thor when Home/Back is awkward).");
-        map.put("edit_controls", "Move and size the touch controls for how the screen is held now. Done or FN to finish.");
+        map.put("edit_controls", "Move, size, hide and map the touch controls for how the screen is held now. Done or FN to finish.");
         map.put("language", "Console language the game is told. Games without it pick their own.");
         map.put("region", "Console region the game is told. Another region's dump may want its own.");
         map.put("name", "Console owner name every game is told, and their Mii's. A save keeps the name it was made with.");
@@ -328,7 +328,7 @@ final class Copy {
         map.put("advanced.reset.on", "Clear the global advanced block so every game without its own override uses built-in (and title-profile) defaults again.");
         map.put("advanced.reset.off", "No global advanced override is set. Built-in defaults already apply unless a game overrides them.");
         map.put("pause.resume", "Back to the game");
-        map.put("pause.edit_controls", "Move and size the on-screen pad");
+        map.put("pause.edit_controls", "Move, size, hide and map the on-screen pad");
         map.put("pause.advanced", "Speed hacks and graphics that need a restart");
         map.put("pause.restart", "Reload this game; unsaved progress is lost");
         map.put("pause.quit", "Leave the game; unsaved progress is lost");

@@ -417,7 +417,7 @@ fn label(field: Field, settings: &Settings, game: &GameSettings, profile: &Profi
             }
             .into(),
         ),
-        Field::EditControls => ("Edit touch controls", "→".into()),
+        Field::EditControls => ("Edit / map touch controls", "→".into()),
         Field::Resume => ("Resume", String::new()),
         Field::Advanced => ("Advanced settings", "→".into()),
         Field::Reset => ("Reset", String::new()),
@@ -872,15 +872,20 @@ impl Menu {
 
     /// Keys and left-stick axes this frame. D-pad and stick share the same
     /// move / change / hold-repeat path (stick via Peanuts-style hysteresis).
-    pub fn input(
+    pub fn input_with_calibration(
         &mut self,
         keys: &HashSet<u16>,
         axes: &[i32; 8],
         settings: &mut Settings,
         game: &mut GameSettings,
         profile: &Profile,
+        calibrated: bool,
     ) -> Action {
-        self.stick_held = stick_direction(input::stick(axes[0]), input::stick(axes[1]), self.stick_held);
+        self.stick_held = stick_direction(
+            input::stick_with_calibration(axes[0], calibrated),
+            input::stick_with_calibration(axes[1], calibrated),
+            self.stick_held,
+        );
         let mut keys = keys.clone();
         if let Some(key) = stick_key(self.stick_held) {
             keys.insert(key);
@@ -1416,13 +1421,26 @@ mod tests {
         let mut axes = [0; 8];
         // Push stick down past ON (y positive = down).
         axes[1] = (0.75 * input::STICK) as i32;
-        assert!(matches!(menu.input(&empty, &axes, &mut settings, &mut game, &profile), Action::Redraw));
+        assert!(matches!(
+            menu.input_with_calibration(&empty, &axes, &mut settings, &mut game, &profile, false),
+            Action::Redraw
+        ));
         assert_eq!(menu.cursor, 1);
         // Neutralize stick so next press is fresh; then push right to change Aspect.
         axes[1] = 0;
-        let _ = menu.input(&empty, &axes, &mut settings, &mut game, &profile);
+        let _ = menu.input_with_calibration(
+            &empty,
+            &axes,
+            &mut settings,
+            &mut game,
+            &profile,
+            false,
+        );
         axes[0] = (0.75 * input::STICK) as i32;
-        assert!(matches!(menu.input(&empty, &axes, &mut settings, &mut game, &profile), Action::Changed));
+        assert!(matches!(
+            menu.input_with_calibration(&empty, &axes, &mut settings, &mut game, &profile, false),
+            Action::Changed
+        ));
         assert_eq!(settings.aspect, Aspect::Integer);
     }
 }

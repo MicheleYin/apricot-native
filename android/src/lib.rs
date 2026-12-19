@@ -21,12 +21,12 @@
 
 mod builder;
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicPtr, AtomicU8, Ordering};
-use std::sync::{Mutex, OnceLock};
-use std::time::Duration;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use android_activity::input::{Axis, InputEvent, KeyAction, Keycode, MotionAction};
 use android_activity::{AndroidApp, InputStatus, MainEvent, PollEvent};
@@ -43,6 +43,45 @@ const OPEN_MINUS_PLUS: i32 = 2;
 const OPEN_OFF: i32 = 3;
 static PANEL_PAD: AtomicI32 = AtomicI32::new(OPEN_BOTH);
 static QUICK_KEY: AtomicI32 = AtomicI32::new(0);
+
+#[derive(Clone)]
+struct ControllerSetup {
+    left_deadzone: f32,
+    right_deadzone: f32,
+    left_range: f32,
+    right_range: f32,
+    button_map: HashMap<i32, u16>,
+    mapped_targets: HashSet<u16>,
+}
+
+impl Default for ControllerSetup {
+    fn default() -> Self {
+        Self {
+            left_deadzone: 0.1,
+            right_deadzone: 0.1,
+            left_range: 1.0,
+            right_range: 1.0,
+            button_map: HashMap::new(),
+            mapped_targets: HashSet::new(),
+        }
+    }
+}
+
+static CONTROLLER_SETUPS: OnceLock<Mutex<HashMap<i32, ControllerSetup>>> = OnceLock::new();
+
+fn controller_setups() -> &'static Mutex<HashMap<i32, ControllerSetup>> {
+    CONTROLLER_SETUPS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn controller_setup(device_id: i32) -> ControllerSetup {
+    match controller_setups().lock() {
+        Ok(setups) => setups.get(&device_id).cloned().unwrap_or_default(),
+        Err(error) => {
+            log::error!("Android controller profiles are unavailable: {error}");
+            ControllerSetup::default()
+        }
+    }
+}
 
 #[no_mangle]
 pub extern "system" fn Java_com_micheleyin_apricotnative_Game_nativePadConnected(
@@ -63,6 +102,152 @@ pub extern "system" fn Java_com_micheleyin_apricotnative_Game_nativeControllerCo
     let how = if (0..=3).contains(&panel_pad) { panel_pad } else { OPEN_BOTH };
     PANEL_PAD.store(how, Ordering::Relaxed);
     QUICK_KEY.store(quick_key.max(0), Ordering::Relaxed);
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_micheleyin_apricotnative_Game_nativeMotionSource(
+    _env: JNIEnv,
+    _class: JClass,
+    source: jint,
+) {
+    MOTION_SOURCE.store(if source == 1 { 1 } else { 0 }, Ordering::Relaxed);
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_micheleyin_apricotnative_Game_nativeControllerMotion(
+    _env: JNIEnv,
+    _class: JClass,
+    device_id: jint,
+    ax: jfloat,
+    ay: jfloat,
+    az: jfloat,
+    gx: jfloat,
+    gy: jfloat,
+    gz: jfloat,
+) {
+    let values = [ax, ay, az, gx, gy, gz];
+    if !values.into_iter().all(f32::is_finite) || !MOTION_ENABLED.load(Ordering::Relaxed) {
+        return;
+    }
+    match motion_samples().lock() {
+        Ok(mut samples) => {
+            samples.controller = Some((device_id, MotionSample {
+                acceleration: [ax, ay, az],
+                rotation: [gx, gy, gz],
+                updated: Instant::now(),
+            }));
+        }
+        Err(error) => {
+            log::error!("Could not store controller motion: {error}");
+            return;
+        }
+    }
+    if let Some(pad) = MOTION_PAD.get() {
+        publish_motion(pad);
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_micheleyin_apricotnative_Game_nativeClearControllerMotion(
+    _env: JNIEnv,
+    _class: JClass,
+    device_id: jint,
+) {
+    match motion_samples().lock() {
+        Ok(mut samples) => {
+            if device_id < 0
+                || samples.controller.as_ref().is_some_and(|(active_id, _)| *active_id == device_id)
+            {
+                samples.controller = None;
+            }
+        }
+        Err(error) => {
+            log::error!("Could not clear controller motion: {error}");
+            return;
+        }
+    }
+    if let Some(pad) = MOTION_PAD.get() {
+        publish_motion(pad);
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_micheleyin_apricotnative_Game_nativeClearControllerSetups(
+    _env: JNIEnv,
+    _class: JClass,
+) {
+    match controller_setups().lock() {
+        Ok(mut setups) => setups.clear(),
+        Err(error) => log::error!("Could not clear Android controller profiles: {error}"),
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_micheleyin_apricotnative_Game_nativeControllerSetup(
+    mut env: JNIEnv,
+    _class: JClass,
+    device_id: jint,
+    left_deadzone: jfloat,
+    right_deadzone: jfloat,
+    left_range: jfloat,
+    right_range: jfloat,
+    mapping: JString,
+) {
+    let mut setup = ControllerSetup {
+        left_deadzone: if left_deadzone.is_finite() {
+            left_deadzone.clamp(0.0, 0.9)
+        } else {
+            0.1
+        },
+        right_deadzone: if right_deadzone.is_finite() {
+            right_deadzone.clamp(0.0, 0.9)
+        } else {
+            0.1
+        },
+        left_range: if left_range.is_finite() {
+            left_range.clamp(0.5, 1.5)
+        } else {
+            1.0
+        },
+        right_range: if right_range.is_finite() {
+            right_range.clamp(0.5, 1.5)
+        } else {
+            1.0
+        },
+        ..ControllerSetup::default()
+    };
+    if let Ok(mapping) = env.get_string(&mapping) {
+        let mapping: String = mapping.into();
+        for pair in mapping.split(',') {
+            let Some((source, target)) = pair.split_once(':') else {
+                continue;
+            };
+            let (Ok(source), Ok(target)) =
+                (source.parse::<i32>(), target.parse::<i32>())
+            else {
+                continue;
+            };
+            let Some(target) = controller_pad_code(target) else { continue };
+            setup.button_map.insert(source, target);
+            setup.mapped_targets.insert(target);
+        }
+    }
+    match controller_setups().lock() {
+        Ok(mut setups) => {
+            setups.insert(device_id, setup);
+        }
+        Err(error) => log::error!("Could not store Android controller profile: {error}"),
+    }
+}
+
+fn controller_pad_code(code: i32) -> Option<u16> {
+    let target = u16::try_from(code).ok()?;
+    match target {
+        A | B | X | Y | L1 | R1 | L2 | R2 | L3 | R3 | SELECT | START | UP | DOWN | LEFT | RIGHT => {
+            Some(target)
+        }
+        _ => None,
+    }
 }
 
 #[no_mangle]
@@ -331,23 +516,35 @@ const TOUCHSCREEN: u32 = 0x0000_1002;
 #[no_mangle]
 fn android_main(app: AndroidApp) {
     let own = app.internal_data_path().unwrap_or_else(|| PathBuf::from("/data/local/tmp/apricot-native"));
-    let folder = match game_extra(&app) {
-        Ok(Some(folder)) => PathBuf::from(folder),
-        // started without a game, from a shortcut to this activity
-        _ => std::process::exit(2),
+    let editing = activity_extra(&app, "edit_touch").ok().flatten().as_deref() == Some("true");
+    let folder = if editing {
+        own.join("touch-editor")
+    } else {
+        match game_extra(&app) {
+            Ok(Some(folder)) => PathBuf::from(folder),
+            // started without a game, from a shortcut to this activity
+            _ => std::process::exit(2),
+        }
     };
     let data = folder.join("data");
     let save = activity_extra(&app, "save").ok().flatten().map(PathBuf::from);
     let shader_data = activity_extra(&app, "shader_data").ok().flatten().map(PathBuf::from);
     let _ = std::fs::create_dir_all(&data);
     let _ = std::fs::create_dir_all(own.join("config"));
-    set_up(
-        &own,
-        &folder,
-        &data,
-        save.as_deref(),
-        shader_data.as_deref(),
-    );
+    if editing {
+        let _ = std::env::set_current_dir(&folder);
+        std::env::set_var("POCKET_NATIVE_LOG", data.join("log.txt"));
+        std::env::set_var("POCKET_NATIVE_CONFIG", own.join("config"));
+        std::env::set_var("TMPDIR", &data);
+    } else {
+        set_up(
+            &own,
+            &folder,
+            &data,
+            save.as_deref(),
+            shader_data.as_deref(),
+        );
+    }
     std::panic::set_hook(Box::new(|info| {
         log::error!("{info}");
         let _ = std::fs::write("data/panic.txt", info.to_string());
@@ -375,6 +572,9 @@ fn android_main(app: AndroidApp) {
     }
 
     let pad = input::share();
+    if MOTION_PAD.set(pad.clone()).is_err() {
+        log::error!("The Android motion input was already initialized");
+    }
     if stacked {
         log::info!("a {window_width}x{window_height} window, both panels stacked by GammaOS's DualStack");
     } else if !own.join("config").join("one-screen").exists() {
@@ -401,14 +601,18 @@ fn android_main(app: AndroidApp) {
     }
     let rom = folder.join("game.3ds").to_string_lossy().into_owned();
     let game = std::thread::Builder::new()
-        .name("game".into())
+        .name(if editing { "touch-editor".into() } else { "game".into() })
         .spawn(move || {
-            pocket_native::run_with_media(
-                vec![rom],
-                Some(Box::new(AndroidCamera)),
-                Some(Box::new(AndroidMicrophone { phase: 0.0 })),
-                Some(Box::new(AndroidNfc)),
-            )
+            if editing {
+                pocket_native::edit_touch_controls();
+            } else {
+                pocket_native::run_with_media(
+                    vec![rom],
+                    Some(Box::new(AndroidCamera)),
+                    Some(Box::new(AndroidMicrophone { phase: 0.0 })),
+                    Some(Box::new(AndroidNfc)),
+                )
+            }
         })
         .expect("a thread for the game");
 
@@ -622,7 +826,20 @@ fn handle(event: &InputEvent, pad: &std::sync::Mutex<Pad>, size: (i32, i32)) -> 
                 return InputStatus::Unhandled;
             }
 
-            let Some(code) = button(keycode) else { return InputStatus::Unhandled };
+            let setup = controller_setup(key.device_id());
+            let default_code = button(keycode);
+            let code = setup
+                .button_map
+                .get(&raw)
+                .copied()
+                .or_else(|| default_code.filter(|code| !setup.mapped_targets.contains(code)));
+            let Some(code) = code else {
+                return if default_code.is_some_and(|code| setup.mapped_targets.contains(&code)) {
+                    InputStatus::Handled
+                } else {
+                    InputStatus::Unhandled
+                };
+            };
             let mut pad = pad.lock().unwrap();
             // a phone's own back and menu keys leave the touch controls up
             pad.pad_used |= !matches!(keycode, Keycode::Back | Keycode::Menu);
@@ -664,6 +881,7 @@ fn handle(event: &InputEvent, pad: &std::sync::Mutex<Pad>, size: (i32, i32)) -> 
             } else if source & JOYSTICK == JOYSTICK {
                 let pointer = motion.pointer_at_index(0);
                 let axis = |axis: Axis| pointer.axis_value(axis);
+                let setup = controller_setup(motion.device_id());
                 // the right stick is Z and RZ on most Android pads, RX and RY on some
                 let (right_x, right_y) = if axis(Axis::Z) == 0.0 && axis(Axis::Rz) == 0.0 {
                     (axis(Axis::Rx), axis(Axis::Ry))
@@ -671,10 +889,27 @@ fn handle(event: &InputEvent, pad: &std::sync::Mutex<Pad>, size: (i32, i32)) -> 
                     (axis(Axis::Z), axis(Axis::Rz))
                 };
                 pad.pad_used |= [Axis::X, Axis::Y, Axis::HatX, Axis::HatY].iter().any(|&moved| axis(moved).abs() > 0.5);
-                pad.axes[0] = (axis(Axis::X) * STICK) as i32;
-                pad.axes[1] = (axis(Axis::Y) * STICK) as i32;
-                pad.axes[3] = (right_x * STICK) as i32;
-                pad.axes[4] = (right_y * STICK) as i32;
+                pad.axes[0] = (input::calibrate_stick(
+                    axis(Axis::X),
+                    setup.left_deadzone,
+                    setup.left_range,
+                ) * STICK) as i32;
+                pad.axes[1] = (input::calibrate_stick(
+                    axis(Axis::Y),
+                    setup.left_deadzone,
+                    setup.left_range,
+                ) * STICK) as i32;
+                pad.axes[3] = (input::calibrate_stick(
+                    right_x,
+                    setup.right_deadzone,
+                    setup.right_range,
+                ) * STICK) as i32;
+                pad.axes[4] = (input::calibrate_stick(
+                    right_y,
+                    setup.right_deadzone,
+                    setup.right_range,
+                ) * STICK) as i32;
+                pad.axes_calibrated = true;
                 // triggers and a d-pad that come as axes, as buttons
                 let held = [
                     (L2, axis(Axis::Ltrigger).max(axis(Axis::Brake)) > 0.5),
@@ -1012,6 +1247,57 @@ static ROTATION: AtomicU8 = AtomicU8::new(0);
 static PORTRAIT: AtomicBool = AtomicBool::new(false);
 static MOTION_ENABLED: AtomicBool = AtomicBool::new(true);
 static MOTION_STOP: AtomicBool = AtomicBool::new(false);
+static MOTION_SOURCE: AtomicU8 = AtomicU8::new(0);
+
+#[derive(Clone, Copy)]
+struct MotionSample {
+    acceleration: [f32; 3],
+    rotation: [f32; 3],
+    updated: Instant,
+}
+
+#[derive(Default)]
+struct MotionSamples {
+    phone: Option<MotionSample>,
+    controller: Option<(i32, MotionSample)>,
+}
+
+static MOTION_SAMPLES: OnceLock<Mutex<MotionSamples>> = OnceLock::new();
+static MOTION_PAD: OnceLock<Arc<Mutex<Pad>>> = OnceLock::new();
+
+fn motion_samples() -> &'static Mutex<MotionSamples> {
+    MOTION_SAMPLES.get_or_init(|| Mutex::new(MotionSamples::default()))
+}
+
+fn publish_motion(pad: &Mutex<Pad>) {
+    if !MOTION_ENABLED.load(Ordering::Relaxed) {
+        pad.lock().unwrap().motion = None;
+        return;
+    }
+    let now = Instant::now();
+    let samples = match motion_samples().lock() {
+        Ok(samples) => samples,
+        Err(error) => {
+            log::error!("Could not read Android motion samples: {error}");
+            return;
+        }
+    };
+    let fresh = |sample: MotionSample| {
+        (now.duration_since(sample.updated) <= Duration::from_millis(500)).then_some(sample)
+    };
+    let controller = samples.controller.and_then(|(_, sample)| fresh(sample));
+    let phone = samples.phone.and_then(fresh);
+    let (preferred, fallback) = if MOTION_SOURCE.load(Ordering::Relaxed) == 1 {
+        (phone, controller)
+    } else {
+        (controller, phone)
+    };
+    let sample = preferred.or(fallback);
+    drop(samples);
+    pad.lock().unwrap().motion = sample.map(|sample| {
+        (sample.acceleration, sample.rotation)
+    });
+}
 
 #[derive(Default)]
 struct HostMedia {
@@ -1333,6 +1619,10 @@ fn read_motion(pad: &std::sync::Mutex<Pad>) {
                 if !enabled {
                     have_acceleration = false;
                     have_rotation = false;
+                    if let Ok(mut samples) = motion_samples().lock() {
+                        samples.phone = None;
+                        samples.controller = None;
+                    }
                     pad.lock().unwrap().motion = None;
                 }
             }
@@ -1341,6 +1631,7 @@ fn read_motion(pad: &std::sync::Mutex<Pad>) {
                 continue;
             }
             let (turned, portrait) = (ROTATION.load(Ordering::Relaxed), PORTRAIT.load(Ordering::Relaxed));
+            let mut phone_updated = false;
             while sys::ASensorEventQueue_getEvents(queue, &mut event, 1) > 0 {
                 let [x, y, z, ..] = event.__bindgen_anon_1.__bindgen_anon_1.data;
                 let axes = input::to_3ds([x, y, z], turned, portrait);
@@ -1352,12 +1643,23 @@ fn read_motion(pad: &std::sync::Mutex<Pad>) {
                     rotation = axes.map(f32::to_degrees);
                     have_rotation = true;
                 }
+                phone_updated = true;
             }
-            if have_acceleration || have_rotation {
+            if phone_updated && (have_acceleration || have_rotation) {
                 let acceleration = if have_acceleration { acceleration } else { [0.0, -1.0, 0.0] };
                 let rotation = if have_rotation { rotation } else { [0.0; 3] };
-                pad.lock().unwrap().motion = Some((acceleration, rotation));
+                match motion_samples().lock() {
+                    Ok(mut samples) => {
+                        samples.phone = Some(MotionSample {
+                            acceleration,
+                            rotation,
+                            updated: Instant::now(),
+                        });
+                    }
+                    Err(error) => log::error!("Could not store phone motion: {error}"),
+                }
             }
+            publish_motion(pad);
         }
         for sensor in sensors {
             let _ = sys::ASensorEventQueue_disableSensor(queue, sensor);

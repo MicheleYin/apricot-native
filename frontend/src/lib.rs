@@ -35,6 +35,7 @@ pub mod settings_help;
 pub mod game_settings;
 mod sound;
 mod touch;
+mod touch_map;
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -108,6 +109,83 @@ pub fn set_pause_ui_handler(handler: PauseUiHandler) {
     if PAUSE_UI_HANDLER.set(handler).is_err() {
         log::warn!("pause: an Android pause UI handler is already installed");
     }
+}
+
+/// Settings › Touch controls › Edit touch controls: the same layout editor as
+/// pause, without loading a game. Done, FN or Back saves and leaves.
+pub fn edit_touch_controls() {
+    let file = std::env::var_os("POCKET_NATIVE_LOG").and_then(|path| {
+        let path = std::path::PathBuf::from(path);
+        let _ = std::fs::rename(&path, path.with_extension("prev.txt"));
+        std::fs::File::create(path).ok()
+    });
+    let mut logger = env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info"));
+    if let Some(file) = file {
+        logger.target(env_logger::Target::Pipe(Box::new(file)));
+    }
+    let _ = logger.try_init();
+
+    let settings: Settings = settings::load(&settings::config_dir().join("settings.toml"));
+    let config = zakuro_core::Config {
+        hardware_renderer: true,
+        data_dir: Some(settings::config_dir()),
+        resolution: settings.resolution,
+        ..zakuro_core::Config::default()
+    };
+    let mut system = zakuro_core::System::new(config);
+    // a loaded game turns the panel on in the loader. This editor never
+    // loads a ROM, and present_panel draws nothing until OpenGL ES is up.
+    match system.gpu.enable_hardware_renderer(system.config.resolution) {
+        Ok(name) => log::info!("touch editor: drawing on {name} through OpenGL ES"),
+        Err(error) => {
+            log::warn!("touch editor: {error}, showing the screens through OpenGL ES");
+            if let Err(error) = system.gpu.enable_panel() {
+                log::error!("touch editor: {error}");
+                std::process::exit(1);
+            }
+        }
+    }
+    system.enable_async_gpu();
+    let font = Font::load();
+    let mut controls = touch::Controls::load();
+    controls.start_editing();
+    let Some(pad) = input::shared() else {
+        log::error!("touch editor: no shared pad");
+        std::process::exit(1);
+    };
+    let frame = Duration::from_secs_f64(1.0 / 60.0);
+    let mut held = HashSet::new();
+    loop {
+        if input::QUIT.load(std::sync::atomic::Ordering::Relaxed) {
+            break;
+        }
+        let (keys, fingers) = {
+            let mut pad = pad.lock().unwrap();
+            let keys: HashSet<u16> = pad.keys.union(&pad.let_go).copied().collect();
+            let fingers: Vec<(i32, f32, f32)> = pad.fingers.iter().chain(&pad.lifted).copied().collect();
+            pad.let_go.clear();
+            pad.lifted.clear();
+            (keys, fingers)
+        };
+        if input::PAUSED.load(std::sync::atomic::Ordering::Relaxed) {
+            system.present_panel(layout::shown(&settings), None, Vec::new(), settings.smooth, false);
+            std::thread::sleep(frame);
+            continue;
+        }
+        let fn_pressed = keys.contains(&FN) && !held.contains(&FN);
+        if controls.edit(&font, zakuro_gpu::layout_size(), layout::shown(&settings), &fingers, fn_pressed) {
+            break;
+        }
+        let edited = controls.edit_overlay(&font);
+        system.present_panel(layout::shown(&settings), None, vec![edited], settings.smooth, false);
+        held = keys;
+        std::thread::sleep(frame);
+    }
+    system.stop_gpu();
+    if let Some(before) = BEFORE_EXIT.get() {
+        before(0);
+    }
+    std::process::exit(0);
 }
 
 fn external_text_input(request: &zakuro_core::services::keyboard::Request) -> Option<(String, usize)> {
@@ -578,13 +656,26 @@ pub fn run_with_media(
     let hint = if probe.is_none() { hint::Hint::new(frame) } else { None };
     loop {
         let began = Instant::now();
-        let (mut keys, mut axes, fingers, second_touch, pad_used, osh_pb, motion) = {
+        let (mut keys, mut axes, axes_calibrated, fingers, held_fingers, lifted, second_touch, pad_used, osh_pb, motion) = {
             let mut pad = pad.lock().unwrap();
             let keys: HashSet<u16> = pad.keys.union(&pad.let_go).copied().collect();
             let fingers: Vec<(i32, f32, f32)> = pad.fingers.iter().chain(&pad.lifted).copied().collect();
+            let held_fingers = pad.fingers.clone();
+            let lifted = pad.lifted.clone();
             pad.let_go.clear();
             pad.lifted.clear();
-            (keys, pad.axes, fingers, pad.second_touch, pad.pad_used, pad.osh_pb, pad.motion)
+            (
+                keys,
+                pad.axes,
+                pad.axes_calibrated,
+                fingers,
+                held_fingers,
+                lifted,
+                pad.second_touch,
+                pad.pad_used,
+                pad.osh_pb,
+                pad.motion,
+            )
         };
         let menu_touch_edge = second_touch.is_some() && !menu_touch_held;
         menu_touch_held = second_touch.is_some();
@@ -596,6 +687,7 @@ pub fn run_with_media(
         // away: nothing runs, the screens only go up now and then, which is
         // when the renderer lets go of a window that went
         if input::PAUSED.load(std::sync::atomic::Ordering::Relaxed) {
+            controls.rest();
             system.present_panel(layout::shown(&settings), None, Vec::new(), settings.smooth, false);
             std::thread::sleep(frame);
             next = Instant::now();
@@ -607,6 +699,7 @@ pub fn run_with_media(
         // the touch controls moved and sized with the game paused under them,
         // until Done or FN
         if controls.editing() {
+            controls.rest();
             let fn_pressed = keys.contains(&FN) && !held.contains(&FN);
             if controls.edit(&font, zakuro_gpu::layout_size(), layout::shown(&settings), &fingers, fn_pressed) {
                 next = Instant::now();
@@ -621,10 +714,16 @@ pub fn run_with_media(
         // the touch controls hold keys and the circle pad as the gamepad
         // would, and the fingers on none of them touch the screens
         let pad_connected = input::PAD_CONNECTED.load(std::sync::atomic::Ordering::Relaxed);
+        let shown = layout::shown(&settings);
+        let bottom_alone = zakuro_gpu::second_window() && !settings.swapped;
+        let picture = if bottom_alone { None } else { shown[1] };
         let on_screen = settings
             .touch_controls
             .show(pad_used, pad_connected)
-            .then(|| controls.hold(&font, zakuro_gpu::layout_size(), layout::shown(&settings), &fingers));
+            .then(|| controls.hold(&font, zakuro_gpu::layout_size(), shown, picture, &held_fingers, &lifted));
+        if on_screen.is_none() {
+            controls.rest();
+        }
         let screen_touch = match &on_screen {
             Some(held) => {
                 keys.extend(&held.keys);
@@ -801,7 +900,14 @@ pub fn run_with_media(
                 let (x, y) = second_touch.unwrap();
                 menu.touch(x * PANEL.0 as f32, y * PANEL.1 as f32, &mut settings, &mut game, &profile)
             } else {
-                menu.input(&keys, &axes, &mut settings, &mut game, &profile)
+                menu.input_with_calibration(
+                    &keys,
+                    &axes,
+                    &mut settings,
+                    &mut game,
+                    &profile,
+                    axes_calibrated,
+                )
             };
             input::MENU_OPEN.store(menu.open, std::sync::atomic::Ordering::Relaxed);
             held = keys.clone();
@@ -887,7 +993,12 @@ pub fn run_with_media(
         let c_stick = right_stick == RightStick::CStick || on_screen.is_some();
         let reversed = |reverse: bool| if reverse { -1.0 } else { 1.0 };
         let tilt = if keys.contains(&L2) && !c_stick {
-            (input::stick(axes[3]) * reversed(settings.reverse_tilt_x), input::stick(axes[4]) * reversed(settings.reverse_tilt_y))
+            (
+                input::stick_with_calibration(axes[3], axes_calibrated)
+                    * reversed(settings.reverse_tilt_x),
+                input::stick_with_calibration(axes[4], axes_calibrated)
+                    * reversed(settings.reverse_tilt_y),
+            )
         } else {
             (0.0, 0.0)
         };
@@ -940,18 +1051,45 @@ pub fn run_with_media(
         let cap = fixed_cap.unwrap_or(settings.frame_cap as f64);
         let unshown = shown_only && as_played && settings.interpolate_to == 0 && frame_number + 1 < presented + (60.0 / cap).ceil() as u64;
         system.skip_frames(skip, unshown, most_skipped);
-        let (mut buttons, circle_x, circle_y) = if hotkey { (Default::default(), 0.0, 0.0) } else { input::controls(&keys, &axes, &settings, &game.buttons) };
+        let (mut buttons, circle_x, circle_y) = if hotkey {
+            (Default::default(), 0.0, 0.0)
+        } else {
+            input::controls_with_calibration(
+                &keys,
+                &axes,
+                &settings,
+                &game.buttons,
+                axes_calibrated,
+            )
+        };
         if !c_stick {
             buttons.remove(PadState::ZL | PadState::ZR);
         }
-        let (c_stick_x, c_stick_y) = if c_stick && !hotkey { (input::stick(axes[3]), -input::stick(axes[4])) } else { (0.0, 0.0) };
+        let (c_stick_x, c_stick_y) = if c_stick && !hotkey {
+            (
+                input::stick_with_calibration(axes[3], axes_calibrated),
+                -input::stick_with_calibration(axes[4], axes_calibrated),
+            )
+        } else {
+            (0.0, 0.0)
+        };
         let step = input::cursor_step(settings.touch_speed);
         if c_stick || !keys.contains(&L2) {
             let (mut across, mut down) = if settings.dpad == Dpad::Touch { input::dpad(&keys) } else { (0.0, 0.0) };
             if settings.left_stick == Stick::Touch {
-                (across, down) = (across + input::stick(axes[0]), down + input::stick(axes[1]));
+                (across, down) = (
+                    across + input::stick_with_calibration(axes[0], axes_calibrated),
+                    down + input::stick_with_calibration(axes[1], axes_calibrated),
+                );
             }
-            let (x, y) = if c_stick { (0.0, 0.0) } else { (input::stick(axes[3]), input::stick(axes[4])) };
+            let (x, y) = if c_stick {
+                (0.0, 0.0)
+            } else {
+                (
+                    input::stick_with_calibration(axes[3], axes_calibrated),
+                    input::stick_with_calibration(axes[4], axes_calibrated),
+                )
+            };
             let was = cursor;
             cursor.0 = (cursor.0 + (x + across).clamp(-1.0, 1.0) * step).clamp(0.0, 319.0);
             cursor.1 = (cursor.1 + (y + down).clamp(-1.0, 1.0) * step).clamp(0.0, 239.0);

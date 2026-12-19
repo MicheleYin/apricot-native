@@ -32,6 +32,15 @@ public final class StorageUsageTest {
                     + new File(build, "shaders.txt").length()
                     + code.length();
             check(report.totalBytes == expected, "sums game, save, build, and code without gaps");
+            StorageUsage.GameBreakdown categorized = StorageUsage.measureGame(
+                    new StorageUsage.Paths("0004000001234567", game, save, build, code));
+            check(categorized.category(StorageUsage.PACK).bytes == StorageLane.directorySize(game)
+                            && categorized.category(StorageUsage.SAVES).bytes
+                                    == StorageLane.directorySize(save)
+                            && categorized.category(StorageUsage.BUILD).bytes
+                                    == StorageLane.directorySize(build)
+                            && categorized.category(StorageUsage.CODE).bytes == code.length(),
+                    "breakdown assigns pack, saves, shader/build, and compiled code separately");
 
             // Save nested under the game folder must not be double-counted.
             File nestedSave = new File(game, "data/user/savedata");
@@ -40,6 +49,59 @@ public final class StorageUsageTest {
                     new StorageUsage.Paths("0004000001234567", game, nestedSave, null, null)));
             long gameOnly = StorageLane.directorySize(game);
             check(nested.totalBytes == gameOnly, "nested save under the game folder is counted once");
+            StorageUsage.GameBreakdown nestedBreakdown = StorageUsage.measureGame(
+                    new StorageUsage.Paths("0004000001234567", game, nestedSave, null, null));
+            check(nestedBreakdown.category(StorageUsage.SAVES).bytes
+                            == new File(nestedSave, "slot.sav").length(),
+                    "nested save bytes are assigned to the saves category");
+            check(nestedBreakdown.category(StorageUsage.PACK).bytes
+                            == gameOnly - new File(nestedSave, "slot.sav").length(),
+                    "pack category excludes nested saves");
+
+            File original = new File(work, "originals/loose.3ds");
+            write(original, "reclaimable-dump");
+            StorageUsage.Report withOriginal = StorageUsage.measure(
+                    Collections.singletonList(new StorageUsage.Paths(
+                            "0004000001234567", game, save, build, code)),
+                    Collections.singletonList(original));
+            check(withOriginal.totalBytes == StorageUsage.measure(Collections.singletonList(
+                            new StorageUsage.Paths("0004000001234567", game, save, build, code)))
+                            .totalBytes,
+                    "loose originals are not mixed into installed storage");
+            check(withOriginal.reclaimableBytes == original.length()
+                            && withOriginal.originals.size() == 1,
+                    "loose originals are measured separately as reclaimable");
+
+            StorageUsage.GameBreakdown missing = StorageUsage.measureGame(
+                    new StorageUsage.Paths("missing", new File(work, "not-mounted"),
+                            null, null, null));
+            check(!missing.complete()
+                            && !missing.category(StorageUsage.PACK).error.isEmpty(),
+                    "inaccessible required packs are surfaced instead of reported as zero");
+            StorageUsage.GameBreakdown missingBuild = StorageUsage.measureGame(
+                    new StorageUsage.Paths("0004000001234567", game, null,
+                            new File(work, "unmounted-shaders"), null, "", "", "",
+                            "Example", false, true, false));
+            check(!missingBuild.category(StorageUsage.BUILD).available(),
+                    "configured shader locations missing from a volume are not reported as zero");
+            StorageUsage.OutputSpace output = StorageUsage.measureOutput(
+                    new File(work, "packs/.building"), 123L, true);
+            check(output.error.isEmpty() && output.currentGameBytes == 123L
+                            && output.freeBytes > 0L,
+                    "output metadata reads free space from the target volume");
+            check(StorageUsage.usedVsFreePermille(1L, 3L) == 250
+                            && StorageUsage.usedVsFreePermille(3L, 1L) == 750
+                            && StorageUsage.usedVsFreePermille(0L, 0L) == 0
+                            && StorageUsage.usedVsFreePermille(-1L, 1L) == -1,
+                    "storage meter compares used bytes with free bytes and rejects unknown values");
+            check(StorageUsage.measureRoot(work).error.isEmpty()
+                            && !StorageUsage.measureRoot(new File(work, "unavailable-root"))
+                                    .error.isEmpty(),
+                    "storage roots report usable space or an explicit unavailable status");
+            check(!StorageUsage.measureOutput(new File(work, "packs/.building"),
+                            new File(work, "unavailable-root"), 0L, false)
+                            .error.isEmpty(),
+                    "build output free space never falls back to another volume");
 
             StorageUsage.Report empty = StorageUsage.measure(Collections.emptyList());
             check(empty.totalBytes == 0 && empty.games.isEmpty(), "empty library reports zero");

@@ -75,6 +75,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.zip.ZipInputStream;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -132,16 +133,22 @@ public final class Launcher extends Activity {
         final String label;
         final String description;
         final String value;
+        final String valueLabel;
         final boolean followsDefault;
         final List<String> choices;
 
         GameSettingInfo(String section, String label, String description, String value,
                 boolean followsDefault, List<String> choices) {
-            this("", section, label, description, value, followsDefault, choices);
+            this("", section, label, description, value, followsDefault, choices, null);
         }
 
         GameSettingInfo(String sectionId, String section, String label, String description,
                 String value, boolean followsDefault, List<String> choices) {
+            this(sectionId, section, label, description, value, followsDefault, choices, null);
+        }
+
+        GameSettingInfo(String sectionId, String section, String label, String description,
+                String value, boolean followsDefault, List<String> choices, String valueLabel) {
             this.sectionId = sectionId == null ? "" : sectionId;
             this.section = section;
             this.label = label;
@@ -149,14 +156,36 @@ public final class Launcher extends Activity {
             this.value = value;
             this.followsDefault = followsDefault;
             this.choices = choices;
+            String resolvedValueLabel = valueLabel == null
+                    ? PageModels.onOffLabel(value) : valueLabel;
+            this.valueLabel = followsDefault && !resolvedValueLabel.startsWith("Default")
+                    ? "Default · " + resolvedValueLabel : resolvedValueLabel;
         }
 
         String displayValue() {
-            if ("true".equals(value) && choices.contains("On")) return "On";
-            if ("false".equals(value) && choices.contains("Off")) return "Off";
-            return PageModels.onOffLabel(value);
+            return valueLabel;
         }
     }
+
+    /** Storage facts available to the build-progress view without moving its rendering here. */
+    static final class BuildProgressStorageMetadata {
+        final String outputTargetPath;
+        final long currentBuildBytes;
+        final boolean currentBuildBytesAvailable;
+        final long outputVolumeFreeBytes;
+        final String error;
+        final String currentBuildError;
+
+        BuildProgressStorageMetadata(StorageUsage.OutputSpace output, String currentBuildError) {
+            outputTargetPath = output.targetPath;
+            currentBuildBytes = output.currentGameBytes;
+            currentBuildBytesAvailable = output.currentGameBytesAvailable;
+            outputVolumeFreeBytes = output.freeBytes;
+            error = output.error;
+            this.currentBuildError = currentBuildError == null ? "" : currentBuildError;
+        }
+    }
+
     /** a shortcut's intent: the game in the "game" extra, played at once. */
     private static final String PLAY_GAME = "com.micheleyin.apricotnative.PLAY";
     /** Builder FGS notification tap → open Builds (Now). */
@@ -167,6 +196,16 @@ public final class Launcher extends Activity {
     private final List<File> looseDumps = new ArrayList<>();
     private final List<File> displayedGames = new ArrayList<>();
     private final List<File> displayedDumps = new ArrayList<>();
+    private volatile StorageUsage.Report storageUsageReport;
+    private volatile StorageUsage.OutputSpace packsRootSpace;
+    private volatile StorageUsage.OutputSpace originalsRootSpace;
+    private boolean storageScanInFlight;
+    private boolean storageScanPending;
+    private final List<Consumer<StorageUsage.Report>> storageReportWaiters = new ArrayList<>();
+    private volatile BuildProgressStorageMetadata buildStorageMetadata;
+    private String buildStorageRequestKey = "";
+    private boolean buildStorageScanInFlight;
+    private long buildStorageLastScanElapsedMs;
     private File selectedDump;
     private volatile boolean saveFlowActive;
     private volatile boolean storageMoveActive;
@@ -702,10 +741,10 @@ public final class Launcher extends Activity {
                     ? "Not chosen yet — defaults to the packs folder once that is set."
                     : "Same as packs (default): " + packs.getPath();
         }
-        if (!originals.isDirectory()) {
-            return "Chosen folder is unavailable: " + originals.getPath();
-        }
-        return originals.getPath() + " · " + StorageUsage.format(originals.getUsableSpace()) + " free";
+        StorageUsage.OutputSpace space = originalsRootSpace;
+        if (space == null) return originals.getPath() + " · Checking available space…";
+        if (!space.error.isEmpty()) return "Chosen folder is unavailable: " + originals.getPath();
+        return originals.getPath() + " · " + StorageUsage.format(space.freeBytes) + " free";
     }
 
     private void clearLegacyVolumePreference() {
@@ -889,6 +928,7 @@ public final class Launcher extends Activity {
         }
         updateGameList();
         GameShortcuts.refreshPinned(this);
+        requestStorageUsageRefresh();
         if (gameOverviewVisible && devicePage.getVisibility() == View.VISIBLE
                 && activeGamePageFolder != null) {
             File current = findGame(activeGamePageFolder.getName());
@@ -2049,6 +2089,11 @@ public final class Launcher extends Activity {
                         }
                     }
                     if (area == null || counts.getOrDefault(area, 0) >= 2) continue;
+                    String rowId = row.optString("id", "");
+                    if (GamePage.AREA_CONTROLS.equals(area)
+                            && (rowId.startsWith("button:") || rowId.startsWith("global:"))) {
+                        continue;
+                    }
                     String value = row.optString("value", "").trim();
                     if (value.isEmpty()) continue;
                     String part = row.optString("label", "Setting") + " · " + value;
@@ -2283,6 +2328,10 @@ public final class Launcher extends Activity {
                 ? "Default game data and app cache" : buildData.getPath();
         View content = GamePage.filesArea(this, activeGamePageModel, activeGamePageCallbacks,
                 folder.getPath(), saveLocation, buildLocation);
+        if (content instanceof ViewGroup) {
+            ((ViewGroup) content).addView(gameStorageGraph(folder),
+                    PocketUi.gapTop(this, PocketUi.SPACE_2));
+        }
         showGameAreaPage(folder, GamePage.AREA_FILES, content);
     }
 
@@ -2330,6 +2379,10 @@ public final class Launcher extends Activity {
                 String sourceSection = row.getString("section");
                 String id = row.getString("id");
                 if (!gameSettingsAreaIncludes(areaId, sourceSection)) continue;
+                if (GamePage.AREA_CONTROLS.equals(areaId)
+                        && (id.startsWith("button:") || id.startsWith("global:"))) {
+                    continue;
+                }
                 String sectionTitle = gameSettingsDisplaySection(areaId, sourceSection, id);
                 String sectionId = generatedByTitle.get(sectionTitle);
                 if (sectionId == null) {
@@ -2361,7 +2414,8 @@ public final class Launcher extends Activity {
                         description, id + " " + label, value, choices, true, followsDefault));
                 gameSettingsRows.put(id, new GameSettingInfo(
                         sectionId, sectionTitle, label, description, value, followsDefault,
-                        choiceLabels));
+                        choiceLabels, PageModels.settingValueLabel(
+                                value, choices, followsDefault)));
                 gameSettingsFirstRow.putIfAbsent(sectionTitle, id);
                 includedRows.put(id, row);
             }
@@ -2369,6 +2423,13 @@ public final class Launcher extends Activity {
             if (GamePage.AREA_AMIIBO.equals(areaId)) {
                 List<PageModels.Item> amiiboItems = grouped.get("NFC / Amiibo");
                 if (amiiboItems != null) addAmiiboCompatibilityItems(folder, amiiboItems);
+            }
+            if (GamePage.AREA_CONTROLS.equals(areaId)) {
+                List<PageModels.Item> controlItems = grouped.get("Controls");
+                if (controlItems != null) {
+                    arrangeGameControls(folder, controlItems);
+                    gameSettingsFirstRow.put("Controls", "game-button-mapping");
+                }
             }
 
             List<PageModels.Section> sections = new ArrayList<>();
@@ -2424,6 +2485,21 @@ public final class Launcher extends Activity {
                     } else if (actionId.startsWith(RESET_AMIIBO_DATA_ACTION)) {
                         resetAmiiboGameData(folder,
                                 actionId.substring(RESET_AMIIBO_DATA_ACTION.length()));
+                    } else if ("game-button-mapping".equals(actionId)) {
+                        if (titleIsRunning(folder)) {
+                            Popups.warning(Launcher.this,
+                                    "Close this game before changing its settings",
+                                    "close-game-settings");
+                            return;
+                        }
+                        gameSettingsFocusId = actionId;
+                        gameSettingsSectionName = "Controls";
+                        gameSettingsNavFocused = false;
+                        ButtonMapUi.forGame(Launcher.this, folder.getAbsolutePath(),
+                                getFilesDir().getAbsolutePath(), name(folder), () -> {
+                                    refreshGameSettingsRowsInPlace(folder);
+                                    updateLauncherSecondDisplay();
+                                });
                     }
                 }
 
@@ -2496,26 +2572,88 @@ public final class Launcher extends Activity {
                 keep.restore(gameSettingsPage.contentScroll());
             } else {
                 PocketUi.enter(settings);
-                settings.post(() -> {
-                    View focus = null;
-                    if (gameSettingsNavFocused) {
-                        focus = findFocusableText(settings, gameSettingsSectionName);
-                    } else if (gameSettingsFocusId.startsWith("reset-")) {
-                        focus = findFocusableText(settings,
-                                gameSettingsResetCategoryLabel(areaId));
-                    } else if (gameSettingsRows.containsKey(gameSettingsFocusId)) {
-                        GameSettingInfo row = gameSettingsRows.get(gameSettingsFocusId);
-                        focus = findFocusableDescription(settings, row.label + ":");
-                    }
-                    if (focus == null) focus = firstFocusable(settings);
-                    if (focus != null) focus.requestFocus();
-                });
             }
+            // Always re-apply focus by id after a rebuild. PagePlace alone misses
+            // touch-mode captures and theme/config rebuilds that detach the row.
+            settings.post(() -> restoreGameSettingsFocus(settings, areaId));
             updateLauncherSecondDisplay();
         } catch (org.json.JSONException | IllegalArgumentException error) {
             gameSettingsPage = null;
             Popups.warning(this, "Could not read this game's settings: " + error.getMessage(), null);
             showLegacyGameSettingsFallback(folder, areaId);
+        }
+    }
+
+    private View gameStorageGraph(File folder) {
+        StorageUsage.Report report = storageUsageReport;
+        StorageUsage.GameBreakdown gameUsage = null;
+        if (report != null) {
+            for (StorageUsage.GameBreakdown game : report.games) {
+                if (game.id.equals(folder.getName())) {
+                    gameUsage = game;
+                    break;
+                }
+            }
+        }
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(10), dp(5), dp(10), dp(5));
+        card.setBackground(PocketUi.round(this, PocketUi.background(this),
+                PocketUi.RADIUS_CARD, PocketUi.outlineColor(this), 1));
+        String storageLabel = report == null ? "Storage · Measuring…"
+                : gameUsage == null ? "Storage · Unavailable"
+                : "Storage · " + (gameUsage.complete() ? ""
+                        : "at least ") + StorageUsage.format(gameUsage.bytes);
+        TextView summary = PocketUi.small(this, storageLabel);
+        summary.setTypeface(null, android.graphics.Typeface.BOLD);
+        card.addView(summary);
+        if (gameUsage != null) {
+            card.addView(StorageBreakdownDialog.meter(this, gameUsage),
+                    PocketUi.gapTop(this, 4));
+            card.addView(StorageBreakdownDialog.legend(this, gameUsage),
+                    PocketUi.gapTop(this, 4));
+        }
+
+        if (report == null) {
+            requestStorageUsageRefresh(ready -> {
+                if (gameSettingsPageVisible && folder.equals(activeGamePageFolder)
+                        && GamePage.AREA_FILES.equals(activeGameAreaId)) {
+                    showGameFilesPage(folder);
+                }
+            });
+        }
+        return card;
+    }
+
+    private void arrangeGameControls(File folder, List<PageModels.Item> items) {
+        Map<String, PageModels.Item> byId = new LinkedHashMap<>();
+        for (PageModels.Item item : items) byId.put(item.id, item);
+        items.clear();
+        items.add(new PageModels.Action("game-button-mapping", "Button mapping",
+                ButtonMapUi.label(folder.getAbsolutePath(), getFilesDir().getAbsolutePath()),
+                "button mapping 3ds a b x y l r zl zr start select controller", true));
+        items.add(new PageModels.Subsection("touch", "Touch controls",
+                "Touch cursor speed and visibility for this game. Unset values follow Settings.",
+                "touch controls cursor speed visibility"));
+        addGameControlRows(items, byId, "touch_speed", "cursor");
+        items.add(new PageModels.Subsection("controller-mapping", "Controller mapping",
+                "Face-button layout and stick routing for this game. Unset values follow Settings.",
+                "controller mapping a b layout left stick d-pad right stick"));
+        addGameControlRows(items, byId, "buttons_layout", "left_stick", "dpad", "right_stick");
+        items.add(new PageModels.Subsection("input", "Input",
+                "Camera, microphone, motion sensors, and gyroscope for this game.",
+                "input camera microphone motion gyro sensitivity"));
+        addGameControlRows(items, byId, "camera_enabled", "microphone_enabled",
+                "motion_enabled", "gyro_sensitivity");
+        for (PageModels.Item leftover : byId.values()) items.add(leftover);
+    }
+
+    private static void addGameControlRows(List<PageModels.Item> items,
+            Map<String, PageModels.Item> byId, String... ids) {
+        for (String id : ids) {
+            PageModels.Item item = byId.remove(id);
+            if (item != null) items.add(item);
         }
     }
 
@@ -2777,9 +2915,6 @@ public final class Launcher extends Activity {
     }
 
     private String gameSettingsDisplaySection(String areaId, String sourceSection, String id) {
-        if (GamePage.AREA_CONTROLS.equals(areaId) && "Controls".equals(sourceSection)) {
-            return id.startsWith("button:") ? "Button mapping" : "Input";
-        }
         return sourceSection;
     }
 
@@ -2790,6 +2925,21 @@ public final class Launcher extends Activity {
         if (GamePage.AREA_AMIIBO.equals(areaId)) return "NFC & Amiibo";
         if (GamePage.AREA_ADVANCED.equals(areaId)) return "Advanced";
         return "Game settings";
+    }
+
+    private void restoreGameSettingsFocus(View settings, String areaId) {
+        if (settings == null) return;
+        View focus = null;
+        if (gameSettingsNavFocused) {
+            focus = findFocusableText(settings, gameSettingsSectionName);
+        } else if (gameSettingsFocusId.startsWith("reset-")) {
+            focus = findFocusableText(settings, gameSettingsResetCategoryLabel(areaId));
+        } else if (gameSettingsRows.containsKey(gameSettingsFocusId)) {
+            GameSettingInfo row = gameSettingsRows.get(gameSettingsFocusId);
+            focus = findFocusableDescription(settings, row.label + ":");
+        }
+        if (focus == null) focus = firstFocusable(settings);
+        if (focus != null) focus.requestFocus();
     }
 
     private View findFocusableText(View view, String text) {
@@ -3303,18 +3453,20 @@ public final class Launcher extends Activity {
                 String label = row.getString("label");
                 String value = row.getString("value");
                 boolean followsDefault = row.getBoolean("followsDefault");
-                String valueLabel = value;
                 List<String> choices = new ArrayList<>();
+                List<PageModels.Choice> modelChoices = new ArrayList<>();
                 JSONArray rowChoices = row.optJSONArray("choices");
                 if (rowChoices != null) {
                     for (int choice = 0; choice < rowChoices.length(); choice++) {
                         JSONObject option = rowChoices.getJSONObject(choice);
                         String optionLabel = option.getString("label");
                         choices.add(optionLabel);
-                        if (value.equals(option.getString("value"))) valueLabel = optionLabel;
+                        modelChoices.add(new PageModels.Choice(
+                                optionLabel, option.getString("value")));
                     }
                 }
-                valueLabel = PageModels.onOffLabel(valueLabel);
+                String valueLabel = PageModels.settingValueLabel(
+                        value, modelChoices, followsDefault);
                 String help = row.optString("help", "").trim();
                 String description = !help.isEmpty()
                         ? help
@@ -3322,9 +3474,10 @@ public final class Launcher extends Activity {
                                 + (choices.isEmpty() ? ""
                                         : " Choices: " + String.join(" · ", choices) + "."));
                 gameSettingsRows.put(id, new GameSettingInfo(
-                        section, label, description, value, followsDefault, choices));
+                        "", section, label, description, value, followsDefault, choices,
+                        valueLabel));
                 gameSettingsFirstRow.putIfAbsent(section, id);
-                String shownValue = (followsDefault ? "Default · " : "") + valueLabel;
+                String shownValue = valueLabel;
                 LinearLayout setting = new LinearLayout(this);
                 setting.setOrientation(LinearLayout.VERTICAL);
                 setting.setGravity(Gravity.CENTER_VERTICAL);
@@ -3686,14 +3839,37 @@ public final class Launcher extends Activity {
                         row.getString("section"), id);
                 String sectionId = sectionIdByTitle.get(sectionTitle);
                 if (sectionId == null) continue;
-                gameSettingsPage.applySettingValue(sectionId, id, row.getString("value"),
-                        row.optBoolean("followsDefault", false));
+                String value = row.getString("value");
+                boolean followsDefault = row.optBoolean("followsDefault", false);
+                List<PageModels.Choice> choices = new ArrayList<>();
+                List<String> choiceLabels = new ArrayList<>();
+                JSONArray encodedChoices = row.optJSONArray("choices");
+                if (encodedChoices != null) {
+                    for (int choiceIndex = 0; choiceIndex < encodedChoices.length(); choiceIndex++) {
+                        JSONObject choice = encodedChoices.getJSONObject(choiceIndex);
+                        String choiceLabel = choice.getString("label");
+                        choiceLabels.add(choiceLabel);
+                        choices.add(new PageModels.Choice(
+                                choiceLabel, choice.getString("value")));
+                    }
+                }
+                if (gameSettingsRows.containsKey(id)) {
+                    gameSettingsPage.applySettingValue(sectionId, id, value, followsDefault);
+                }
                 GameSettingInfo info = gameSettingsRows.get(id);
                 if (info != null) {
                     gameSettingsRows.put(id, new GameSettingInfo(info.sectionId, info.section,
                             info.label,
-                            info.description, row.getString("value"),
-                            row.optBoolean("followsDefault", false), info.choices));
+                            info.description, value, followsDefault, choiceLabels,
+                            PageModels.settingValueLabel(value, choices, followsDefault)));
+                }
+            }
+            if (GamePage.AREA_CONTROLS.equals(activeGameSettingsArea)) {
+                String sectionId = sectionIdByTitle.get("Controls");
+                if (sectionId != null) {
+                    gameSettingsPage.applyActionState(sectionId, "game-button-mapping",
+                            true, ButtonMapUi.label(folder.getAbsolutePath(),
+                                    getFilesDir().getAbsolutePath()));
                 }
             }
             gameSettingsPage.setResetCategoryEnabled(
@@ -3761,7 +3937,8 @@ public final class Launcher extends Activity {
                             ? ("language".equals(id) || "region".equals(id)
                                     || id.startsWith("option:"))
                     : GamePage.AREA_CONTROLS.equals(areaId)
-                            ? id.startsWith("button:")
+                            ? "Controls".equals(row.optString("section", ""))
+                                    && !id.startsWith("global:")
                             : GamePage.AREA_AMIIBO.equals(areaId)
                                     && "amiibo_enabled".equals(id);
             if (categorySetting && !row.optBoolean("followsDefault", true)) return true;
@@ -4291,6 +4468,7 @@ public final class Launcher extends Activity {
                     File scratch = new File(getNoBackupFilesDir(), "build");
                     String summary = BuildCleanup.clear(folder, getFilesDir(), packs, scratch);
                     Popups.info(this, summary, null);
+                    requestStorageUsageRefresh();
                     if (gameOverviewVisible && activeGamePageFolder != null
                             && activeGamePageFolder.getName().equals(folder.getName())) {
                         renderGameOverview();
@@ -4806,7 +4984,9 @@ public final class Launcher extends Activity {
             android.os.Process.killProcess(pid);
             playAgain(folder);
         } else {
-            String other = running == null ? "Another game" : name(new File(running));
+            String other = running == null ? "Another game"
+                    : "touch-editor".equals(running) ? "The touch controls editor"
+                    : name(new File(running));
             PocketUi.dialog(this)
                     .setMessage(other + " is still running. End it and play " + name(folder) + "? Anything not saved in it is lost.")
                     .setPositiveButton("End it", (dialog, which) -> {
@@ -4851,6 +5031,7 @@ public final class Launcher extends Activity {
         intent.putExtra("game", folder.getAbsolutePath());
         intent.putExtra("panel_pad", ControllerPrefs.panelPad(this));
         intent.putExtra("quick_key", ControllerPrefs.quickKey(this));
+        intent.putExtra("gyro_source", ControllerPrefs.gyroSource(this));
         intent.putExtra("save", save.getPath());
         File shaderData = shaderDataDirectory(folder);
         if (shaderData != null) {
@@ -5204,6 +5385,7 @@ public final class Launcher extends Activity {
                 buildCurrentStagePercent = -1;
                 buildStartedAtMs = System.currentTimeMillis();
                 takeBuiltQuietly(dumpSource);
+                requestStorageUsageRefresh();
                 publishLiveBuildProgress(true, Collections.singletonList(doneId));
             } else if (code == FINISHED) {
                 BuildTrace.mark(Launcher.this, "progress FINISHED built=" + data.getInt("built")
@@ -5240,6 +5422,7 @@ public final class Launcher extends Activity {
                 buildCurrentStage = -1;
                 buildCurrentStagePercent = -1;
                 buildStartedAtMs = 0;
+                requestStorageUsageRefresh();
                 publishLiveBuildProgress(true, finishedBuildKeys);
                 if (built > 0 && !offerDumps.isEmpty()) {
                     scheduleFreeUpOffer(offerDumps);
@@ -5443,13 +5626,94 @@ public final class Launcher extends Activity {
                                         + " in the queue."
                                 : buildTotalStatus
                         : "Live progress also stays on this card if you leave Build.");
+        requestBuildStorageMetadata(activeId);
+        BuildProgressStorageMetadata storage = buildStorageMetadata;
+        String storageLabel;
+        int storagePermille = 0;
+        boolean storageAvailable = false;
+        if (storage == null) {
+            storageLabel = "Checking build output storage…";
+        } else if (!storage.error.isEmpty()) {
+            storageLabel = "Output storage unavailable: " + storage.error;
+        } else if (!storage.currentBuildBytesAvailable) {
+            storageLabel = "Build output size unavailable"
+                    + (storage.currentBuildError.isEmpty()
+                            ? "" : " · " + storage.currentBuildError)
+                    + " · free: " + StorageUsage.format(storage.outputVolumeFreeBytes);
+        } else {
+            storageLabel = "Build output: " + StorageUsage.format(storage.currentBuildBytes)
+                    + " used · " + StorageUsage.format(storage.outputVolumeFreeBytes) + " free";
+            storagePermille = StorageUsage.usedVsFreePermille(
+                    storage.currentBuildBytes, storage.outputVolumeFreeBytes);
+            storageAvailable = storagePermille >= 0;
+        }
         String percentLabel = percent >= 0 ? percent + " %" : "";
         return new LibraryPage.BuildProgress(title, status, body, percentLabel,
                 Math.max(0, percent), !buildProcessFailure
-                        && (buildCurrentIndeterminate || percent < 0), iconPath);
+                        && (buildCurrentIndeterminate || percent < 0), iconPath,
+                storageLabel, storagePermille, storageAvailable);
+    }
+
+    /** Integration hook for progress renderers that want numeric storage metadata. */
+    BuildProgressStorageMetadata buildProgressStorageMetadata() {
+        return buildStorageMetadata;
+    }
+
+    private void requestBuildStorageMetadata(String activeId) {
+        File packsRoot = configuredGameRoot();
+        File target = packsRoot == null ? null : new File(packsRoot, ".building");
+        String key = (activeId == null ? "" : activeId) + "|"
+                + (target == null ? "" : target.getAbsolutePath());
+        boolean sameRequest = key.equals(buildStorageRequestKey);
+        if (!sameRequest) {
+            buildStorageRequestKey = key;
+            buildStorageMetadata = null;
+        }
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (buildStorageScanInFlight
+                || (sameRequest && buildStorageMetadata != null
+                        && now - buildStorageLastScanElapsedMs < 2500L)) {
+            return;
+        }
+        buildStorageLastScanElapsedMs = now;
+        buildStorageScanInFlight = true;
+        new Thread(() -> {
+            long currentBuildBytes = 0L;
+            boolean currentBuildBytesAvailable = false;
+            String currentBuildError = "";
+            try {
+                if (target == null || !target.isDirectory()) {
+                    currentBuildError = "build output is not available yet";
+                } else if (java.nio.file.Files.isSymbolicLink(target.toPath())) {
+                    currentBuildError = "build output is a symbolic link";
+                } else {
+                    currentBuildBytes = StorageLane.directorySize(target);
+                    currentBuildBytesAvailable = true;
+                }
+            } catch (IOException | SecurityException error) {
+                currentBuildError = error.getMessage() == null
+                        ? "could not measure build output" : error.getMessage();
+            }
+            StorageUsage.OutputSpace output = StorageUsage.measureOutput(target, packsRoot,
+                    currentBuildBytes, currentBuildBytesAvailable);
+            BuildProgressStorageMetadata metadata =
+                    new BuildProgressStorageMetadata(output, currentBuildError);
+            runOnUiThread(() -> {
+                buildStorageScanInFlight = false;
+                if (key.equals(buildStorageRequestKey)) {
+                    buildStorageMetadata = metadata;
+                    if (isBuildProgressVisible()) publishLiveBuildProgress(false);
+                } else if (isBuildProgressVisible()) {
+                    requestBuildStorageMetadata(activeBuildLibraryId());
+                }
+            });
+        }, "ApricotBuildStorage").start();
     }
 
     private void startBuilderWatch() {
+        buildStorageRequestKey = "";
+        buildStorageMetadata = null;
+        buildStorageLastScanElapsedMs = 0L;
         builderRunStartedAtMs = System.currentTimeMillis();
         builderRunStartedElapsedMs = android.os.SystemClock.elapsedRealtime();
         builderMissingSinceElapsedMs = 0;
@@ -6022,6 +6286,12 @@ public final class Launcher extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == TouchControlsActivity.REQUEST) {
+            deviceAtHub = false;
+            deviceSection = deviceSectionIndex("controls");
+            showDevice(true);
+            return;
+        }
         if (request == ThemePage.REQUEST) {
             if (result == RESULT_OK) recreate();
             return;
@@ -6623,6 +6893,10 @@ public final class Launcher extends Activity {
                     }
                 } else if ("theme".equals(actionId)) {
                     ThemePage.open(Launcher.this);
+                } else if ("controller-setup".equals(actionId)) {
+                    ControllerDiagnosticsActivity.open(Launcher.this, -1);
+                } else if ("touch-controls".equals(actionId)) {
+                    TouchControlsActivity.open(Launcher.this);
                 } else if ("quick-menu-button".equals(actionId)) {
                     QuickButton.row(Launcher.this, () -> showDevice(true));
                 } else if ("advanced-reset".equals(actionId)) {
@@ -6907,11 +7181,6 @@ public final class Launcher extends Activity {
         values.put("gyro_sensitivity", serializedSetting("gyro_sensitivity", "100"));
         values.put("language", serializedSetting("language", "\"default\""));
         values.put("region", serializedSetting("region", "\"default\""));
-        for (String name : new String[] {
-                "A", "B", "X", "Y", "L", "R", "ZL", "ZR", "Start", "Select"
-        }) {
-            values.put("button:" + name, "default");
-        }
         values.put("name", serializedSetting("name", "\"\""));
         values.put("haptics", Haptics.hapticsOff(this) ? "false" : "true");
         values.put("motion", Motion.motionReduced(this) ? "false" : "true");
@@ -6947,14 +7216,6 @@ public final class Launcher extends Activity {
             for (String key : PageModels.ADVANCED_SETTING_KEYS) {
                 String id = "advanced:" + key;
                 if (json.has(id)) values.put(id, json.optString(id, ""));
-            }
-            JSONObject buttonMapping = json.optJSONObject("buttonMapping");
-            for (String name : new String[] {
-                    "A", "B", "X", "Y", "L", "R", "ZL", "ZR", "Start", "Select"
-            }) {
-                values.put("button:" + name,
-                        buttonMapping == null ? "default"
-                                : buttonMapping.optString(name, "default"));
             }
             JSONArray options = json.optJSONArray("profileOptions");
             if (options != null) {
@@ -7021,8 +7282,7 @@ public final class Launcher extends Activity {
 
     private void applyDeviceSetting(String id, String value) {
         if ("language".equals(id) || "region".equals(id)
-                || (id != null && (id.startsWith("button:")
-                        || id.startsWith("profile_option:")))) {
+                || (id != null && id.startsWith("profile_option:"))) {
             try {
                 Builder.ensureNative();
                 if (!GameSettingsBridge.set(getFilesDir().getAbsolutePath(),
@@ -7332,6 +7592,8 @@ public final class Launcher extends Activity {
                     ControllerPrefs.touchMode(Launcher.this, which);
                 }),
                 "touch controls buttons circle pad gamepad auto");
+        addSearchable(controlsGroup, ControllerDiagnosticsActivity.settingsEntry(this).view,
+                "controllers gamepad test input mapping buttons sticks");
         addSearchable(controlsGroup, choice("Controller: pause menu",
                 "How a controller opens the in-game pause menu.",
                 PadPanel.OPEN_NAMES, ControllerPrefs.panelPad(this), true,
@@ -7340,7 +7602,6 @@ public final class Launcher extends Activity {
         addSearchable(controlsGroup, PocketUi.action(this, "controller", "Quick menu button",
                 PocketUi.Kind.TONAL, v -> QuickButton.row(Launcher.this, null)),
                 "quick menu button controller thor pause");
-
         LinearLayout diagnosticsGroup = groups.get("Diagnostics");
         Button copyLogs = button("Copy game logs to Downloads", v -> copyLogs());
         copyLogs.setMinimumHeight(dp(PocketUi.CONTROL_MIN));
@@ -7606,58 +7867,155 @@ public final class Launcher extends Activity {
     private String storageSummary() {
         File root = configuredGameRoot();
         if (root == null) {
-            return hasLegacyGames()
+            return !games.isEmpty()
                     ? "No packs folder yet. Games are still under old app storage — choose a user-accessible packs folder."
                     : "No packs folder yet. Choose where built game packs should live.";
         }
-        if (!root.isDirectory()) {
-            return "Chosen packs folder is unavailable: " + root.getPath();
-        }
-        return root.getPath() + " · " + StorageUsage.format(root.getUsableSpace()) + " free";
+        StorageUsage.OutputSpace space = packsRootSpace;
+        if (space == null) return root.getPath() + " · Checking available space…";
+        if (!space.error.isEmpty()) return "Chosen packs folder is unavailable: " + root.getPath();
+        return root.getPath() + " · " + StorageUsage.format(space.freeBytes) + " free";
     }
 
-    private StorageUsage.Report measureStorageUsage() {
+    private List<StorageUsage.Paths> storagePaths(List<File> gameFolders) {
         List<StorageUsage.Paths> paths = new ArrayList<>();
-        for (File folder : games) {
-            File save = null;
-            try {
-                save = saveDirectory(folder);
-            } catch (IOException ignored) {
+        File originalsRoot = configuredOriginalsRoot();
+        File packsRoot = configuredGameRoot();
+        for (File folder : gameFolders) {
+            if (LibraryCoverage.underRoot(folder, originalsRoot)
+                    && !LibraryCoverage.underRoot(folder, packsRoot)) {
+                continue;
             }
-            paths.add(new StorageUsage.Paths(folder.getName(), folder, save,
-                    shaderDataDirectory(folder), codeFor(folder.getName())));
+            paths.add(storagePathsForGame(folder));
         }
-        return StorageUsage.measure(paths);
+        return paths;
+    }
+
+    private StorageUsage.Paths storagePathsForGame(File folder) {
+        File save = null;
+        String saveError = "";
+        String saveOverride = prefs().getString(FolderLocations.saveKey(folder.getName()), null);
+        String saveRoot = prefs().getString(FolderLocations.SAVE_ROOT, null);
+        try {
+            save = saveDirectory(folder);
+        } catch (IOException | SecurityException error) {
+            saveError = folder.getPath() + " saves — "
+                    + (error.getMessage() == null ? "unavailable" : error.getMessage());
+        }
+        String buildOverride = prefs().getString(FolderLocations.buildKey(folder.getName()), null);
+        String buildRoot = prefs().getString(FolderLocations.BUILD_ROOT, null);
+        File buildFolder = shaderDataDirectory(folder);
+        if (buildFolder == null) buildFolder = new File(folder, "data");
+        return new StorageUsage.Paths(folder.getName(), folder, save,
+                buildFolder, codeFor(folder.getName()), saveError, "", "",
+                name(folder), !isEmpty(saveOverride) || !isEmpty(saveRoot),
+                !isEmpty(buildOverride) || !isEmpty(buildRoot), false);
+    }
+
+    private static boolean isEmpty(String value) {
+        return value == null || value.isEmpty();
+    }
+
+    private List<File> reclaimableOriginalPaths(List<File> gameFolders, List<File> dumpFiles) {
+        List<File> originals = new ArrayList<>(dumpFiles);
+        File originalsRoot = configuredOriginalsRoot();
+        File packsRoot = configuredGameRoot();
+        if (originalsRoot != null) {
+            for (File folder : gameFolders) {
+                if (LibraryCoverage.underRoot(folder, originalsRoot)
+                        && !LibraryCoverage.underRoot(folder, packsRoot)) {
+                    originals.add(folder);
+                }
+            }
+        }
+        return originals;
+    }
+
+    private void requestStorageUsageRefresh() {
+        requestStorageUsageRefresh(null);
+    }
+
+    private void requestStorageUsageRefresh(Consumer<StorageUsage.Report> whenReady) {
+        if (whenReady != null) storageReportWaiters.add(whenReady);
+        if (storageScanInFlight) {
+            storageScanPending = true;
+            return;
+        }
+        storageScanInFlight = true;
+        List<File> gameFolders = new ArrayList<>(games);
+        List<File> dumpFiles = new ArrayList<>(looseDumps);
+        new Thread(() -> {
+            List<StorageUsage.Paths> paths = storagePaths(gameFolders);
+            List<File> originals = reclaimableOriginalPaths(gameFolders, dumpFiles);
+            StorageUsage.Report report = StorageUsage.measure(paths, originals);
+            File packsRoot = configuredGameRoot();
+            File originalsRoot = configuredOriginalsRoot();
+            StorageUsage.OutputSpace packsSpace = StorageUsage.measureRoot(packsRoot);
+            StorageUsage.OutputSpace originalsSpace = StorageUsage.measureRoot(originalsRoot);
+            List<String> rootErrors = new ArrayList<>();
+            if (packsRoot != null && !packsSpace.error.isEmpty()) rootErrors.add(packsSpace.error);
+            if (originalsRoot != null && !originalsSpace.error.isEmpty()) {
+                rootErrors.add(originalsSpace.error);
+            }
+            if (!rootErrors.isEmpty()) {
+                report = new StorageUsage.Report(report.totalBytes,
+                        report.games, report.originals, rootErrors);
+            }
+            StorageUsage.Report measuredReport = report;
+            runOnUiThread(() -> {
+                storageScanInFlight = false;
+                storageUsageReport = measuredReport;
+                packsRootSpace = packsSpace;
+                originalsRootSpace = originalsSpace;
+                if (storageScanPending) {
+                    storageScanPending = false;
+                    requestStorageUsageRefresh();
+                    return;
+                }
+                List<Consumer<StorageUsage.Report>> waiters =
+                        new ArrayList<>(storageReportWaiters);
+                storageReportWaiters.clear();
+                for (Consumer<StorageUsage.Report> waiter : waiters) {
+                    waiter.accept(measuredReport);
+                }
+                if (!isFinishing() && !isDestroyed() && devicePage != null
+                        && devicePage.getVisibility() == View.VISIBLE
+                        && !gameSettingsPageVisible && !gameOverviewVisible) {
+                    showDevice(true);
+                }
+            });
+        }, "ApricotStorageUsage").start();
     }
 
     private String storageUsageSummary() {
-        StorageUsage.Report report = measureStorageUsage();
-        if (report.games.isEmpty()) {
-            return "No game data measured yet";
+        StorageUsage.Report report = storageUsageReport;
+        if (report == null) {
+            if (!storageScanInFlight) requestStorageUsageRefresh();
+            return "Measuring game storage…";
         }
-        return StorageUsage.summarize(report, 4);
+        String summary = report.games.isEmpty()
+                ? "No installed game data measured yet"
+                : StorageUsage.summarize(report, 4);
+        if (!report.errors.isEmpty()) summary += "\nUnavailable: " + report.errors.get(0);
+        return report.reclaimableBytes > 0
+                ? summary + "\nLoose originals · reclaimable  ·  "
+                        + StorageUsage.format(report.reclaimableBytes)
+                : summary;
     }
 
     private void showStorageUsage() {
-        StorageUsage.Report report = measureStorageUsage();
-        if (report.games.isEmpty()) {
-            PocketUi.dialog(this).setTitle("Storage used")
-                    .setMessage("No game folders are in the library yet.")
-                    .setPositiveButton("OK", null).show();
-            return;
-        }
-        StringBuilder message = new StringBuilder("Total  ·  ")
-                .append(StorageUsage.format(report.totalBytes));
-        for (StorageUsage.GameBreakdown game : report.games) {
-            File folder = findGame(game.id);
-            String label = folder == null ? game.id : name(folder);
-            message.append('\n').append(label).append(" (").append(game.id).append(")  ·  ")
-                    .append(StorageUsage.format(game.bytes));
-        }
-        PocketUi.dialog(this).setTitle("Storage used")
-                .setMessage(message.toString())
-                .setPositiveButton("OK", null)
-                .show();
+        AlertDialog loading = PocketUi.dialog(this).setTitle("Storage breakdown")
+                .setMessage("Measuring installed game data and loose originals…")
+                .setNegativeButton("Cancel", null)
+                .create();
+        loading.show();
+        requestStorageUsageRefresh(report -> {
+            boolean stillShowing = loading.isShowing();
+            if (stillShowing) loading.dismiss();
+            if (!stillShowing) return;
+            if (isFinishing() || isDestroyed()) return;
+            StorageBreakdownDialog.show(this, report);
+        });
     }
 
     private LinearLayout settingsGroup(String title) {
@@ -8193,15 +8551,21 @@ public final class Launcher extends Activity {
         }
     }
 
+    /**
+     * Whether the game page / game settings shell must be rebuilt for this
+     * configuration. Height and small width jitter (common on dual-screen Thor
+     * when a themed second-display Presentation reconciles) must not tear down
+     * the page — that was clearing controller focus every few seconds.
+     */
     private boolean gamePageLayoutChanged(Configuration changed) {
         Configuration previous = lastGamePageConfiguration;
         lastGamePageConfiguration = new Configuration(changed);
-        return previous == null
-                || previous.orientation != changed.orientation
-                || previous.screenWidthDp != changed.screenWidthDp
-                || previous.screenHeightDp != changed.screenHeightDp
-                || previous.smallestScreenWidthDp != changed.smallestScreenWidthDp
-                || previous.screenLayout != changed.screenLayout;
+        if (previous == null) return true;
+        if (previous.orientation != changed.orientation) return true;
+        if (previous.screenLayout != changed.screenLayout) return true;
+        boolean wasWide = previous.screenWidthDp >= 600;
+        boolean nowWide = changed.screenWidthDp >= 600;
+        return wasWide != nowWide;
     }
 
     private static String gamePageConfigurationLabel(Configuration configuration) {

@@ -538,54 +538,21 @@ final class PageModels {
 
         sections.add(advancedSection(values));
 
-        List<Item> controls = new ArrayList<>(Arrays.asList(
-                shared("touch_speed", "Touch cursor speed",
-                        values.settingValue("touch_speed"),
-                        choices("Slow", "Slow", "Normal", "Normal", "Fast", "Fast"),
-                        "touch cursor speed right stick", true),
-                shared("cursor", "Touch cursor", values.settingValue("cursor"),
-                        choices("Auto", "Auto", "Shown", "Shown", "Hidden", "Hidden"),
-                        "touch cursor visibility", true),
-                shared("reverse_tilt_x", "Reverse tilt X",
-                        values.settingValue("reverse_tilt_x"),
-                        choices("Off", "false", "On", "true"), "reverse tilt horizontal l2", true),
-                shared("reverse_tilt_y", "Reverse tilt Y",
-                        values.settingValue("reverse_tilt_y"),
-                        choices("Off", "false", "On", "true"), "reverse tilt vertical l2", true),
-                shared("camera_enabled", "Camera input",
-                        values.settingValue("camera_enabled"),
-                        choices("On", "true", "Off", "false"),
-                        "Allow games to use the camera when requested. Android permission is still required; changes apply when a game next starts.",
-                        true),
-                shared("microphone_enabled", "Microphone input",
-                        values.settingValue("microphone_enabled"),
-                        choices("On", "true", "Off", "false"),
-                        "Allow games to use the microphone when requested. Android permission is still required; changes apply when a game next starts.",
-                        true),
-                shared("motion_enabled", "Motion sensors",
-                        values.settingValue("motion_enabled"),
-                        choices("On", "true", "Off", "false"),
-                        "Allow games to use the device accelerometer and gyroscope.",
-                        true),
-                shared("gyro_sensitivity", "Gyroscope sensitivity",
-                        values.settingValue("gyro_sensitivity"),
-                        choices("0.5x", "50", "0.75x", "75", "1.0x", "100",
-                                "1.25x", "125", "1.5x", "150", "2.0x", "200"),
-                        "Scale gyroscope rotation input. Games can override this value.",
-                        true),
-                shared("touch-controls", "Touch controls",
-                        touchControlsValue(values.touchControls),
-                        choices("Auto", "auto", "On", "true", "Off", "false"),
-                        "buttons circle pad touch gamepad auto", true)));
-        controls.add(0, new Subsection("input", "Input",
-                "Input, touch, and device sensor settings.",
-                "input touch sticks sensors camera microphone"));
-        controls.add(new Subsection("controller-mapping", "Controller mapping",
-                "Map a controller's buttons and sticks to 3DS controls.",
-                "controller mapping gamepad buttons layout"));
-        controls.add(shared("buttons", "A/B layout", values.settingValue("buttons"),
+        List<Item> controls = new ArrayList<>();
+        controls.add(new Action("controller-setup", "Controllers",
+                "Per-controller button setup, stick calibration, button mappings, and input testing.",
+                "controller gamepad setup test input mapping buttons sticks calibration rumble",
+                true));
+        controls.add(new Action("touch-controls", "Touch controls",
+                "On-screen controls, touch cursor speed, and cursor visibility.",
+                "touch controls circle pad cursor speed visibility", true));
+
+        controls.add(new Subsection("controller-mapping", "Default controller mapping",
+                "Face-button layout and stick routing used unless a game overrides them.",
+                "controller mapping gamepad buttons layout sticks defaults"));
+        controls.add(shared("buttons", "Default face-button layout", values.settingValue("buttons"),
                         choices("Nintendo", "Nintendo", "Xbox", "Xbox"),
-                        "a b button layout nintendo xbox", true));
+                        "a b button layout nintendo xbox default", true));
         controls.add(shared("left_stick", "Left stick", values.settingValue("left_stick"),
                         choices("Circle pad", "CirclePad", "D-pad", "Dpad",
                                 "Touch cursor", "Touch"),
@@ -597,6 +564,41 @@ final class PageModels {
         controls.add(shared("right_stick", "Right stick", values.settingValue("right_stick"),
                         choices("C-stick + ZL/ZR", "CStick", "Touch cursor", "Cursor"),
                         "right stick c-stick zl zr touch cursor r3 new 3ds", true));
+
+        controls.add(new Subsection("input", "Input",
+                "Device sensors and tilt behavior.",
+                "input sensors camera microphone motion gyro tilt"));
+        controls.add(shared("reverse_tilt_x", "Reverse tilt X",
+                        values.settingValue("reverse_tilt_x"),
+                        choices("Off", "false", "On", "true"), "reverse tilt horizontal l2", true));
+        controls.add(shared("reverse_tilt_y", "Reverse tilt Y",
+                        values.settingValue("reverse_tilt_y"),
+                        choices("Off", "false", "On", "true"), "reverse tilt vertical l2", true));
+        controls.add(shared("camera_enabled", "Camera input",
+                        values.settingValue("camera_enabled"),
+                        choices("On", "true", "Off", "false"),
+                        "Allow games to use the camera when requested. Android permission is still required; changes apply when a game next starts.",
+                        true));
+        controls.add(shared("microphone_enabled", "Microphone input",
+                        values.settingValue("microphone_enabled"),
+                        choices("On", "true", "Off", "false"),
+                        "Allow games to use the microphone when requested. Android permission is still required; changes apply when a game next starts.",
+                        true));
+        controls.add(shared("motion_enabled", "Motion sensors",
+                        values.settingValue("motion_enabled"),
+                        choices("On", "true", "Off", "false"),
+                        "Allow games to use the device accelerometer and gyroscope.",
+                        true));
+        controls.add(shared("gyro_sensitivity", "Gyroscope sensitivity",
+                        values.settingValue("gyro_sensitivity"),
+                        choices("0.5x", "50", "0.75x", "75", "1.0x", "100",
+                                "1.25x", "125", "1.5x", "150", "2.0x", "200"),
+                        "Scale gyroscope rotation input. Games can override this value.",
+                        true));
+
+        controls.add(new Subsection("in-game", "In game",
+                "Controller shortcuts for the in-game menu.",
+                "controller pause menu quick menu"));
         controls.add(shared("panel-pad", "Controller: pause menu",
                         values.settingValue("panel_pad").isEmpty() ? "0" : values.settingValue("panel_pad"),
                         choices(
@@ -608,19 +610,6 @@ final class PageModels {
         controls.add(new Action("quick-menu-button", "Quick menu button",
                         Copy.get("quick-menu-button"),
                         "quick menu button controller thor pause", true));
-        for (String name : new String[] {
-                "A", "B", "X", "Y", "L", "R", "ZL", "ZR", "Start", "Select"
-        }) {
-            controls.add(setting("button:" + name, "3DS " + name,
-                    "Default handheld mapping for the 3DS " + name
-                            + " button. Individual games can override it.",
-                    values.settingValue("button:" + name),
-                    choices("Default", "default", "A", "A", "B", "B", "X", "X",
-                            "Y", "Y", "L", "L", "R", "R", "L2 / ZL", "L2",
-                            "R2 / ZR", "R2", "Select", "Select", "Start", "Start",
-                            "Off", "Off"),
-                    "3ds " + name + " button mapping controller input", true));
-        }
         sections.add(new Section("controls", "Controls", "controller",
                 Copy.get("controls.section_summary"), controls));
         sections.add(section("amiibo", "NFC & Amiibo", "game",
@@ -826,6 +815,35 @@ final class PageModels {
         if ("true".equals(value)) return "On";
         if ("false".equals(value)) return "Off";
         return value;
+    }
+
+    static String settingValueLabel(String value, List<Choice> choices,
+            boolean followsDefault) {
+        String label = value == null || value.isEmpty() ? "Not set" : value;
+        boolean selectedDefault = false;
+        if (choices != null) {
+            for (Choice choice : choices) {
+                if (choice.value.equals(value)) {
+                    label = choice.label;
+                    selectedDefault = "default".equals(choice.value);
+                    break;
+                }
+            }
+        }
+        label = onOffLabel(label);
+        return followsDefault && !selectedDefault && !label.startsWith("Default")
+                ? "Default · " + label : label;
+    }
+
+    static boolean isBooleanToggle(List<Choice> choices) {
+        if (choices == null || choices.size() != 2) return false;
+        boolean on = false;
+        boolean off = false;
+        for (Choice choice : choices) {
+            on |= "true".equals(choice.value);
+            off |= "false".equals(choice.value);
+        }
+        return on && off;
     }
 
     private static final Map<String, String> ADVANCED_LABELS = advancedLabels();

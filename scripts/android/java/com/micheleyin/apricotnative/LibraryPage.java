@@ -127,9 +127,13 @@ final class LibraryPage {
         final int percent;
         final boolean indeterminate;
         final String iconPath;
+        final String storageLabel;
+        final int storagePermille;
+        final boolean storageAvailable;
 
         BuildProgress(String title, String status, String body, String percentLabel,
-                int percent, boolean indeterminate, String iconPath) {
+                int percent, boolean indeterminate, String iconPath,
+                String storageLabel, int storagePermille, boolean storageAvailable) {
             this.title = title == null ? "Building" : title;
             this.status = status == null ? "" : status;
             this.body = body == null ? "" : body;
@@ -137,6 +141,9 @@ final class LibraryPage {
             this.percent = Math.max(0, Math.min(100, percent));
             this.indeterminate = indeterminate;
             this.iconPath = iconPath;
+            this.storageLabel = storageLabel == null ? "" : storageLabel;
+            this.storagePermille = Math.max(0, Math.min(1000, storagePermille));
+            this.storageAvailable = storageAvailable;
         }
     }
 
@@ -283,6 +290,8 @@ final class LibraryPage {
     private TextView pinnedBody;
     private TextView pinnedPercent;
     private ProgressBar pinnedBar;
+    private TextView pinnedStorageLabel;
+    private ProgressBar pinnedStorageBar;
     private LinearLayout selectedShelfFacts;
     private LinearLayout selectedShelfActions;
     private TextView selectedShelfStatus;
@@ -1024,6 +1033,8 @@ final class LibraryPage {
         pinnedBody = null;
         pinnedPercent = null;
         pinnedBar = null;
+        pinnedStorageLabel = null;
+        pinnedStorageBar = null;
         selectedShelfFacts = null;
         selectedShelfActions = null;
         selectedShelfStatus = null;
@@ -1396,7 +1407,8 @@ final class LibraryPage {
                     int leastPx = PocketUi.dp(context, 80);
                     if (roomPx < leastPx) {
                         shelfFitFallback = true;
-                        configureShelfViewport(false);
+                        configureShelfViewport(HomeViews.locksShelfScrollAfterFitFailure(
+                                next.view, next.dock, widthDp, heightDp));
                         return;
                     }
                     int widestDp = upright
@@ -1915,6 +1927,19 @@ final class LibraryPage {
                 pinnedPercent.setVisibility(progress.percentLabel.isEmpty()
                         ? View.GONE : View.VISIBLE);
             }
+            if (pinnedStorageLabel != null) {
+                pinnedStorageLabel.setText(progress.storageLabel);
+                pinnedStorageLabel.setVisibility(progress.storageLabel.isEmpty()
+                        ? View.GONE : View.VISIBLE);
+            }
+            if (pinnedStorageBar != null) {
+                pinnedStorageBar.setVisibility(progress.storageAvailable
+                        ? View.VISIBLE : View.GONE);
+                if (progress.storageAvailable) {
+                    pinnedStorageBar.setMax(1000);
+                    pinnedStorageBar.setProgress(progress.storagePermille);
+                }
+            }
         }
         if (splitStatus != null && activeGameId != null
                 && activeGameId.equalsIgnoreCase(selectedId)) {
@@ -2197,6 +2222,15 @@ final class LibraryPage {
         pinnedPercent = PocketUi.small(context, progress.percentLabel);
         pinnedPercent.setVisibility(progress.percentLabel.isEmpty() ? View.GONE : View.VISIBLE);
         card.addView(pinnedPercent, PocketUi.gapTop(context, PocketUi.SPACE_1));
+        pinnedStorageLabel = PocketUi.small(context, progress.storageLabel);
+        pinnedStorageLabel.setVisibility(progress.storageLabel.isEmpty()
+                ? View.GONE : View.VISIBLE);
+        card.addView(pinnedStorageLabel, PocketUi.gapTop(context, PocketUi.SPACE_2));
+        pinnedStorageBar = Strip.card(context);
+        pinnedStorageBar.setMax(1000);
+        pinnedStorageBar.setProgress(progress.storagePermille);
+        pinnedStorageBar.setVisibility(progress.storageAvailable ? View.VISIBLE : View.GONE);
+        card.addView(pinnedStorageBar, PocketUi.gapTop(context, PocketUi.SPACE_1));
         LinearLayout actions = PocketUi.row(context);
         actions.setGravity(Gravity.CENTER_VERTICAL);
         PocketUi.Action open = PocketUi.action(context, "ic_build", "Open Builds",

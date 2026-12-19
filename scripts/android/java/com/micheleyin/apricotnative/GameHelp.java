@@ -12,7 +12,7 @@ final class GameHelp {
             return "This game's profile options and per-game overrides.";
         }
         if (GameAreas3ds.CONTROLS.equals(id)) {
-            return "Touch controls and input settings for this game.";
+            return "Button mapping, touch controls, sticks, and input for this game. Unset values follow Settings.";
         }
         if (GameAreas3ds.SAVES.equals(id)) {
             return "Back up, import, restore, or clear this game's savedata.";

@@ -20,6 +20,26 @@ public final class PageModelsTest {
                 "inherited boolean settings select Default instead of the effective value");
         check(PageModels.selectedChoiceIndex(inheritedBooleanChoices, "false", false) == 1,
                 "game overrides select their explicit boolean value");
+        check(PageModels.isBooleanToggle(PageModels.choices(
+                        "On", "true", "Off", "false")),
+                "binary true/false settings use a toggle");
+        check(!PageModels.isBooleanToggle(PageModels.choices(
+                        "Auto", "auto", "On", "true", "Off", "false")),
+                "Auto remains a selectable option instead of becoming a binary toggle");
+        check("Default · On".equals(PageModels.settingValueLabel(
+                        "true", inheritedBooleanChoices, true)),
+                "inherited boolean rows show the effective value in list and focus labels");
+        check("Auto".equals(PageModels.settingValueLabel("auto",
+                        PageModels.choices("Auto", "auto", "On", "true", "Off", "false"), false)),
+                "multi-choice Auto values keep their readable label");
+        check("Default (global)".equals(PageModels.settingValueLabel(
+                        "default", inheritedBooleanChoices, true)),
+                "inherited default selection does not duplicate its Default label");
+        check("Default (C-stick)".equals(PageModels.settingValueLabel(
+                        "Default (C-stick)",
+                        PageModels.choices("Default", "default",
+                                "C-stick + ZL/ZR", "CStick", "Touch cursor", "Cursor"), true)),
+                "effective inherited labels that already say Default are not prefixed twice");
         Map<String, String> serializedSettings = new LinkedHashMap<>();
         serializedSettings.put("frame_cap", "60");
         serializedSettings.put("power", "Performance");
@@ -98,19 +118,30 @@ public final class PageModelsTest {
                 "show_building", "show_saving")),
                 "Performance exposes GPU backend/driver rows and supported serialized settings");
         check(itemIds(sections, "controls").equals(Arrays.asList(
-                "input", "touch_speed", "cursor", "reverse_tilt_x", "reverse_tilt_y",
-                "camera_enabled", "microphone_enabled", "motion_enabled", "gyro_sensitivity",
-                "touch-controls", "controller-mapping",
-                "buttons", "left_stick", "dpad", "right_stick", "panel-pad",
-                "quick-menu-button", "button:A", "button:B", "button:X", "button:Y",
-                "button:L", "button:R", "button:ZL", "button:ZR", "button:Start",
-                "button:Select")),
-                "Controls separates the touch and controller-mapping subsections");
-        check(item(sections, "controls", "input") instanceof PageModels.Subsection
-                        && "Input".equals(item(sections, "controls", "input").title),
-                "Controls starts with an Input subsection");
-        check(item(sections, "controls", "controller-mapping") instanceof PageModels.Subsection,
-                "Controller mapping is a subsection within Controls");
+                "controller-setup", "touch-controls", "controller-mapping",
+                "buttons", "left_stick", "dpad", "right_stick",
+                "input", "reverse_tilt_x", "reverse_tilt_y", "camera_enabled",
+                "microphone_enabled", "motion_enabled", "gyro_sensitivity",
+                "in-game", "panel-pad", "quick-menu-button")),
+                "Controls links to controller and touch subpages before global input settings");
+        check(item(sections, "controls", "input") instanceof PageModels.Subsection,
+                "Sensor and tilt settings share a dedicated Input subsection");
+        check(item(sections, "controls", "controller-mapping") instanceof PageModels.Subsection
+                        && "Default controller mapping".equals(
+                                item(sections, "controls", "controller-mapping").title),
+                "Default input routing is distinguished from per-controller setup");
+        check(item(sections, "controls", "in-game") instanceof PageModels.Subsection,
+                "Controller shortcuts are grouped under In game");
+        check(item(sections, "controls", "controller-setup") instanceof PageModels.Action
+                        && "Controllers".equals(
+                                item(sections, "controls", "controller-setup").title),
+                "General Settings leads Controls with the Peanuts-style Controllers entry");
+        check(item(sections, "controls", "touch-controls") instanceof PageModels.Action
+                        && "Touch controls".equals(
+                                item(sections, "controls", "touch-controls").title),
+                "Touch controls open a dedicated subpage");
+        check(!itemIds(sections, "controls").contains("button:A"),
+                "3DS button maps stay on per-game Controls, not general Settings");
         setting(sections, "controls", "camera_enabled", "true", "true", "false");
         setting(sections, "controls", "microphone_enabled", "false", "true", "false");
         setting(sections, "controls", "motion_enabled", "true", "true", "false");
@@ -361,7 +392,6 @@ public final class PageModelsTest {
                 && "companion".equals(
                         PageModels.valueIcon("display", "paused-menu-screen", "bottom")),
                 "paused menu icon reflects the selected display");
-        setting(sections, "controls", "touch-controls", "false", "auto", "true", "false");
         setting(sections, "controls", "panel-pad", "0", "0", "1", "2", "3");
         check(item(sections, "controls", "quick-menu-button") instanceof PageModels.Action,
                 "Controller mapping has a Quick menu button action");
@@ -373,15 +403,11 @@ public final class PageModelsTest {
         setting(sections, "performance", "show_performance", "true", "false", "true");
         setting(sections, "performance", "show_building", "true", "false", "true");
         setting(sections, "performance", "show_saving", "false", "false", "true");
-        setting(sections, "controls", "touch_speed", "Normal", "Slow", "Normal", "Fast");
-        setting(sections, "controls", "cursor", "Auto", "Auto", "Shown", "Hidden");
         setting(sections, "controls", "buttons", "Nintendo", "Nintendo", "Xbox");
         setting(sections, "controls", "left_stick", "CirclePad",
                 "CirclePad", "Dpad", "Touch");
         setting(sections, "controls", "dpad", "Dpad", "Dpad", "CirclePad", "Touch");
         setting(sections, "controls", "right_stick", "CStick", "CStick", "Cursor");
-        setting(sections, "controls", "button:A", "default", "default",
-                "A", "B", "X", "Y", "L", "R", "L2", "R2", "Select", "Start", "Off");
         setting(sections, "system", "language", "default", "default",
                 "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11");
         setting(sections, "system", "region", "default", "default",
