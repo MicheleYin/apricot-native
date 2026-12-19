@@ -45,6 +45,7 @@ Versions shown in Settings › About come from `BuildInfo.java` /
 | Title updates (bake at build) | [`docs/title-updates.md`](docs/title-updates.md) |
 | Peanuts UI parity work | [`docs/peanuts-ui-parity.md`](docs/peanuts-ui-parity.md) |
 | Claimed Peanuts 0.1.10 plans (resume) | [`docs/peanuts-parity/`](docs/peanuts-parity/README.md) |
+| Pocket Native 0.7.1 integration plan | [`docs/pocket-native-0.7.1-plan.md`](docs/pocket-native-0.7.1-plan.md) |
 | Orchard Mist brand tokens | [`design/apricot-native/README.md`](design/apricot-native/README.md) |
 | Credits / fork wording | [`CREDITS.md`](CREDITS.md) |
 
