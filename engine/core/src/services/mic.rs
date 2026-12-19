@@ -1,5 +1,7 @@
 //! mic:u, the microphone service and its guest shared-memory sample buffer.
 
+use serde::{Deserialize, Serialize};
+
 use crate::kernel::ipc::{CommandBuffer, Descriptor, Header};
 use crate::kernel::object::{KObject, ObjectId, SharedMemory};
 use crate::kernel::sync::{Event, ResetType};
@@ -24,7 +26,7 @@ fn sample_bytes(encoding: u8) -> u32 {
     if encoding & 1 == 0 { 1 } else { 2 }
 }
 
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
 pub struct MicState {
     block: Option<ObjectId>,
     block_size: u32,
@@ -35,7 +37,7 @@ pub struct MicState {
     event: Option<ObjectId>,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Serialize, Deserialize)]
 struct Sampling {
     encoding: u8,
     rate: u8,

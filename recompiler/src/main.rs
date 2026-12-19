@@ -19,29 +19,35 @@ use recomp3ds::{abi, codegen, image, imported, module_files, static_module, veri
 
 const USAGE: &str = "\
 usage, 3dsrecomp analyze <rom>
-       3dsrecomp build <rom> [<dir>] [--overrides <file or dir>]
+       3dsrecomp build <rom> [<dir>] [--overrides <file or dir>] [--mods <Pocket Native folder>] [--update <decrypted update>]
        3dsrecomp port <rom> <dir> [--overrides <file or dir>] [--name <name>] [--zakuro <checkout>]
        3dsrecomp verify <rom> <library> [count]
        3dsrecomp shaders <rom> [<dir> [precache [<title list> [<other titles' lists>...]]]]
        3dsrecomp learn <rom> <a run's shaders.txt> <title list>
        3dsrecomp decrypt <.cia or .3ds> <out.3ds> [--keys <aes_keys.txt>]
+       3dsrecomp child <.3ds> <work dir> [--keys <aes_keys.txt>]
        3dsrecomp kit <rom> <out> [--kit <dir>] [--work <dir>] [--keys <aes_keys.txt>] [--precache] [--game-only] [--prepare | --finish]
 
 build without a dir works in the cache and installs the library where
-Zakuro finds it on its own. shaders with precache also lists the shaders
+Zakuro finds it on its own, --mods puts the title's code mods and code
+cheats on in a Pocket Native folder, mods/<title id> and cheats/<title id>.txt,
+into its code. shaders with precache also lists the shaders
 the title's models need, those its title list holds and those of other
 titles' lists for shaders it has too, for the engine to build before the
 game starts. learn adds the shaders a run
 used, from its shaders.txt and the vertex programs kept beside it, to a
 title list, which holds no game data. kit puts Apricot Native together
 for the handhelds in out around the game, as the container's build does,
-from the kit's files in the kit dir, the current one when none is given.";
+from the kit's files in the kit dir, the current one when none is given.
+Apricot Native keeps pack folders with game.3ds.";
 
 /// what the options on the command line ask for.
 #[derive(Default)]
 struct Options {
     /// C files of functions written by hand, see docs/overrides.md.
     overrides: Option<PathBuf>,
+    /// the Pocket Native folder, whose code mods for the title build takes.
+    mods: Option<PathBuf>,
     /// what port calls the program.
     name: Option<String>,
     /// a Zakuro checkout for port to build against.
@@ -55,6 +61,8 @@ struct Options {
     /// "prepare" writes the C and the commands for it, "finish" the rest.
     step: Option<&'static str>,
     keys: Option<PathBuf>,
+    /// the game's update, decrypted, for build to build its code.
+    update: Option<PathBuf>,
 }
 
 fn main() {
@@ -70,6 +78,7 @@ fn main() {
         };
         match arg.as_str() {
             "--overrides" => options.overrides = Some(value().into()),
+            "--mods" => options.mods = Some(value().into()),
             "--name" => options.name = Some(value()),
             "--zakuro" => options.zakuro = Some(value().into()),
             "--kit" => options.kit = Some(value().into()),
@@ -79,6 +88,7 @@ fn main() {
             "--prepare" => options.step = Some("prepare"),
             "--finish" => options.step = Some("finish"),
             "--keys" => options.keys = Some(value().into()),
+            "--update" => options.update = Some(value().into()),
             other if other.starts_with("--") => {
                 eprintln!("unknown option {other}\n{USAGE}");
                 exit(2);
@@ -101,6 +111,21 @@ fn main() {
                 eprintln!("{error}");
                 exit(1);
             }
+        }
+        ["child", game, work] => {
+            let keys = options.keys.as_deref().map(decrypt::load_keys).transpose();
+            match keys.and_then(|keys| kit::child_of(Path::new(game), Path::new(work), keys.as_ref())) {
+                Ok(Some(child)) => println!("{}", child.display()),
+                Ok(None) => {}
+                Err(error) => {
+                    eprintln!("{error}");
+                    exit(1);
+                }
+            }
+        }
+        ["migrate", _out] => {
+            eprintln!("Apricot Native keeps pack folders with game.3ds; the 0.7 Pocket Native layout migration is not applied");
+            exit(2);
         }
         ["kit", rom, out] => {
             let kit_dir = options.kit.unwrap_or_else(|| PathBuf::from("."));
@@ -148,7 +173,8 @@ fn load(path: &str) -> (Title, Vec<(String, Program)>) {
 /// builds the library in dir, or when there is none in the cache, and then
 /// installs it where hosts look for it.
 fn build(path: &str, given: Option<&Path>, options: &Options) {
-    let build_options = build::Options { dir: given, overrides: options.overrides.as_deref(), cancel: None };
+    let folders = options.mods.clone().map(recomp3ds::abi::folders::Folders::new);
+    let build_options = build::Options { dir: given, overrides: options.overrides.as_deref(), mods: folders.as_ref(), cancel: None, update: options.update.as_deref() };
     if let Err(error) = build::build(Path::new(path), &build_options, &print_event) {
         eprintln!("{error}");
         exit(1);
@@ -205,7 +231,7 @@ fn write_plan(prepared: &kit::Prepared, work: &Path) -> Result<(), String> {
 
 /// a Cargo project at dir that builds the title into a program of its own.
 fn port(path: &str, dir: &Path, options: &Options) {
-    let generated = build::generate(Path::new(path), |_| dir.join("code"), options.overrides.as_deref(), &print_event)
+    let generated = build::generate(Path::new(path), |_| dir.join("code"), options.overrides.as_deref(), None, None, &print_event)
         .unwrap_or_else(|error| {
             eprintln!("{error}");
             exit(1);
@@ -216,7 +242,7 @@ fn port(path: &str, dir: &Path, options: &Options) {
         print_event(Event::Compiled { done, total });
         true
     };
-    let archived = compile::objects(code, &generated.sources, &progress)
+    let archived = compile::objects(code, &generated.sources, &progress, &|text| print_event(Event::Note(text)))
         .and_then(|objects| compile::archive(&objects, &code.join("librecomp.a")));
     if let Err(error) = archived {
         eprintln!("{error}");
@@ -239,7 +265,7 @@ fn port(path: &str, dir: &Path, options: &Options) {
 #[cfg(feature = "verify")]
 fn check(path: &str, library: &Path, count: usize) {
     let (title, programs) = load(path);
-    let mut library = abi::Library::open(library).unwrap_or_else(|error| {
+    let library = abi::Library::open(library).unwrap_or_else(|error| {
         eprintln!("could not open {}, {error}", library.display());
         exit(1);
     });
@@ -325,7 +351,7 @@ fn analyze(path: &str) {
     let start = std::time::Instant::now();
     let mut analyses: Vec<Analysis> = programs.iter().map(|(_, program)| discover::analyze(program)).collect();
     let missed = sort_hints(&build::hints(title.program_id()), &programs[0].1, &analyses[0]);
-    let (labels, functions) = build::apply_hints(&title, &mut programs, &mut analyses);
+    let (labels, functions) = build::apply_hints(&build::hints(title.program_id()), &mut programs, &mut analyses);
     let elapsed = start.elapsed();
 
     println!("title       {}, {} modules", title.exheader.title, module_count);

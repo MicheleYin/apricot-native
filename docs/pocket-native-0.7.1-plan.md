@@ -1,6 +1,6 @@
 # Bring Pocket Native 0.7.1 into Apricot without replacing the UI
 
-**Status:** planning only. No engine merge has started.  
+**Status:** Stage 1 engine merge in progress on `cursor/merge-pocket-native-0.7.1-84ce`. UI frozen.  
 **Branch:** `cursor/plan-pocket-native-0.7.1-84ce`  
 **Apricot now:** 0.9.0, based on Pocket Native **0.6.6** (`BuildInfo.POCKET_NATIVE_BASE`)  
 **Upstream latest:** [Pocket Native 0.7.1](https://github.com/whovian64/pocket-native/releases/tag/v0.7.1) (`v0.7.1`, commit `9753379`), published 19 Dec 2026 14:34 Europe/Rome.  
@@ -46,7 +46,7 @@ Keep = Apricot already has a better or different version. Port = runtime exists 
 |---|---|---|
 | Game fixes (Smash hang, FE Awakening, Mii faces, Pokémon-Amie, Cave Story, DQ VII, FE Fates maker, 30 fps cap drop, save-from-another-game, sound crackle, GPU-thread crash log, full-card save failure) | On 0.6.6 engine | Take in the engine merge |
 | Speed-ups that need a rebuild (clock waits, Pokémon native routines, Smash memory, Kid Icarus bottom screen, video decode, MK7 frames, 3D Land unpack, native divisions) | 0.6.6 builtins | Take builtins + title patches; stamp packs so Rebuild is offered |
-| Shader precache / generic shader first-start fixes, Panfrost merge, real-time GPU wait | Partial GLES work in Apricot | 3-way merge `engine/gpu`; keep Apricot GLES transfer sync |
+| Shader precache / generic shader first-start fixes, Panfrost merge, real-time GPU wait | Partial GLES work in Apricot | Take Pocket Native 0.7.1 GLES present/transfer |
 | Android Bluetooth audio restore, SD-card copy | Unknown / partial | Take native fixes; keep Apricot copy/Move game UI |
 | Dual-screen: bottom window stayed on second display after Home (#157) | Thor-critical | Take the host fix; re-verify on AYN Thor |
 | 0.7.1: Qualcomm Vulkan ground/track/screen dropout (found on Thor) | Vulkan not in the app renderer | Record for the later Vulkan wave; do not enable Vulkan in the same PR as the engine merge |
@@ -127,7 +127,7 @@ Goal: Apricot 0.9.x still looks and behaves like 0.9.0, but runs 0.7.1 host/reco
    - `README.md`, `START_HERE.md`, `CREDITS.md`, `AGENTS.md`, brand assets
    - `Cargo.toml` workspace version (stay on Apricot’s line)
 2. Take **theirs** for new engine/recompiler/title files listed above.
-3. 3-way merge the 36 diverged files. Resolve toward Apricot for JNI package names, GLES transfer sync, camera/mic/NFC, DLC/update bake, dual display, `game_settings.rs` JSON bridge.
+3. 3-way merge the 36 diverged files. Resolve toward Apricot for JNI package names, camera/mic/NFC, DLC/update bake, dual display, `game_settings.rs` JSON bridge. Take Pocket Native 0.7.1 GLES (`gles.rs`, `display.rs`, transfer/present). Keep Apricot HUD hooks (`presentation.rs`, `loaded_programs`) so the frozen Performance and shader-start screens still compile.
 4. Keep `frontend/src/menu.rs` as Apricot’s Orchard Mist fallback; port new **fields** (widescreen, filters, save state, wireless) as data, not as a visual restyle.
 5. Keep `GameSettingsBridge` JSON ids stable so `PageModels` / `PauseMenu` / `GamePage` keep compiling.
 6. Do **not** switch Android source root to `android/app/`.
@@ -215,7 +215,7 @@ Global Settings hub stays the source of defaults. New play features inherit the 
 - Choose folders / Move game / per-game save folder still work
 - Pause sheet, second-screen pause, and Performance HUD still open
 - Dual-screen handoff: game owns both panels; Home does not leave the bottom window stuck (0.7.0 #157)
-- GLES bottom screen: no stale/duplicated transfer (Apricot fix)
+- GLES bottom screen: verify Pocket Native 0.7.1 transfer/present on Thor
 - Amiibo catalog / physical NFC / `data/amiibo/` still work
 - Title update and DLC bake still happen at Build
 - Save export/import ZIP still round-trips Citra/Azahar/Checkpoint
@@ -237,7 +237,7 @@ Global Settings hub stays the source of defaults. New play features inherit the 
 
 ## Suggested first implementation PR after this plan
 
-**Stage 1 only:** merge `v0.7.1` engine/recompiler/titles, freeze Apricot UI, keep pack paths, keep GLES. Follow with Stage 2 settings keys. Content areas and multiplayer come after the app still plays current packs.
+**Stage 1 only:** merge `v0.7.1` engine/recompiler/titles, freeze Apricot UI, keep pack paths, take Pocket Native 0.7.1 GLES. Follow with Stage 2 settings keys. Content areas and multiplayer come after the app still plays current packs.
 
 Source inventory for Stage 1:
 

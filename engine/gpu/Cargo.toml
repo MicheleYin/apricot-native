@@ -10,10 +10,12 @@ default = []
 # Vulkan, OpenGL presentation, and JIT live in the zakuro-gpu-standard crate
 # (engine/gpu-standard, fearkov/zakuro 0.2.33).
 gles = ["dep:glow", "dep:glutin_egl_sys", "dep:libloading"]
+vulkan = ["dep:ash", "dep:naga", "dep:libloading"]
 
 [dependencies]
 zakuro-common.workspace = true
 log.workspace = true
+serde.workspace = true
 bitflags.workspace = true
 thiserror.workspace = true
 rayon.workspace = true
@@ -29,6 +31,8 @@ cityhasher = "0.1"
 glow = { version = "0.16", optional = true }
 glutin_egl_sys = { version = "0.7", optional = true }
 libloading = { version = "0.8", optional = true }
+ash = { version = "0.38", optional = true, default-features = false, features = ["loaded", "std"] }
+naga = { version = "30.0.1", optional = true, features = ["glsl-in", "wgsl-in", "spv-out"] }
 
 [dev-dependencies]
 naga = { version = "30.0.1", features = ["glsl-in", "wgsl-in", "spv-out"] }
