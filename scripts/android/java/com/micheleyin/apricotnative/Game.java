@@ -169,6 +169,15 @@ public final class Game extends NativeActivity {
         return PauseMenu.present();
     }
 
+    static native void nativeReloadCheats();
+
+    void reloadCheats() {
+        try {
+            nativeReloadCheats();
+        } catch (UnsatisfiedLinkError ignored) {
+        }
+    }
+
     /**
      * the display's mode at its size refreshing at least so many times a
      * second, the fastest where none does, from the game's thread; 0 for the

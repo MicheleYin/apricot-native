@@ -238,6 +238,16 @@ final class PauseMenu {
                     secondAvailable, dualActive);
         }).view);
         if (folder != null) {
+            menuRows.addView(menuRow(activity, "build", "Mods", true, view -> {
+                MenuFeel.select(view);
+                showPauseMods(activity, folder, requestRestart);
+            }).view);
+            menuRows.addView(menuRow(activity, "game", "Cheats", true, view -> {
+                MenuFeel.select(view);
+                showPauseCheats(activity, folder, requestRestart);
+            }).view);
+        }
+        if (folder != null) {
             menuRows.addView(menuRow(activity, "settings", "Game settings", true, view -> {
                 MenuFeel.select(view);
                 showSettingsSections(activity, folder, changed, requestRestart, action,
@@ -300,6 +310,99 @@ final class PauseMenu {
                 }
             }, "apricot-pause-cover").start();
         }
+    }
+
+    private static void showPauseMods(Game activity, File folder, Runnable requestRestart) {
+        LinearLayout page = PocketUi.page(activity);
+        page.addView(PocketUi.small(activity,
+                "A mod change applies after Restart. Code mods also need a rebuild from the Game page."));
+        List<ContentFiles.Mod> mods = ContentFiles.mods(folder);
+        if (mods.isEmpty()) {
+            page.addView(PocketUi.small(activity, "No mods yet. Import them from the Game page."),
+                    PocketUi.gapTop(activity, PocketUi.SPACE_2));
+        } else {
+            LinearLayout list = PocketUi.listCard(activity);
+            for (ContentFiles.Mod mod : mods) {
+                list.addView(menuRow(activity, "build", mod.name, false, view -> {
+                    MenuFeel.select(view);
+                    try {
+                        ContentFiles.setModOn(mod, !mod.on);
+                        if (requestRestart != null) requestRestart.run();
+                        Popups.warning(activity, mod.name + (mod.on ? " off" : " on") + ". Restart to apply.",
+                                "mod-restart");
+                        refreshPauseChild(() -> showPauseMods(activity, folder, requestRestart));
+                    } catch (IOException error) {
+                        Popups.warning(activity, "Could not switch " + mod.name, "mod-switch");
+                    }
+                }).value(mod.on ? "On" : "Off").view);
+            }
+            page.addView(list, PocketUi.gapTop(activity, PocketUi.SPACE_2));
+        }
+        showPauseSheet(activity, "Mods", page);
+    }
+
+    private static void showPauseCheats(Game activity, File folder, Runnable requestRestart) {
+        LinearLayout page = PocketUi.page(activity);
+        page.addView(PocketUi.small(activity,
+                "Memory cheats apply now. A code cheat needs Restart, and a rebuild if this pack was built without it."));
+        try {
+            List<ContentFiles.Cheat> cheats = ContentFiles.cheats(folder);
+            if (cheats.isEmpty()) {
+                page.addView(PocketUi.small(activity, "No cheats yet. Import them from the Game page."),
+                        PocketUi.gapTop(activity, PocketUi.SPACE_2));
+            } else {
+                LinearLayout list = PocketUi.listCard(activity);
+                for (int i = 0; i < cheats.size(); i++) {
+                    final int index = i;
+                    ContentFiles.Cheat cheat = cheats.get(i);
+                    list.addView(menuRow(activity, "game", cheat.name, false, view -> {
+                        MenuFeel.select(view);
+                        try {
+                            ContentFiles.setCheatOn(folder, index, !cheat.on);
+                            activity.reloadCheats();
+                            if (ContentFiles.writesCode(cheat) && requestRestart != null) {
+                                requestRestart.run();
+                            }
+                            refreshPauseChild(() -> showPauseCheats(activity, folder, requestRestart));
+                        } catch (IOException error) {
+                            Popups.warning(activity, "Could not switch " + cheat.name, "cheat-switch");
+                        }
+                    }).value(cheat.on ? "On" : "Off").view);
+                }
+                page.addView(list, PocketUi.gapTop(activity, PocketUi.SPACE_2));
+            }
+        } catch (IOException error) {
+            page.addView(PocketUi.small(activity, "Could not read cheats."),
+                    PocketUi.gapTop(activity, PocketUi.SPACE_2));
+        }
+        showPauseSheet(activity, "Cheats", page);
+    }
+
+    private static void showPauseSheet(Game activity, String title, LinearLayout page) {
+        AlertDialog parent = openDialog;
+        AlertDialog sheet = PocketUi.sheet(activity, title, page)
+                .setPositiveButton("Done", null)
+                .create();
+        trackChildDialog(sheet, parent);
+        sheet.setOnDismissListener(ignored -> {
+            if (openDialog == sheet) openDialog = parent;
+            MenuFeel.back(page);
+        });
+        PocketUi.onShow(sheet, ignored -> {
+            configureDialogWindow(sheet, page, firstFocusable(page), false);
+            MenuFeel.open(page);
+        });
+        sheet.show();
+    }
+
+    private static void refreshPauseChild(Runnable again) {
+        AlertDialog child = openDialog;
+        if (child != null && child != rootDialog) {
+            child.setOnDismissListener(null);
+            child.dismiss();
+            openDialog = rootDialog;
+        }
+        again.run();
     }
 
     private static void showAmiiboOptions(Game activity, File folder,

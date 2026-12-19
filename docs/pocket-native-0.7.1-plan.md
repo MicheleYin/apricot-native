@@ -1,6 +1,6 @@
 # Bring Pocket Native 0.7.1 into Apricot without replacing the UI
 
-**Status:** Stage 2 settings plumbing on `cursor/settings-pocket-native-0.7.1-84ce`, stacked on Stage 1.  
+**Status:** Stage 3 Game page mods, cheats, and textures on `cursor/content-pocket-native-0.7.1-84ce`, stacked on Stage 2.  
 **Branch:** `cursor/plan-pocket-native-0.7.1-84ce`  
 **Apricot now:** 0.9.0, based on Pocket Native **0.6.6** (`BuildInfo.POCKET_NATIVE_BASE`)  
 **Upstream latest:** [Pocket Native 0.7.1](https://github.com/whovian64/pocket-native/releases/tag/v0.7.1) (`v0.7.1`, commit `9753379`), published 19 Dec 2026 14:34 Europe/Rome.  
@@ -160,6 +160,10 @@ Add Apricot Game areas (same `GameAreas3ds` pattern as Amiibo / Saves):
 Import uses Android document picker + PocketUi sheets, not upstream `AlertDialog` pages. Manage sheet can gain Import mod / Import cheats later.
 
 Pause sheet: add Mods / Cheats next to Amiibo, still Orchard Mist.
+
+Default extras stay inside the pack: `<pack>/mods`, `<pack>/cheats.txt`, and `<pack>/textures` or `<pack>/data/textures`. Rebuild of a settled pack sets `ZAKURO_PACK` so code mods and code cheats bake. Texture packs load PNG only; DDS or KTX say so. A mod with no title ID folder is matched by folder name and the Mods page says so.
+
+**Stage 3 done when:** Mods, Cheats, and Textures open from the Game page while the game is closed, pause Mods and Cheats toggle the same pack files, and a rebuild picks up code mods and code cheats.
 
 ### Stage 4 — pause extras that change play
 

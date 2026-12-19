@@ -11,6 +11,9 @@ final class GameAreas3ds {
     static final String CONTROLS = "controls";
     static final String AMIIBO = "amiibo";
     static final String SAVES = "saves";
+    static final String MODS = "mods";
+    static final String CHEATS = "cheats";
+    static final String TEXTURES = "textures";
     static final String BUILD = "build";
     static final String FILES = "files";
     static final String HELP = "help";
@@ -46,6 +49,12 @@ final class GameAreas3ds {
                 "Amiibo support and per-game NFC access.", false));
         areas.add(new Area(SAVES, "Saves", "saves",
                 "Back up, import, restore, or clear this game's save.", false));
+        areas.add(new Area(MODS, "Mods", "build",
+                "RomFS, code, and Luma mods kept in this game's pack.", false));
+        areas.add(new Area(CHEATS, "Cheats", "game",
+                "Citra or Azahar Gateway cheats for this game.", false));
+        areas.add(new Area(TEXTURES, "Textures", "picture",
+                "A Citra or Azahar PNG texture pack for this game.", false));
         areas.add(new Area(BUILD, "Build", "build",
                 "Build, update, inspect, or clear the compiled pack.", false));
         areas.add(new Area(FILES, "Files", "storage",

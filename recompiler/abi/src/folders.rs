@@ -48,6 +48,10 @@ pub fn launcher(id: &str) -> String {
     format!("#!/bin/bash\nd=\"$(dirname \"$0\")\"; [ -f \"$d/{ENGINE}/run\" ] || d=\"$d/{FOLDER}\"\nexec \"$d/{ENGINE}/run\" {id}\n")
 }
 
+fn has_entries(path: &Path) -> bool {
+    std::fs::read_dir(path).ok().is_some_and(|mut entries| entries.next().is_some())
+}
+
 /// a title id as the folders and files go by it.
 pub fn id(program_id: u64) -> String {
     format!("{program_id:016X}")
@@ -57,11 +61,33 @@ pub fn id(program_id: u64) -> String {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Folders {
     root: PathBuf,
+    /// an Apricot pack keeps this game's mods, cheats and texture pack in
+    /// the pack itself, so Move game and Delete files stay with the title.
+    pack: bool,
 }
 
 impl Folders {
     pub fn new(root: impl Into<PathBuf>) -> Folders {
-        Folders { root: root.into() }
+        Folders { root: root.into(), pack: false }
+    }
+
+    /// an Apricot pack: `<pack>/mods`, `<pack>/cheats.txt`, and the texture
+    /// pack in `<pack>/textures` or `<pack>/data/textures`.
+    pub fn in_pack(root: impl Into<PathBuf>) -> Folders {
+        Folders { root: root.into(), pack: true }
+    }
+
+    /// the pack beside `data/` when the game's data folder is named data,
+    /// otherwise the shared folders under ZAKURO_ROOT or the data folder.
+    pub fn for_game(data: &Path) -> Folders {
+        if data.file_name().is_some_and(|name| name == "data") {
+            if let Some(pack) = data.parent() {
+                if pack.join("game.3ds").is_file() || pack.join("title.so").is_file() || pack.join("data").is_dir() {
+                    return Folders::in_pack(pack);
+                }
+            }
+        }
+        Folders::from_env().unwrap_or_else(|| Folders::new(data))
     }
 
     /// ZAKURO_ROOT, which engine/run and the Android app give the engine.
@@ -71,6 +97,14 @@ impl Folders {
 
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    /// the same folders with an absolute root, still in pack mode when they were.
+    pub fn absolute(&self) -> Folders {
+        Folders {
+            root: std::path::absolute(&self.root).unwrap_or_else(|_| self.root.clone()),
+            pack: self.pack,
+        }
     }
 
     pub fn engine(&self) -> PathBuf {
@@ -110,19 +144,40 @@ impl Folders {
     }
 
     pub fn mods(&self, id: &str) -> PathBuf {
-        self.root.join(MODS).join(id)
+        if self.pack {
+            self.root.join(MODS)
+        } else {
+            self.root.join(MODS).join(id)
+        }
     }
 
     pub fn cheats_folder(&self) -> PathBuf {
-        self.root.join(CHEATS)
+        if self.pack {
+            self.root.clone()
+        } else {
+            self.root.join(CHEATS)
+        }
     }
 
     pub fn cheats(&self, id: &str) -> PathBuf {
-        self.cheats_folder().join(format!("{id}.txt"))
+        if self.pack {
+            self.root.join("cheats.txt")
+        } else {
+            self.cheats_folder().join(format!("{id}.txt"))
+        }
     }
 
     pub fn textures(&self, id: &str) -> PathBuf {
-        self.root.join(TEXTURES).join(id)
+        if self.pack {
+            let beside = self.root.join(TEXTURES);
+            if has_entries(&beside) {
+                beside
+            } else {
+                self.root.join("data").join(TEXTURES)
+            }
+        } else {
+            self.root.join(TEXTURES).join(id)
+        }
     }
 
     pub fn amiibo(&self) -> PathBuf {
@@ -163,5 +218,15 @@ mod tests {
         assert_eq!(id(0x0004_0000_0003_0800), "0004000000030800");
         assert!(is_child("0004000100030800") && !is_child("0004000000030800"));
         assert_eq!(launcher("0004000000030800"), "#!/bin/bash\nd=\"$(dirname \"$0\")\"; [ -f \"$d/engine/run\" ] || d=\"$d/Pocket Native\"\nexec \"$d/engine/run\" 0004000000030800\n");
+    }
+
+    #[test]
+    fn a_pack_keeps_mods_cheats_and_textures_inside_it() {
+        let folders = Folders::in_pack("/card/0004000000030800");
+        let at = |path: PathBuf| path.to_string_lossy().into_owned();
+        assert_eq!(at(folders.mods("0004000000030800")), "/card/0004000000030800/mods");
+        assert_eq!(at(folders.cheats("0004000000030800")), "/card/0004000000030800/cheats.txt");
+        assert_eq!(at(folders.textures("0004000000030800")), "/card/0004000000030800/data/textures");
+        assert!(folders.absolute().cheats("0004000000030800").ends_with("cheats.txt"));
     }
 }

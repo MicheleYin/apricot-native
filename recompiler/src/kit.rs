@@ -5,6 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::abi;
 use crate::build::{self, Event};
 use crate::decrypt::{self, Keys};
 
@@ -98,6 +99,16 @@ fn child_cia(game: &Path) -> Result<Option<Vec<u8>>, String> {
     let level3 = (0x60 + word(&ivfc, 8)).div_ceil(block) * block;
     let data = read(romfs + level3, size.saturating_sub(level3 as usize))?;
     Ok(romfs_files(&data).into_iter().find(|(name, _)| name.to_ascii_lowercase().ends_with(".cia")).map(|(_, cia)| cia.to_vec()))
+}
+
+/// the pack whose code mods and code cheats this build should bake, when
+/// that pack is already on disk. Android sets ZAKURO_PACK on a rebuild.
+fn pack_folders(kit: &Kit, id: &str) -> Option<abi::folders::Folders> {
+    if let Some(pack) = std::env::var_os("ZAKURO_PACK").map(PathBuf::from).filter(|path| path.is_dir()) {
+        return Some(abi::folders::Folders::in_pack(pack));
+    }
+    let games = kit.out.join("Apricot Native").join("apricot-native").join("games").join(id);
+    games.is_dir().then(|| abi::folders::Folders::in_pack(games))
 }
 
 /// the build, saying how it goes through events as build::build does.
@@ -209,7 +220,8 @@ pub fn prepare(kit: &Kit, events: &(dyn Fn(Event) + Sync)) -> Result<Prepared, S
     }
     let recomp = kit.work.join("recomp").join(&id);
     let overrides = kit.kit.join("titles").join(&id).join("overrides");
-    let generated = build::generate(&game, |_| recomp.clone(), overrides.is_dir().then_some(overrides.as_path()), None, update_code, events)?;
+    let folders = pack_folders(kit, &id);
+    let generated = build::generate(&game, |_| recomp.clone(), overrides.is_dir().then_some(overrides.as_path()), folders.as_ref(), update_code, events)?;
     if let Some(parts) = generated.title.mii_parts() {
         std::fs::write(generated.dir.join("CFL_Res.dat"), parts).map_err(|error| format!("could not write the Mii parts, {error}"))?;
         say("the game carries the console's Mii parts, kept for Mii heads (experimental)".to_owned());

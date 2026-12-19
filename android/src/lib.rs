@@ -395,6 +395,12 @@ fn poll_panel_hold(pad: &std::sync::Mutex<Pad>) {
     pad.pad_used = true;
 }
 
+/// the pause sheet changed cheats.txt; the running game reads it again.
+#[no_mangle]
+pub extern "system" fn Java_com_micheleyin_apricotnative_Game_nativeReloadCheats(_env: JNIEnv, _class: JClass) {
+    pocket_native::cheats::reload();
+}
+
 /// The launcher edits the exact typed settings files the game frontend reads.
 #[no_mangle]
 pub extern "system" fn Java_com_micheleyin_apricotnative_GameSettingsBridge_snapshotNative(

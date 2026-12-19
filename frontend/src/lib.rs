@@ -16,6 +16,7 @@
 //! writes a report of how it went, see probe.rs.
 
 mod busy;
+pub mod cheats;
 mod crash;
 mod font;
 mod hint;
@@ -23,6 +24,7 @@ pub mod input;
 mod keyboard;
 mod filters;
 mod layout;
+pub mod mods;
 pub mod frame_bridge;
 mod menu;
 mod pacing;
@@ -263,6 +265,23 @@ fn apply_options(
     let advanced = Advanced::of(game, profile, &settings.advanced);
     system.set_skip_bottom(advanced.skip_bottom);
     system.set_skip_right_eye(advanced.skip_right_eye);
+}
+
+/// puts the code mods and cheats in now into the game's code.
+fn change_code(system: &mut System, now: &mut zakuro_core::mods::CodeMods, text: &std::ops::Range<u32>, starting: bool) -> bool {
+    let mut lines = Vec::new();
+    match system.change_code(starting, |code| lines = now.apply(code, text)) {
+        Ok(_) => {
+            for line in &lines {
+                log::warn!("{line}. The game runs without it; if that's wrong, report it with this line.");
+            }
+            true
+        }
+        Err(error) => {
+            log::warn!("could not change the game's code, {error}");
+            false
+        }
+    }
 }
 
 /// a .3ds/.cci image's title id from its header, 0 for anything else.
@@ -529,7 +548,15 @@ pub fn run_with_media(
     if let Some(rotate) = rotate {
         std::env::set_var("ZAKURO_PANEL_ROTATE", rotate);
     }
+    // the mods that are on, laid over the game's RomFS
+    let folders = zakuro_core::folders::Folders::for_game(&data);
+    let title_guess = title_id_of(&path);
+    let mods = mods::Mods::load(&folders, title_guess);
+    let (romfs_mods, exheader) = (mods.romfs(), zakuro_core::mods::exheader(&folders, title_guess));
+    mods::set(mods);
     let config = Config {
+        romfs_mods,
+        exheader,
         recompiled: std::env::var("ZAKURO_RECOMPILED").ok().filter(|_| advanced.recompiled).map(Into::into),
         hardware_renderer: true,
         software_draws: !advanced.gpu_drawing,
@@ -570,9 +597,10 @@ pub fn run_with_media(
         None
     };
 
-    // a Citra or Azahar texture pack in the game's data folder, what the pack
-    // puts in load/textures/<title id>/
-    let pack_dir = data.join("textures");
+    // a Citra or Azahar texture pack in the pack, what the pack puts in
+    // load/textures/<title id>/
+    let title_id = system.title.as_ref().map_or(title_guess, |title| title.program_id());
+    let pack_dir = folders.textures(&zakuro_core::folders::id(title_id));
     if let Some(pack) = zakuro_gpu::pack::Pack::open(&pack_dir) {
         if system.gpu.set_texture_pack(Some(std::sync::Arc::new(pack))) {
             log::info!("texture pack from {}", pack_dir.display());
@@ -580,8 +608,11 @@ pub fn run_with_media(
             log::warn!("a texture pack in {} needs the GPU drawing", pack_dir.display());
         }
     }
+    if zakuro_gpu::pack::unread() > 0 {
+        log::warn!("texture pack: only PNG loads, not DDS or KTX");
+    }
 
-    let title_id = system.title.as_ref().map_or(0, |title| title.program_id());
+    let title_id = if title_id == 0 { title_guess } else { title_id };
     let title = if profile.name.is_empty() { format!("{title_id:016X}") } else { profile.name.clone() };
     log::info!("Apricot Native {}, {title}, {} options", env!("CARGO_PKG_VERSION"), profile.options.len());
     let base_drops = std::env::var("ZAKURO_DROP_DRAWS").unwrap_or_default();
@@ -612,6 +643,46 @@ pub fn run_with_media(
     };
     let (sound, samples) = mpsc::channel();
     sound::play(samples);
+    // cheats.txt in the pack, as Citra and Azahar keep a title's cheats
+    let code = system.title.as_ref().map_or(0..0, |title| title.exheader.text.address..title.exheader.text.address + title.exheader.text.num_pages * 0x1000);
+    let mut switched = std::collections::BTreeMap::new();
+    let (mut cheats, _) = cheats::Cheats::load(&folders, &data, title_id, code, &mut switched);
+    let titles = profile::titles_dir();
+    let shipped: Vec<(String, String)> = [titles.join("patches.txt"), titles.join(format!("{title_id:016X}")).join("patches.txt")]
+        .iter()
+        .filter_map(|file| std::fs::read_to_string(file).ok())
+        .flat_map(|text| zakuro_core::found::parse(&text))
+        .collect();
+    if !shipped.is_empty() || cheats.list.iter().any(|cheat| zakuro_core::found::patch_of(cheat).is_some()) {
+        if let Some(Ok(code)) = system.title.as_ref().map(|title| title.code()) {
+            cheats.found(&shipped, &[], &code, 60);
+        }
+    }
+    cheats.live = system.code_changes();
+    if !cheats.list.is_empty() {
+        let on = cheats.list.iter().filter(|cheat| cheat.enabled).count();
+        log::info!("{} cheats in {}, {on} on", cheats.list.len(), cheats.file_name());
+    }
+    match cheats.code_mods(&folders, title_id) {
+        Ok(mut now) => {
+            let built = system.recompiled.as_ref().and_then(|library| library.code_mods()).map_or(0, |(stamp, _)| stamp);
+            let code = !now.patches.is_empty() || !now.cheats.is_empty();
+            if cheats.live && (code || built != 0) {
+                let _ = change_code(&mut system, &mut now, &cheats.code, true);
+            } else if code {
+                if let Some(Ok(mut code)) = system.title.as_ref().map(|title| title.code()) {
+                    for line in now.apply(&mut code, &cheats.code) {
+                        log::warn!("{line}. The game runs without it; if that's wrong, report it with this line.");
+                    }
+                }
+            }
+            if !cheats.live && system.recompiled.is_some() && now.stamp() != built {
+                log::warn!("the code mods and code cheats on, {:016X}, aren't those the code was built with, {built:016X}: build the game again for them", now.stamp());
+            }
+        }
+        Err(error) => log::warn!("could not read the code mods, {error}"),
+    }
+    cheats::set(cheats);
 
     let font = Font::load();
     let mut menu = Menu::default();
@@ -1240,6 +1311,14 @@ pub fn run_with_media(
             }
         }
         frame_number += 1;
+
+        // a cheat that writes into the code switched from the pause sheet
+        let switched = cheats::lock().changed_code();
+        if let Some(mut now) = switched {
+            let code = cheats::lock().code.clone();
+            let _ = change_code(&mut system, &mut now, &code, false);
+        }
+        cheats::run(&mut system.cheat_space(), buttons.bits());
 
         if let Some(host) = nfc.as_mut() {
             while let Some(update) = host.take_tag_update() {

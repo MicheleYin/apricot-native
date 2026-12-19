@@ -99,6 +99,9 @@ public final class Launcher extends Activity {
     private static final int SAVE_IMPORT = 6;
     private static final int PICK_STORAGE_FOLDER = 7;
     private static final int SAVE_REPORT = 9;
+    private static final int IMPORT_MOD = 20;
+    private static final int IMPORT_CHEATS = 21;
+    private static final int IMPORT_TEXTURES = 22;
     private static final String[] DEVICE_SECTIONS = {
         "Library & storage", "Screen & display", "Performance", "Advanced", "Controls",
         "3DS system", "App", "Help", "About"
@@ -1492,7 +1495,10 @@ public final class Launcher extends Activity {
             if (GamePage.AREA_BUILD.equals(activeGameSettingsArea)
                     || GamePage.AREA_FILES.equals(activeGameSettingsArea)
                     || GamePage.AREA_HELP.equals(activeGameSettingsArea)
-                    || GamePage.AREA_SAVES.equals(activeGameSettingsArea)) {
+                    || GamePage.AREA_SAVES.equals(activeGameSettingsArea)
+                    || GamePage.AREA_MODS.equals(activeGameSettingsArea)
+                    || GamePage.AREA_CHEATS.equals(activeGameSettingsArea)
+                    || GamePage.AREA_TEXTURES.equals(activeGameSettingsArea)) {
                 if (gamePlayFocused) {
                     boolean readyForPlay = LibraryReadiness.ready(folder,
                             codeFor(folder.getName()));
@@ -2106,6 +2112,9 @@ public final class Launcher extends Activity {
                 BuildTrace.mark(this, "Could not read game area summaries for " + id, error);
             }
         }
+        summaries.put(GamePage.AREA_MODS, ContentFiles.modsSummary(folder));
+        summaries.put(GamePage.AREA_CHEATS, ContentFiles.cheatsSummary(folder));
+        summaries.put(GamePage.AREA_TEXTURES, ContentFiles.texturesSummary(folder));
         gameAreaSummaryCache = Collections.unmodifiableMap(summaries);
         return gameAreaSummaryCache;
     }
@@ -2281,6 +2290,12 @@ public final class Launcher extends Activity {
     private void routeGameArea(File folder, String areaId) {
         if (GamePage.AREA_SAVES.equals(areaId)) {
             showGameSavesPage(folder);
+        } else if (GamePage.AREA_MODS.equals(areaId)) {
+            showGameModsPage(folder);
+        } else if (GamePage.AREA_CHEATS.equals(areaId)) {
+            showGameCheatsPage(folder);
+        } else if (GamePage.AREA_TEXTURES.equals(areaId)) {
+            showGameTexturesPage(folder);
         } else if (GamePage.AREA_BUILD.equals(areaId)) {
             showGameBuildPage(folder);
         } else if (GamePage.AREA_FILES.equals(areaId)) {
@@ -4675,6 +4690,274 @@ public final class Launcher extends Activity {
         showGameSavesPage(folder);
     }
 
+    private File contentPack;
+    private int contentImport;
+
+    private boolean contentAllowed(File folder) {
+        if (folder == null) return false;
+        if (titleIsRunning(folder)) {
+            Popups.warning(this, "Close this game before changing its mods, cheats, or textures", null);
+            return false;
+        }
+        if (isLibraryGameBuilding(folder.getName())) {
+            Popups.warning(this, "Wait for this game's build to finish", null);
+            return false;
+        }
+        return true;
+    }
+
+    private void showGameModsPage(File folder) {
+        if (!contentAllowed(folder)) return;
+        gameAreaSummaryId = "";
+        LinearLayout page = PocketUi.page(this);
+        page.addView(PocketUi.small(this,
+                "Mods stay in this game's pack. A folder with no title ID is matched by name. Code mods need a rebuild."));
+        LinearLayout list = PocketUi.listCard(this);
+        List<ContentFiles.Mod> mods = ContentFiles.mods(folder);
+        if (mods.isEmpty()) {
+            page.addView(PocketUi.small(this, "No mods yet."), PocketUi.gapTop(this, PocketUi.SPACE_2));
+        }
+        for (ContentFiles.Mod mod : mods) {
+            String value = (mod.on ? "On" : "Off") + (mod.code ? " · code mod, rebuild to apply" : "");
+            if (ContentFiles.matchedByName(mod.folder, folder.getName())) {
+                value += " · matched by name";
+            }
+            PocketUi.Setting row = PocketUi.setting(this, "build", mod.name, v -> toggleMod(folder, mod))
+                    .value(value);
+            list.addView(row.view);
+            PocketUi.Setting remove = PocketUi.setting(this, "delete", "Remove " + mod.name, v -> {
+                Launcher.deleteAll(mod.folder);
+                showGameModsPage(folder);
+            });
+            list.addView(remove.view, PocketUi.gapTop(this, PocketUi.SPACE_1));
+        }
+        if (!mods.isEmpty()) page.addView(list, PocketUi.gapTop(this, PocketUi.SPACE_2));
+        page.addView(PocketUi.button(this, "Import mod", PocketUi.Kind.PRIMARY, v -> startContentImport(folder, IMPORT_MOD)),
+                PocketUi.gapTop(this, PocketUi.SPACE_2));
+        showGameAreaPage(folder, GamePage.AREA_MODS, page);
+    }
+
+    private void toggleMod(File folder, ContentFiles.Mod mod) {
+        try {
+            ContentFiles.setModOn(mod, !mod.on);
+            showGameModsPage(folder);
+        } catch (IOException error) {
+            Popups.warning(this, "Could not switch " + mod.name + ": " + error.getMessage(), null);
+        }
+    }
+
+    private void showGameCheatsPage(File folder) {
+        if (!contentAllowed(folder)) return;
+        gameAreaSummaryId = "";
+        LinearLayout page = PocketUi.page(this);
+        page.addView(PocketUi.small(this,
+                "Citra or Azahar cheat file. Code cheats need a rebuild after you turn them on."));
+        try {
+            List<ContentFiles.Cheat> cheats = ContentFiles.cheats(folder);
+            if (cheats.isEmpty()) {
+                page.addView(PocketUi.small(this, "No cheats yet."), PocketUi.gapTop(this, PocketUi.SPACE_2));
+            } else {
+                LinearLayout list = PocketUi.listCard(this);
+                for (int i = 0; i < cheats.size(); i++) {
+                    final int index = i;
+                    ContentFiles.Cheat cheat = cheats.get(i);
+                    list.addView(PocketUi.setting(this, "game", cheat.name, v -> {
+                        try {
+                            ContentFiles.setCheatOn(folder, index, !cheat.on);
+                            showGameCheatsPage(folder);
+                        } catch (IOException error) {
+                            Popups.warning(this, "Could not switch " + cheat.name, null);
+                        }
+                    }).value(cheat.on ? "On" : "Off").view);
+                }
+                page.addView(list, PocketUi.gapTop(this, PocketUi.SPACE_2));
+            }
+        } catch (IOException error) {
+            Popups.warning(this, "Could not read cheats: " + error.getMessage(), null);
+        }
+        page.addView(PocketUi.button(this, "Import cheats", PocketUi.Kind.PRIMARY, v -> startContentImport(folder, IMPORT_CHEATS)),
+                PocketUi.gapTop(this, PocketUi.SPACE_2));
+        page.addView(PocketUi.button(this, "Add cheats", PocketUi.Kind.TONAL, v -> addCheats(folder)),
+                PocketUi.gapTop(this, PocketUi.SPACE_1));
+        showGameAreaPage(folder, GamePage.AREA_CHEATS, page);
+    }
+
+    private void addCheats(File folder) {
+        android.widget.EditText codes = new android.widget.EditText(this);
+        codes.setHint("Cheat name, then Gateway codes");
+        codes.setMinLines(4);
+        PocketUi.dialog(this).setTitle("Add cheats")
+                .setView(codes)
+                .setPositiveButton("Add", (dialog, which) -> {
+                    try {
+                        List<ContentFiles.Cheat> typed = ContentFiles.parse(codes.getText().toString());
+                        if (typed.isEmpty()) {
+                            String[] lines = codes.getText().toString().split("\n");
+                            List<String> only = new ArrayList<>();
+                            for (String line : lines) {
+                                String[] words = line.trim().split("\\s+");
+                                if (words.length == 2 && words[0].length() == 8 && words[1].length() == 8) {
+                                    only.add(words[0].toUpperCase(java.util.Locale.ROOT) + " "
+                                            + words[1].toUpperCase(java.util.Locale.ROOT));
+                                }
+                            }
+                            if (only.isEmpty()) {
+                                Popups.warning(this, "No Gateway codes in that text", null);
+                                return;
+                            }
+                            typed.add(new ContentFiles.Cheat("Cheat " + (ContentFiles.cheats(folder).size() + 1),
+                                    false, new ArrayList<>(), only));
+                        }
+                        List<ContentFiles.Cheat> have = ContentFiles.cheats(folder);
+                        int added = ContentFiles.merge(have, typed);
+                        ContentFiles.save(folder, have);
+                        Popups.success(this, added == 0 ? "Those cheats are already here" : added + " added", null);
+                        showGameCheatsPage(folder);
+                    } catch (IOException error) {
+                        Popups.warning(this, "Could not add cheats: " + error.getMessage(), null);
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void showGameTexturesPage(File folder) {
+        if (!contentAllowed(folder)) return;
+        gameAreaSummaryId = "";
+        LinearLayout page = PocketUi.page(this);
+        boolean present = ContentFiles.texturePackPresent(folder);
+        page.addView(PocketUi.small(this, present
+                ? "A new pack replaces the one this game has. Only PNG pictures load."
+                : "A Citra or Azahar texture pack folder. Only PNG pictures load, not DDS or KTX."));
+        if (present && ContentFiles.hasUnreadTextures(ContentFiles.texturesDir(folder))) {
+            page.addView(PocketUi.small(this, "This pack has DDS or KTX pictures. Only PNG loads."),
+                    PocketUi.gapTop(this, PocketUi.SPACE_1));
+        }
+        page.addView(PocketUi.button(this, present ? "Replace texture pack" : "Import texture pack",
+                PocketUi.Kind.PRIMARY, v -> startContentImport(folder, IMPORT_TEXTURES)),
+                PocketUi.gapTop(this, PocketUi.SPACE_2));
+        if (present) {
+            page.addView(PocketUi.button(this, "Remove texture pack", PocketUi.Kind.DANGER, v -> {
+                Launcher.deleteAll(ContentFiles.texturesDir(folder));
+                showGameTexturesPage(folder);
+            }), PocketUi.gapTop(this, PocketUi.SPACE_1));
+        }
+        showGameAreaPage(folder, GamePage.AREA_TEXTURES, page);
+    }
+
+    private void startContentImport(File folder, int request) {
+        if (!contentAllowed(folder)) return;
+        contentPack = folder;
+        contentImport = request;
+        Intent pick = request == IMPORT_CHEATS
+                ? new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                : new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivityForResult(pick, request);
+        } catch (android.content.ActivityNotFoundException error) {
+            contentPack = null;
+            Popups.warning(this, "Could not open the picker: " + error.getMessage(), null);
+        }
+    }
+
+    private void finishContentImport(int request, Uri uri) {
+        File folder = contentPack;
+        contentPack = null;
+        if (folder == null || uri == null || !contentAllowed(folder)) return;
+        try {
+            if (request == IMPORT_CHEATS) {
+                byte[] bytes;
+                try (InputStream input = getContentResolver().openInputStream(uri)) {
+                    if (input == null) throw new IOException("could not open the cheat file");
+                    ByteArrayOutputStream output = new ByteArrayOutputStream();
+                    byte[] chunk = new byte[8192];
+                    for (int count; (count = input.read(chunk)) != -1; ) {
+                        if (output.size() + count > 8 * 1024 * 1024) {
+                            throw new IOException("cheat file is too large");
+                        }
+                        output.write(chunk, 0, count);
+                    }
+                    bytes = output.toByteArray();
+                }
+                List<ContentFiles.Cheat> have = ContentFiles.cheats(folder);
+                int added = ContentFiles.merge(have, ContentFiles.parse(new String(bytes, StandardCharsets.UTF_8)));
+                ContentFiles.save(folder, have);
+                Popups.success(this, added == 0 ? "No new cheats" : added + " cheats added", null);
+                showGameCheatsPage(folder);
+            } else {
+                File source = FolderSelection.fromTree(this, uri);
+                if (request == IMPORT_MOD) {
+                    importMods(folder, source);
+                    showGameModsPage(folder);
+                } else {
+                    File target = ContentFiles.texturesDir(folder);
+                    Launcher.deleteAll(target);
+                    copyTree(source, target);
+                    if (ContentFiles.hasUnreadTextures(target)) {
+                        Popups.warning(this, "Texture pack imported. Only PNG loads, not DDS or KTX", null);
+                    } else {
+                        Popups.success(this, "Texture pack imported", null);
+                    }
+                    showGameTexturesPage(folder);
+                }
+            }
+        } catch (IOException error) {
+            Popups.warning(this, "Could not import: " + error.getMessage(), null);
+        }
+    }
+
+    private void importMods(File pack, File source) throws IOException {
+        File mods = ContentFiles.modsDir(pack);
+        if (!mods.isDirectory() && !mods.mkdirs()) throw new IOException("could not create the mods folder");
+        if (ContentFiles.looksLikeMod(source)) {
+            copyTree(source, new File(mods, source.getName()));
+            if (ContentFiles.matchedByName(source, pack.getName())) {
+                Popups.warning(this, "Imported " + source.getName()
+                        + ". It has no title ID for this game, so it is matched by folder name", null);
+            } else {
+                Popups.success(this, "Imported " + source.getName(), null);
+            }
+            return;
+        }
+        File[] children = source.listFiles();
+        int added = 0;
+        if (children != null) {
+            for (File child : children) {
+                if (child.isDirectory() && ContentFiles.looksLikeMod(child)) {
+                    copyTree(child, new File(mods, child.getName()));
+                    added++;
+                }
+            }
+        }
+        if (added == 0) throw new IOException("that folder has no romfs folder, code.ips, or code.bps");
+        int unnamed = 0;
+        for (ContentFiles.Mod mod : ContentFiles.mods(pack)) {
+            if (ContentFiles.matchedByName(mod.folder, pack.getName())) unnamed++;
+        }
+        if (unnamed > 0) {
+            Popups.warning(this, added + " mods imported. " + unnamed
+                    + " have no title ID for this game and are matched by folder name", null);
+        } else {
+            Popups.success(this, added + " mods imported", null);
+        }
+    }
+
+    private static void copyTree(File from, File to) throws IOException {
+        if (from.isDirectory()) {
+            if (!to.isDirectory() && !to.mkdirs()) throw new IOException("could not create " + to.getName());
+            File[] children = from.listFiles();
+            if (children == null) return;
+            for (File child : children) copyTree(child, new File(to, child.getName()));
+        } else {
+            File parent = to.getParentFile();
+            if (parent != null) parent.mkdirs();
+            try (InputStream input = new FileInputStream(from)) {
+                copyFile(input, to);
+            }
+        }
+    }
+
     private boolean saveAllowed() {
         if (storageMoveActive) {
             Popups.warning(this, "Wait for the game storage copy to finish", "wait-storage-copy");
@@ -6312,6 +6595,14 @@ public final class Launcher extends Activity {
             if (result == RESULT_OK && data != null && data.getData() != null) {
                 writeDiagnosticReport(data.getData(), game);
             }
+            return;
+        }
+        if (request == IMPORT_MOD || request == IMPORT_CHEATS || request == IMPORT_TEXTURES) {
+            if (result != RESULT_OK || data == null || data.getData() == null) {
+                contentPack = null;
+                return;
+            }
+            finishContentImport(request, data.getData());
             return;
         }
         if (request == SAVE_EXPORT || request == SAVE_IMPORT) {

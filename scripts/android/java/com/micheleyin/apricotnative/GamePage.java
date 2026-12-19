@@ -30,6 +30,9 @@ final class GamePage {
     static final String AREA_CONTROLS = GameAreas3ds.CONTROLS;
     static final String AREA_AMIIBO = GameAreas3ds.AMIIBO;
     static final String AREA_SAVES = GameAreas3ds.SAVES;
+    static final String AREA_MODS = GameAreas3ds.MODS;
+    static final String AREA_CHEATS = GameAreas3ds.CHEATS;
+    static final String AREA_TEXTURES = GameAreas3ds.TEXTURES;
     static final String AREA_BUILD = GameAreas3ds.BUILD;
     static final String AREA_FILES = GameAreas3ds.FILES;
     static final String AREA_HELP = GameAreas3ds.HELP;
@@ -881,6 +884,9 @@ final class GamePage {
         boolean enabled = AREA_BUILD.equals(area.id) || (!model.building
                 && ((!AREA_FILES.equals(area.id) || model.foldersEnabled)
                         && (!AREA_SAVES.equals(area.id) || model.settingsEnabled)
+                        && (!AREA_MODS.equals(area.id) || model.settingsEnabled)
+                        && (!AREA_CHEATS.equals(area.id) || model.settingsEnabled)
+                        && (!AREA_TEXTURES.equals(area.id) || model.settingsEnabled)
                         && (!(AREA_GRAPHICS.equals(area.id)
                                 || AREA_PROFILE_OPTIONS.equals(area.id)
                                 || AREA_CONTROLS.equals(area.id)
@@ -957,6 +963,9 @@ final class GamePage {
         if (AREA_FILES.equals(area.id)) return model.location;
         if (AREA_SAVES.equals(area.id)) return model.settingsEnabled
                 ? "Back up, restore, or clear" : "Unavailable while the game is running";
+        if (AREA_MODS.equals(area.id) || AREA_CHEATS.equals(area.id) || AREA_TEXTURES.equals(area.id)) {
+            return model.settingsEnabled ? area.line : "Unavailable while the game is running";
+        }
         return area.line;
     }
 
