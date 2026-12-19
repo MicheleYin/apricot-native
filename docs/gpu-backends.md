@@ -30,9 +30,13 @@ secondary-display setting selects which 3DS screen goes to the companion
 display. The swapchain prefers the identity surface transform when supported
 to avoid display-driven rotation. When the hardware renderer and primary
 presenter share a Vulkan device, the primary surface samples renderer-owned
-screen images directly instead of reading them back to the CPU. Frames without
-a compatible GPU image fall back to readback; the companion presenter also
-uses readback because it owns a separate Vulkan device. Initialization and
+screen images directly instead of reading them back to the CPU. The companion
+surface is created on that same device when the display can present from it,
+so a dual-screen layout can sample those images too. A screen still falls
+back to readback when the renderer has no compatible GPU image, or when the
+companion surface had to open a separate device. Unchanged screens with no
+overlay are not presented again, except for a refresh every sixth frame.
+Initialization and
 presentation failures are reported but do not switch automatically to GLES.
 Validate performance and custom-driver behavior on the target device before
 relying on them.
@@ -68,7 +72,10 @@ on the GPU; this avoids stale GLES source contents on affected devices.
 
 ## macOS Vulkan performance
 
-The experimental macOS frontend uses Vulkan through MoltenVK. Set
+The experimental macOS frontend uses Vulkan through MoltenVK. GPU command
+submission runs on its own thread unless `ZAKURO_SYNC_GPU` is set, matching
+the handheld loop, so the CPU can continue while the previous draws finish.
+Set
 `ZAKURO_PERF=1` when launching it to log five-second summaries of frame rate,
 average and 95th-percentile frame work, event handling, emulation, CPU screen
 readback time and bandwidth, and Vulkan presentation CPU time. The log also

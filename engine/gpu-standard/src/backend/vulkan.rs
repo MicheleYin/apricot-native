@@ -408,12 +408,6 @@ impl VulkanPresenter {
 
         let (physical_device, queue_family) = pick_device(&instance, &surface_instance, surface)?;
 
-        let properties = unsafe { instance.get_physical_device_properties(physical_device) };
-        let name = unsafe { CStr::from_ptr(properties.device_name.as_ptr()) };
-
-        let memory_properties =
-            unsafe { instance.get_physical_device_memory_properties(physical_device) };
-
         // the renderer draws on this device too when it can,
         // so the screens it draws get shown from its images instead of copied out and back up again,
         // ZAKURO_COPY_SCREENS keeps the copies
@@ -457,12 +451,105 @@ impl VulkanPresenter {
             }
         };
         let queue = unsafe { device.get_device_queue(queue_family, 0) };
+        let shared = ManuallyDrop::into_inner(shared);
+        Self::assemble(
+            entry,
+            instance,
+            surface_instance,
+            surface,
+            physical_device,
+            queue_family,
+            device,
+            queue,
+            shared,
+            size,
+        )
+    }
+
+    /// Presents on an existing renderer device so a second surface can sample
+    /// the same screen images instead of reading them back to the CPU.
+    pub fn with_shared(
+        window: &(impl HasDisplayHandle + HasWindowHandle),
+        size: (u32, u32),
+        shared: Arc<SharedDevice>,
+    ) -> Result<VulkanPresenter, PresentError> {
+        let display = window
+            .display_handle()
+            .map_err(|e| fail(format!("no display handle: {e}")))?;
+        let window_handle = window
+            .window_handle()
+            .map_err(|e| fail(format!("no window handle: {e}")))?;
+        let entry = shared._entry.clone();
+        let instance = shared.instance.clone();
+        let surface_instance = ash::khr::surface::Instance::new(&entry, &instance);
+        let surface = unsafe {
+            ash_window::create_surface(
+                &entry,
+                &instance,
+                display.as_raw(),
+                window_handle.as_raw(),
+                None,
+            )
+        }
+        .map_err(vk_fail("creating the surface"))?;
+        let supported = unsafe {
+            surface_instance.get_physical_device_surface_support(
+                shared.physical,
+                shared.family,
+                surface,
+            )
+        }
+        .unwrap_or(false);
+        if !supported {
+            unsafe { surface_instance.destroy_surface(surface, None) };
+            return Err(fail(
+                "the shared Vulkan device cannot present to this window",
+            ));
+        }
+        let device = shared.device.clone();
+        let queue = shared.queue;
+        let physical = shared.physical;
+        let family = shared.family;
+        Self::assemble(
+            entry,
+            instance,
+            surface_instance,
+            surface,
+            physical,
+            family,
+            device,
+            queue,
+            Some(shared),
+            size,
+        )
+    }
+
+    fn assemble(
+        entry: ash::Entry,
+        instance: ash::Instance,
+        surface_instance: ash::khr::surface::Instance,
+        surface: vk::SurfaceKHR,
+        physical_device: vk::PhysicalDevice,
+        queue_family: u32,
+        device: ash::Device,
+        queue: vk::Queue,
+        shared: Option<Arc<SharedDevice>>,
+        size: (u32, u32),
+    ) -> Result<VulkanPresenter, PresentError> {
+        let properties = unsafe { instance.get_physical_device_properties(physical_device) };
+        let name = unsafe { CStr::from_ptr(properties.device_name.as_ptr()) };
+        let memory_properties =
+            unsafe { instance.get_physical_device_memory_properties(physical_device) };
         let sharing = if shared.is_some() {
             ", the renderer's device too"
         } else {
             ""
         };
         log::info!("Vulkan on {}{sharing}", name.to_string_lossy());
+        // a failed setup leaks the objects made so far, the same way a new
+        // presenter did before this split; releasing a shared device here
+        // would destroy images those objects still name
+        let shared = ManuallyDrop::new(shared);
 
         let swapchain_device = ash::khr::swapchain::Device::new(&instance, &device);
         let surface_format = choose_format(&surface_instance, physical_device, surface)?;

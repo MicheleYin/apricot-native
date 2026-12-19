@@ -694,7 +694,10 @@ fn run_inner(args: Vec<String>) -> Result<(), Box<dyn Error>> {
         .clamp(1.0, 4.0);
     let mut system = zakuro_core::loader::load(&rom, config)?;
     if std::env::var_os("ZAKURO_SYNC_GPU").is_none() {
+        system.enable_async_gpu();
         system.realtime_gpu = std::env::var_os("ZAKURO_GPU_REALTIME").is_some();
+    } else {
+        log::info!("GPU thread off, ZAKURO_SYNC_GPU");
     }
     let (audio, audio_output) = audio_stream()?;
     let _audio = audio;

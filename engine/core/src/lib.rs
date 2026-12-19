@@ -155,7 +155,7 @@ pub struct System {
     /// the scaled picture each screen had at the last presentation, which
     /// goes up at the next, once the GPU had a frame's time to draw it.
     showing: [Option<runtime_gpu::ScreenRef>; 2],
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", all(target_os = "android", feature = "android-vulkan")))]
     direct_presented: Option<(u64, u32, u32)>,
     /// the panel's layout, cursor, blanking, filtering and overlay at the
     /// last presentation, and the presentations since one was made whether
@@ -267,7 +267,7 @@ impl System {
             lcd_force_black: false,
             realtime_gpu: false,
             showing: [None, None],
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", all(target_os = "android", feature = "android-vulkan")))]
             direct_presented: None,
             panel: (None, 0),
             screen_buffers: Vec::new(),
@@ -1340,6 +1340,7 @@ impl System {
             zakuro_common::Screen::Top => 0,
             zakuro_common::Screen::Bottom => 1,
         };
+        self.wait_gpu();
         let Some(now) = self.screen_ref(screen) else {
             self.showing[index] = None;
             return None;
@@ -1353,8 +1354,9 @@ impl System {
 
     /// whether a direct Vulkan presenter needs a new frame; periodically
     /// refresh unchanged frames because some titles update screen buffers on the CPU.
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", all(target_os = "android", feature = "android-vulkan")))]
     pub fn direct_panel_changed(&mut self) -> bool {
+        self.wait_gpu();
         let state = Some((
             self.gpu.transfers,
             self.gpu.framebuffers[0].address_left(),
@@ -1632,7 +1634,6 @@ fn shown_address(gpu: &Gpu, index: usize) -> u32 {
     gpu.framebuffers[index].address_left()
 }
 
-#[cfg(any(test, not(all(target_os = "android", feature = "android-vulkan"))))]
 fn frame_needs_present(
     previous: Option<(u64, u32, u32)>,
     current: Option<(u64, u32, u32)>,

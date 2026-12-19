@@ -61,7 +61,8 @@ pub fn set_window(window: *mut c_void, width: i32, height: i32) -> Result<(), St
     let mut state = presenter_state()
         .lock()
         .map_err(|_| "Android Vulkan presenter lock is poisoned".to_owned())?;
-    set_surface(&mut state.primary, window, width, height)
+    set_surface(&mut state.primary, window, width, height, None)?;
+    share_companion_device(&mut state)
 }
 
 pub fn set_companion_window(
@@ -72,7 +73,45 @@ pub fn set_companion_window(
     let mut state = presenter_state()
         .lock()
         .map_err(|_| "Android Vulkan presenter lock is poisoned".to_owned())?;
-    set_surface(&mut state.companion, window, width, height)
+    let shared = state
+        .primary
+        .presenter
+        .as_ref()
+        .and_then(|presenter| presenter.0.shared_device());
+    set_surface(&mut state.companion, window, width, height, shared)
+}
+
+fn share_companion_device(state: &mut PresenterState) -> Result<(), String> {
+    let Some(shared) = state
+        .primary
+        .presenter
+        .as_ref()
+        .and_then(|presenter| presenter.0.shared_device())
+    else {
+        return Ok(());
+    };
+    let already = state
+        .companion
+        .presenter
+        .as_ref()
+        .and_then(|presenter| presenter.0.shared_device())
+        .is_some_and(|device| std::sync::Arc::ptr_eq(&device, &shared));
+    if already {
+        return Ok(());
+    }
+    let Some(window) = state.companion.window else {
+        return Ok(());
+    };
+    let (width, height) = state.companion.size;
+    state.companion.presenter = None;
+    state.companion.window = None;
+    set_surface(
+        &mut state.companion,
+        window as *mut c_void,
+        width as i32,
+        height as i32,
+        Some(shared),
+    )
 }
 
 fn set_surface(
@@ -80,6 +119,7 @@ fn set_surface(
     window: *mut c_void,
     width: i32,
     height: i32,
+    shared: Option<std::sync::Arc<zakuro_gpu_standard::SharedDevice>>,
 ) -> Result<(), String> {
     if window.is_null() {
         surface.presenter = None;
@@ -107,7 +147,18 @@ fn set_surface(
     }
 
     let native = AndroidWindow(NonNull::new(window).ok_or("Android window pointer is null")?);
-    let mut presenter = VulkanPresenter::new(&native, size).map_err(|error| error.to_string())?;
+    let mut presenter = match shared {
+        Some(device) => match VulkanPresenter::with_shared(&native, size, device) {
+            Ok(presenter) => presenter,
+            Err(error) => {
+                log::warn!(
+                    "companion Vulkan surface could not share the renderer device ({error}); using a separate device"
+                );
+                VulkanPresenter::new(&native, size).map_err(|error| error.to_string())?
+            }
+        },
+        None => VulkanPresenter::new(&native, size).map_err(|error| error.to_string())?,
+    };
     presenter.set_layout(ScreenLayout::Stacked);
     presenter.set_scaling(ScreenFilter::Pixels, false);
     surface.presenter = Some(SharedPresenter(presenter));
@@ -197,16 +248,29 @@ pub fn present(
         .as_ref()
         .zip(system.config.gpu_device.as_ref())
         .is_some_and(|(presenter, renderer)| std::sync::Arc::ptr_eq(presenter, renderer));
+    let companion_device = state
+        .companion
+        .presenter
+        .as_ref()
+        .and_then(|presenter| presenter.0.shared_device());
+    let companion_matches = dual_screen
+        && companion_device
+            .as_ref()
+            .zip(system.config.gpu_device.as_ref())
+            .is_some_and(|(presenter, renderer)| std::sync::Arc::ptr_eq(presenter, renderer));
+    // Ask each screen once. A second lookup reports the frame already shown.
     let top_gpu = renderer_matches
         .then(|| system.direct_screen_image(zakuro_common::Screen::Top))
         .flatten();
     let bottom_gpu = renderer_matches
         .then(|| system.direct_screen_image(zakuro_common::Screen::Bottom))
         .flatten();
-    let readback = dual_screen || top_gpu.is_none() || bottom_gpu.is_none();
+    let companion_gpu = companion_matches && renderer_matches;
+    let readback_top = top_gpu.is_none() || (dual_screen && !companion_gpu);
+    let readback_bottom = bottom_gpu.is_none() || (dual_screen && !companion_gpu);
     let readback_started = Instant::now();
-    let top = readback.then(|| system.read_screen_scaled(zakuro_common::Screen::Top));
-    let bottom = readback.then(|| system.read_screen_scaled(zakuro_common::Screen::Bottom));
+    let top = readback_top.then(|| system.read_screen_scaled(zakuro_common::Screen::Top));
+    let bottom = readback_bottom.then(|| system.read_screen_scaled(zakuro_common::Screen::Bottom));
     let readback_time = readback_started.elapsed();
     let top_gpu_available = top_gpu.is_some();
     let bottom_gpu_available = bottom_gpu.is_some();
@@ -261,9 +325,11 @@ pub fn present(
             true,
             companion_size,
         );
+        let companion_top = if companion_gpu { top_gpu } else { None };
+        let companion_bottom_image = if companion_gpu { bottom_gpu } else { None };
         companion.0.present(
-            make_screen_image(None, top.as_ref()),
-            make_screen_image(None, bottom.as_ref()),
+            make_screen_image(companion_top, top.as_ref()),
+            make_screen_image(companion_bottom_image, bottom.as_ref()),
             ScreenImage { width: 0, height: 0, pixels: &[], gpu: None },
             &overlay,
         ).map_err(|error| format!("Android Vulkan companion presentation failed: {error}"))?;
@@ -272,7 +338,7 @@ pub fn present(
     let frame = PRESENTATION_COUNT.fetch_add(1, Ordering::Relaxed) + 1;
     if frame.is_multiple_of(120) {
         log::info!(
-            "Android Vulkan A/B frame {frame}: renderer_matches={renderer_matches}, direct_images={}/{}, dual_screen={dual_screen}, readback={:.2} ms, present_total={:.2} ms",
+            "Android Vulkan A/B frame {frame}: renderer_matches={renderer_matches}, companion_shared={companion_matches}, direct_images={}/{}, dual_screen={dual_screen}, readback={:.2} ms, present_total={:.2} ms",
             top_gpu_available,
             bottom_gpu_available,
             readback_time.as_secs_f64() * 1000.0,

@@ -13,7 +13,7 @@ Build checks:
 
 ```bash
 cargo check -p zakuro-gpu-standard --features "vulkan,opengl,jit"
-cargo check -p zakuro-core   # still uses zakuro-gpu + gles
+cargo check -p zakuro-core   # default Android/handheld still uses zakuro-gpu + gles
 ```
 
 Refresh from upstream:
@@ -22,8 +22,6 @@ Refresh from upstream:
 scripts/sync_zakuro_gpu_standard.sh v0.2.33
 ```
 
-Do not enable this crate from `zakuro-core` on Android until the frontend speaks upstream `Presenter` instead of `present_panel` / `set_window`.
-
-This vendored crate is not connected to the active Android/handheld renderer.
-The app uses `zakuro-gpu` with OpenGL ES; there is no user-selectable backend
-or custom-driver loader. See [GPU rendering](../../docs/gpu-backends.md).
+macOS and the Android `--vulkan` build present through this crate. The default
+Android and Linux handheld build still uses `zakuro-gpu` with OpenGL ES.
+See [GPU rendering](../../docs/gpu-backends.md).

@@ -134,7 +134,8 @@ pub fn edit_touch_controls() {
     };
     let mut system = zakuro_core::System::new(config);
     // a loaded game turns the panel on in the loader. This editor never
-    // loads a ROM, and present_panel draws nothing until OpenGL ES is up.
+    // loads a ROM, and the screens stay blank until a presenter is up.
+    #[cfg(not(all(target_os = "android", feature = "android-vulkan")))]
     match system.gpu.enable_hardware_renderer(system.config.resolution) {
         Ok(name) => log::info!("touch editor: drawing on {name} through OpenGL ES"),
         Err(error) => {
@@ -145,6 +146,8 @@ pub fn edit_touch_controls() {
             }
         }
     }
+    #[cfg(all(target_os = "android", feature = "android-vulkan"))]
+    log::info!("touch editor: drawing the layout through Vulkan");
     system.enable_async_gpu();
     let font = Font::load();
     let mut controls = touch::Controls::load();
@@ -168,16 +171,16 @@ pub fn edit_touch_controls() {
             (keys, fingers)
         };
         if input::PAUSED.load(std::sync::atomic::Ordering::Relaxed) {
-            system.present_panel(layout::shown(&settings), None, Vec::new(), settings.smooth, false);
+            present_host(&mut system, &settings, layout::shown(&settings), None, Vec::new(), settings.smooth, false);
             std::thread::sleep(frame);
             continue;
         }
         let fn_pressed = keys.contains(&FN) && !held.contains(&FN);
-        if controls.edit(&font, zakuro_gpu::layout_size(), layout::shown(&settings), &fingers, fn_pressed) {
+        if controls.edit(&font, panel_size(), layout::shown(&settings), &fingers, fn_pressed) {
             break;
         }
         let edited = controls.edit_overlay(&font);
-        system.present_panel(layout::shown(&settings), None, vec![edited], settings.smooth, false);
+        present_host(&mut system, &settings, layout::shown(&settings), None, vec![edited], settings.smooth, false);
         held = keys;
         std::thread::sleep(frame);
     }
@@ -585,6 +588,8 @@ pub fn run_with_media(
     let mut performance_overlay: Option<Arc<Overlay>> = None;
     let mut frame_history = FrameHistory::default();
     let mut last_present_at = None;
+    #[cfg(all(target_os = "android", feature = "android-vulkan"))]
+    let mut last_vulkan_areas = None;
     let mut last_performance_draw = Instant::now();
     frame_bridge::mark_started();
     frame_bridge::set_rates(0, 0, settings.frame_cap);
@@ -706,7 +711,7 @@ pub fn run_with_media(
         // when the renderer lets go of a window that went
         if input::PAUSED.load(std::sync::atomic::Ordering::Relaxed) {
             controls.rest();
-            system.present_panel(layout::shown(&settings), None, Vec::new(), settings.smooth, false);
+            present_host(&mut system, &settings, layout::shown(&settings), None, Vec::new(), settings.smooth, false);
             std::thread::sleep(frame);
             next = Instant::now();
             continue;
@@ -719,11 +724,11 @@ pub fn run_with_media(
         if controls.editing() {
             controls.rest();
             let fn_pressed = keys.contains(&FN) && !held.contains(&FN);
-            if controls.edit(&font, zakuro_gpu::layout_size(), layout::shown(&settings), &fingers, fn_pressed) {
+            if controls.edit(&font, panel_size(), layout::shown(&settings), &fingers, fn_pressed) {
                 next = Instant::now();
             } else {
                 let edited = controls.edit_overlay(&font);
-                system.present_panel(layout::shown(&settings), None, vec![edited], settings.smooth, false);
+                present_host(&mut system, &settings, layout::shown(&settings), None, vec![edited], settings.smooth, false);
             }
             held = keys;
             std::thread::sleep(frame);
@@ -738,7 +743,7 @@ pub fn run_with_media(
         let on_screen = settings
             .touch_controls
             .show(pad_used, pad_connected)
-            .then(|| controls.hold(&font, zakuro_gpu::layout_size(), shown, picture, &held_fingers, &lifted));
+            .then(|| controls.hold(&font, panel_size(), shown, picture, &held_fingers, &lifted));
         if on_screen.is_none() {
             controls.rest();
         }
@@ -810,7 +815,7 @@ pub fn run_with_media(
                     let mut drawn = canvas.finish();
                     drawn.bottom = true;
                     overlay = Some(Arc::new(drawn));
-                    system.present_panel(areas, None, overlays(&overlay, &controls_overlay), settings.smooth, false);
+                    present_host(&mut system, &settings, areas, None, overlays(&overlay, &controls_overlay), settings.smooth, false);
                     typing_drawn = true;
                 }
                 std::thread::sleep(frame);
@@ -988,7 +993,7 @@ pub fn run_with_media(
                         drawn.bottom = menu_overlay_on_bottom(&settings, zakuro_gpu::second_window() || zakuro_gpu::stacked());
                         overlay = Some(Arc::new(drawn));
                     }
-                    system.present_panel(layout::shown(&settings), None, overlays(&overlay, &controls_overlay), settings.smooth, false);
+                    present_host(&mut system, &settings, layout::shown(&settings), None, overlays(&overlay, &controls_overlay), settings.smooth, false);
                     (menu_drawn, menu_controls) = (true, drawn_controls);
                 }
                 std::thread::sleep(frame);
@@ -1314,23 +1319,33 @@ pub fn run_with_media(
                 shown_overlays.push(controls.clone());
             }
             #[cfg(all(target_os = "android", feature = "android-vulkan"))]
-            if let Err(error) = android_vulkan::present(
-                &mut system,
-                areas,
-                pointer,
-                settings.smooth,
-                zakuro_gpu::second_window() && !zakuro_gpu::stacked(),
-                settings.swapped,
-                settings.aspect == crate::settings::Aspect::Stretch
-                    || settings.stretched.stretches(settings.swapped),
-                if zakuro_gpu::second_window() && !zakuro_gpu::stacked() {
-                    0.0
-                } else {
-                    settings.aspect.crop()
-                },
-                &shown_overlays,
-            ) {
-                log::warn!("{error}");
+            {
+                // Overlays, touch controls, and layout changes still present.
+                // Unchanged screens with nothing drawn over them stay on the
+                // last swapchain image, with a refresh every sixth frame.
+                let screen_changed = system.direct_panel_changed();
+                let layout_changed = last_vulkan_areas != Some(areas);
+                last_vulkan_areas = Some(areas);
+                if screen_changed || layout_changed || !shown_overlays.is_empty() {
+                    if let Err(error) = android_vulkan::present(
+                        &mut system,
+                        areas,
+                        pointer,
+                        settings.smooth,
+                        zakuro_gpu::second_window() && !zakuro_gpu::stacked(),
+                        settings.swapped,
+                        settings.aspect == crate::settings::Aspect::Stretch
+                            || settings.stretched.stretches(settings.swapped),
+                        if zakuro_gpu::second_window() && !zakuro_gpu::stacked() {
+                            0.0
+                        } else {
+                            settings.aspect.crop()
+                        },
+                        &shown_overlays,
+                    ) {
+                        log::warn!("{error}");
+                    }
+                }
             }
             #[cfg(not(all(target_os = "android", feature = "android-vulkan")))]
             system.present_panel(areas, pointer, shown_overlays, settings.smooth, interpolating);
@@ -1456,7 +1471,7 @@ fn prepare_shaders(system: &mut System, font: &Font, settings: &Settings, pad: &
             menu::preparing(&mut canvas, PANEL, done, total, remaining, loading);
             Arc::new(canvas.finish())
         });
-        system.present_panel(layout::shown(settings), None, overlays(&screen, &None), settings.smooth, false);
+        present_host(system, settings, layout::shown(settings), None, overlays(&screen, &None), settings.smooth, false);
         std::thread::sleep(Duration::from_millis(20));
     }
     log::info!("prepared {} shaders in {:.1} s", zakuro_gpu::preparing().0, started.elapsed().as_secs_f64());
@@ -1464,6 +1479,50 @@ fn prepare_shaders(system: &mut System, font: &Font, settings: &Settings, pad: &
 
 fn overlays(overlay: &Option<Arc<Overlay>>, controls: &Option<Arc<Overlay>>) -> Vec<Arc<Overlay>> {
     overlay.iter().chain(controls).cloned().collect()
+}
+
+fn panel_size() -> (u32, u32) {
+    #[cfg(all(target_os = "android", feature = "android-vulkan"))]
+    if let Some(size) = crate::android_vulkan::layout_size() {
+        return size;
+    }
+    zakuro_gpu::layout_size()
+}
+
+fn present_host(
+    system: &mut System,
+    settings: &Settings,
+    areas: [Option<[i32; 4]>; 2],
+    pointer: Option<(i32, i32)>,
+    overlays: Vec<Arc<Overlay>>,
+    smooth: bool,
+    interpolate: bool,
+) {
+    #[cfg(all(target_os = "android", feature = "android-vulkan"))]
+    {
+        let dual_screen = zakuro_gpu::second_window() && !zakuro_gpu::stacked();
+        if let Err(error) = crate::android_vulkan::present(
+            system,
+            areas,
+            pointer,
+            smooth,
+            dual_screen,
+            settings.swapped,
+            settings.aspect == crate::settings::Aspect::Stretch
+                || settings.stretched.stretches(settings.swapped),
+            if dual_screen { 0.0 } else { settings.aspect.crop() },
+            &overlays,
+        ) {
+            log::warn!("{error}");
+        }
+        let _ = interpolate;
+        return;
+    }
+    #[cfg(not(all(target_os = "android", feature = "android-vulkan")))]
+    {
+        let _ = settings;
+        system.present_panel(areas, pointer, overlays, smooth, interpolate);
+    }
 }
 
 /// Use the bottom-screen overlay route only when the setting is enabled and
