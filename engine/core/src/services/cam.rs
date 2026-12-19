@@ -1,6 +1,8 @@
 //! cam:u, the cameras. Each capturing port transfers its latest host frame,
 //! falling back to black when no usable frame is available.
 
+use serde::{Deserialize, Serialize};
+
 use crate::kernel::ipc::{CommandBuffer, Descriptor, Header};
 use crate::kernel::object::{KObject, ObjectId};
 use crate::kernel::sync::ResetType;
@@ -12,7 +14,7 @@ const MIN_TRANSFER: u32 = 256;
 const MAX_TRANSFER: u32 = 2560;
 const MAX_IMAGE_BYTES: u32 = 640 * 480 * 2;
 
-#[derive(Clone)]
+#[derive(Clone, Serialize, Deserialize)]
 struct Port {
     capturing: bool,
     /// where the next picture goes and its size, until it came.
@@ -43,7 +45,7 @@ impl Default for Port {
     }
 }
 
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
 pub struct CamState {
     ports: [Port; 2],
     /// pictures come as RGB565 rather than YUV422.

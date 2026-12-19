@@ -168,7 +168,7 @@ pub fn edit_touch_controls() {
             (keys, fingers)
         };
         if input::PAUSED.load(std::sync::atomic::Ordering::Relaxed) {
-            system.present_panel(layout::shown(&settings), None, Vec::new(), settings.smooth, false);
+            system.present_panel(layout::shown(&settings), None, Vec::new(), settings.smooth, None);
             std::thread::sleep(frame);
             continue;
         }
@@ -177,7 +177,7 @@ pub fn edit_touch_controls() {
             break;
         }
         let edited = controls.edit_overlay(&font);
-        system.present_panel(layout::shown(&settings), None, vec![edited], settings.smooth, false);
+        system.present_panel(layout::shown(&settings), None, vec![edited], settings.smooth, None);
         held = keys;
         std::thread::sleep(frame);
     }
@@ -688,7 +688,7 @@ pub fn run_with_media(
         // when the renderer lets go of a window that went
         if input::PAUSED.load(std::sync::atomic::Ordering::Relaxed) {
             controls.rest();
-            system.present_panel(layout::shown(&settings), None, Vec::new(), settings.smooth, false);
+            system.present_panel(layout::shown(&settings), None, Vec::new(), settings.smooth, None);
             std::thread::sleep(frame);
             next = Instant::now();
             continue;
@@ -705,7 +705,7 @@ pub fn run_with_media(
                 next = Instant::now();
             } else {
                 let edited = controls.edit_overlay(&font);
-                system.present_panel(layout::shown(&settings), None, vec![edited], settings.smooth, false);
+                system.present_panel(layout::shown(&settings), None, vec![edited], settings.smooth, None);
             }
             held = keys;
             std::thread::sleep(frame);
@@ -792,7 +792,7 @@ pub fn run_with_media(
                     let mut drawn = canvas.finish();
                     drawn.bottom = true;
                     overlay = Some(Arc::new(drawn));
-                    system.present_panel(areas, None, overlays(&overlay, &controls_overlay), settings.smooth, false);
+                    system.present_panel(areas, None, overlays(&overlay, &controls_overlay), settings.smooth, None);
                     typing_drawn = true;
                 }
                 std::thread::sleep(frame);
@@ -970,7 +970,7 @@ pub fn run_with_media(
                         drawn.bottom = menu_overlay_on_bottom(&settings, zakuro_gpu::second_window() || zakuro_gpu::stacked());
                         overlay = Some(Arc::new(drawn));
                     }
-                    system.present_panel(layout::shown(&settings), None, overlays(&overlay, &controls_overlay), settings.smooth, false);
+                    system.present_panel(layout::shown(&settings), None, overlays(&overlay, &controls_overlay), settings.smooth, None);
                     (menu_drawn, menu_controls) = (true, drawn_controls);
                 }
                 std::thread::sleep(frame);
@@ -1128,7 +1128,7 @@ pub fn run_with_media(
             } else {
                 None
             };
-            system.set_input(InputState { buttons, circle_x, circle_y, c_stick_x, c_stick_y, touch: touching.then_some((cursor.0 as u16, cursor.1 as u16)), tilt, motion });
+            system.set_input(InputState { buttons, circle_x, circle_y, c_stick_x, c_stick_y, touch: touching.then_some((cursor.0 as u16, cursor.1 as u16)), tilt, motion, blow: false });
         } else {
             system.set_input(scripted_input(&script, frame_number));
         }
@@ -1230,7 +1230,7 @@ pub fn run_with_media(
             let rates = zakuro_gpu::panel_rates();
             frame_bridge::set_rates(rates.game_fps, rates.presented_fps, target);
             let said = note.filter(|(_, at)| at.elapsed() < Duration::from_secs(2)).map(|(said, _)| said);
-            let saving = zakuro_core::services::host_archive::saving();
+            let saving = zakuro_core::services::host_archive::saving(&data);
             if second || said != status.as_ref().and_then(|status: &Status| status.note) || saving != status.as_ref().is_some_and(|status| status.saving) {
                 let building = zakuro_gpu::compiling();
                 building_since = if building > 0 { building_since.or(Some(Instant::now())) } else { None };
@@ -1286,7 +1286,8 @@ pub fn run_with_media(
             if let Some(controls) = &controls_overlay {
                 shown_overlays.push(controls.clone());
             }
-            system.present_panel(areas, pointer, shown_overlays, settings.smooth, interpolating);
+            let timing = interpolating.then_some(zakuro_gpu::Timing { at: frame_number as f64, step: 1.0 });
+            system.present_panel(areas, pointer, shown_overlays, settings.smooth, timing);
         }
 
         if let Some(limit) = slow {
@@ -1409,7 +1410,7 @@ fn prepare_shaders(system: &mut System, font: &Font, settings: &Settings, pad: &
             menu::preparing(&mut canvas, PANEL, done, total, remaining, loading);
             Arc::new(canvas.finish())
         });
-        system.present_panel(layout::shown(settings), None, overlays(&screen, &None), settings.smooth, false);
+        system.present_panel(layout::shown(settings), None, overlays(&screen, &None), settings.smooth, None);
         std::thread::sleep(Duration::from_millis(20));
     }
     log::info!("prepared {} shaders in {:.1} s", zakuro_gpu::preparing().0, started.elapsed().as_secs_f64());

@@ -1,5 +1,7 @@
 //! nfc:u and nfc:m, the 3DS NFC reader and Amiibo application-area service.
 
+use serde::{Deserialize, Serialize};
+
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
@@ -32,13 +34,13 @@ const NEED_CREATE: u32 =
 const OPERATION_FAILED: u32 =
     ResultCode::new(Level::Status, Summary::InvalidState, Module::Nfc, 328).0;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct AmiiboTag {
     uid: [u8; 7],
     id: [u8; 8],
 }
 
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
 pub struct NfcState {
     tag_state: u32,
     initialized: bool,

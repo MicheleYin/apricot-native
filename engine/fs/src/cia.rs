@@ -47,6 +47,29 @@ impl Cia {
         data.len() >= HEADER_SIZE as usize && data[..4] == HEADER_SIZE.to_le_bytes()
     }
 
+    /// the title id and version of any CIA, an update's or DLC's too.
+    /// reads the TMD only, so a header-sized prefix is enough.
+    pub fn title(data: &[u8]) -> Result<(u64, u16), FsError> {
+        let r = Reader::new(data);
+        let align = |n: u64| {
+            n.checked_add(ALIGN - 1)
+                .map(|value| value & !(ALIGN - 1))
+                .ok_or(FsError::BadCia("content offset overflows"))
+        };
+        let certificates = r.u32(0x08)? as u64;
+        let ticket = r.u32(0x0C)? as u64;
+        let tmd_offset = align(align(align(HEADER_SIZE as u64)? + certificates)? + ticket)?;
+        let tmd = r.at(tmd_offset as usize)?;
+        let signature = match tmd.u32_be(0)? & 0xFFFF {
+            0x0000 | 0x0003 => 4 + 0x200 + 0x3C,
+            0x0001 | 0x0004 => 4 + 0x100 + 0x3C,
+            0x0002 | 0x0005 => 4 + 0x3C + 0x40,
+            _ => return Err(FsError::BadCia("unknown TMD signature type")),
+        };
+        let tmd = tmd.at(signature)?;
+        Ok((tmd.u64_be(0x4C)?, tmd.u16_be(0x9C)?))
+    }
+
     /// Parse a base-game CIA. Updates and DLC are refused.
     pub fn parse(data: &[u8]) -> Result<Cia, FsError> {
         Self::parse_filtered(data, CiaKind::Game)

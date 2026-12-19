@@ -3015,9 +3015,11 @@ name = "recomp3ds"
 version = "0.9.0"
 dependencies = [
  "aes",
+ "miniz_oxide 0.8.9",
  "recomp-abi",
  "ruzstd",
  "zakuro-cpu",
+ "zakuro-fs",
 ]
 
 [[package]]
@@ -4579,6 +4581,7 @@ version = "0.9.0"
 dependencies = [
  "bitflags 2.13.2",
  "log",
+ "serde",
  "thiserror 2.0.20",
 ]
 
@@ -4586,15 +4589,19 @@ dependencies = [
 name = "zakuro-core"
 version = "0.9.0"
 dependencies = [
+ "aes",
  "bitflags 2.13.2",
  "chrono",
  "env_logger",
+ "flate2",
  "libc",
  "libloading",
  "log",
  "rayon",
  "recomp-abi",
  "rustc-hash 1.1.0",
+ "serde",
+ "serde_json",
  "symphonia-codec-aac",
  "symphonia-core",
  "thiserror 2.0.20",
@@ -4609,6 +4616,7 @@ name = "zakuro-cpu"
 version = "0.9.0"
 dependencies = [
  "log",
+ "serde",
  "zakuro-common",
 ]
 
@@ -4618,6 +4626,7 @@ version = "0.9.0"
 dependencies = [
  "log",
  "memmap2",
+ "miniz_oxide 0.8.9",
  "thiserror 2.0.20",
  "zakuro-common",
 ]
@@ -4626,6 +4635,7 @@ dependencies = [
 name = "zakuro-gpu"
 version = "0.9.0"
 dependencies = [
+ "ash",
  "bitflags 2.13.2",
  "cityhasher",
  "glow 0.16.0",
@@ -4637,6 +4647,7 @@ dependencies = [
  "png",
  "rayon",
  "rustc-hash 1.1.0",
+ "serde",
  "serde_json",
  "thiserror 2.0.20",
  "wide",

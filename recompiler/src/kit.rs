@@ -54,6 +54,52 @@ impl Kit<'_> {
     }
 }
 
+/// the child a card hands out through Download Play, decrypted into the
+/// work folder.
+pub fn child_of(game: &Path, work: &Path, keys: Option<&Keys>) -> Result<Option<PathBuf>, String> {
+    let Some(cia) = child_cia(game)? else { return Ok(None) };
+    let (packed, child) = (work.join("child.cia"), work.join("child.cci"));
+    std::fs::write(&packed, cia).map_err(|e| format!("{}, {e}", packed.display()))?;
+    let decrypted = decrypt::decrypt(&packed, &child, keys);
+    let _ = std::fs::remove_file(&packed);
+    if decrypted.is_err() {
+        let _ = std::fs::remove_file(&child);
+    }
+    decrypted.map(|()| Some(child))
+}
+
+/// the .cia in the RomFS of a card's third partition, Download Play's child.
+fn child_cia(game: &Path) -> Result<Option<Vec<u8>>, String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let at = |error: std::io::Error| format!("{}, {error}", game.display());
+    let mut file = std::fs::File::open(game).map_err(at)?;
+    let mut read = |offset: u64, size: usize| -> Result<Vec<u8>, String> {
+        let mut bytes = vec![0u8; size];
+        file.seek(SeekFrom::Start(offset)).and_then(|_| file.read_exact(&mut bytes)).map_err(at)?;
+        Ok(bytes)
+    };
+    let word = |bytes: &[u8], at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap()) as u64;
+    let card = read(0, 0x200)?;
+    if &card[0x100..0x104] != b"NCSD" || word(&card, 0x134) == 0 {
+        return Ok(None);
+    }
+    let unit = 0x200u64 << card[0x18E];
+    let partition = word(&card, 0x130) * unit;
+    let ncch = read(partition, 0x200)?;
+    if &ncch[0x100..0x104] != b"NCCH" || ncch[0x18F] & 4 == 0 {
+        return Err("its Download Play child is still encrypted".to_owned());
+    }
+    let (romfs, size) = (partition + word(&ncch, 0x1B0) * unit, (word(&ncch, 0x1B4) * unit) as usize);
+    let ivfc = read(romfs, 0x60)?;
+    if &ivfc[..4] != b"IVFC" {
+        return Ok(None);
+    }
+    let block = 1u64 << word(&ivfc, 0x4C);
+    let level3 = (0x60 + word(&ivfc, 8)).div_ceil(block) * block;
+    let data = read(romfs + level3, size.saturating_sub(level3 as usize))?;
+    Ok(romfs_files(&data).into_iter().find(|(name, _)| name.to_ascii_lowercase().ends_with(".cia")).map(|(_, cia)| cia.to_vec()))
+}
+
 /// the build, saying how it goes through events as build::build does.
 pub fn run(kit: &Kit, events: &(dyn Fn(Event) + Sync)) -> Result<(), String> {
     crate::compile::check()?;
@@ -64,7 +110,7 @@ pub fn run(kit: &Kit, events: &(dyn Fn(Event) + Sync)) -> Result<(), String> {
         events(Event::Compiled { done, total });
         true
     };
-    crate::compile::compile(&prepared.dir, &prepared.sources, &prepared.library, &progress)?;
+    crate::compile::compile(&prepared.dir, &prepared.sources, &prepared.library, &progress, &|text| events(Event::Note(text)))?;
     let (most, gave_way) = (crate::compile::MOST_AT_ONCE.load(std::sync::atomic::Ordering::Relaxed), crate::compile::GAVE_WAY.load(std::sync::atomic::Ordering::Relaxed));
     events(Event::Note(format!("compiled in {} s, at most {most} at once, {gave_way} gave way for memory", start.elapsed().as_secs())));
     events(Event::Built { library: prepared.library.clone(), took: start.elapsed() });
@@ -148,13 +194,10 @@ pub fn prepare(kit: &Kit, events: &(dyn Fn(Event) + Sync)) -> Result<Prepared, S
 
     let baked_update = bake_update(kit, &id, keys.as_ref(), &say)?;
     let baked_dlc = bake_dlc(kit, &id, keys.as_ref(), &say)?;
-    let code_rom = match baked_update.as_ref() {
-        Some(update) if update_has_code(update) => {
-            say("== recompiling from the baked title update (.code overlay)".to_owned());
-            update.clone()
-        }
-        _ => game.clone(),
-    };
+    let update_code = baked_update.as_deref().filter(|update| update_has_code(update));
+    if update_code.is_some() {
+        say("== recompiling from the baked title update (.code overlay)".to_owned());
+    }
 
     say("== recompiling the game for the handheld".to_owned());
     // the places the handheld ran the interpreter at, for the build to take,
@@ -166,7 +209,7 @@ pub fn prepare(kit: &Kit, events: &(dyn Fn(Event) + Sync)) -> Result<Prepared, S
     }
     let recomp = kit.work.join("recomp").join(&id);
     let overrides = kit.kit.join("titles").join(&id).join("overrides");
-    let generated = build::generate(&code_rom, |_| recomp.clone(), overrides.is_dir().then_some(overrides.as_path()), events)?;
+    let generated = build::generate(&game, |_| recomp.clone(), overrides.is_dir().then_some(overrides.as_path()), None, update_code, events)?;
     if let Some(parts) = generated.title.mii_parts() {
         std::fs::write(generated.dir.join("CFL_Res.dat"), parts).map_err(|error| format!("could not write the Mii parts, {error}"))?;
         say("the game carries the console's Mii parts, kept for Mii heads (experimental)".to_owned());
@@ -700,7 +743,7 @@ fn unpack_z3ds(rom: &Path, out: &Path) -> Result<PathBuf, String> {
 }
 
 fn update_has_code(update: &Path) -> bool {
-    crate::rom::Title::load(update).is_ok()
+    crate::rom::Title::load_update(update).is_ok()
 }
 
 /// Title id from an update image (CIA / NCSD / NCCH), 16 hex digits.
