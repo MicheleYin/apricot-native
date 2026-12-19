@@ -245,3 +245,68 @@ Source inventory for Stage 1:
 - Diverged Apricot files listed in the table above
 - New engine modules: `cheats`, `state`, `wireless`, `uds`, `dlp`, `soc`, `ac`, `room`, `enet`, `nasc`, `live`, `serial`, `fs/overlay`, `fs/extras`, `gpu` vulkan/filter/mid/preset
 - New frontend modules: `amiibo.rs` (reconcile with Apricot NFC), `cheats.rs`, `mods.rs`, `filters.rs`, `pacing.rs`, `download_play.rs`
+
+## Release-note coverage check
+
+The first draft of this plan named the headline 0.7.0 / 0.7.1 features. These notes items were missing or only implied. They belong in the same stages.
+
+`master` currently **is** `v0.7.1` (`9753379`). The “31 commits since this release” line on the 0.7.0 GitHub page is the 0.7.0→0.7.1 gap, not unreleased work after 0.7.1.
+
+### Must not lose in Stage 1
+
+| Release note | Why it matters for Apricot |
+|---|---|
+| First start after updating rebuilds shaders | Existing packs will hitch once even if the UI is frozen |
+| Shader lists no longer fill with unrelated games (Kirby lists vs Pokémon X) | First-start / precache behavior change |
+| Rebuild no longer slows random parts of a game | Rebuild stamp / compatibility note |
+| MK7 lens-flare partial depth readback; right-eye skip no longer stays off; Panfrost packed buffers | Named speed-ups beyond the collapsed “Faster” row |
+| Sound costs less; games use a bit less memory; cheaper FPS/clock overlay draw | HUD and audio path |
+| Adreno: one shader compiler thread (#108) | Thor / Snapdragon first start |
+| Precache / generic shaders actually used on first start | Preparing-shaders screen vs in-game pop-in |
+| Dual-eye buffer games (RE: Revelations, Star Fox 64 3D) | GLES merge must keep the fix |
+| Pokémon-Amie both screens (#142) | Dual-screen Thor/RG DS |
+| Home leaves bottom window on second display (#157) | Already listed; still the Thor gate |
+| Bluetooth headset restore (#145); SD-card copy (#146, #149) | Android host, keep Apricot Move game UI |
+| GPU-thread crash writes a log; full card reports save failure | Host crash/save path |
+| Kit refuses a lone update or DLC as if it were the game | Keep Apricot’s hide-from-library + bake; take the “not a base game” check so a CIA cannot become a white-screen pack |
+| Encrypted / cut-short `.3ds` messages | Builder copy |
+| 0.7.1 damaged-engine `log.txt` line | Linux card; Android equivalent if the `.so` is truncated |
+| 0.7.1 Vulkan crash → next start GLES | Stage 5 fallback policy |
+
+Named game and handheld fixes from 0.7.0 (Smash hang, FE Awakening, Mii faces, Cave Story, DQ VII, FE Fates maker, Fantasy Life 30 fps drop, foreign-save format, crackle, ROCKNIX black screen, X55 menu, RG52 R2, upside-down R50S/RG28XX, `play_joystick`, short left stick, Knulli GPU clock, PowerVR shader skip, Emerald hack, MK7 ghosts, Luigi’s Mansion shadows, Digimon menu, fast-mode flicker, KR/CN/TW region, Adventure Time / Mario & Luigi names, Mac kit cargo) ride in with the engine merge. They do not need new Apricot UI.
+
+### Settings and play details the first draft skipped
+
+| Release note | Plan home |
+|---|---|
+| Widescreen Auto on screens wider than 5:3, including Thor; Off on 4:3 | Stage 2; Thor default **Auto**, not forced On |
+| After five minutes with no 3D, a game stays 5:3 | Engine behavior; show it in the widescreen help text |
+| On a 4:3 panel, On shows more above and below | Help text |
+| Widescreen needs a restart; turn off a widescreen cheat | Restart prompt; help text |
+| Layout and filter kept per game; **Set as default** | Stage 2, same global-then-override model as other Apricot rows |
+| Custom layout is experimental | Label it experimental |
+| Overlay corner / size / opacity | Stage 2 with the Overlay layout |
+| Control remap **Apply to** this game or all games | Stage 2 / Controls; Apricot already has per-game maps |
+| Frame cap and power are per game | Already true in Apricot `game_settings.rs`; keep that |
+| Play coins on Device | New 3DS system row; Apricot engine writes coins but has no UI |
+| Android page to set **keyboard keys** | Settings › Controls; Apricot has no hardware-keyboard map page today |
+| Import filters from the app | Stage 2/3 picker, not only built-in LCD/Scanlines |
+| Texture packs: PNG only; DDS/KTX say so | Files / Textures area |
+| Mods without a title ID matched by file name | Build / Mods UI warning |
+| Save states: same game **and same app version**; blocked with extra cores, wireless, or keyboard; load does not roll back the in-game save | Stage 4 help; 0.7.1 notes say 0.7.0 states do not load |
+| Download Play children deleted when the game ends; both devices need the same version | Stage 4 library rules |
+| Local wireless / rooms: everyone on the same version | Multiplayer help |
+| 0.7.1 Linux Vulkan default on Mali-G52 Panfrost; other Mali stay GLES unless switched; crash falls back | Linux frontend, Stage 5 |
+
+### Upstream packaging Apricot can skip or defer
+
+- Handheld scripts losing `.sh` (`engine/run`, `engine/3ds`) and BananaOS shelf / EmulationStation path notes
+- BananaOS top panel, shader cache between runs, engine-only store zip
+- Windows kit icon
+- Smaller APK/kit and leftover `.work` / `recomp` cleanup (take the builder cleanup; no UI)
+- Upstream “Copy a game to a handheld”: Apricot already has **Move game**; do not add a second copy flow
+- Upstream delete-game-and-saves: Apricot already has Delete files with a save warning
+
+### Apricot features the notes do not replace
+
+Keep these even after 0.7.1 lands: packs/originals, Free up space, Citra/Azahar/Checkpoint ZIP interop, title-update and DLC **bake**, Amiibo catalog and physical NFC, camera/mic, Peanuts hub, pause sheet, Performance HUD, 0.9.0 touch editor, self-update.
