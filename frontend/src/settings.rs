@@ -30,9 +30,16 @@ pub fn strong() -> bool {
     })
 }
 
-/// Frame caps the menus offer (Peanuts pace list plus 15).
-pub const FRAME_CAPS: &[u32] = &[15, 20, 30, 40, 45, 60];
+/// Frame caps the menus offer (Peanuts pace list plus 15). Caps above 60
+/// apply only when the display refreshes that fast.
+pub const FRAME_CAPS: &[u32] = &[15, 20, 30, 40, 45, 60, 90, 120, UNLIMITED];
+/// a frame cap or fast forward with no limit, kept as a number above any
+/// display's rate.
+pub const UNLIMITED: u32 = 1000;
+pub const FAST_FORWARD: &[u32] = &[2, 3, 4, UNLIMITED];
 pub const GYRO_SENSITIVITY_PERCENT: &[u16] = &[50, 75, 100, 125, 150, 200];
+pub const SMALL_SIZES: &[u32] = &[25, 35, 50, 75];
+pub const SMALL_SOLIDS: &[u32] = &[25, 50, 75, 100];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Layout {
@@ -41,6 +48,96 @@ pub enum Layout {
     SideBySide,
     Original,
     BigBeside,
+    /// the small screen over a corner of the big one.
+    Overlay,
+    /// the big screen with both small beside it.
+    Hybrid,
+    /// as the player placed them.
+    Custom,
+}
+
+/// the corner of the big screen the small one is over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Corner {
+    TopRight,
+    TopLeft,
+    #[default]
+    BottomRight,
+    BottomLeft,
+}
+
+impl Corner {
+    pub const ALL: [Corner; 4] = [Corner::TopRight, Corner::TopLeft, Corner::BottomRight, Corner::BottomLeft];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Corner::TopRight => "TopRight",
+            Corner::TopLeft => "TopLeft",
+            Corner::BottomRight => "BottomRight",
+            Corner::BottomLeft => "BottomLeft",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "TopRight" => Some(Corner::TopRight),
+            "TopLeft" => Some(Corner::TopLeft),
+            "BottomRight" => Some(Corner::BottomRight),
+            "BottomLeft" => Some(Corner::BottomLeft),
+            _ => None,
+        }
+    }
+}
+
+/// where the player put a screen: its middle in parts of the display, its
+/// size in parts of the biggest that fits, and how solid it is in percent.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(from = "[f32; 4]", into = "[f32; 4]")]
+pub struct Spot {
+    pub x: f32,
+    pub y: f32,
+    pub size: f32,
+    pub solid: u32,
+}
+
+impl From<[f32; 4]> for Spot {
+    fn from([x, y, size, solid]: [f32; 4]) -> Spot {
+        Spot { x, y, size, solid: solid as u32 }
+    }
+}
+
+impl From<Spot> for [f32; 4] {
+    fn from(spot: Spot) -> [f32; 4] {
+        [spot.x, spot.y, spot.size, spot.solid as f32]
+    }
+}
+
+/// widescreen on, off, or on where the display is wider than 5:3.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Widescreen {
+    #[default]
+    Auto,
+    On,
+    Off,
+}
+
+impl Widescreen {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Widescreen::Auto => "Auto",
+            Widescreen::On => "On",
+            Widescreen::Off => "Off",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "Auto" | "auto" => Some(Widescreen::Auto),
+            "On" | "on" | "true" => Some(Widescreen::On),
+            "Off" | "off" | "false" => Some(Widescreen::Off),
+            _ => None,
+        }
+    }
 }
 
 /// Azahar-style secondary display: both 3DS screens on the main panel, or one
@@ -205,8 +302,22 @@ pub struct Settings {
     #[serde(default)]
     pub secondary_display: SecondaryDisplay,
     pub aspect: Aspect,
-    /// how many times the console's resolution the GPU draws at, in
-    /// quarters from 1 to 4, from the next start.
+    /// the top screen's 3D drawn wider for a screen wider than 5:3, which
+    /// is 16:9 where the aspect would keep the 3DS's.
+    pub widescreen: Widescreen,
+    /// the filter over the screens, a built-in name or a path in the filters
+    /// folder, empty for none.
+    pub filter: String,
+    /// Overlay's small screen: its corner, its height and how solid it is.
+    pub small_corner: Corner,
+    pub small_size: u32,
+    pub small_solid: u32,
+    /// Custom's two screens on a display on its side and upright.
+    pub custom_sideways: Option<[Spot; 2]>,
+    pub custom_upright: Option<[Spot; 2]>,
+    /// how many times the console's resolution the GPU draws at, 1 to 10,
+    /// from the next start.
+    #[serde(deserialize_with = "resolution")]
     pub resolution: f32,
     /// pictures a second the panel is filled up to with ones halfway
     /// between each two of the top screen's, 30 or 60, 0 for none.
@@ -235,6 +346,10 @@ pub struct Settings {
     /// does, which Auto leaves to.
     pub rotation: Rotation,
     pub frame_cap: u32,
+    /// how many times as fast the game runs while fast forward is on,
+    /// UNLIMITED for as fast as it goes. The shortcut that turns it on is
+    /// a later stage; the speed is stored here.
+    pub fast_forward: u32,
     pub power: Power,
     pub touch_speed: Speed,
     pub cursor: Cursor,
@@ -280,6 +395,9 @@ pub struct Settings {
     /// Global advanced speed hacks: used by every game that has no per-game
     /// advanced override (then the title profile, then built-in defaults).
     pub advanced: Option<Advanced>,
+    /// local play with other devices on the network. Stored now; the
+    /// Multiplayer UI stays hidden until a later stage. Default off.
+    pub local_wireless: bool,
 }
 
 impl Default for Settings {
@@ -291,6 +409,13 @@ impl Default for Settings {
             stretched: Stretch::Off,
             secondary_display: SecondaryDisplay::Bottom,
             aspect: Aspect::Original,
+            widescreen: Widescreen::Auto,
+            filter: String::new(),
+            small_corner: Corner::BottomRight,
+            small_size: 35,
+            small_solid: 75,
+            custom_sideways: None,
+            custom_upright: None,
             resolution: if strong() { 2.0 } else { 1.0 },
             interpolate_to: 0,
             show_fps: false,
@@ -305,6 +430,7 @@ impl Default for Settings {
             menu_bottom_screen: false,
             rotation: Rotation::Auto,
             frame_cap: if strong() { 60 } else { 30 },
+            fast_forward: 2,
             power: Power::Performance,
             touch_speed: Speed::Normal,
             cursor: Cursor::Auto,
@@ -326,7 +452,61 @@ impl Default for Settings {
             touch_controls: TouchControls::default_for_platform(),
             name: "Player".into(),
             advanced: None,
+            local_wireless: false,
         }
+    }
+}
+
+/// a resolution from the file, kept to 1 to 10 times.
+fn resolution<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
+    Ok(f32::deserialize(deserializer)?.clamp(1.0, 10.0))
+}
+
+/// the highest resolution this device should offer, by memory. 10× needs
+/// about a gigabyte for the GPU's surfaces.
+pub fn resolution_max() -> f32 {
+    let kib = std::fs::read_to_string("/proc/meminfo")
+        .ok()
+        .and_then(|text| {
+            text.lines()
+                .find_map(|line| line.strip_prefix("MemTotal:")?.split_whitespace().next()?.parse::<u64>().ok())
+        })
+        .unwrap_or(0);
+    if kib >= 6_815_744 {
+        10.0
+    } else if kib >= 3_145_728 {
+        6.0
+    } else {
+        4.0
+    }
+}
+
+/// quarter steps from 1 to 4, then whole steps up to the device cap.
+pub fn resolutions() -> Vec<f32> {
+    let max = resolution_max();
+    let mut scales: Vec<f32> = (4..=16).map(|step| step as f32 / 4.0).collect();
+    let mut whole = 5.0;
+    while whole <= max + 0.01 {
+        scales.push(whole);
+        whole += 1.0;
+    }
+    scales.retain(|scale| *scale <= max + 0.01);
+    scales
+}
+
+pub fn frame_cap_label(cap: u32) -> String {
+    if cap == UNLIMITED {
+        "Unlimited".into()
+    } else {
+        format!("{cap} fps")
+    }
+}
+
+pub fn fast_forward_label(speed: u32) -> String {
+    if speed == UNLIMITED {
+        "Unlimited".into()
+    } else {
+        format!("{speed}×")
     }
 }
 
@@ -417,6 +597,13 @@ pub struct GameSettings {
     pub swapped: Option<bool>,
     /// optional per-game picture and performance overrides; none follows the global setting.
     pub aspect: Option<Aspect>,
+    pub widescreen: Option<Widescreen>,
+    pub filter: Option<String>,
+    pub small_corner: Option<Corner>,
+    pub small_size: Option<u32>,
+    pub small_solid: Option<u32>,
+    pub custom_sideways: Option<[Spot; 2]>,
+    pub custom_upright: Option<[Spot; 2]>,
     pub resolution: Option<f32>,
     pub smooth: Option<bool>,
     pub interpolate_to: Option<u32>,
@@ -424,6 +611,7 @@ pub struct GameSettings {
     pub show_building: Option<bool>,
     pub show_saving: Option<bool>,
     pub frame_cap: Option<u32>,
+    pub fast_forward: Option<u32>,
     pub power: Option<Power>,
     /// optional per-game controller preference overrides; none follows the global setting.
     pub touch_speed: Option<Speed>,
@@ -444,6 +632,9 @@ pub struct GameSettings {
     /// the game's own buttons: a 3DS button, by name, to the handheld's that
     /// presses it, the others as the controls set them.
     pub buttons: BTreeMap<String, Key>,
+    /// nothing drawn in perspective the last time it ran a while, a 2D
+    /// game, which widescreen's Auto keeps at 5:3.
+    pub flat: Option<bool>,
 }
 
 /// a handheld button or trigger in a game's mapping, or none.
@@ -473,6 +664,13 @@ impl Default for GameSettings {
             layout: None,
             swapped: None,
             aspect: None,
+            widescreen: None,
+            filter: None,
+            small_corner: None,
+            small_size: None,
+            small_solid: None,
+            custom_sideways: None,
+            custom_upright: None,
             resolution: None,
             smooth: None,
             interpolate_to: None,
@@ -480,6 +678,7 @@ impl Default for GameSettings {
             show_building: None,
             show_saving: None,
             frame_cap: None,
+            fast_forward: None,
             power: None,
             touch_speed: None,
             cursor: None,
@@ -493,6 +692,7 @@ impl Default for GameSettings {
             gyro_sensitivity: None,
             right_stick: None,
             buttons: BTreeMap::new(),
+            flat: None,
         }
     }
 }
@@ -577,6 +777,8 @@ pub struct Advanced {
     /// the console's second core so too, slower for most games: what runs
     /// there is mostly what the first waits for.
     pub second_core: bool,
+    /// the vblanks coming as fast as the frame cap shows the game's pictures.
+    pub unlock_frame_rate: bool,
 }
 
 impl Default for Advanced {
@@ -623,6 +825,7 @@ impl Default for Advanced {
             new3ds: true,
             third_core: true,
             second_core: true,
+            unlock_frame_rate: false,
         }
     }
 }
@@ -664,7 +867,7 @@ impl Advanced {
             gpu_transfers, gpu_texture_copies, in_place, past_drawing, etc1, etc1a4,
             generic_shaders, generic_lighting, draw_ranges, gpu_thread, realtime_gpu,
             recompiled, exact_events, prewarm, read_ahead, background_shaders, stand_ins,
-            separable_shaders, new3ds, third_core, second_core
+            separable_shaders, new3ds, third_core, second_core, unlock_frame_rate
         );
         false
     }
@@ -785,7 +988,7 @@ pub fn write_safely(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Advanced, Settings};
+    use super::{Advanced, Settings, Widescreen};
 
     #[test]
     fn paused_menu_screen_defaults_to_main_and_loads_saved_choice() {
@@ -830,6 +1033,19 @@ mod tests {
     #[test]
     fn second_core_is_enabled_by_default() {
         assert!(Advanced::default().second_core);
+    }
+
+    #[test]
+    fn stage_two_defaults_keep_wireless_off_and_widescreen_auto() {
+        let defaults = Settings::default();
+        assert_eq!(defaults.widescreen, Widescreen::Auto);
+        assert!(!defaults.local_wireless);
+        assert_eq!(defaults.fast_forward, 2);
+        assert!(defaults.filter.is_empty());
+        assert!(!Advanced::default().unlock_frame_rate);
+        let loaded: Settings = toml::from_str("resolution = 12.0\nframe_cap = 90\n").unwrap();
+        assert_eq!(loaded.resolution, 10.0);
+        assert_eq!(loaded.frame_cap, 90);
     }
 
     #[test]

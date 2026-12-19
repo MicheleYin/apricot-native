@@ -7158,7 +7158,15 @@ public final class Launcher extends Activity {
         Map<String, String> values = new LinkedHashMap<>();
         boolean strong = strongSettingsDefaults();
         values.put("resolution", serializedSetting("resolution", strong ? "2.0" : "1.0"));
+        values.put("layout", serializedSetting("layout", "\"BigTop\""));
+        values.put("swapped", serializedSetting("swapped", "false"));
+        values.put("widescreen", serializedSetting("widescreen", "\"Auto\""));
+        values.put("filter", serializedSetting("filter", "\"\""));
+        values.put("small_corner", serializedSetting("small_corner", "\"BottomRight\""));
+        values.put("small_size", serializedSetting("small_size", "35"));
+        values.put("small_solid", serializedSetting("small_solid", "75"));
         values.put("frame_cap", serializedSetting("frame_cap", strong ? "60" : "30"));
+        values.put("fast_forward", serializedSetting("fast_forward", "2"));
         values.put("power", serializedSetting("power", "\"Performance\""));
         values.put("interpolate_to", serializedSetting("interpolate_to", "0"));
         values.put("show_fps", serializedSetting("show_fps", "false"));
@@ -7302,6 +7310,19 @@ public final class Launcher extends Activity {
             prefs().edit().putBoolean("build_precache", "true".equals(value)).apply();
         } else if ("aspect".equals(id)) {
             putSetting("aspect", "\"" + value + "\"");
+        } else if ("widescreen".equals(id) || "layout".equals(id)
+                || "filter".equals(id) || "small_corner".equals(id)
+                || "small_size".equals(id) || "small_solid".equals(id)
+                || "fast_forward".equals(id)) {
+            try {
+                Builder.ensureNative();
+                if (!GameSettingsBridge.set(getFilesDir().getAbsolutePath(),
+                        getFilesDir().getAbsolutePath(), "global:" + id, value)) {
+                    Popups.warning(this, "Could not save display setting", "save-display");
+                }
+            } catch (LinkageError | RuntimeException error) {
+                Popups.warning(this, "Could not save display setting", "save-display");
+            }
         } else if ("smooth".equals(id) || "resolution".equals(id)
                 || "frame_cap".equals(id) || "interpolate_to".equals(id)
                 || "show_fps".equals(id) || "show_performance".equals(id)
@@ -7533,17 +7554,40 @@ public final class Launcher extends Activity {
                 indexOf(aspects, setting("aspect", "\"Original\"").replace("\"", "")), true,
                 which -> putSetting("aspect", "\"" + aspects[which] + "\"")),
                 "aspect ratio screen shape original integer 4:3 16:10 16:9 stretch");
-        String[] resolutions = {"Native", "1.25x", "1.5x", "1.75x", "2x", "2.25x", "2.5x",
-                "2.75x", "3x", "3.25x", "3.5x", "3.75x", "4x"};
+        java.util.List<PageModels.Choice> resolutionChoices = PageModels.resolutionChoices();
+        String[] resolutions = new String[resolutionChoices.size()];
+        String[] resolutionValues = new String[resolutionChoices.size()];
+        for (int i = 0; i < resolutionChoices.size(); i++) {
+            resolutions[i] = resolutionChoices.get(i).label;
+            resolutionValues[i] = resolutionChoices.get(i).value;
+        }
         int resolution = 0;
-        try {
-            resolution = (int) Math.round((Double.parseDouble(setting("resolution", "1.0")) - 1.0) * 4.0);
-        } catch (NumberFormatException ignored) {
+        String currentResolution = setting("resolution", "1.0");
+        for (int i = 0; i < resolutionValues.length; i++) {
+            if (resolutionValues[i].equals(currentResolution)
+                    || ("1.0".equals(resolutionValues[i]) && "1".equals(currentResolution))) {
+                resolution = i;
+                break;
+            }
         }
         addSearchable(displayGroup, choice("Resolution", "How sharp the 3D is drawn, times the 3DS's own. Higher takes more of the GPU.",
                 resolutions, Math.max(0, Math.min(resolution, resolutions.length - 1)), true,
-                which -> putSetting("resolution", String.valueOf(1.0 + which * 0.25))),
+                which -> putSetting("resolution", resolutionValues[which])),
                 "resolution sharp 3d gpu native scale");
+        addSearchable(displayGroup, choice("Widescreen", Copy.get("widescreen"),
+                new String[] {"Auto", "On", "Off"},
+                indexOf(new String[] {"Auto", "On", "Off"},
+                        setting("widescreen", "\"Auto\"").replace("\"", "")), true,
+                which -> applyDeviceSetting("widescreen",
+                        new String[] {"Auto", "On", "Off"}[which])),
+                "widescreen 16:9 thor auto 5:3");
+        addSearchable(displayGroup, choice("Filter", Copy.get("filter"),
+                new String[] {"Off", "LCD grid", "Scanlines"},
+                indexOf(new String[] {"", "LCD grid", "Scanlines"},
+                        setting("filter", "\"\"").replace("\"", "")), true,
+                which -> applyDeviceSetting("filter",
+                        which == 0 ? "off" : new String[] {"Off", "LCD grid", "Scanlines"}[which])),
+                "filter lcd grid scanlines");
         addSearchable(displayGroup, choice("Smooth scaling", "Blends the pixels as the screens are scaled to fit. Off is sharper, with uneven pixels.",
                 new String[] {"On", "Off"}, "false".equals(setting("smooth", "true")) ? 1 : 0, true,
                 which -> putSetting("smooth", which == 0 ? "true" : "false")),

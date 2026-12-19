@@ -1,7 +1,8 @@
 //! where the screens go, left, top, width and height, in the size the GPU
 //! lays them out in: 640x480 on the R36S, the panel's shape on others.
 
-use crate::settings::{Aspect, Layout, Stretch};
+use crate::settings::{Aspect, Corner, Layout, Settings, Spot, Stretch, Widescreen};
+use zakuro_gpu::Look;
 
 /// whether a gamepad has been used, which hides the touch controls.
 pub static PAD_USED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -15,17 +16,63 @@ fn stretch(settings: &crate::settings::Settings) -> Stretch {
     if settings.aspect == Aspect::Stretch { Stretch::Both } else { settings.stretched }
 }
 
+/// a 2D game, which Auto leaves at 5:3.
+static FLAT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_flat(flat: bool) {
+    FLAT.store(flat, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// widescreen as the game started with it, which its programs were made
+/// for, and since then only turned off. Auto has it on a panel wider than
+/// 5:3, once there is one, for a game not 2D.
+fn widescreen(settings: &Settings) -> bool {
+    static STARTED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let (width, height) = zakuro_gpu::layout_size();
+    let on = match settings.widescreen {
+        Widescreen::Auto if !zakuro_gpu::laid_out() => return false,
+        Widescreen::Auto => width * 3 > height * 5 && !FLAT.load(std::sync::atomic::Ordering::Relaxed),
+        Widescreen::On => true,
+        Widescreen::Off => false,
+    };
+    *STARTED.get_or_init(|| on) && on
+}
+
+/// the aspect with widescreen where it would keep the 3DS's: 16:9, or 4:3
+/// on a display that shape.
+fn aspect(settings: &Settings) -> Aspect {
+    let (width, height) = zakuro_gpu::layout_size();
+    let height = if zakuro_gpu::stacked() { height / 2 } else { height };
+    match settings.aspect {
+        Aspect::Original | Aspect::Integer if widescreen(settings) && width >= height && width * 3 < height * 5 => Aspect::FourThree,
+        Aspect::Original | Aspect::Integer if widescreen(settings) => Aspect::SixteenNine,
+        aspect => aspect,
+    }
+}
+
+fn apply_wide(settings: &Settings, shown: [Option<[i32; 4]>; 2]) {
+    zakuro_gpu::set_wide(match shown[0] {
+        Some([_, _, width, height]) if widescreen(settings) && width * 3 > height * 5 => {
+            ((5 * height) as f32 / (3 * width) as f32, 1.0)
+        }
+        Some([_, _, width, height]) if widescreen(settings) && width * 3 < height * 5 && settings.aspect != Aspect::Crop => {
+            (1.0, (3 * width) as f32 / (5 * height) as f32)
+        }
+        _ => (1.0, 1.0),
+    });
+}
+
 /// the areas for the screens as the settings have them, or with a second
 /// window to show one by itself, the other filling the panel and the one
 /// there the whole of its own size, which the second window fills.
 pub fn shown(settings: &crate::settings::Settings) -> [Option<[i32; 4]>; 2] {
     let size = zakuro_gpu::layout_size();
+    let aspect = aspect(settings);
     // the second window's screens keep the 3DS's shapes
     zakuro_gpu::set_top_crop(if zakuro_gpu::second_window() && !zakuro_gpu::stacked() { 0.0 } else { settings.aspect.crop() });
-    if zakuro_gpu::stacked() {
-        return stacked(settings, size);
-    }
-    if !zakuro_gpu::second_window() {
+    let (shown, look) = if zakuro_gpu::stacked() {
+        (stacked(settings, size), Look::default())
+    } else if !zakuro_gpu::second_window() {
         // a portrait window with the touch controls under the screens keeps
         // them to its top part, until a gamepad hides the controls
         let portrait = settings.touch_controls.show(
@@ -33,28 +80,40 @@ pub fn shown(settings: &crate::settings::Settings) -> [Option<[i32; 4]>; 2] {
             crate::input::PAD_CONNECTED.load(std::sync::atomic::Ordering::Relaxed),
         ) && size.1 > size.0;
         let room = if portrait { (size.0, size.1 * 11 / 20) } else { size };
-        let mut shown = areas(settings.layout, settings.swapped, settings.aspect, room);
+        let (mut shown, look) = match settings.layout {
+            Layout::Overlay => overlaid(settings, room),
+            Layout::Hybrid => hybrid(settings, room),
+            Layout::Custom => placed(&spots(settings, room), room),
+            _ => (areas(settings.layout, settings.swapped, aspect, room), Look::default()),
+        };
+        let mut look = look;
         if portrait {
             let top = shown.iter().flatten().map(|area| area[1]).min().unwrap_or(0);
             shown.iter_mut().flatten().for_each(|area| area[1] -= top);
+            look.again.iter_mut().flatten().for_each(|area| area[1] -= top);
         }
-        return shown;
-    }
-    zakuro_gpu::set_second_shows_top(settings.swapped);
-    let (width, height) = (size.0 as f32, size.1 as f32);
-    let (here, there) = if settings.swapped { (BOTTOM, TOP) } else { (TOP, BOTTOM) };
-    let scale = (width / here[0]).min(height / here[1]);
-    let (a, b) = ((here[0] * scale).round() as i32, (here[1] * scale).round() as i32);
-    // the screen on the panel is the top one unless they are swapped, and
-    // the second window stretches the other as the settings say
-    let filled = if stretch(settings).stretches(!settings.swapped) {
-        Some([0, 0, size.0 as i32, size.1 as i32])
+        (shown, look)
     } else {
-        Some([(size.0 as i32 - a) / 2, (size.1 as i32 - b) / 2, a, b])
+        zakuro_gpu::set_second_shows_top(settings.swapped);
+        let (width, height) = (size.0 as f32, size.1 as f32);
+        let (here, there) = if settings.swapped { (BOTTOM, TOP) } else { (TOP, BOTTOM) };
+        let scale = (width / here[0]).min(height / here[1]);
+        let (a, b) = ((here[0] * scale).round() as i32, (here[1] * scale).round() as i32);
+        // the screen on the panel is the top one unless they are swapped, and
+        // the second window stretches the other as the settings say
+        let filled = if stretch(settings).stretches(!settings.swapped) {
+            Some([0, 0, size.0 as i32, size.1 as i32])
+        } else {
+            Some([(size.0 as i32 - a) / 2, (size.1 as i32 - b) / 2, a, b])
+        };
+        zakuro_gpu::set_second_stretched(stretch(settings).stretches(settings.swapped));
+        let alone = Some([0, 0, there[0] as i32, there[1] as i32]);
+        let shown = if settings.swapped { [alone, filled] } else { [filled, alone] };
+        (shown, Look::default())
     };
-    zakuro_gpu::set_second_stretched(stretch(settings).stretches(settings.swapped));
-    let alone = Some([0, 0, there[0] as i32, there[1] as i32]);
-    if settings.swapped { [alone, filled] } else { [filled, alone] }
+    zakuro_gpu::set_look(look);
+    apply_wide(settings, shown);
+    shown
 }
 
 /// the areas while the keyboard is up over the bottom screen: as shown when
@@ -73,7 +132,7 @@ pub fn typing(settings: &crate::settings::Settings) -> [Option<[i32; 4]>; 2] {
 /// aspect ratio gives it, or stretched over its half as the settings say.
 fn stacked(settings: &crate::settings::Settings, (width, height): (u32, u32)) -> [Option<[i32; 4]>; 2] {
     let (width, half) = (width as i32, height as i32 / 2);
-    let aspect = settings.aspect;
+    let aspect = aspect(settings);
     // a whole number of the panel's pixels to each of the screen's
     let pixels = zakuro_gpu::layout_scale();
     let place = |screen: [f32; 2], top: bool, stretched: bool| {
@@ -124,7 +183,7 @@ pub fn areas(layout: Layout, swapped: bool, aspect: Aspect, (width, height): (u3
             let top = (height - b - d) / 2;
             [Some([(width - a) / 2, top, a, b]), Some([(width - c) / 2, top + b, c, d])]
         }
-        Layout::TopOnly => {
+        Layout::TopOnly | Layout::Overlay | Layout::Hybrid | Layout::Custom => {
             let [a, b] = size(first, fit(first[0], first[1]));
             [Some([(width - a) / 2, (height - b) / 2, a, b]), None]
         }
@@ -146,6 +205,103 @@ pub fn areas(layout: Layout, swapped: bool, aspect: Aspect, (width, height): (u3
     };
     let shown = if swapped { [second, first] } else { [first, second] };
     if aspect == Aspect::Stretch { stretched(shown, (width, height)) } else { shown }
+}
+
+/// the big screen as big as fits, the small one in a corner of the display,
+/// the big one over on the other side, where it covers the least of it.
+fn overlaid(settings: &Settings, room: (u32, u32)) -> ([Option<[i32; 4]>; 2], Look) {
+    let mut shown = areas(Layout::TopOnly, settings.swapped, aspect(settings), room);
+    let (big, small) = if settings.swapped { (1, 0) } else { (0, 1) };
+    let shape = if small == 0 { TOP[0] / TOP[1] } else { BOTTOM[0] / BOTTOM[1] };
+    let (width, height) = (room.0 as i32, room.1 as i32);
+    let [_, _, wide, tall] = shown[big].unwrap_or_default();
+    let h = tall * settings.small_size as i32 / 100;
+    let w = (h as f32 * shape).round() as i32;
+    let (right, low) = (
+        matches!(settings.small_corner, Corner::TopRight | Corner::BottomRight),
+        matches!(settings.small_corner, Corner::BottomRight | Corner::BottomLeft),
+    );
+    shown[small] = Some([if right { width - w } else { 0 }, if low { height - h } else { 0 }, w, h]);
+    shown[big] = Some([if right { 0 } else { width - wide }, if low { 0 } else { height - tall }, wide, tall]);
+    let mut look = Look::default();
+    look.solid[small] = settings.small_solid as f32 / 100.0;
+    (shown, look)
+}
+
+/// the big screen, and beside it both at half its size, one over the other.
+fn hybrid(settings: &Settings, (width, height): (u32, u32)) -> ([Option<[i32; 4]>; 2], Look) {
+    let top = [TOP[1] * aspect(settings).ratio(), TOP[1]];
+    let (first, second) = if settings.swapped { (BOTTOM, top) } else { (top, BOTTOM) };
+    let column = first[0].max(second[0]) / 2.0;
+    let scale = (width as f32 / (first[0] + column)).min(height as f32 / first[1]);
+    let at = |x: f32, y: f32, [w, h]: [f32; 2], by: f32| {
+        [
+            (x * scale).round() as i32,
+            (y * scale).round() as i32,
+            (w * by * scale).round() as i32,
+            (h * by * scale).round() as i32,
+        ]
+    };
+    let (left, above) = (
+        (width as f32 / scale - first[0] - column) / 2.0,
+        (height as f32 / scale - first[1]) / 2.0,
+    );
+    let beside = |screen: [f32; 2]| left + first[0] + (column - screen[0] / 2.0) / 2.0;
+    let (big, again) = (at(left, above, first, 1.0), at(beside(first), above, first, 0.5));
+    let small = at(beside(second), above + first[1] / 2.0, second, 0.5);
+    let mut look = Look::default();
+    look.again[settings.swapped as usize] = Some(again);
+    (
+        if settings.swapped {
+            [Some(small), Some(big)]
+        } else {
+            [Some(big), Some(small)]
+        },
+        look,
+    )
+}
+
+/// Custom's screens on a display of this shape, Big top's until moved.
+pub fn spots(settings: &Settings, size: (u32, u32)) -> [Spot; 2] {
+    let kept = if size.1 > size.0 {
+        settings.custom_upright
+    } else {
+        settings.custom_sideways
+    };
+    kept.unwrap_or_else(|| {
+        let places = areas(Layout::BigTop, false, Aspect::Original, size);
+        [0, 1].map(|index| {
+            let [x, y, w, h] = places[index].unwrap_or_default().map(|side| side as f32);
+            Spot {
+                x: (x + w / 2.0) / size.0 as f32,
+                y: (y + h / 2.0) / size.1 as f32,
+                size: w / biggest(index, size),
+                solid: 100,
+            }
+        })
+    })
+}
+
+fn biggest(index: usize, (width, height): (u32, u32)) -> f32 {
+    let [w, h] = [TOP, BOTTOM][index];
+    (width as f32 / w).min(height as f32 / h) * w
+}
+
+fn placed(spots: &[Spot; 2], size: (u32, u32)) -> ([Option<[i32; 4]>; 2], Look) {
+    let shown = [0, 1].map(|index| {
+        let (spot, shape) = (spots[index], [TOP, BOTTOM][index]);
+        let w = spot.size * biggest(index, size);
+        let h = w * shape[1] / shape[0];
+        let (x, y) = (spot.x * size.0 as f32 - w / 2.0, spot.y * size.1 as f32 - h / 2.0);
+        (spot.solid > 0).then(|| [x, y, w, h].map(|side| side.round() as i32))
+    });
+    (
+        shown,
+        Look {
+            solid: spots.map(|spot| spot.solid as f32 / 100.0),
+            again: [None; 2],
+        },
+    )
 }
 
 /// the screens stretched together, out of shape, over all of the room.

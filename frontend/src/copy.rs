@@ -14,7 +14,7 @@ const ENTRIES: &[(&str, &str)] = &[
     // Picture / display
     (
         "layout",
-        "Where the screens go. Swap with FN+L1 (or tap L2 in touch-cursor mode). FN+R1 toggles one big screen.",
+        "Where the screens go, including Overlay, Hybrid and Custom. Swap with FN+L1. FN+R1 toggles one big screen.",
     ),
     (
         "layout.dual",
@@ -27,6 +27,26 @@ const ENTRIES: &[(&str, &str)] = &[
     (
         "aspect",
         "Shape of the screens: original, integer, ratios, stretch to fill, or crop. Dual-screen uses keep-shape or stretch only.",
+    ),
+    (
+        "widescreen",
+        "Auto widens 3D on a panel wider than 5:3, including Thor. After five minutes with no 3D, Auto stays 5:3. Needs a restart.",
+    ),
+    (
+        "filter",
+        "LCD grid, Scanlines, or a filter file in the filters folder. Kept per game.",
+    ),
+    (
+        "small_corner",
+        "Where Overlay puts the small screen on the big one.",
+    ),
+    (
+        "small_size",
+        "How tall Overlay's small screen is, as a percent of the big one.",
+    ),
+    (
+        "small_solid",
+        "How solid Overlay's small screen is. Lower shows more of the big screen through it.",
     ),
     (
         "stretched",
@@ -87,7 +107,11 @@ const ENTRIES: &[(&str, &str)] = &[
     // Performance / HUD
     (
         "frame_cap",
-        "The most pictures shown a second. Lower lasts longer and runs cooler.",
+        "The most pictures shown a second. 90, 120 and Unlimited need a display that refreshes that fast.",
+    ),
+    (
+        "fast_forward",
+        "How many times as fast the game runs while fast forward is on. The shortcut comes later.",
     ),
     (
         "power",
@@ -343,6 +367,10 @@ const ENTRIES: &[(&str, &str)] = &[
     (
         "second_core",
         "Second 3DS core on its own thread. Often even; try On for a slow title.",
+    ),
+    (
+        "unlock_frame_rate",
+        "Lets the game draw up to the frame cap. Games that count frames run faster.",
     ),
     // Generics / fallbacks
     (
@@ -732,6 +760,7 @@ const ADVANCED_KEYS: &[&str] = &[
     "new3ds",
     "third_core",
     "second_core",
+    "unlock_frame_rate",
 ];
 
 fn lookup(id: &str) -> Option<&'static str> {
@@ -758,6 +787,8 @@ pub fn for_id(id: &str) -> &'static str {
     let key = match key {
         "touch-controls" => "touch_controls",
         "layout" => "layout.main",
+        "widescreen" | "filter" | "small_corner" | "small_size" | "small_solid"
+        | "fast_forward" => key,
         other => other,
     };
     lookup(key).unwrap_or_else(|| lookup("setting.fallback").unwrap())

@@ -141,7 +141,7 @@ final class PageModels {
             "etc1", "etc1a4", "generic_shaders", "generic_lighting", "draw_ranges", "gpu_thread",
             "realtime_gpu", "recompiled", "exact_events", "prewarm", "read_ahead",
             "background_shaders", "stand_ins", "separable_shaders", "new3ds", "third_core",
-            "second_core"));
+            "second_core", "unlock_frame_rate"));
 
     abstract static class Item {
         final String id;
@@ -471,11 +471,34 @@ final class PageModels {
                         "4:3", "FourThree", "16:10", "SixteenTen", "16:9", "SixteenNine",
                         "Stretch", "Stretch"),
                 "screen shape original integer 4:3 16:10 16:9 stretch", true));
+        display.add(shared("layout", "Screen layout",
+                layoutChoice(values.settingValue("layout"), values.settingValue("swapped")),
+                layoutChoices(),
+                "screen layout overlay hybrid custom big top swapped", true));
+        String widescreen = or(values.settingValue("widescreen"), "Auto");
+        display.add(shared("widescreen", "Widescreen", widescreen,
+                choices("Auto", "Auto", "On", "On", "Off", "Off"),
+                "widescreen 16:9 thor auto 5:3", true));
+        String filter = values.settingValue("filter");
+        if (filter.isEmpty()) filter = "off";
+        display.add(shared("filter", "Filter", filter,
+                choices("Off", "off", "LCD grid", "LCD grid", "Scanlines", "Scanlines"),
+                "filter lcd grid scanlines", true));
+        display.add(shared("small_corner", "Overlay corner",
+                or(values.settingValue("small_corner"), "BottomRight"),
+                choices("Top right", "TopRight", "Top left", "TopLeft",
+                        "Bottom right", "BottomRight", "Bottom left", "BottomLeft"),
+                "overlay corner small screen", true));
+        display.add(shared("small_size", "Overlay size",
+                or(values.settingValue("small_size"), "35"),
+                choices("25%", "25", "35%", "35", "50%", "50", "75%", "75"),
+                "overlay size small screen", true));
+        display.add(shared("small_solid", "Overlay opacity",
+                or(values.settingValue("small_solid"), "75"),
+                choices("25%", "25", "50%", "50", "75%", "75", "100%", "100"),
+                "overlay opacity solid small screen", true));
         display.add(shared("resolution", "Resolution", values.resolution,
-                choices("Native", "1.0", "1.25x", "1.25", "1.5x", "1.5",
-                        "1.75x", "1.75", "2x", "2.0", "2.25x", "2.25", "2.5x", "2.5",
-                        "2.75x", "2.75", "3x", "3.0", "3.25x", "3.25", "3.5x", "3.5",
-                        "3.75x", "3.75", "4x", "4.0"),
+                resolutionChoices(),
                 "sharp 3d gpu native scale", true));
         display.add(shared("smooth", "Smooth scaling", values.smooth,
                 choices("On", "true", "Off", "false"),
@@ -514,9 +537,12 @@ final class PageModels {
         sections.add(section("performance", "Performance", "gauge",
                 Copy.get("performance.section_summary"),
                 shared("frame_cap", "Frame cap", values.settingValue("frame_cap"),
-                        choices("15 fps", "15", "20 fps", "20", "30 fps", "30",
-                                "40 fps", "40", "45 fps", "45", "60 fps", "60"),
+                        frameCapChoices(),
                         "frame rate pictures per second", true),
+                shared("fast_forward", "Fast forward",
+                        or(values.settingValue("fast_forward"), "2"),
+                        choices("2×", "2", "3×", "3", "4×", "4", "Unlimited", "1000"),
+                        "fast forward speed", true),
                 shared("power", "Power", values.settingValue("power"),
                         choices("Saver", "Saver", "Balanced", "Balanced",
                                 "Performance", "Performance"),
@@ -787,6 +813,81 @@ final class PageModels {
         return Collections.unmodifiableList(sections);
     }
 
+    static List<Choice> layoutChoices() {
+        return choices(
+                "Big top", "big-top",
+                "Swapped", "swapped",
+                "Top only", "top-only",
+                "Bottom only", "bottom-only",
+                "Side by side", "side-by-side",
+                "Big top, small beside", "big-beside",
+                "Original size", "original",
+                "Overlay", "overlay",
+                "Hybrid", "hybrid",
+                "Custom (experimental)", "custom");
+    }
+
+    static String layoutChoice(String layout, String swapped) {
+        boolean swap = "true".equalsIgnoreCase(swapped);
+        if ("BigTop".equals(layout) || layout == null || layout.isEmpty()) {
+            return swap ? "swapped" : "big-top";
+        }
+        if ("TopOnly".equals(layout)) return swap ? "bottom-only" : "top-only";
+        if ("SideBySide".equals(layout)) return "side-by-side";
+        if ("BigBeside".equals(layout)) return "big-beside";
+        if ("Original".equals(layout)) return "original";
+        if ("Overlay".equals(layout)) return "overlay";
+        if ("Hybrid".equals(layout)) return "hybrid";
+        if ("Custom".equals(layout)) return "custom";
+        return "big-top";
+    }
+
+    static List<Choice> resolutionChoices() {
+        List<Choice> choices = new ArrayList<>();
+        float max = resolutionMax();
+        for (int step = 4; step <= 16; step++) {
+            float scale = step / 4.0f;
+            if (scale > max + 0.01f) break;
+            String value = Math.abs(scale - 1.0f) < 0.01f ? "1.0" : String.valueOf(scale);
+            String label = Math.abs(scale - 1.0f) < 0.01f ? "Native"
+                    : (Math.abs(scale - Math.round(scale)) < 0.01f
+                            ? ((int) Math.round(scale)) + "x"
+                            : scale + "x");
+            choices.add(new Choice(label, value));
+        }
+        for (int whole = 5; whole <= (int) max; whole++) {
+            choices.add(new Choice(whole + "x", whole + ".0"));
+        }
+        return Collections.unmodifiableList(choices);
+    }
+
+    static float resolutionMax() {
+        long kib = memTotalKib();
+        if (kib >= 6_815_744L) return 10.0f;
+        if (kib >= 3_145_728L) return 6.0f;
+        return 4.0f;
+    }
+
+    static long memTotalKib() {
+        try {
+            java.nio.file.Path path = java.nio.file.Paths.get("/proc/meminfo");
+            for (String line : java.nio.file.Files.readAllLines(path)) {
+                if (!line.startsWith("MemTotal:")) continue;
+                String[] parts = line.substring("MemTotal:".length()).trim().split("\\s+");
+                return Long.parseLong(parts[0]);
+            }
+        } catch (Exception ignored) {
+        }
+        return 0L;
+    }
+
+    static List<Choice> frameCapChoices() {
+        return choices(
+                "15 fps", "15", "20 fps", "20", "30 fps", "30",
+                "40 fps", "40", "45 fps", "45", "60 fps", "60",
+                "90 fps", "90", "120 fps", "120", "Unlimited", "1000");
+    }
+
     static List<Choice> choices(String... labelValuePairs) {
         if (labelValuePairs == null || labelValuePairs.length == 0
                 || labelValuePairs.length % 2 != 0) {
@@ -888,6 +989,7 @@ final class PageModels {
         labels.put("new3ds", "New 3DS mode");
         labels.put("third_core", "New 3DS third core");
         labels.put("second_core", "3DS second core");
+        labels.put("unlock_frame_rate", "Unlock frame rate");
         return Collections.unmodifiableMap(labels);
     }
 

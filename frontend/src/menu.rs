@@ -11,7 +11,7 @@ use crate::input::{self, A, B, DOWN, LEFT, MAPPED, RIGHT, UP};
 use crate::profile::Profile;
 use crate::settings::{
     Advanced, Aspect, Buttons, Cursor, Dpad, GameSettings, Key, Layout, Power, RightStick,
-    Rotation, Settings, Speed, Stick, Stretch, FRAME_CAPS,
+    Rotation, Settings, Speed, Stick, Stretch, Widescreen, FAST_FORWARD, UNLIMITED,
 };
 
 // Orchard Mist (PocketUi.java) — pause menu sheet over the game.
@@ -46,6 +46,8 @@ const ROW: f32 = 19.0;
 enum Field {
     Layout,
     Aspect,
+    Widescreen,
+    Filter,
     Resolution,
     Smooth,
     Stretch,
@@ -56,6 +58,7 @@ enum Field {
     ShowSaving,
     Rotation,
     FrameCap,
+    FastForward,
     Power,
     Option(usize),
     TouchSpeed,
@@ -92,7 +95,7 @@ const ON_OFF: [&str; 2] = ["Off", "On"];
 
 /// Advanced toggles: catalog key (see `settings_help`), label, setter, Off/On labels.
 #[allow(clippy::type_complexity)]
-const TOGGLES: [(&str, &str, fn(&mut Advanced) -> &mut bool, [&str; 2]); 36] = [
+const TOGGLES: [(&str, &str, fn(&mut Advanced) -> &mut bool, [&str; 2]); 37] = [
     ("skip_bottom", "Bottom screen skipping", |a| &mut a.skip_bottom, ON_OFF),
     ("fast", "Speed hacks", |a| &mut a.fast, ON_OFF),
     ("quick_checks", "Quick surface checks", |a| &mut a.quick_checks, ON_OFF),
@@ -129,6 +132,7 @@ const TOGGLES: [(&str, &str, fn(&mut Advanced) -> &mut bool, [&str; 2]); 36] = [
     ("stand_ins", "While shaders build", |a| &mut a.stand_ins, ["Leave out", "Stand-in"]),
     ("third_core", "New 3DS third core", |a| &mut a.third_core, ON_OFF),
     ("second_core", "3DS second core", |a| &mut a.second_core, ON_OFF),
+    ("unlock_frame_rate", "Unlock frame rate", |a| &mut a.unlock_frame_rate, ON_OFF),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -175,7 +179,7 @@ pub enum Action {
 }
 
 /// the layouts the menu goes through, with the screens swapped or not.
-const LAYOUTS: [(Layout, bool, &str); 7] = [
+const LAYOUTS: [(Layout, bool, &str); 10] = [
     (Layout::BigTop, false, "Big top"),
     (Layout::BigTop, true, "Swapped"),
     (Layout::TopOnly, false, "Top only"),
@@ -183,10 +187,11 @@ const LAYOUTS: [(Layout, bool, &str); 7] = [
     (Layout::SideBySide, false, "Side by side"),
     (Layout::BigBeside, false, "Big top, small beside"),
     (Layout::Original, false, "Original size"),
+    (Layout::Overlay, false, "Overlay"),
+    (Layout::Hybrid, false, "Hybrid"),
+    (Layout::Custom, false, "Custom (experimental)"),
 ];
-const RESOLUTIONS: [f32; 13] = [
-    1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75, 3.0, 3.25, 3.5, 3.75, 4.0,
-];
+const WIDE: [Widescreen; 3] = [Widescreen::Auto, Widescreen::On, Widescreen::Off];
 /// the languages and regions in cfg's order.
 const LANGUAGES: [&str; 12] = ["Japanese", "English", "French", "German", "Italian", "Spanish", "Chinese (simplified)", "Korean", "Dutch", "Portuguese", "Russian", "Chinese (traditional)"];
 const REGIONS: [&str; 7] = ["Japan", "USA", "Europe", "Australia", "China", "Korea", "Taiwan"];
@@ -264,6 +269,8 @@ fn sections(page: Page, profile: &Profile) -> Vec<(&'static str, Vec<Field>)> {
                 only(vec![
                     Field::Layout,
                     Field::Aspect,
+                    Field::Widescreen,
+                    Field::Filter,
                     Field::Resolution,
                     Field::Smooth,
                     Field::Stretch,
@@ -278,6 +285,7 @@ fn sections(page: Page, profile: &Profile) -> Vec<(&'static str, Vec<Field>)> {
                 "Speed",
                 only(vec![
                     Field::FrameCap,
+                    Field::FastForward,
                     Field::Power,
                     Field::ShowPerformance,
                 ]),
@@ -290,7 +298,7 @@ fn sections(page: Page, profile: &Profile) -> Vec<(&'static str, Vec<Field>)> {
             ("Applies at once", vec![Field::Toggle(0), Field::Toggle(29), Field::Toggle(30), Field::FrameSkip]),
             ("Speed hacks - requires restart", toggles(1..=11)),
             ("Graphics - requires restart", [toggles(12..=18), vec![Field::Toggle(31)], toggles(19..=22), vec![Field::Toggle(28), Field::Toggle(33)]].concat()),
-            ("CPU - requires restart", [toggles(23..=24), toggles(34..=35)].concat()),
+            ("CPU - requires restart", [toggles(23..=24), toggles(34..=36)].concat()),
             ("Loading - requires restart", toggles(25..=27)),
             ("System - requires restart", vec![Field::Language, Field::Region, Field::Name, Field::Toggle(32)]),
             ("", vec![Field::Restart, Field::Compatible, Field::Defaults, Field::Back]),
@@ -327,6 +335,15 @@ fn label(field: Field, settings: &Settings, game: &GameSettings, profile: &Profi
             };
             ("Layout", value)
         }
+        Field::Widescreen => ("Widescreen", settings.widescreen.as_str().into()),
+        Field::Filter => (
+            "Filter",
+            if settings.filter.is_empty() {
+                "Off".into()
+            } else {
+                crate::filters::title(&settings.filter)
+            },
+        ),
         Field::Aspect => (
             "Aspect ratio",
             match settings.aspect {
@@ -369,7 +386,18 @@ fn label(field: Field, settings: &Settings, game: &GameSettings, profile: &Profi
             };
             ("Rotation", rotation.into())
         }
-        Field::FrameCap => ("Frame cap", format!("{} fps", settings.frame_cap)),
+        Field::FrameCap => (
+            "Frame cap",
+            if settings.frame_cap == UNLIMITED {
+                "Unlimited".into()
+            } else {
+                format!("{} fps", settings.frame_cap)
+            },
+        ),
+        Field::FastForward => (
+            "Fast forward",
+            crate::settings::fast_forward_label(settings.fast_forward),
+        ),
         Field::Power => ("Power", format!("{:?}", settings.power)),
         Field::Option(index) => {
             let option = &profile.options[index];
@@ -520,7 +548,20 @@ fn change(field: Field, by: isize, settings: &mut Settings, game: &mut GameSetti
             (settings.layout, settings.swapped) = (layout, swapped);
         }
         Field::Aspect => settings.aspect = step(&Aspect::ALL, settings.aspect, by),
-        Field::Resolution => settings.resolution = step(&RESOLUTIONS, settings.resolution, by),
+        Field::Widescreen => settings.widescreen = step(&WIDE, settings.widescreen, by),
+        Field::Filter => {
+            let names: Vec<&str> = crate::filters::built_in().collect();
+            let current = if settings.filter.is_empty() {
+                ""
+            } else {
+                settings.filter.as_str()
+            };
+            let at = names.iter().position(|&name| name == current).unwrap_or(0) as isize;
+            settings.filter = names[(at + by).rem_euclid(names.len() as isize) as usize].to_owned();
+        }
+        Field::Resolution => {
+            settings.resolution = step(&crate::settings::resolutions(), settings.resolution, by)
+        }
         Field::Smooth => settings.smooth = !settings.smooth,
         Field::Stretch => {
             let at = Stretch::ALL.iter().position(|&stretch| stretch == settings.stretched).unwrap_or(0) as isize;
@@ -532,7 +573,16 @@ fn change(field: Field, by: isize, settings: &mut Settings, game: &mut GameSetti
         Field::ShowBuilding => settings.show_building = !settings.show_building,
         Field::ShowSaving => settings.show_saving = !settings.show_saving,
         Field::Rotation => settings.rotation = step(&[Rotation::Auto, Rotation::Clockwise, Rotation::CounterClockwise, Rotation::Off], settings.rotation, by),
-        Field::FrameCap => settings.frame_cap = step(FRAME_CAPS, settings.frame_cap, by),
+        Field::FrameCap => {
+            settings.frame_cap = step(
+                &crate::pacing::caps(zakuro_gpu::refresh_rate()),
+                settings.frame_cap,
+                by,
+            )
+        }
+        Field::FastForward => {
+            settings.fast_forward = step(FAST_FORWARD, settings.fast_forward, by)
+        }
         Field::Power => settings.power = step(&[Power::Saver, Power::Balanced, Power::Performance], settings.power, by),
         Field::Option(index) => {
             let option = &profile.options[index];
@@ -638,6 +688,8 @@ fn help(field: Field, profile: &Profile) -> &str {
         Field::Layout if dual_panel() => copy::get("layout.dual").unwrap(),
         Field::Layout => copy::get("layout").unwrap(),
         Field::Aspect => copy::get("aspect").unwrap(),
+        Field::Widescreen => copy::get("widescreen").unwrap(),
+        Field::Filter => copy::get("filter").unwrap(),
         Field::Resolution => copy::get("resolution").unwrap(),
         Field::Smooth => copy::get("smooth").unwrap(),
         Field::Stretch => copy::get("stretched").unwrap(),
@@ -648,6 +700,7 @@ fn help(field: Field, profile: &Profile) -> &str {
         Field::ShowSaving => copy::get("show_saving").unwrap(),
         Field::Rotation => copy::get("rotation").unwrap(),
         Field::FrameCap => copy::get("frame_cap").unwrap(),
+        Field::FastForward => copy::get("fast_forward").unwrap(),
         Field::Power => copy::get("power").unwrap(),
         Field::Option(index) => &profile.options[index].help,
         Field::TouchSpeed => copy::get("touch_speed").unwrap(),

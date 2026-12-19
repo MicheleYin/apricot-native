@@ -27,6 +27,10 @@ final class SettingsHelp {
         defaults.put("bottom-screen", "On");
         defaults.put("orientation", "Auto");
         defaults.put("aspect", "Original");
+        defaults.put("layout", "Big top");
+        defaults.put("widescreen", "Auto");
+        defaults.put("filter", "Off");
+        defaults.put("fast_forward", "2×");
         defaults.put("smooth", "On");
         defaults.put("screens", "Off (both on main)");
         defaults.put("paused-menu-screen", "Main screen");
