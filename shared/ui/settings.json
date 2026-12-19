@@ -721,61 +721,124 @@
       "summaryCopy": "controls.section_summary",
       "items": [
         {
+          "kind": "action",
+          "id": "controller-setup",
+          "title": "Controllers",
+          "search": "controller gamepad setup test input mapping buttons sticks calibration rumble",
+          "description": "Per-controller button setup, stick calibration, button mappings, and input testing."
+        },
+        {
+          "kind": "action",
+          "id": "touch-controls",
+          "title": "Touch controls",
+          "search": "touch controls circle pad cursor speed visibility",
+          "description": "On-screen controls, touch cursor speed, and cursor visibility."
+        },
+        {
+          "kind": "subsection",
+          "id": "controller-mapping",
+          "title": "Default controller mapping",
+          "search": "controller mapping gamepad buttons layout sticks defaults",
+          "description": "Face-button layout and stick routing used unless a game overrides them."
+        },
+        {
+          "kind": "setting",
+          "id": "buttons",
+          "title": "Default face-button layout",
+          "search": "a b button layout nintendo xbox default",
+          "copy": "buttons",
+          "choices": [
+            {
+              "label": "Nintendo",
+              "value": "Nintendo"
+            },
+            {
+              "label": "Xbox",
+              "value": "Xbox"
+            }
+          ],
+          "value": {
+            "type": "serialized",
+            "key": "buttons"
+          }
+        },
+        {
+          "kind": "setting",
+          "id": "left_stick",
+          "title": "Left stick",
+          "search": "left stick circle pad dpad touch cursor",
+          "copy": "left_stick",
+          "choices": [
+            {
+              "label": "Circle pad",
+              "value": "CirclePad"
+            },
+            {
+              "label": "D-pad",
+              "value": "Dpad"
+            },
+            {
+              "label": "Touch cursor",
+              "value": "Touch"
+            }
+          ],
+          "value": {
+            "type": "serialized",
+            "key": "left_stick"
+          }
+        },
+        {
+          "kind": "setting",
+          "id": "dpad",
+          "title": "D-pad",
+          "search": "dpad circle pad touch cursor select",
+          "copy": "dpad",
+          "choices": [
+            {
+              "label": "D-pad",
+              "value": "Dpad"
+            },
+            {
+              "label": "Circle pad",
+              "value": "CirclePad"
+            },
+            {
+              "label": "Touch cursor",
+              "value": "Touch"
+            }
+          ],
+          "value": {
+            "type": "serialized",
+            "key": "dpad"
+          }
+        },
+        {
+          "kind": "setting",
+          "id": "right_stick",
+          "title": "Right stick",
+          "search": "right stick c-stick zl zr touch cursor r3 new 3ds",
+          "copy": "right_stick",
+          "choices": [
+            {
+              "label": "C-stick + ZL/ZR",
+              "value": "CStick"
+            },
+            {
+              "label": "Touch cursor",
+              "value": "Cursor"
+            }
+          ],
+          "value": {
+            "type": "serialized",
+            "key": "right_stick"
+          }
+        },
+        {
           "kind": "subsection",
           "id": "input",
           "title": "Input",
-          "search": "input touch sticks sensors camera microphone",
-          "description": "Input, touch, and device sensor settings."
-        },
-        {
-          "kind": "setting",
-          "id": "touch_speed",
-          "title": "Touch cursor speed",
-          "search": "touch cursor speed right stick",
-          "copy": "touch_speed",
-          "choices": [
-            {
-              "label": "Slow",
-              "value": "Slow"
-            },
-            {
-              "label": "Normal",
-              "value": "Normal"
-            },
-            {
-              "label": "Fast",
-              "value": "Fast"
-            }
-          ],
-          "value": {
-            "type": "serialized",
-            "key": "touch_speed"
-          }
-        },
-        {
-          "kind": "setting",
-          "id": "cursor",
-          "title": "Touch cursor",
-          "search": "touch cursor visibility",
-          "copy": "cursor",
-          "choices": [
-            {
-              "label": "Auto",
-              "value": "Auto"
-            },
-            {
-              "label": "Shown",
-              "value": "Shown"
-            },
-            {
-              "label": "Hidden",
-              "value": "Hidden"
-            }
-          ],
-          "value": {
-            "type": "serialized",
-            "key": "cursor"
-          }
+          "search": "input sensors camera microphone motion gyro tilt",
+          "description": "Device sensors and tilt behavior."
         },
         {
           "kind": "setting",
@@ -920,127 +983,11 @@
           }
         },
         {
-          "kind": "setting",
-          "id": "touch-controls",
-          "title": "Touch controls",
-          "search": "buttons circle pad touch gamepad auto",
-          "copy": "touch_controls",
-          "choices": [
-            {
-              "label": "Auto",
-              "value": "auto"
-            },
-            {
-              "label": "On",
-              "value": "true"
-            },
-            {
-              "label": "Off",
-              "value": "false"
-            }
-          ],
-          "value": {
-            "type": "touchControls"
-          }
-        },
-        {
           "kind": "subsection",
-          "id": "controller-mapping",
-          "title": "Controller mapping",
-          "search": "controller mapping gamepad buttons layout",
-          "description": "Map a controller's buttons and sticks to 3DS controls."
-        },
-        {
-          "kind": "setting",
-          "id": "buttons",
-          "title": "A/B layout",
-          "search": "a b button layout nintendo xbox",
-          "copy": "buttons",
-          "choices": [
-            {
-              "label": "Nintendo",
-              "value": "Nintendo"
-            },
-            {
-              "label": "Xbox",
-              "value": "Xbox"
-            }
-          ],
-          "value": {
-            "type": "serialized",
-            "key": "buttons"
-          }
-        },
-        {
-          "kind": "setting",
-          "id": "left_stick",
-          "title": "Left stick",
-          "search": "left stick circle pad dpad touch cursor",
-          "copy": "left_stick",
-          "choices": [
-            {
-              "label": "Circle pad",
-              "value": "CirclePad"
-            },
-            {
-              "label": "D-pad",
-              "value": "Dpad"
-            },
-            {
-              "label": "Touch cursor",
-              "value": "Touch"
-            }
-          ],
-          "value": {
-            "type": "serialized",
-            "key": "left_stick"
-          }
-        },
-        {
-          "kind": "setting",
-          "id": "dpad",
-          "title": "D-pad",
-          "search": "dpad circle pad touch cursor select",
-          "copy": "dpad",
-          "choices": [
-            {
-              "label": "D-pad",
-              "value": "Dpad"
-            },
-            {
-              "label": "Circle pad",
-              "value": "CirclePad"
-            },
-            {
-              "label": "Touch cursor",
-              "value": "Touch"
-            }
-          ],
-          "value": {
-            "type": "serialized",
-            "key": "dpad"
-          }
-        },
-        {
-          "kind": "setting",
-          "id": "right_stick",
-          "title": "Right stick",
-          "search": "right stick c-stick zl zr touch cursor r3 new 3ds",
-          "copy": "right_stick",
-          "choices": [
-            {
-              "label": "C-stick + ZL/ZR",
-              "value": "CStick"
-            },
-            {
-              "label": "Touch cursor",
-              "value": "Cursor"
-            }
-          ],
-          "value": {
-            "type": "serialized",
-            "key": "right_stick"
-          }
+          "id": "in-game",
+          "title": "In game",
+          "search": "controller pause menu quick menu",
+          "description": "Controller shortcuts for the in-game menu."
         },
         {
           "kind": "setting",
@@ -1078,13 +1025,6 @@
           "title": "Quick menu button",
           "search": "quick menu button controller thor pause",
           "copy": "quick-menu-button"
-        },
-        {
-          "kind": "expand",
-          "id": "face-buttons",
-          "title": "Face buttons",
-          "search": "",
-          "expand": "faceButtons"
         }
       ]
     },

@@ -203,11 +203,18 @@ final class DeviceSettingsCatalog {
 
         { // section controls
             List<PageModels.Item> items = new ArrayList<>();
-            items.add(new PageModels.Subsection("input", "Input", "Input, touch, and device sensor settings.", "input touch sticks sensors camera microphone"));
-            items.add(new PageModels.Setting("touch_speed", "Touch cursor speed", Copy.get("touch_speed"), "touch cursor speed right stick",
-                    values.settingValue("touch_speed"), PageModels.choices("Slow", "Slow", "Normal", "Normal", "Fast", "Fast"), true, false));
-            items.add(new PageModels.Setting("cursor", "Touch cursor", Copy.get("cursor"), "touch cursor visibility",
-                    values.settingValue("cursor"), PageModels.choices("Auto", "Auto", "Shown", "Shown", "Hidden", "Hidden"), true, false));
+            items.add(new PageModels.Action("controller-setup", "Controllers", "Per-controller button setup, stick calibration, button mappings, and input testing.", "controller gamepad setup test input mapping buttons sticks calibration rumble", true));
+            items.add(new PageModels.Action("touch-controls", "Touch controls", "On-screen controls, touch cursor speed, and cursor visibility.", "touch controls circle pad cursor speed visibility", true));
+            items.add(new PageModels.Subsection("controller-mapping", "Default controller mapping", "Face-button layout and stick routing used unless a game overrides them.", "controller mapping gamepad buttons layout sticks defaults"));
+            items.add(new PageModels.Setting("buttons", "Default face-button layout", Copy.get("buttons"), "a b button layout nintendo xbox default",
+                    values.settingValue("buttons"), PageModels.choices("Nintendo", "Nintendo", "Xbox", "Xbox"), true, false));
+            items.add(new PageModels.Setting("left_stick", "Left stick", Copy.get("left_stick"), "left stick circle pad dpad touch cursor",
+                    values.settingValue("left_stick"), PageModels.choices("Circle pad", "CirclePad", "D-pad", "Dpad", "Touch cursor", "Touch"), true, false));
+            items.add(new PageModels.Setting("dpad", "D-pad", Copy.get("dpad"), "dpad circle pad touch cursor select",
+                    values.settingValue("dpad"), PageModels.choices("D-pad", "Dpad", "Circle pad", "CirclePad", "Touch cursor", "Touch"), true, false));
+            items.add(new PageModels.Setting("right_stick", "Right stick", Copy.get("right_stick"), "right stick c-stick zl zr touch cursor r3 new 3ds",
+                    values.settingValue("right_stick"), PageModels.choices("C-stick + ZL/ZR", "CStick", "Touch cursor", "Cursor"), true, false));
+            items.add(new PageModels.Subsection("input", "Input", "Device sensors and tilt behavior.", "input sensors camera microphone motion gyro tilt"));
             items.add(new PageModels.Setting("reverse_tilt_x", "Reverse tilt X", Copy.get("reverse_tilt_x"), "reverse tilt horizontal l2",
                     values.settingValue("reverse_tilt_x"), PageModels.choices("Off", "false", "On", "true"), true, false));
             items.add(new PageModels.Setting("reverse_tilt_y", "Reverse tilt Y", Copy.get("reverse_tilt_y"), "reverse tilt vertical l2",
@@ -220,29 +227,10 @@ final class DeviceSettingsCatalog {
                     values.settingValue("motion_enabled"), PageModels.choices("On", "true", "Off", "false"), true, false));
             items.add(new PageModels.Setting("gyro_sensitivity", "Gyroscope sensitivity", Copy.get("gyro_sensitivity"), "Scale gyroscope rotation input. Games can override this value.",
                     values.settingValue("gyro_sensitivity"), PageModels.choices("0.5x", "50", "0.75x", "75", "1.0x", "100", "1.25x", "125", "1.5x", "150", "2.0x", "200"), true, false));
-            items.add(new PageModels.Setting("touch-controls", "Touch controls", Copy.get("touch_controls"), "buttons circle pad touch gamepad auto",
-                    PageModels.touchControlsValue(values.touchControls), PageModels.choices("Auto", "auto", "On", "true", "Off", "false"), true, false));
-            items.add(new PageModels.Subsection("controller-mapping", "Controller mapping", "Map a controller's buttons and sticks to 3DS controls.", "controller mapping gamepad buttons layout"));
-            items.add(new PageModels.Setting("buttons", "A/B layout", Copy.get("buttons"), "a b button layout nintendo xbox",
-                    values.settingValue("buttons"), PageModels.choices("Nintendo", "Nintendo", "Xbox", "Xbox"), true, false));
-            items.add(new PageModels.Setting("left_stick", "Left stick", Copy.get("left_stick"), "left stick circle pad dpad touch cursor",
-                    values.settingValue("left_stick"), PageModels.choices("Circle pad", "CirclePad", "D-pad", "Dpad", "Touch cursor", "Touch"), true, false));
-            items.add(new PageModels.Setting("dpad", "D-pad", Copy.get("dpad"), "dpad circle pad touch cursor select",
-                    values.settingValue("dpad"), PageModels.choices("D-pad", "Dpad", "Circle pad", "CirclePad", "Touch cursor", "Touch"), true, false));
-            items.add(new PageModels.Setting("right_stick", "Right stick", Copy.get("right_stick"), "right stick c-stick zl zr touch cursor r3 new 3ds",
-                    values.settingValue("right_stick"), PageModels.choices("C-stick + ZL/ZR", "CStick", "Touch cursor", "Cursor"), true, false));
+            items.add(new PageModels.Subsection("in-game", "In game", "Controller shortcuts for the in-game menu.", "controller pause menu quick menu"));
             items.add(new PageModels.Setting("panel-pad", "Controller: pause menu", Copy.get("panel-pad"), "controller pause menu home select start hold",
                     (values.settingValue("panel_pad").isEmpty() ? "0" : values.settingValue("panel_pad")), PageModels.choices("Home / Back, or hold Select and Start", "0", "Home / Back only", "1", "Hold Select and Start only", "2", "Off", "3"), true, false));
             items.add(new PageModels.Action("quick-menu-button", "Quick menu button", Copy.get("quick-menu-button"), "quick menu button controller thor pause", true));
-            for (String name : FACE_BUTTONS) {
-                items.add(new PageModels.Setting("button:" + name, "3DS " + name,
-                        "Default handheld mapping for the 3DS " + name
-                                + " button. Individual games can override it.",
-                        "3ds " + name + " button mapping controller input",
-                        values.settingValue("button:" + name),
-                        PageModels.choices("Default", "default", "A", "A", "B", "B", "X", "X", "Y", "Y", "L", "L", "R", "R", "L2 / ZL", "L2", "R2 / ZR", "R2", "Select", "Select", "Start", "Start", "Off", "Off"),
-                        true, false));
-            }
             sections.add(new PageModels.Section("controls", "Controls", "controller", Copy.get("controls.section_summary"), items));
         }
 
