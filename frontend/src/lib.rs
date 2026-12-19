@@ -129,9 +129,22 @@ pub fn edit_touch_controls() {
     let config = zakuro_core::Config {
         hardware_renderer: true,
         data_dir: Some(settings::config_dir()),
+        resolution: settings.resolution,
         ..zakuro_core::Config::default()
     };
     let mut system = zakuro_core::System::new(config);
+    // a loaded game turns the panel on in the loader. This editor never
+    // loads a ROM, and present_panel draws nothing until OpenGL ES is up.
+    match system.gpu.enable_hardware_renderer(system.config.resolution) {
+        Ok(name) => log::info!("touch editor: drawing on {name} through OpenGL ES"),
+        Err(error) => {
+            log::warn!("touch editor: {error}, showing the screens through OpenGL ES");
+            if let Err(error) = system.gpu.enable_panel() {
+                log::error!("touch editor: {error}");
+                std::process::exit(1);
+            }
+        }
+    }
     system.enable_async_gpu();
     let font = Font::load();
     let mut controls = touch::Controls::load();
