@@ -6287,17 +6287,9 @@ public final class Launcher extends Activity {
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (request == TouchControlsActivity.REQUEST) {
-            if (result == RESULT_OK && data != null) {
-                applyDeviceSetting("touch-controls",
-                        data.getStringExtra("touch_mode"));
-                applyDeviceSetting("touch_speed",
-                        data.getStringExtra("touch_speed"));
-                applyDeviceSetting("cursor",
-                        data.getStringExtra("touch_cursor"));
-                deviceAtHub = false;
-                deviceSection = deviceSectionIndex("controls");
-                showDevice(true);
-            }
+            deviceAtHub = false;
+            deviceSection = deviceSectionIndex("controls");
+            showDevice(true);
             return;
         }
         if (request == ThemePage.REQUEST) {
@@ -6904,10 +6896,7 @@ public final class Launcher extends Activity {
                 } else if ("controller-setup".equals(actionId)) {
                     ControllerDiagnosticsActivity.open(Launcher.this, -1);
                 } else if ("touch-controls".equals(actionId)) {
-                    TouchControlsActivity.open(Launcher.this,
-                            PageModels.touchControlsValue(values.touchControls),
-                            values.settingValue("touch_speed"),
-                            values.settingValue("cursor"));
+                    TouchControlsActivity.open(Launcher.this);
                 } else if ("quick-menu-button".equals(actionId)) {
                     QuickButton.row(Launcher.this, () -> showDevice(true));
                 } else if ("advanced-reset".equals(actionId)) {

@@ -9,16 +9,20 @@ import android.view.Display;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 
 /** Focused subpage for on-screen controls and touch cursor behavior. */
 public final class TouchControlsActivity extends Activity {
     static final int REQUEST = 89;
-    private static final String EXTRA_MODE = "touch_mode";
-    private static final String EXTRA_SPEED = "touch_speed";
-    private static final String EXTRA_CURSOR = "touch_cursor";
 
     private static final String[] MODE_VALUES = {"auto", "true", "false"};
     private static final String[] MODE_LABELS = {"Auto", "On", "Off"};
@@ -32,20 +36,16 @@ public final class TouchControlsActivity extends Activity {
     private PocketUi.Setting speedRow;
     private PocketUi.Setting cursorRow;
 
-    static void open(Activity activity, String mode, String speed, String cursor) {
-        Intent intent = new Intent(activity, TouchControlsActivity.class);
-        intent.putExtra(EXTRA_MODE, PageModels.touchControlsValue(mode));
-        intent.putExtra(EXTRA_SPEED, valid(speed, SPEED_VALUES, "Normal"));
-        intent.putExtra(EXTRA_CURSOR, valid(cursor, CURSOR_VALUES, "Auto"));
-        activity.startActivityForResult(intent, REQUEST);
+    static void open(Activity activity) {
+        activity.startActivityForResult(new Intent(activity, TouchControlsActivity.class), REQUEST);
     }
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        mode = PageModels.touchControlsValue(getIntent().getStringExtra(EXTRA_MODE));
-        speed = valid(getIntent().getStringExtra(EXTRA_SPEED), SPEED_VALUES, "Normal");
-        cursor = valid(getIntent().getStringExtra(EXTRA_CURSOR), CURSOR_VALUES, "Auto");
+        mode = PageModels.touchControlsValue(setting("touch_controls", "\"auto\""));
+        speed = valid(unquote(setting("touch_speed", "\"Normal\"")), SPEED_VALUES, "Normal");
+        cursor = valid(unquote(setting("cursor", "\"Auto\"")), CURSOR_VALUES, "Auto");
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -82,15 +82,6 @@ public final class TouchControlsActivity extends Activity {
         cursorRow = choiceRow(cursorCard, "Cursor visibility", "Show or hide the touch cursor",
                 this::chooseCursor, cursor);
         page.addView(cursorCard, top(PocketUi.SPACE_4));
-
-        LinearLayout actions = PocketUi.row(this);
-        actions.addView(PocketUi.button(this, "Cancel", PocketUi.Kind.SOFT,
-                view -> finish()), new LinearLayout.LayoutParams(
-                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        actions.addView(PocketUi.button(this, "Save", PocketUi.Kind.PRIMARY,
-                view -> save()), new LinearLayout.LayoutParams(
-                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        page.addView(actions, top(PocketUi.SPACE_4));
     }
 
     private PocketUi.Setting choiceRow(LinearLayout card, String title, String description,
@@ -104,14 +95,21 @@ public final class TouchControlsActivity extends Activity {
 
     private void chooseMode(View view) {
         choose("Touch controls", MODE_LABELS, MODE_VALUES, indexOf(mode, MODE_VALUES), value -> {
+            String written = "auto".equals(value) ? "\"auto\"" : value;
+            if (!putSetting("touch_controls", written)) return;
             mode = value;
             modeRow.value(MODE_LABELS[indexOf(mode, MODE_VALUES)]);
+            ControllerPrefs.touchMode(this,
+                    "false".equals(mode) ? ControllerPrefs.TOUCH_OFF
+                            : "true".equals(mode) ? ControllerPrefs.TOUCH_ON
+                            : ControllerPrefs.TOUCH_AUTO);
         });
     }
 
     private void chooseSpeed(View view) {
         choose("Cursor speed", SPEED_VALUES, SPEED_VALUES,
                 indexOf(speed, SPEED_VALUES), value -> {
+                    if (!putSetting("touch_speed", "\"" + value + "\"")) return;
                     speed = value;
                     speedRow.value(speed);
                 });
@@ -120,6 +118,7 @@ public final class TouchControlsActivity extends Activity {
     private void chooseCursor(View view) {
         choose("Cursor visibility", CURSOR_VALUES, CURSOR_VALUES,
                 indexOf(cursor, CURSOR_VALUES), value -> {
+                    if (!putSetting("cursor", "\"" + value + "\"")) return;
                     cursor = value;
                     cursorRow.value(cursor);
                 });
@@ -165,13 +164,66 @@ public final class TouchControlsActivity extends Activity {
         return 0;
     }
 
-    private void save() {
-        Intent result = new Intent();
-        result.putExtra(EXTRA_MODE, mode);
-        result.putExtra(EXTRA_SPEED, speed);
-        result.putExtra(EXTRA_CURSOR, cursor);
-        setResult(RESULT_OK, result);
-        finish();
+    private File settingsFile() {
+        return new File(new File(getFilesDir(), "config"), "settings.toml");
+    }
+
+    private String setting(String key, String fallback) {
+        try {
+            for (String line : new String(readAll(settingsFile()), StandardCharsets.UTF_8).split("\n")) {
+                String[] parts = line.split("=", 2);
+                if (parts.length == 2 && parts[0].trim().equals(key)) {
+                    return parts[1].trim();
+                }
+            }
+        } catch (IOException ignored) {
+        }
+        return fallback;
+    }
+
+    private boolean putSetting(String key, String value) {
+        File file = settingsFile();
+        List<String> lines = new ArrayList<>();
+        try {
+            for (String line : new String(readAll(file), StandardCharsets.UTF_8).split("\n")) {
+                String[] parts = line.split("=", 2);
+                if (!line.isEmpty() && !(parts.length == 2 && parts[0].trim().equals(key))) {
+                    lines.add(line);
+                }
+            }
+        } catch (IOException ignored) {
+            // none yet, the games' defaults hold
+        }
+        lines.add(0, key + " = " + value);
+        file.getParentFile().mkdirs();
+        try (FileOutputStream out = new FileOutputStream(file)) {
+            out.write((String.join("\n", lines) + "\n").getBytes(StandardCharsets.UTF_8));
+            return true;
+        } catch (IOException error) {
+            Popups.warning(this, "Could not save the setting: " + error.getMessage(), null);
+            return false;
+        }
+    }
+
+    private static byte[] readAll(File file) throws IOException {
+        try (FileInputStream in = new FileInputStream(file)) {
+            byte[] bytes = new byte[(int) file.length()];
+            int at = 0;
+            while (at < bytes.length) {
+                int read = in.read(bytes, at, bytes.length - at);
+                if (read < 0) break;
+                at += read;
+            }
+            return bytes;
+        }
+    }
+
+    private static String unquote(String value) {
+        String trimmed = value == null ? "" : value.trim();
+        if (trimmed.length() >= 2 && trimmed.startsWith("\"") && trimmed.endsWith("\"")) {
+            return trimmed.substring(1, trimmed.length() - 1);
+        }
+        return trimmed;
     }
 
     private static String valid(String value, String[] choices, String fallback) {
