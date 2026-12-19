@@ -14,6 +14,7 @@ final class GameAreas3ds {
     static final String MODS = "mods";
     static final String CHEATS = "cheats";
     static final String TEXTURES = "textures";
+    static final String MULTIPLAYER = "multiplayer";
     static final String BUILD = "build";
     static final String FILES = "files";
     static final String HELP = "help";
@@ -55,6 +56,8 @@ final class GameAreas3ds {
                 "Citra or Azahar Gateway cheats for this game.", false));
         areas.add(new Area(TEXTURES, "Textures", "picture",
                 "A Citra or Azahar PNG texture pack for this game.", false));
+        areas.add(new Area(MULTIPLAYER, "Multiplayer", "game",
+                "Local wireless and Azahar rooms. Off until you turn it on.", false));
         areas.add(new Area(BUILD, "Build", "build",
                 "Build, update, inspect, or clear the compiled pack.", false));
         areas.add(new Area(FILES, "Files", "storage",

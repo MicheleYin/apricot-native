@@ -25,6 +25,7 @@ mod keyboard;
 mod filters;
 mod layout;
 pub mod mods;
+pub mod play;
 pub mod frame_bridge;
 mod menu;
 mod pacing;
@@ -573,7 +574,16 @@ pub fn run_with_media(
         // ZAKURO_CLOCK=milliseconds since 1900 starts the clock there, as boot
         // takes it, so that a scripted run meets the same encounters
         clock: std::env::var("ZAKURO_CLOCK").ok().and_then(|v| v.parse().ok()),
-        wireless: local_wireless(&settings),
+        wireless: play::wireless(
+            &mut settings,
+            &settings_path,
+            &if profile.name.is_empty() {
+                format!("{title_guess:016X}")
+            } else {
+                profile.name.clone()
+            },
+            title_guess,
+        ),
         ..Config::default()
     };
     let mut system = match loader::load(&path, config) {
@@ -724,6 +734,8 @@ pub fn run_with_media(
 
     let mut frame = Duration::from_secs_f64(1.0 / 60.0);
     let mut next = Instant::now();
+    // fast forward, and the sound it keeps so that sound lasts as long as the time.
+    let mut fast: Option<(Instant, pacing::Skipping)> = None;
     // ZAKURO_FPS_CAP=n shows the screens at most n times a second whatever
     // the menu says, counted in the title's 60 frames
     let fixed_cap: Option<f64> = std::env::var("ZAKURO_FPS_CAP").ok().and_then(|v| v.parse().ok()).filter(|&n: &f64| n > 0.0);
@@ -941,6 +953,13 @@ pub fn run_with_media(
             let mut opened_overlay = false;
             if !menu.open && tapped {
                 if let Some(handler) = PAUSE_UI_HANDLER.get().copied() {
+                    let mut reopen = true;
+                    let mut leave_game = false;
+                    let mut edit_controls = false;
+                    while reopen {
+                    reopen = false;
+                    zakuro_core::services::uds::listen(&mut system);
+                    play::publish(&system, &settings, &data);
                     input::MENU_OPEN.store(true, std::sync::atomic::Ordering::Relaxed);
                     held = keys.clone();
                     let result = match handler() {
@@ -951,6 +970,42 @@ pub fn run_with_media(
                         }
                     };
                     input::MENU_OPEN.store(false, std::sync::atomic::Ordering::Relaxed);
+                    if let Some(action) = play::pause_action(&result) {
+                        match action {
+                            play::PauseAction::Save(slot) => {
+                                match play::save_state(&mut system, &play::state_path(&data, slot)) {
+                                    Ok(()) => play::set_note(format!("Saved slot {slot}")),
+                                    Err(error) => play::set_note(error),
+                                }
+                                reopen = true;
+                            }
+                            play::PauseAction::Load(slot) => {
+                                match play::load_state(&mut system, &play::state_path(&data, slot)) {
+                                    Ok(()) => {
+                                        play::set_note("");
+                                        (overlay, status, next) = (None, None, Instant::now());
+                                    }
+                                    Err(error) => {
+                                        play::set_note(error);
+                                        reopen = true;
+                                    }
+                                }
+                            }
+                            play::PauseAction::Invite(mac) => {
+                                if let Some(mac) = zakuro_core::wireless::parse_mac(mac) {
+                                    zakuro_core::services::uds::invite(&mut system, mac);
+                                }
+                                reopen = true;
+                            }
+                            play::PauseAction::Kick(mac) => {
+                                if let Some(mac) = zakuro_core::wireless::parse_mac(mac) {
+                                    zakuro_core::services::uds::kick(&mut system, mac);
+                                }
+                                reopen = true;
+                            }
+                        }
+                        continue;
+                    }
                     if result.is_empty() {
                         menu.show();
                         menu_drawn = false;
@@ -969,7 +1024,7 @@ pub fn run_with_media(
                                     &mut game,
                                     &mut global_settings,
                                 );
-                                break;
+                                leave_game = true;
                             }
                             "reset" => {
                                 reload_pause_settings(
@@ -980,15 +1035,15 @@ pub fn run_with_media(
                                     &mut global_settings,
                                 );
                                 exit_code = RESET;
-                                break;
+                                leave_game = true;
                             }
                             "edit_controls" => {
                                 save_settings(&settings_path, &settings, &global_settings);
                                 (overlay, status) = (None, None);
                                 controls.start_editing();
-                                continue;
+                                edit_controls = true;
                             }
-                            "changed" => {
+                            "changed" | "apply" => {
                                 reload_pause_settings(
                                     &settings_path,
                                     &game_path,
@@ -1006,22 +1061,37 @@ pub fn run_with_media(
                                 filters::apply(&settings.filter);
                                 layout::set_flat(game.flat == Some(true));
                                 apply_power(settings.power);
+                                let wireless = play::wireless(&mut settings, &settings_path, &title, title_id);
+                                zakuro_core::services::uds::configure(&mut system, wireless);
                                 save_settings(&settings_path, &settings, &global_settings);
                                 save_game_controls(&mut game, &settings, &global_settings);
                                 settings::save(&game_path, &game);
                                 (overlay, status, next) = (None, None, Instant::now());
-                                continue;
+                                if result == "apply" {
+                                    reopen = true;
+                                }
                             }
                             _ => {
                                 save_settings(&settings_path, &settings, &global_settings);
                                 save_game_controls(&mut game, &settings, &global_settings);
                                 settings::save(&game_path, &game);
                                 (overlay, status, next) = (None, None, Instant::now());
-                                continue;
                             }
                         }
                     }
+                    }
+                    if leave_game {
+                        break;
+                    }
+                    if edit_controls {
+                        continue;
+                    }
                 }
+            }
+            // Android pause already applied its action. The Linux overlay
+            // still draws below when the Android sheet was not used.
+            if PAUSE_UI_HANDLER.get().is_some() && !menu.open && !opened_overlay {
+                continue;
             }
             // FN / Android Back (mapped to FN) and L3+R2: one step back while the
             // menu is open — subpage → Main → resume — matching B (peanuts).
@@ -1156,6 +1226,22 @@ pub fn run_with_media(
             };
             (settings.dpad, note) = (dpad, Some((said, Instant::now())));
         }
+        let fast_now = play::shortcut_down(&keys, &settings.fast_forward_shortcut);
+        let fast_was = play::shortcut_down(&held, &settings.fast_forward_shortcut);
+        if fast_now && !fast_was {
+            fast = match fast {
+                Some(_) => None,
+                None => Some((Instant::now(), pacing::Skipping::default())),
+            };
+            let said = match (fast.is_some(), pacing::fast_speed(settings.fast_forward)) {
+                (false, _) => "Fast forward: off",
+                (true, None) => "Fast forward: unlimited",
+                (true, Some(speed)) if speed >= 4.0 => "Fast forward: 4x",
+                (true, Some(speed)) if speed >= 3.0 => "Fast forward: 3x",
+                (true, Some(_)) => "Fast forward: 2x",
+            };
+            (note, next) = (Some((said, Instant::now())), Instant::now());
+        }
         // R3 switches the right stick between the touch cursor and the C-stick
         if !hotkey && keys.contains(&R3) && !held.contains(&R3) {
             let (right_stick, said) = match right_stick {
@@ -1182,9 +1268,14 @@ pub fn run_with_media(
             pinned_speed = to_cap;
             system.set_vblanks(60.0 * to_cap.unwrap_or(1.0));
         }
+        let pace = match fast.as_ref().map(|_| pacing::fast_speed(settings.fast_forward)) {
+            Some(Some(speed)) => frame.div_f64(speed),
+            Some(None) => Duration::ZERO,
+            None => frame,
+        };
         let behind = match probe.as_mut() {
             Some(probe) => probe.behind(),
-            None => Instant::now() > next + frame / 2,
+            None => !pace.is_zero() && Instant::now() > next + pace / 2,
         };
         let skip = behind && skipped < most_skipped;
         skipped = if skip { skipped + 1 } else { 0 };
@@ -1195,9 +1286,12 @@ pub fn run_with_media(
             pacing::shown(settings.frame_cap, zakuro_gpu::refresh_rate())
         });
         zakuro_gpu::ask_frame_rate(if shown_rate > 60.0 { shown_rate } else { 0.0 });
-        let interpolating = (settings.interpolate_to > 0 || shown_rate > 60.0)
+        let interpolating = fast.is_none()
+            && (settings.interpolate_to > 0 || shown_rate > 60.0)
             && frame_number > last_skip + 60;
-        let every = if interpolating && shown_rate <= 60.0 {
+        let every = if let Some(speed) = fast.as_ref().map(|_| pacing::fast_speed(settings.fast_forward)) {
+            pacing::fast_every(speed.map_or(60.0 * 8.0, |speed| 60.0 * speed), shown_rate.min(60.0).max(1.0))
+        } else if interpolating && shown_rate <= 60.0 {
             60 / settings.interpolate_to.max(1) as u64
         } else {
             pacing::every(shown_rate.min(60.0).max(1.0))
@@ -1349,7 +1443,8 @@ pub fn run_with_media(
             }
         }
         let audio = system.take_audio();
-        if !audio.is_empty() && probe.is_none() {
+        let kept = fast.as_mut().is_none_or(|(since, skipping)| skipping.keep(since.elapsed().as_secs_f64()));
+        if kept && !audio.is_empty() && probe.is_none() {
             let _ = sound.send(audio);
         }
 
@@ -1482,19 +1577,21 @@ pub fn run_with_media(
         if probe.as_ref().is_some_and(|probe| frame_number >= probe.frames) {
             break;
         }
-        next += frame;
+        next += pace;
         if probe.is_some() {
             continue;
         }
         // a frame lasts as long as the panel's refresh, and the frames move
         // to hand the panel its pictures halfway between two refreshes, where
         // a little late or early does not hold one up a refresh longer
-        if let Some((period, slack)) = zakuro_gpu::panel_timing() {
-            frame = period;
-            if let Some(slack) = slack.filter(|_| !behind) {
-                let error = slack.as_secs_f64() - period.as_secs_f64() / 2.0;
-                let nudge = Duration::from_secs_f64((error.abs() / 4.0).min(0.001));
-                next = if error > 0.0 { next + nudge } else { next - nudge };
+        if fast.is_none() {
+            if let Some((period, slack)) = zakuro_gpu::panel_timing() {
+                frame = period;
+                if let Some(slack) = slack.filter(|_| !behind) {
+                    let error = slack.as_secs_f64() - period.as_secs_f64() / 2.0;
+                    let nudge = Duration::from_secs_f64((error.abs() / 4.0).min(0.001));
+                    next = if error > 0.0 { next + nudge } else { next - nudge };
+                }
             }
         }
         let now = Instant::now();
@@ -1546,18 +1643,6 @@ pub fn run_with_media(
         before(exit_code);
     }
     std::process::exit(exit_code);
-}
-
-/// local wireless stays off unless the hidden setting or ZAKURO_WIRELESS says
-/// otherwise. Multiplayer UI is a later stage.
-fn local_wireless(settings: &Settings) -> Option<zakuro_core::wireless::Settings> {
-    let on = std::env::var("ZAKURO_WIRELESS").map_or(settings.local_wireless, |value| value != "0");
-    if !on {
-        return None;
-    }
-    let mut wireless = zakuro_core::wireless::Settings::default();
-    wireless.name = settings.name.clone();
-    Some(wireless)
 }
 
 /// the overlays drawn over the screens, the menu or the status line, then

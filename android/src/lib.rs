@@ -401,6 +401,13 @@ pub extern "system" fn Java_com_micheleyin_apricotnative_Game_nativeReloadCheats
     pocket_native::cheats::reload();
 }
 
+/// nearby players and save slots the pause sheet reads while the game is stopped.
+#[no_mangle]
+pub extern "system" fn Java_com_micheleyin_apricotnative_Game_nativePlaySnapshot(mut env: JNIEnv, _class: JClass) -> jstring {
+    env.new_string(pocket_native::play::snapshot())
+        .map_or(std::ptr::null_mut(), |text| text.into_raw())
+}
+
 /// The launcher edits the exact typed settings files the game frontend reads.
 #[no_mangle]
 pub extern "system" fn Java_com_micheleyin_apricotnative_GameSettingsBridge_snapshotNative(

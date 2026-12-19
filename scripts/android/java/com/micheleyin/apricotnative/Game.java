@@ -170,11 +170,21 @@ public final class Game extends NativeActivity {
     }
 
     static native void nativeReloadCheats();
+    static native String nativePlaySnapshot();
 
     void reloadCheats() {
         try {
             nativeReloadCheats();
         } catch (UnsatisfiedLinkError ignored) {
+        }
+    }
+
+    String playSnapshot() {
+        try {
+            String snapshot = nativePlaySnapshot();
+            return snapshot == null ? "{}" : snapshot;
+        } catch (UnsatisfiedLinkError ignored) {
+            return "{}";
         }
     }
 

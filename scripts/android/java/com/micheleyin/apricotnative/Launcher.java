@@ -1498,7 +1498,8 @@ public final class Launcher extends Activity {
                     || GamePage.AREA_SAVES.equals(activeGameSettingsArea)
                     || GamePage.AREA_MODS.equals(activeGameSettingsArea)
                     || GamePage.AREA_CHEATS.equals(activeGameSettingsArea)
-                    || GamePage.AREA_TEXTURES.equals(activeGameSettingsArea)) {
+                    || GamePage.AREA_TEXTURES.equals(activeGameSettingsArea)
+                    || GamePage.AREA_MULTIPLAYER.equals(activeGameSettingsArea)) {
                 if (gamePlayFocused) {
                     boolean readyForPlay = LibraryReadiness.ready(folder,
                             codeFor(folder.getName()));
@@ -2115,6 +2116,7 @@ public final class Launcher extends Activity {
         summaries.put(GamePage.AREA_MODS, ContentFiles.modsSummary(folder));
         summaries.put(GamePage.AREA_CHEATS, ContentFiles.cheatsSummary(folder));
         summaries.put(GamePage.AREA_TEXTURES, ContentFiles.texturesSummary(folder));
+        summaries.put(GamePage.AREA_MULTIPLAYER, multiplayerSummary());
         gameAreaSummaryCache = Collections.unmodifiableMap(summaries);
         return gameAreaSummaryCache;
     }
@@ -2296,6 +2298,8 @@ public final class Launcher extends Activity {
             showGameCheatsPage(folder);
         } else if (GamePage.AREA_TEXTURES.equals(areaId)) {
             showGameTexturesPage(folder);
+        } else if (GamePage.AREA_MULTIPLAYER.equals(areaId)) {
+            showGameMultiplayerPage(folder);
         } else if (GamePage.AREA_BUILD.equals(areaId)) {
             showGameBuildPage(folder);
         } else if (GamePage.AREA_FILES.equals(areaId)) {
@@ -4682,6 +4686,27 @@ public final class Launcher extends Activity {
         }
         page.addView(folderCard, PocketUi.gapTop(this, PocketUi.SECTION_GAP));
 
+        boolean states = "true".equals(serializedSetting("save_states", "false"));
+        page.addView(PocketUi.section(this, "Save states"), PocketUi.gapTop(this, PocketUi.SECTION_GAP));
+        page.addView(PocketUi.small(this,
+                "Experimental. A state loads only for the same game and this app version. Extra cores, wireless play, or a keyboard block it. Loading does not roll back the in-game save."));
+        LinearLayout stateCard = PocketUi.listCard(this);
+        stateCard.addView(PocketUi.setting(this, "saves", "Save states", v -> {
+            applyDeviceSetting("save_states", states ? "false" : "true");
+            showGameSavesPage(folder);
+        }).value(states ? "On" : "Off").view);
+        for (int slot = 1; slot <= 3; slot++) {
+            final int chosen = slot;
+            File state = new File(save, "state-" + slot + ".bin");
+            stateCard.addView(PocketUi.setting(this, "delete", "Slot " + slot, v -> {
+                if (!state.isFile()) return;
+                if (state.delete()) showGameSavesPage(folder);
+                else Popups.warning(this, "Could not delete slot " + chosen, null);
+            }).value(state.isFile() ? "Saved · tap to delete" : "Empty").view,
+                    PocketUi.gapTop(this, PocketUi.SPACE_1));
+        }
+        page.addView(stateCard, PocketUi.gapTop(this, PocketUi.SPACE_2));
+
         showGameAreaPage(folder, GamePage.AREA_SAVES, page);
     }
 
@@ -4843,6 +4868,100 @@ public final class Launcher extends Activity {
             }), PocketUi.gapTop(this, PocketUi.SPACE_1));
         }
         showGameAreaPage(folder, GamePage.AREA_TEXTURES, page);
+    }
+
+    private String multiplayerSummary() {
+        return "true".equals(serializedSetting("local_wireless", "false"))
+                ? "Local wireless on" : "Local wireless off";
+    }
+
+    private void showGameMultiplayerPage(File folder) {
+        if (folder == null) return;
+        if (titleIsRunning(folder)) {
+            Popups.warning(this, "Close this game before changing multiplayer", null);
+            return;
+        }
+        JSONObject play = playSettings();
+        LinearLayout page = PocketUi.page(this);
+        page.addView(PocketUi.small(this,
+                "Local wireless starts off. Everyone needs the same app version. Azahar rooms are experimental. A save state will not load during wireless play."));
+        LinearLayout list = PocketUi.listCard(this);
+        boolean wireless = play.optBoolean("local_wireless", false)
+                || "true".equals(play.optString("local_wireless"));
+        list.addView(PocketUi.setting(this, "game", "Local wireless", v -> {
+            applyDeviceSetting("local_wireless", wireless ? "false" : "true");
+            showGameMultiplayerPage(folder);
+        }).value(wireless ? "On" : "Off").view);
+        list.addView(PocketUi.setting(this, "settings", "Console name", v -> editPlayText(
+                folder, "Console name", play.optString("name", "Player"), "name")).chevron(this)
+                .value(play.optString("name", "Player")).view, PocketUi.gapTop(this, PocketUi.SPACE_1));
+        list.addView(PocketUi.setting(this, "settings", "Addresses broadcasts miss", v -> editPlayText(
+                folder, "Addresses", play.optString("wireless_peers", ""), "wireless_peers")).chevron(this)
+                .value(play.optString("wireless_peers", "").isEmpty() ? "None" : play.optString("wireless_peers")).view,
+                PocketUi.gapTop(this, PocketUi.SPACE_1));
+        String room = play.optString("room", "off");
+        list.addView(PocketUi.setting(this, "game", "Azahar room", v -> {
+            String next = "off".equals(room) ? "join" : "join".equals(room) ? "host" : "off";
+            applyDeviceSetting("room", next);
+            showGameMultiplayerPage(folder);
+        }).value("host".equals(room) ? "Host" : "join".equals(room) ? "Join" : "Off").view,
+                PocketUi.gapTop(this, PocketUi.SPACE_1));
+        list.addView(PocketUi.setting(this, "settings", "Room address", v -> editPlayText(
+                folder, "Room address", play.optString("room_address", ""), "room_address")).chevron(this)
+                .value(play.optString("room_address", "").isEmpty() ? "None" : play.optString("room_address")).view,
+                PocketUi.gapTop(this, PocketUi.SPACE_1));
+        list.addView(PocketUi.setting(this, "settings", "Room password", v -> editPlayText(
+                folder, "Room password", "", "room_password")).chevron(this)
+                .value(play.optBoolean("room_password") ? "Set" : "None").view,
+                PocketUi.gapTop(this, PocketUi.SPACE_1));
+        page.addView(list, PocketUi.gapTop(this, PocketUi.SPACE_2));
+        addPlayerList(page, folder, "Favorites", play.optJSONArray("favorites"), false);
+        addPlayerList(page, folder, "Blocked", play.optJSONArray("blocked"), true);
+        showGameAreaPage(folder, GamePage.AREA_MULTIPLAYER, page);
+    }
+
+    private JSONObject playSettings() {
+        try {
+            Builder.ensureNative();
+            String encoded = GameSettingsBridge.globalSettingsSnapshot(getFilesDir().getAbsolutePath());
+            if (encoded != null && !encoded.isEmpty()) return new JSONObject(encoded);
+        } catch (LinkageError | RuntimeException | org.json.JSONException ignored) {
+        }
+        return new JSONObject();
+    }
+
+    private void editPlayText(File folder, String title, String current, String id) {
+        EditText field = new EditText(this);
+        field.setSingleLine(!"wireless_peers".equals(id));
+        field.setText(current);
+        field.setTextColor(PocketUi.textColor(this));
+        PocketUi.dialog(this).setTitle(title).setView(field)
+                .setPositiveButton("Save", (dialog, which) -> {
+                    applyDeviceSetting(id, field.getText().toString());
+                    showGameMultiplayerPage(folder);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void addPlayerList(LinearLayout page, File folder, String title, JSONArray players, boolean blocked) {
+        page.addView(PocketUi.section(this, title), PocketUi.gapTop(this, PocketUi.SECTION_GAP));
+        if (players == null || players.length() == 0) {
+            page.addView(PocketUi.small(this, blocked ? "No blocked players." : "No favorites yet."));
+            return;
+        }
+        LinearLayout list = PocketUi.listCard(this);
+        for (int i = 0; i < players.length(); i++) {
+            JSONObject player = players.optJSONObject(i);
+            if (player == null) continue;
+            String id = player.optString("id");
+            String name = player.optString("name", id);
+            list.addView(PocketUi.setting(this, "close", name, v -> {
+                applyDeviceSetting("player_forget", id + "\t" + name + "\t");
+                showGameMultiplayerPage(folder);
+            }).value("Remove").view);
+        }
+        page.addView(list, PocketUi.gapTop(this, PocketUi.SPACE_2));
     }
 
     private void startContentImport(File folder, int request) {
@@ -7458,6 +7577,9 @@ public final class Launcher extends Activity {
         values.put("small_solid", serializedSetting("small_solid", "75"));
         values.put("frame_cap", serializedSetting("frame_cap", strong ? "60" : "30"));
         values.put("fast_forward", serializedSetting("fast_forward", "2"));
+        values.put("save_states", serializedSetting("save_states", "false"));
+        values.put("fast_forward_shortcut", serializedSetting("fast_forward_shortcut", "off"));
+        values.put("local_wireless", serializedSetting("local_wireless", "false"));
         values.put("power", serializedSetting("power", "\"Performance\""));
         values.put("interpolate_to", serializedSetting("interpolate_to", "0"));
         values.put("show_fps", serializedSetting("show_fps", "false"));
@@ -7604,7 +7726,12 @@ public final class Launcher extends Activity {
         } else if ("widescreen".equals(id) || "layout".equals(id)
                 || "filter".equals(id) || "small_corner".equals(id)
                 || "small_size".equals(id) || "small_solid".equals(id)
-                || "fast_forward".equals(id)) {
+                || "fast_forward".equals(id) || "save_states".equals(id)
+                || "fast_forward_shortcut".equals(id) || "local_wireless".equals(id)
+                || "room".equals(id) || "room_address".equals(id) || "room_password".equals(id)
+                || "wireless_peers".equals(id) || "name".equals(id)
+                || "player_favorite".equals(id) || "player_block".equals(id)
+                || "player_forget".equals(id)) {
             try {
                 Builder.ensureNative();
                 if (!GameSettingsBridge.set(getFilesDir().getAbsolutePath(),

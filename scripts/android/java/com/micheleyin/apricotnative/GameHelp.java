@@ -26,6 +26,9 @@ final class GameHelp {
         if (GameAreas3ds.TEXTURES.equals(id)) {
             return "Import a Citra or Azahar texture pack. Only PNG pictures load, not DDS or KTX.";
         }
+        if (GameAreas3ds.MULTIPLAYER.equals(id)) {
+            return "Local wireless starts off. Everyone needs the same app version. Azahar rooms are experimental.";
+        }
         if (GameAreas3ds.BUILD.equals(id)) {
             return "Build or rebuild the native game pack, review baked content, or clear the build.";
         }

@@ -680,6 +680,14 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
     ));
     rows.push(row(
         "Speed",
+        "global:save_states",
+        "Save states",
+        if global.save_states { "true" } else { "false" },
+        false,
+        vec![choice("Off", "false"), choice("On", "true")],
+    ));
+    rows.push(row(
+        "Speed",
         "show_performance",
         "Performance HUD",
         if game.show_performance.unwrap_or(global.show_performance) {
@@ -691,6 +699,22 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
         bool_override_choices(),
     )); // FPS, battery and clock are drawn on this pill — no separate toggles.
 
+    rows.push(row(
+        "Controls",
+        "global:fast_forward_shortcut",
+        "Fast forward shortcut",
+        if global.fast_forward_shortcut.is_empty() {
+            "off".into()
+        } else {
+            global.fast_forward_shortcut.clone()
+        },
+        false,
+        vec![
+            choice("Off", "off"),
+            choice("FN+R2", "FN+R2"),
+            choice("Select+R2", "Select+R2"),
+        ],
+    ));
     rows.push(row(
         "Controls",
         "touch_speed",
@@ -1563,6 +1587,71 @@ fn set_global(internal: &Path, id: &str, value: &str) -> Result<(), String> {
                 .parse::<bool>()
                 .map_err(|_| "invalid local wireless")?;
         }
+        "save_states" => {
+            settings.save_states = value.parse::<bool>().map_err(|_| "invalid save states")?;
+        }
+        "fast_forward_shortcut" => {
+            let name = if value == "off" { "" } else { value };
+            if crate::play::shortcut_keys(name).is_none() {
+                return Err("unknown fast forward shortcut".into());
+            }
+            settings.fast_forward_shortcut = name.to_owned();
+        }
+        "name" => {
+            let name = value.trim();
+            if name.is_empty() || name.chars().count() > 10 {
+                return Err("invalid console name".into());
+            }
+            settings.name = name.to_owned();
+        }
+        "wireless_peers" => {
+            settings.wireless_peers = value
+                .split([',', ' ', '\n'])
+                .map(str::trim)
+                .filter(|peer| !peer.is_empty())
+                .map(str::to_owned)
+                .collect();
+        }
+        "wireless_port" => {
+            let port = value.parse::<u16>().map_err(|_| "invalid wireless port")?;
+            if port == 0 {
+                return Err("invalid wireless port".into());
+            }
+            settings.wireless_port = port;
+        }
+        "room" => {
+            settings.room = match value {
+                "off" => settings::RoomMode::Off,
+                "join" => settings::RoomMode::Join,
+                "host" => settings::RoomMode::Host,
+                _ => return Err("unknown room mode".into()),
+            };
+        }
+        "room_address" => settings.room_address = value.trim().to_owned(),
+        "room_password" => settings.room_password = value.to_owned(),
+        "player_favorite" | "player_block" | "player_forget" => {
+            let mut parts = value.splitn(3, '\t');
+            let player = parts.next().unwrap_or("").trim();
+            let name = parts.next().unwrap_or("").trim();
+            let address = parts.next().unwrap_or("").trim();
+            if player.is_empty() {
+                return Err("missing player".into());
+            }
+            match id {
+                "player_favorite" => {
+                    crate::play::keep_player(&mut settings.favorites, player, name, address, true);
+                    settings.blocked.retain(|kept| kept.id != player);
+                }
+                "player_block" => {
+                    crate::play::keep_player(&mut settings.blocked, player, name, address, true);
+                    settings.favorites.retain(|kept| kept.id != player);
+                }
+                _ => {
+                    settings.favorites.retain(|kept| kept.id != player);
+                    settings.blocked.retain(|kept| kept.id != player);
+                }
+            }
+        }
         "smooth" => {
             settings.smooth = value
                 .parse::<bool>()
@@ -1769,6 +1858,31 @@ pub fn global_settings_snapshot(internal: &Path) -> Result<String, String> {
             json!(advanced_value(&advanced, key).expect("known advanced setting")),
         );
     }
+    rows.insert("save_states".into(), json!(settings.save_states.to_string()));
+    rows.insert("local_wireless".into(), json!(settings.local_wireless.to_string()));
+    rows.insert(
+        "fast_forward_shortcut".into(),
+        json!(if settings.fast_forward_shortcut.is_empty() {
+            "off".to_owned()
+        } else {
+            settings.fast_forward_shortcut.clone()
+        }),
+    );
+    rows.insert(
+        "room".into(),
+        json!(match settings.room {
+            settings::RoomMode::Off => "off",
+            settings::RoomMode::Join => "join",
+            settings::RoomMode::Host => "host",
+        }),
+    );
+    rows.insert("room_address".into(), json!(settings.room_address));
+    rows.insert("room_password".into(), json!(!settings.room_password.is_empty()));
+    rows.insert("wireless_peers".into(), json!(settings.wireless_peers.join(", ")));
+    rows.insert("wireless_port".into(), json!(settings.wireless_port.to_string()));
+    rows.insert("name".into(), json!(settings.name));
+    rows.insert("favorites".into(), json!(settings.favorites));
+    rows.insert("blocked".into(), json!(settings.blocked));
     rows.insert(
         "language".into(),
         json!(settings.language.map(|value| value.to_string()).unwrap_or_else(|| "default".into())),
@@ -1989,6 +2103,9 @@ mod tests {
         set(&folder, internal, "frame_cap", "90").unwrap();
         set(&folder, internal, "advanced:unlock_frame_rate", "true").unwrap();
         set(&folder, internal, "global:local_wireless", "false").unwrap();
+        set(&folder, internal, "global:save_states", "true").unwrap();
+        set(&folder, internal, "global:fast_forward_shortcut", "FN+R2").unwrap();
+        set(&folder, internal, "global:room", "host").unwrap();
         let encoded = snapshot(&folder, internal).unwrap();
         let parsed: Value = serde_json::from_str(&encoded).unwrap();
         let rows = parsed["rows"].as_array().unwrap();
@@ -2010,6 +2127,9 @@ mod tests {
         assert_eq!(row("advanced:unlock_frame_rate")["value"], "true");
         let settings: Settings = settings::load(&internal.join("config/settings.toml"));
         assert!(!settings.local_wireless);
+        assert!(settings.save_states);
+        assert_eq!(settings.fast_forward_shortcut, "FN+R2");
+        assert_eq!(settings.room, settings::RoomMode::Host);
         fixture.drop_fixture();
     }
 

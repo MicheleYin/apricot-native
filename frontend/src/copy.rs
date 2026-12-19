@@ -111,7 +111,23 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "fast_forward",
-        "How many times as fast the game runs while fast forward is on. The shortcut comes later.",
+        "How many times as fast the game runs while fast forward is on.",
+    ),
+    (
+        "fast_forward_shortcut",
+        "The combo that turns fast forward on and off. Off leaves the existing Thor shortcuts alone.",
+    ),
+    (
+        "save_states",
+        "Experimental. A state loads only for the same game and this app version. Extra cores, wireless play, or a keyboard block it. Loading does not roll back the in-game save.",
+    ),
+    (
+        "local_wireless",
+        "Local play with nearby devices. Off until you turn it on. Everyone needs the same app version.",
+    ),
+    (
+        "room",
+        "Experimental Azahar room in place of the LAN. Everyone in the room needs the same app version.",
     ),
     (
         "power",

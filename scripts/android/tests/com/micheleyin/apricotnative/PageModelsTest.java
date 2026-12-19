@@ -115,14 +115,14 @@ public final class PageModelsTest {
                 "Reset advanced defaults is enabled when a global override exists");
         check(itemIds(sections, "performance").equals(Arrays.asList(
                 "frame_cap", "fast_forward", "power", "interpolate_to", "show_performance",
-                "show_building", "show_saving")),
+                "show_building", "show_saving", "save_states")),
                 "Performance exposes GPU backend/driver rows and supported serialized settings");
         check(itemIds(sections, "controls").equals(Arrays.asList(
                 "controller-setup", "touch-controls", "controller-mapping",
                 "buttons", "left_stick", "dpad", "right_stick",
                 "input", "reverse_tilt_x", "reverse_tilt_y", "camera_enabled",
                 "microphone_enabled", "motion_enabled", "gyro_sensitivity",
-                "in-game", "panel-pad", "quick-menu-button")),
+                "in-game", "panel-pad", "quick-menu-button", "fast_forward_shortcut")),
                 "Controls links to controller and touch subpages before global input settings");
         check(item(sections, "controls", "input") instanceof PageModels.Subsection,
                 "Sensor and tilt settings share a dedicated Input subsection");
@@ -409,6 +409,9 @@ public final class PageModelsTest {
                 "15", "20", "30", "40", "45", "60", "90", "120", "1000");
         setting(sections, "performance", "fast_forward", "2",
                 "2", "3", "4", "1000");
+        setting(sections, "performance", "save_states", "false", "false", "true");
+        setting(sections, "controls", "fast_forward_shortcut", "off",
+                "off", "FN+R2", "Select+R2");
         check(item(sections, "advanced", "advanced:unlock_frame_rate") instanceof PageModels.Setting,
                 "Advanced exposes unlock frame rate");
         setting(sections, "performance", "power", "Performance",

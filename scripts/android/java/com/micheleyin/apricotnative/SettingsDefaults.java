@@ -31,6 +31,8 @@ final class SettingsDefaults {
             case "paused-menu-screen": return "Main screen";
             case "frame_cap": return "30 fps on standard devices; 60 fps on strong devices";
             case "fast_forward": return "2×";
+            case "save_states": return "Off";
+            case "fast_forward_shortcut": return "Off";
             case "power": return "Performance";
             case "interpolate_to": return "Off";
             case "show_performance": return "Off";

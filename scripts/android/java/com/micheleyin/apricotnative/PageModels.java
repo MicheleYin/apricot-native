@@ -560,7 +560,11 @@ final class PageModels {
                         choices("Off", "false", "On", "true"), "shader building popup", true),
                 shared("show_saving", "Saving popup",
                         values.settingValue("show_saving"),
-                        choices("Off", "false", "On", "true"), "saving popup", true)));
+                        choices("Off", "false", "On", "true"), "saving popup", true),
+                shared("save_states", "Save states",
+                        or(values.settingValue("save_states"), "false"),
+                        choices("Off", "false", "On", "true"),
+                        "save states experimental slot", true)));
 
         sections.add(advancedSection(values));
 
@@ -636,6 +640,10 @@ final class PageModels {
         controls.add(new Action("quick-menu-button", "Quick menu button",
                         Copy.get("quick-menu-button"),
                         "quick menu button controller thor pause", true));
+        controls.add(shared("fast_forward_shortcut", "Fast forward shortcut",
+                        or(values.settingValue("fast_forward_shortcut"), "off"),
+                        choices("Off", "off", "FN+R2", "FN+R2", "Select+R2", "Select+R2"),
+                        "fast forward shortcut combo", true));
         sections.add(new Section("controls", "Controls", "controller",
                 Copy.get("controls.section_summary"), controls));
         sections.add(section("amiibo", "NFC & Amiibo", "game",

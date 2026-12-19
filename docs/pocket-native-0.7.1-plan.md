@@ -1,6 +1,6 @@
 # Bring Pocket Native 0.7.1 into Apricot without replacing the UI
 
-**Status:** Stage 3 Game page mods, cheats, and textures on `cursor/content-pocket-native-0.7.1-84ce`, stacked on Stage 2.  
+**Status:** Stage 4 pause extras (save states behind a default-off toggle, fast-forward shortcut, Multiplayer) on `cursor/play-pocket-native-0.7.1-84ce`, stacked on Stage 3. Download Play stays deferred.  
 **Branch:** `cursor/plan-pocket-native-0.7.1-84ce`  
 **Apricot now:** 0.9.0, based on Pocket Native **0.6.6** (`BuildInfo.POCKET_NATIVE_BASE`)  
 **Upstream latest:** [Pocket Native 0.7.1](https://github.com/whovian64/pocket-native/releases/tag/v0.7.1) (`v0.7.1`, commit `9753379`), published 19 Dec 2026 14:34 Europe/Rome.  
@@ -172,6 +172,8 @@ Default extras stay inside the pack: `<pack>/mods`, `<pack>/cheats.txt`, and `<p
 - Multiplayer page (local wireless default off)
 
 Download Play waits until library scanning can show a child title without treating it as a normal pack.
+
+**Stage 4 done when:** save states stay hidden until Settings or Saves turns them on, the fast-forward shortcut starts Off and is chosen in Settings › Controls and pause Controls, and Multiplayer on the Game page and pause sheet can turn local wireless on (default off) and show nearby players.
 
 ### Stage 5 — Vulkan, optional and last
 

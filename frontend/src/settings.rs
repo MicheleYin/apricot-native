@@ -347,8 +347,7 @@ pub struct Settings {
     pub rotation: Rotation,
     pub frame_cap: u32,
     /// how many times as fast the game runs while fast forward is on,
-    /// UNLIMITED for as fast as it goes. The shortcut that turns it on is
-    /// a later stage; the speed is stored here.
+    /// UNLIMITED for as fast as it goes.
     pub fast_forward: u32,
     pub power: Power,
     pub touch_speed: Speed,
@@ -395,9 +394,59 @@ pub struct Settings {
     /// Global advanced speed hacks: used by every game that has no per-game
     /// advanced override (then the title profile, then built-in defaults).
     pub advanced: Option<Advanced>,
-    /// local play with other devices on the network. Stored now; the
-    /// Multiplayer UI stays hidden until a later stage. Default off.
+    /// local play with other devices on the network. Default off.
     pub local_wireless: bool,
+    /// devices to play with that broadcasts don't reach.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub wireless_peers: Vec<String>,
+    /// players kept, and players nothing is taken from or sent to.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub favorites: Vec<Player>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub blocked: Vec<Player>,
+    /// the first port local play listens on.
+    #[serde(default = "default_wireless_port")]
+    pub wireless_port: u16,
+    /// this device's address in local play, made the first time it's on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wireless_mac: Option<String>,
+    /// an Azahar room in place of the LAN.
+    #[serde(default)]
+    pub room: RoomMode,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub room_address: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub room_password: String,
+    /// experimental save states. Off until a Thor session survives save, load, and quit.
+    #[serde(default)]
+    pub save_states: bool,
+    /// the combo that toggles fast forward. Empty leaves it off.
+    #[serde(default)]
+    pub fast_forward_shortcut: String,
+}
+
+/// a player kept in a list, by their device's address in local play.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Player {
+    pub id: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub address: String,
+}
+
+/// an Azahar room local play goes through.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RoomMode {
+    #[default]
+    Off,
+    Join,
+    Host,
+}
+
+fn default_wireless_port() -> u16 {
+    zakuro_core::wireless::DEFAULT_PORT
 }
 
 impl Default for Settings {
@@ -453,6 +502,16 @@ impl Default for Settings {
             name: "Player".into(),
             advanced: None,
             local_wireless: false,
+            wireless_peers: Vec::new(),
+            favorites: Vec::new(),
+            blocked: Vec::new(),
+            wireless_port: zakuro_core::wireless::DEFAULT_PORT,
+            wireless_mac: None,
+            room: RoomMode::Off,
+            room_address: String::new(),
+            room_password: String::new(),
+            save_states: false,
+            fast_forward_shortcut: String::new(),
         }
     }
 }
@@ -1040,6 +1099,8 @@ mod tests {
         let defaults = Settings::default();
         assert_eq!(defaults.widescreen, Widescreen::Auto);
         assert!(!defaults.local_wireless);
+        assert!(!defaults.save_states);
+        assert!(defaults.fast_forward_shortcut.is_empty());
         assert_eq!(defaults.fast_forward, 2);
         assert!(defaults.filter.is_empty());
         assert!(!Advanced::default().unlock_frame_rate);
