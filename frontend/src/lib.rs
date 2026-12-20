@@ -606,8 +606,14 @@ pub fn run_with_media(
             },
             title_guess,
         ),
+        play_coins: settings.play_coins.unwrap_or(zakuro_core::services::fs::FIRST_PLAY_COINS),
         ..Config::default()
     };
+    // a count set in the library is written into this game before it opens
+    // the shared extra data, so every game sees the same Play Coins.
+    if let Some(coins) = settings.play_coins {
+        zakuro_core::services::fs::set_play_coins(&data, coins.min(300));
+    }
     let mut system = match loader::load(&path, config) {
         Ok(system) => system,
         Err(error) => {
@@ -1665,6 +1671,11 @@ pub fn run_with_media(
         );
     }
     filters::ended();
+    // what the game left in Play Coins, for the library and the next game.
+    if let Some(coins) = zakuro_core::services::fs::play_coins(&data) {
+        settings.play_coins = Some(coins);
+        global_settings.play_coins = Some(coins);
+    }
     game.flat = match zakuro_gpu::drew_in_perspective() {
         true => None,
         false if frame_number >= 18000 => Some(true),

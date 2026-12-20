@@ -427,6 +427,9 @@ pub struct Settings {
     pub room_address: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub room_password: String,
+    /// the play coins every game is told once set, each game's own until then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub play_coins: Option<u16>,
     /// experimental save states. Off until a Thor session survives save, load, and quit.
     #[serde(default)]
     pub save_states: bool,
@@ -527,6 +530,7 @@ impl Default for Settings {
             room: RoomMode::Off,
             room_address: String::new(),
             room_password: String::new(),
+            play_coins: None,
             save_states: false,
             fast_forward_shortcut: String::new(),
             renderer: None,

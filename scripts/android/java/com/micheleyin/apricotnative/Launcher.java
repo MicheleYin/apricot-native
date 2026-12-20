@@ -1139,6 +1139,7 @@ public final class Launcher extends Activity {
                     + readyTotal + " ready · " + buildNeededTotal + " need a build"
                     + (showBuilding ? " · building" : "");
         }
+        count = count + " · " + PlayCoins.label(currentPlayCoins());
         File root = configuredGameRoot();
         File originals = FolderLocations.originalsRoot(prefs());
         String emptyMessage;
@@ -1198,6 +1199,9 @@ public final class Launcher extends Activity {
             }
         }
         syncScreensOffUi();
+        if (gamesPage != null && gamesPage.getVisibility() == View.VISIBLE && libraryPage != null) {
+            showLibraryChrome();
+        }
         updateLauncherSecondDisplay();
     }
 
@@ -1681,7 +1685,7 @@ public final class Launcher extends Activity {
             } else if (displayedGames.isEmpty()) {
                 subtitle = "No matches for this search";
             } else {
-                subtitle = "Apricot Native " + version();
+                subtitle = "Apricot Native " + version() + " · " + PlayCoins.label(currentPlayCoins());
             }
             return LauncherSecondDisplay.State.logo(subtitle, true, dimmed);
         }
@@ -7272,7 +7276,8 @@ public final class Launcher extends Activity {
         brand.setScaleType(ImageView.ScaleType.FIT_CENTER);
         brand.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         brand.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(44)));
-        setToolbarChrome(brand, "Apricot Native", version(), true,
+        setToolbarChrome(brand, "Apricot Native",
+                version() + " · " + PlayCoins.label(currentPlayCoins()), true,
                 libraryPage == null ? null : libraryPage.headerTools());
         if (libraryPage != null) libraryPage.setScrollingHeader(toolbarHost);
     }
@@ -7430,6 +7435,8 @@ public final class Launcher extends Activity {
                     shareReport(null);
                 } else if ("edit-console-name".equals(actionId)) {
                     editConsoleName();
+                } else if ("edit-play-coins".equals(actionId)) {
+                    editPlayCoins();
                 } else if ("add-console-keys".equals(actionId)) {
                     startActivityForResult(openable(), PICK_KEYS);
                 } else if ("import-gpu-driver".equals(actionId)) {
@@ -7748,6 +7755,7 @@ public final class Launcher extends Activity {
         values.put("gyro_sensitivity", serializedSetting("gyro_sensitivity", "100"));
         values.put("language", serializedSetting("language", "\"default\""));
         values.put("region", serializedSetting("region", "\"default\""));
+        values.put("play_coins", Integer.toString(currentPlayCoins()));
         values.put("name", serializedSetting("name", "\"\""));
         values.put("haptics", Haptics.hapticsOff(this) ? "false" : "true");
         values.put("motion", Motion.motionReduced(this) ? "false" : "true");
@@ -7990,6 +7998,42 @@ public final class Launcher extends Activity {
                 Popups.warning(this, "Could not reset advanced defaults", null);
             }
         }
+    }
+
+    /** Play Coins kept in settings.toml, or 42 before any game or edit. */
+    private int currentPlayCoins() {
+        return PlayCoins.parse(setting("play_coins", Integer.toString(PlayCoins.FIRST)));
+    }
+
+    private void editPlayCoins() {
+        EditText coins = new EditText(this);
+        coins.setSingleLine(true);
+        coins.setHint("0 to 300");
+        coins.setContentDescription("Play Coins");
+        coins.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        coins.setTextColor(PocketUi.textColor(this));
+        coins.setHintTextColor(PocketUi.mutedColor(this));
+        coins.setText(Integer.toString(currentPlayCoins()));
+        coins.setSelection(coins.length());
+        LinearLayout box = new LinearLayout(this);
+        box.setPadding(dp(PocketUi.SPACE_6), dp(PocketUi.SPACE_2), dp(PocketUi.SPACE_6), 0);
+        box.addView(coins, PocketUi.fill());
+        PocketUi.dialog(this)
+                .setTitle("Play Coins")
+                .setMessage(Copy.get("play_coins"))
+                .setView(box)
+                .setPositiveButton("Save", (dialog, which) -> {
+                    int next = PlayCoins.parse(coins.getText().toString());
+                    putSetting("play_coins", Integer.toString(next));
+                    deviceSection = deviceSectionIndex("system");
+                    deviceNavFocused = false;
+                    deviceFocusSectionId = "system";
+                    deviceFocusItemId = "edit-play-coins";
+                    deviceSettingFocusLabel = "Play Coins";
+                    showDevice(true);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     private void editConsoleName() {
