@@ -9,7 +9,7 @@ use std::time::Instant;
 use zakuro_core::services::uds::{self, Activity};
 use zakuro_core::System;
 
-use crate::input::{FN, R2, SELECT};
+use crate::input::{FN, L1, L2, L3, R1, R2, R3, SELECT, START};
 use crate::settings::{Player, RoomMode, Settings};
 
 pub const STATE_SLOTS: usize = 3;
@@ -81,14 +81,39 @@ pub fn load_state(system: &mut System, path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// the keys a fast-forward shortcut holds. Off is empty.
+/// the keys a shortcut holds. Off is empty. Combos the settings rows offer.
 pub fn shortcut_keys(name: &str) -> Option<&'static [u16]> {
     match name {
         "" | "off" => Some(&[]),
         "FN+R2" => Some(&[FN, R2]),
         "Select+R2" => Some(&[SELECT, R2]),
+        "FN+Start" => Some(&[FN, START]),
+        "L3+Start" => Some(&[L3, START]),
+        "Select+Start" => Some(&[SELECT, START]),
+        "FN+L1" => Some(&[FN, L1]),
+        "L3+L1" => Some(&[L3, L1]),
+        "FN+L2" => Some(&[FN, L2]),
+        "FN+R1" => Some(&[FN, R1]),
+        "L3+R1" => Some(&[L3, R1]),
+        "FN+Select" => Some(&[FN, SELECT]),
+        "L3+Select" => Some(&[L3, SELECT]),
+        "R3" => Some(&[R3]),
+        "FN+R3" => Some(&[FN, R3]),
+        "L3+R2" => Some(&[L3, R2]),
         _ => None,
     }
+}
+
+/// the combo a shortcut uses, the built-in one when the setting is empty.
+pub fn shortcut_or<'a>(chosen: &'a str, fallback: &'a str) -> &'a str {
+    if chosen.is_empty() { fallback } else { chosen }
+}
+
+/// whether the combo just became held.
+pub fn shortcut_fired(keys: &HashSet<u16>, held: &HashSet<u16>, name: &str) -> bool {
+    shortcut_keys(name).is_some_and(|combo| {
+        !combo.is_empty() && combo.iter().all(|key| keys.contains(key)) && combo.iter().any(|key| !held.contains(key))
+    })
 }
 
 pub fn shortcut_down(keys: &HashSet<u16>, name: &str) -> bool {
@@ -98,7 +123,11 @@ pub fn shortcut_down(keys: &HashSet<u16>, name: &str) -> bool {
 /// local wireless from the settings. Off stays off. The device address is
 /// made once and kept with the settings.
 pub fn wireless(settings: &mut Settings, path: &Path, game: &str, title: u64) -> Option<zakuro_core::wireless::Settings> {
-    let on = std::env::var("ZAKURO_WIRELESS").map_or(settings.local_wireless, |value| value != "0");
+    let on = crate::DOWNLOAD_PLAY.load(std::sync::atomic::Ordering::Relaxed)
+        || std::env::var("ZAKURO_WIRELESS").map_or(settings.local_wireless, |value| value != "0");
+    if let Some(wireless) = crate::WIRELESS.get() {
+        wireless(on);
+    }
     if !on {
         return None;
     }

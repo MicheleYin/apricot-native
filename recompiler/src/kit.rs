@@ -125,7 +125,21 @@ pub fn run(kit: &Kit, events: &(dyn Fn(Event) + Sync)) -> Result<(), String> {
     let (most, gave_way) = (crate::compile::MOST_AT_ONCE.load(std::sync::atomic::Ordering::Relaxed), crate::compile::GAVE_WAY.load(std::sync::atomic::Ordering::Relaxed));
     events(Event::Note(format!("compiled in {} s, at most {most} at once, {gave_way} gave way for memory", start.elapsed().as_secs())));
     events(Event::Built { library: prepared.library.clone(), took: start.elapsed() });
-    finish(kit, &prepared, events)
+    finish(kit, &prepared, events)?;
+    let keys = kit.keys.map(decrypt::load_keys).transpose()?;
+    let child = if abi::folders::is_child(&prepared.id) { Ok(None) } else { child_of(&prepared.game, kit.work, keys.as_ref()) };
+    match child {
+        Ok(Some(child)) => {
+            let built = run(&Kit { rom: &child, out: kit.out, kit: kit.kit, work: kit.work, precache: kit.precache, keys: kit.keys, game_only: true, fetch: kit.fetch }, events);
+            let _ = std::fs::remove_file(&child);
+            if let Err(error) = built {
+                events(Event::Note(format!("== its Download Play child didn't build: {error}")));
+            }
+        }
+        Ok(None) => {}
+        Err(error) => events(Event::Note(format!("== its Download Play child is left out: {error}"))),
+    }
+    Ok(())
 }
 
 /// what prepare leaves for the compile and finish: the game unpacked, its
@@ -249,7 +263,11 @@ pub fn finish(kit: &Kit, prepared: &Prepared, events: &(dyn Fn(Event) + Sync)) -
     let keys = kit.keys.map(decrypt::load_keys).transpose()?;
     let top = kit.out.join("Apricot Native");
     let pn = top.join("apricot-native");
-    let games = pn.join("games").join(id);
+    let games = if abi::folders::is_child(id) {
+        pn.join("games").join(abi::folders::DOWNLOAD_PLAY).join(id)
+    } else {
+        pn.join("games").join(id)
+    };
 
     say("== finding the game's shaders".to_owned());
     // the title's own list first, with what the handheld built while it
@@ -324,12 +342,23 @@ pub fn finish(kit: &Kit, prepared: &Prepared, events: &(dyn Fn(Event) + Sync)) -
         .and_then(|profile| profile.lines().find_map(|line| line.strip_prefix("name = \"")?.strip_suffix('"').map(str::to_owned)))
         .unwrap_or_else(|| id.clone());
     let named: String = name.replace(": ", " - ").chars().filter(|c| !"\\/:*?\"<>|".contains(*c)).collect();
+    if !abi::folders::is_child(id) {
     let launcher = top.join(format!("{named}.sh"));
     std::fs::write(&launcher, format!("#!/bin/bash\nexec \"$(dirname \"$0\")/apricot-native/run.sh\" {id}\n")).map_err(|e| at(&launcher, e))?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         let _ = std::fs::set_permissions(&launcher, std::fs::Permissions::from_mode(0o755));
+    }
+    if !kit.game_only && !abi::folders::is_child(id) {
+        let play = top.join("Download Play.sh");
+        std::fs::write(&play, "#!/bin/bash\nexec \"$(dirname \"$0\")/apricot-native/run.sh\" download-play\n").map_err(|e| at(&play, e))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&play, std::fs::Permissions::from_mode(0o755));
+        }
+    }
     }
 
     say("== copying the game".to_owned());

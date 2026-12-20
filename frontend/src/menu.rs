@@ -5,6 +5,7 @@
 //! and as a fallback. Sheet colours match PocketUi Orchard Mist.
 
 use std::collections::HashSet;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use crate::font::{rgba, Canvas};
 use crate::input::{self, A, B, DOWN, LEFT, MAPPED, RIGHT, UP};
@@ -91,6 +92,11 @@ enum Field {
     Mapping,
     Map(usize),
     Unmap,
+    Session(usize),
+    NoSessions,
+    Joining,
+    Leave,
+    Accept,
 }
 
 const ON_OFF: [&str; 2] = ["Off", "On"];
@@ -143,6 +149,7 @@ enum Page {
     Main,
     Advanced,
     Buttons,
+    DownloadPlay,
 }
 
 impl Field {
@@ -162,6 +169,9 @@ impl Field {
                 | Field::Name
                 | Field::Mapping
                 | Field::Unmap
+                | Field::Session(_)
+                | Field::Leave
+                | Field::Accept
         )
     }
 }
@@ -169,6 +179,10 @@ impl Field {
 pub enum Action {
     None,
     Redraw,
+    Join(zakuro_core::wireless::Mac),
+    Download(zakuro_core::wireless::Mac),
+    Accept,
+    Leave,
     /// a setting changed, which the game takes up at once.
     Changed,
     Resume,
@@ -209,6 +223,7 @@ pub struct Menu {
     held: u32,
     /// Left-stick direction held for menu nav (hysteresis); 0 = none.
     stick_held: u8,
+    said: Option<&'static str>,
 }
 
 /// Left stick (x right, y down, −1…1) as a held direction. Peanuts
@@ -309,6 +324,17 @@ fn sections(page: Page, profile: &Profile) -> Vec<(&'static str, Vec<Field>)> {
             ("", vec![Field::Restart, Field::Compatible, Field::Defaults, Field::Back]),
         ],
         Page::Buttons => vec![("The handheld's button for each 3DS one", (0..MAPPED.len()).map(Field::Map).collect()), ("", vec![Field::Unmap, Field::Back])],
+        Page::DownloadPlay => {
+            let download = download_lock();
+            match download.state {
+                zakuro_core::services::dlp::Download::Searching | zakuro_core::services::dlp::Download::Lost if download.fetch == Fetch::None => {
+                    let sessions: Vec<Field> = (0..download.sessions.len()).map(Field::Session).collect();
+                    vec![("Nearby", if sessions.is_empty() { vec![Field::NoSessions] } else { sessions }), ("", vec![Field::Quit])]
+                }
+                _ if matches!(download.fetch, Fetch::Offer(_)) => vec![("", vec![Field::Accept, Field::Leave]), ("", vec![Field::Quit])],
+                _ => vec![("", vec![Field::Joining, Field::Leave]), ("", vec![Field::Quit])],
+            }
+        }
     }
 }
 
@@ -365,14 +391,14 @@ fn label(field: Field, settings: &Settings, game: &GameSettings, profile: &Profi
         Field::Resolution => ("Resolution", if settings.resolution == 1.0 { "Native".into() } else { format!("{}x", settings.resolution) }),
         Field::Renderer => (
             "Graphics API",
-            if settings.renderer == Some(crate::settings::Renderer::Vulkan) {
+            if settings.renderer(&crate::settings::remembered_gpu(), crate::settings::crashed() != crate::settings::Crashed::No) == crate::settings::Renderer::Vulkan {
                 "Vulkan".into()
             } else {
                 "OpenGL ES".into()
             },
         ),
         Field::GpuDriver => {
-            let chosen = settings.gpu_driver.as_deref().unwrap_or("system");
+            let chosen = settings.gpu_driver(&crate::settings::remembered_gpu(), crate::settings::crashed() != crate::settings::Crashed::No);
             let label = crate::settings::drivers(&crate::settings::drivers_dir(), false)
                 .into_iter()
                 .find(|(name, _)| name == chosen)
@@ -519,6 +545,31 @@ fn label(field: Field, settings: &Settings, game: &GameSettings, profile: &Profi
             return (format!("3DS {name}"), game.buttons.get(name).map_or("Default".into(), |&key| key_name(key).into()));
         }
         Field::Unmap => ("Every button as it was", String::new()),
+        Field::Session(index) => {
+            return match download_lock().sessions.get(index) {
+                Some((session, _)) => (session.title.clone(), session.player.clone()),
+                None => Default::default(),
+            };
+        }
+        Field::NoSessions => ("Nobody is hosting", String::new()),
+        Field::Joining => {
+            let download = download_lock();
+            let state = match (download.fetch, download.state) {
+                (Fetch::Asking, _) => "Asking the host".into(),
+                (Fetch::Getting(done, size), _) => format!("Downloading {}%", done * 100 / size.max(1)),
+                (_, zakuro_core::services::dlp::Download::Joining) => "Joining".into(),
+                (_, zakuro_core::services::dlp::Download::Joined) => "Waiting for the host".into(),
+                _ => "Starting".into(),
+            };
+            return (if download.joined.is_empty() { "Download Play".into() } else { download.joined.clone() }, state);
+        }
+        Field::Leave if download_lock().fetch != Fetch::None => ("Cancel", String::new()),
+        Field::Leave => ("Leave", String::new()),
+        Field::Accept => {
+            let download = download_lock();
+            let Fetch::Offer(size) = download.fetch else { return Default::default() };
+            return (format!("Download {}", download.joined), format!("{} MB", size.div_ceil(1_000_000)));
+        }
     };
     (name.to_owned(), value)
 }
@@ -572,20 +623,19 @@ fn change(field: Field, by: isize, settings: &mut Settings, game: &mut GameSetti
         Field::Aspect => settings.aspect = step(&Aspect::ALL, settings.aspect, by),
         Field::Widescreen => settings.widescreen = step(&WIDE, settings.widescreen, by),
         Field::Filter => {
-            let names: Vec<&str> = crate::filters::built_in().collect();
-            let current = if settings.filter.is_empty() {
-                ""
-            } else {
-                settings.filter.as_str()
-            };
+            let choices = crate::filters::choices();
+            let names: Vec<&str> = choices.iter().map(|(_, value)| value.as_str()).collect();
+            let current = if settings.filter.is_empty() { "off" } else { settings.filter.as_str() };
             let at = names.iter().position(|&name| name == current).unwrap_or(0) as isize;
-            settings.filter = names[(at + by).rem_euclid(names.len() as isize) as usize].to_owned();
+            let next = names[(at + by).rem_euclid(names.len() as isize) as usize];
+            settings.filter = if next == "off" { String::new() } else { next.to_owned() };
         }
         Field::Resolution => {
             settings.resolution = step(&crate::settings::resolutions(), settings.resolution, by)
         }
         Field::Renderer => {
-            settings.renderer = Some(if settings.renderer == Some(crate::settings::Renderer::Vulkan) {
+            let vulkan = settings.renderer(&crate::settings::remembered_gpu(), crate::settings::crashed() != crate::settings::Crashed::No) == crate::settings::Renderer::Vulkan;
+            settings.renderer = Some(if vulkan {
                 crate::settings::Renderer::Gles
             } else {
                 crate::settings::Renderer::Vulkan
@@ -596,7 +646,7 @@ fn change(field: Field, by: isize, settings: &mut Settings, game: &mut GameSetti
                 .into_iter()
                 .map(|(name, _)| name)
                 .collect();
-            let current = settings.gpu_driver.clone().unwrap_or_else(|| "system".into());
+            let current = settings.gpu_driver(&crate::settings::remembered_gpu(), crate::settings::crashed() != crate::settings::Crashed::No).to_owned();
             let at = names.iter().position(|name| name == &current).unwrap_or(0) as isize;
             let next = (at + by).rem_euclid(names.len() as isize) as usize;
             settings.gpu_driver = Some(names[next].clone());
@@ -707,6 +757,7 @@ fn change(field: Field, by: isize, settings: &mut Settings, game: &mut GameSetti
             };
         }
         Field::Unmap => game.buttons.clear(),
+        Field::Session(_) | Field::NoSessions | Field::Joining | Field::Leave | Field::Accept => {}
         Field::Resume
         | Field::Advanced
         | Field::Reset
@@ -777,6 +828,11 @@ fn help(field: Field, profile: &Profile) -> &str {
         Field::Mapping => copy::get("menu.mapping").unwrap(),
         Field::Map(_) => copy::get("button").unwrap(),
         Field::Unmap => copy::get("menu.unmap").unwrap(),
+        Field::Session(_) => "A game nearby that Download Play can join.",
+        Field::NoSessions => "Nobody nearby is hosting Download Play.",
+        Field::Joining => "Download Play is joining or waiting.",
+        Field::Leave => "Leave this Download Play session.",
+        Field::Accept => "Download the child from the host.",
     }
 }
 
@@ -869,6 +925,14 @@ impl Menu {
         (self.open, self.page, self.confirm, self.stick_held) = (true, Page::Main, None, STICK_NONE);
     }
 
+    pub fn download_play(&mut self) {
+        (self.open, self.page, self.cursor, self.confirm, self.said) = (true, Page::DownloadPlay, 0, None, None);
+    }
+
+    pub fn say(&mut self, said: &'static str) {
+        self.said = Some(said);
+    }
+
     /// back from the advanced settings to the entry that opened them.
     fn back(&mut self, profile: &Profile) -> Action {
         let from = match self.page {
@@ -886,6 +950,9 @@ impl Menu {
     pub fn step_back(&mut self, profile: &Profile) -> Action {
         if self.confirm.take().is_some() {
             return Action::Redraw;
+        }
+        if self.page == Page::DownloadPlay {
+            return Action::Quit;
         }
         if self.page != Page::Main {
             return self.back(profile);
@@ -913,6 +980,7 @@ impl Menu {
                 self.open = false;
                 Action::EditControls
             }
+            Field::Quit if self.page == Page::DownloadPlay => Action::Quit,
             Field::Reset | Field::Quit | Field::Restart if self.confirm != Some(self.cursor) => {
                 self.confirm = Some(self.cursor);
                 Action::Redraw
@@ -920,6 +988,13 @@ impl Menu {
             Field::Reset | Field::Restart => Action::Reset,
             Field::Name => Action::EditName,
             Field::Quit => Action::Quit,
+            Field::Session(index) => match download_lock().sessions.get(index) {
+                Some((session, true)) => Action::Join(session.host),
+                Some((session, false)) => Action::Download(session.host),
+                None => Action::None,
+            },
+            Field::Leave => Action::Leave,
+            Field::Accept => Action::Accept,
             field => {
                 change(field, 1, settings, game, profile);
                 Action::Changed
@@ -1030,6 +1105,7 @@ impl Menu {
             Page::Main => ("Settings", "Paused"),
             Page::Advanced => ("Advanced", "This game"),
             Page::Buttons => ("Buttons", "This game"),
+        Page::DownloadPlay => ("Download Play", ""),
         };
         canvas.fill([x0 + 11.0, y0 + 8.0, x0 + 44.0, y0 + 27.0], rgba(CHIP, 255));
         canvas.fill([x0 + 14.0, y0 + 11.0, x0 + 41.0, y0 + 24.0], rgba(ACCENT, 255));
@@ -1045,6 +1121,9 @@ impl Menu {
         let state = format!(" · {state}");
         let title = shortened(canvas, SMALL, title, x1 - 14.0 - left - canvas.measure(SMALL, &state));
         canvas.text(SMALL, &format!("{title}{state}"), x1 - 14.0, y0 + 12.0, rgba(QUIET, 255), true);
+        if let Some(said) = self.said {
+            canvas.text(SMALL, said, 320.0, 448.0, rgba(BAD, 255), true);
+        }
 
         // Headings and fields; touch uses the same row coordinates.
         let (rows, top, height, scroll, help_top) = row_layout(self.page, profile, self.cursor);
@@ -1324,6 +1403,38 @@ impl Status {
 
 /// the battery's percentage, from whichever power supply is the battery:
 /// battery on the R36S, named another way on others, Knulli's among them.
+static DOWNLOAD: Mutex<DownloadPlay> = Mutex::new(DownloadPlay { state: zakuro_core::services::dlp::Download::Searching, sessions: Vec::new(), joined: String::new(), fetch: Fetch::None });
+
+struct DownloadPlay {
+    state: zakuro_core::services::dlp::Download,
+    sessions: Vec<(zakuro_core::services::dlp::Session, bool)>,
+    joined: String,
+    fetch: Fetch,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fetch {
+    None,
+    Asking,
+    Offer(u64),
+    Getting(u64, u64),
+}
+
+fn download_lock() -> MutexGuard<'static, DownloadPlay> {
+    DOWNLOAD.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// where Download Play is and what it found; true when the page changed.
+pub fn set_download(state: zakuro_core::services::dlp::Download, sessions: Vec<(zakuro_core::services::dlp::Session, bool)>, joined: &str, fetch: Fetch) -> bool {
+    let mut download = download_lock();
+    let changed = download.state != state || download.sessions != sessions || download.joined != joined || download.fetch != fetch;
+    download.state = state;
+    download.sessions = sessions;
+    download.joined = joined.to_owned();
+    download.fetch = fetch;
+    changed
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

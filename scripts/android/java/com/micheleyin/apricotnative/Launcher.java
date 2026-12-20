@@ -103,6 +103,7 @@ public final class Launcher extends Activity {
     private static final int IMPORT_CHEATS = 21;
     private static final int IMPORT_TEXTURES = 22;
     private static final int IMPORT_GPU_DRIVER = 23;
+    private static final int IMPORT_FILTERS = 24;
     private static final String[] DEVICE_SECTIONS = {
         "Library & storage", "Screen & display", "Performance", "Advanced", "Controls",
         "3DS system", "App", "Help", "About"
@@ -911,6 +912,12 @@ public final class Launcher extends Activity {
                 }
             } catch (IOException ignored) {
             }
+        }
+        File packs = configuredGameRoot();
+        if (packs != null) {
+            File play = new File(packs, "download-play");
+            play.mkdirs();
+            games.add(play);
         }
         locations.apply();
         Collections.sort(games, (a, b) -> name(a).compareToIgnoreCase(name(b)));
@@ -1722,6 +1729,7 @@ public final class Launcher extends Activity {
     /** the game's name: its profile's, or the one its banner gives. */
     private String name(File folder) {
         String id = folder.getName();
+        if ("download-play".equals(id)) return "Download Play";
         File profile = new File(new File(new File(getFilesDir(), "titles"), id), "profile.toml");
         try {
             for (String line : new String(readAll(profile), StandardCharsets.UTF_8).split("\n")) {
@@ -5089,6 +5097,98 @@ public final class Launcher extends Activity {
         return packed.toString();
     }
 
+    private boolean adrenoVulkanDefault() {
+        if (!builtInTurnip()) return false;
+        File note = new File(new File(getFilesDir(), "config"), "vulkan.crashed");
+        if (note.isFile() || new File(new File(getFilesDir(), "config"), "vulkan.starting").isFile()) return false;
+        try {
+            String gpu = new String(readAll(new File(new File(getFilesDir(), "config"), "gpu.txt")), StandardCharsets.UTF_8).trim();
+            if (gpu.isEmpty()) return true;
+            int at = gpu.indexOf("Adreno");
+            if (at < 0) return false;
+            String rest = gpu.substring(at + "Adreno".length()).trim();
+            if (rest.startsWith("(TM)")) rest = rest.substring(4).trim();
+            int digits = 0;
+            while (digits < rest.length() && Character.isDigit(rest.charAt(digits))) digits++;
+            return digits == 3 && rest.charAt(0) >= '6' && rest.charAt(0) <= '8';
+        } catch (IOException ignored) {
+            return true;
+        }
+    }
+
+    private String filterChoices() {
+        StringBuilder packed = new StringBuilder("Off\toff\nLCD grid\tLCD grid\nScanlines\tScanlines");
+        File root = new File(new File(getFilesDir(), "config"), "filters");
+        collectFilters(root, "", packed);
+        return packed.toString();
+    }
+
+    private void collectFilters(File dir, String prefix, StringBuilder packed) {
+        File[] files = dir.listFiles();
+        if (files == null) return;
+        java.util.Arrays.sort(files, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
+        for (File file : files) {
+            if (file.getName().startsWith(".")) continue;
+            String path = prefix.isEmpty() ? file.getName() : prefix + "/" + file.getName();
+            if (file.isDirectory()) {
+                collectFilters(file, path, packed);
+                continue;
+            }
+            String lower = file.getName().toLowerCase(java.util.Locale.ROOT);
+            if (!(lower.endsWith(".glsl") || lower.endsWith(".slang") || lower.endsWith(".glslp") || lower.endsWith(".slangp"))) continue;
+            String label = file.getName();
+            int dot = label.lastIndexOf('.');
+            if (dot > 0) label = label.substring(0, dot);
+            packed.append('\n').append(label).append('\t').append(path);
+        }
+    }
+
+    private void startFilterImport() {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivityForResult(pick, IMPORT_FILTERS);
+        } catch (ActivityNotFoundException error) {
+            Popups.warning(this, "Could not open the picker: " + error.getMessage(), null);
+        }
+    }
+
+    private void finishFilterImport(Intent data) {
+        File root = new File(new File(getFilesDir(), "config"), "filters");
+        if (!root.isDirectory() && !root.mkdirs()) {
+            Popups.warning(this, "Could not keep the filters", "filters");
+            return;
+        }
+        java.util.ArrayList<Uri> picked = new java.util.ArrayList<>();
+        if (data.getClipData() != null) {
+            for (int i = 0; i < data.getClipData().getItemCount(); i++) {
+                picked.add(data.getClipData().getItemAt(i).getUri());
+            }
+        } else if (data.getData() != null) {
+            picked.add(data.getData());
+        }
+        int kept = 0;
+        for (Uri uri : picked) {
+            String name = displayName(uri);
+            if (name == null) continue;
+            String lower = name.toLowerCase(java.util.Locale.ROOT);
+            if (!(lower.endsWith(".glsl") || lower.endsWith(".slang") || lower.endsWith(".glslp") || lower.endsWith(".slangp"))) continue;
+            try (java.io.InputStream in = getContentResolver().openInputStream(uri);
+                    FileOutputStream out = new FileOutputStream(new File(root, new File(name).getName()))) {
+                if (in == null) continue;
+                byte[] buffer = new byte[8192];
+                int read;
+                while ((read = in.read(buffer)) >= 0) out.write(buffer, 0, read);
+                kept++;
+            } catch (IOException ignored) {
+            }
+        }
+        if (kept == 0) Popups.warning(this, "No filter files were imported", "filters");
+        else showDevice(true);
+    }
+
     private void startGpuDriverImport() {
         Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
@@ -5546,11 +5646,11 @@ public final class Launcher extends Activity {
             Popups.warning(this, "Wait for the game storage copy to finish", "wait-storage-copy");
             return;
         }
-        if (!isCanonicalLocation(folder)) {
+        if (!"download-play".equals(folder.getName()) && !isCanonicalLocation(folder)) {
             Popups.warning(this, "This is an older copy. Make the game's remembered folder available before playing it.", null);
             return;
         }
-        if (!new File(folder, "game.3ds").isFile()) {
+        if (!"download-play".equals(folder.getName()) && !new File(folder, "game.3ds").isFile()) {
             Popups.warning(this, "Game files are unavailable. Check All files access and mount the selected storage.", null);
             return;
         }
@@ -6908,6 +7008,11 @@ public final class Launcher extends Activity {
             finishGpuDriverImport(data.getData());
             return;
         }
+        if (request == IMPORT_FILTERS) {
+            if (result != RESULT_OK || data == null) return;
+            finishFilterImport(data);
+            return;
+        }
         if (request == IMPORT_MOD || request == IMPORT_CHEATS || request == IMPORT_TEXTURES) {
             if (result != RESULT_OK || data == null || data.getData() == null) {
                 contentPack = null;
@@ -7487,6 +7592,8 @@ public final class Launcher extends Activity {
                     startActivityForResult(openable(), PICK_KEYS);
                 } else if ("import-gpu-driver".equals(actionId)) {
                     startGpuDriverImport();
+                } else if ("import-filters".equals(actionId)) {
+                    startFilterImport();
                 } else if ("remove-gpu-driver".equals(actionId)) {
                     removeGpuDriver();
                 } else if ("check-app-update".equals(actionId)) {
@@ -7799,6 +7906,12 @@ public final class Launcher extends Activity {
         values.put("fast_forward", serializedSetting("fast_forward", "2"));
         values.put("save_states", serializedSetting("save_states", "false"));
         values.put("fast_forward_shortcut", serializedSetting("fast_forward_shortcut", "off"));
+        values.put("shortcut_menu", serializedSetting("shortcut_menu", "L3+R2"));
+        values.put("shortcut_quit", serializedSetting("shortcut_quit", "FN+Start"));
+        values.put("shortcut_swap", serializedSetting("shortcut_swap", "FN+L1"));
+        values.put("shortcut_one_screen", serializedSetting("shortcut_one_screen", "FN+R1"));
+        values.put("shortcut_dpad", serializedSetting("shortcut_dpad", "FN+Select"));
+        values.put("shortcut_right_stick", serializedSetting("shortcut_right_stick", "R3"));
         values.put("local_wireless", serializedSetting("local_wireless", "false"));
         values.put("power", serializedSetting("power", "\"Performance\""));
         values.put("interpolate_to", serializedSetting("interpolate_to", "0"));
@@ -7831,8 +7944,10 @@ public final class Launcher extends Activity {
         values.put("smooth_start_log", serializedSetting("smooth_start_log", "true"));
         values.put("smooth_warm", serializedSetting("smooth_warm", "true"));
         values.put("smooth_skip", serializedSetting("smooth_skip", "true"));
-        values.put("renderer", serializedSetting("renderer", "gles"));
-        values.put("gpu_driver", serializedSetting("gpu_driver", "system"));
+        boolean vulkanDefault = adrenoVulkanDefault();
+        values.put("renderer", serializedSetting("renderer", vulkanDefault ? "vulkan" : "gles"));
+        values.put("gpu_driver", serializedSetting("gpu_driver", vulkanDefault ? "turnip" : "system"));
+        values.put("filter_choices", filterChoices());
         values.put("gpu_drivers", gpuDriverChoices());
         File config = new File(getFilesDir(), "config");
         if (new File(config, "vulkan.starting").exists() || new File(config, "vulkan.crashed").exists()) {
@@ -7956,6 +8071,9 @@ public final class Launcher extends Activity {
                 || "small_size".equals(id) || "small_solid".equals(id)
                 || "fast_forward".equals(id) || "save_states".equals(id)
                 || "fast_forward_shortcut".equals(id) || "local_wireless".equals(id)
+                || "shortcut_menu".equals(id) || "shortcut_quit".equals(id)
+                || "shortcut_swap".equals(id) || "shortcut_one_screen".equals(id)
+                || "shortcut_dpad".equals(id) || "shortcut_right_stick".equals(id)
                 || "renderer".equals(id) || "gpu_driver".equals(id)
                 || "room".equals(id) || "room_address".equals(id) || "room_password".equals(id)
                 || "wireless_peers".equals(id) || "name".equals(id)
@@ -8267,13 +8385,23 @@ public final class Launcher extends Activity {
                 which -> applyDeviceSetting("widescreen",
                         new String[] {"Auto", "On", "Off"}[which])),
                 "widescreen 16:9 thor auto 5:3");
+        java.util.List<PageModels.Choice> filters = PageModels.filterChoices(filterChoices());
+        String[] filterLabels = new String[filters.size()];
+        String[] filterValues = new String[filters.size()];
+        String currentFilter = setting("filter", "\"\"").replace("\"", "");
+        if (currentFilter.isEmpty()) currentFilter = "off";
+        int filterAt = 0;
+        for (int i = 0; i < filters.size(); i++) {
+            filterLabels[i] = filters.get(i).label;
+            filterValues[i] = filters.get(i).value;
+            if (filterValues[i].equals(currentFilter)) filterAt = i;
+        }
         addSearchable(displayGroup, choice("Filter", Copy.get("filter"),
-                new String[] {"Off", "LCD grid", "Scanlines"},
-                indexOf(new String[] {"", "LCD grid", "Scanlines"},
-                        setting("filter", "\"\"").replace("\"", "")), true,
-                which -> applyDeviceSetting("filter",
-                        which == 0 ? "off" : new String[] {"Off", "LCD grid", "Scanlines"}[which])),
-                "filter lcd grid scanlines");
+                filterLabels, filterAt, true,
+                which -> applyDeviceSetting("filter", filterValues[which])),
+                "filter lcd grid scanlines import");
+        addSearchable(displayGroup, button("Import filters", v -> startFilterImport()),
+                "import filters shader");
         addSearchable(displayGroup, choice("Smooth scaling", "Blends the pixels as the screens are scaled to fit. Off is sharper, with uneven pixels.",
                 new String[] {"On", "Off"}, "false".equals(setting("smooth", "true")) ? 1 : 0, true,
                 which -> putSetting("smooth", which == 0 ? "true" : "false")),

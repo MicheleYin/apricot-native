@@ -109,8 +109,47 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  build-turnip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Cache Turnip
+        id: turnip-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/apricot-turnip/out
+          key: apricot-turnip-${{ runner.os }}-${{ hashFiles('kit/build-turnip.sh') }}-cache-v1
+
+      - name: Install Turnip build tools
+        if: steps.turnip-cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y bison cmake flex glslang-tools ninja-build python3-mako python3-yaml zip
+
+      - name: Build Turnip
+        if: steps.turnip-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/apricot-turnip"
+          ANDROID_NDK="$ANDROID_NDK_LATEST_HOME" JOBS=2 bash kit/build-turnip.sh "$RUNNER_TEMP/apricot-turnip"
+
+      - name: Check Turnip
+        run: |
+          test -f "$RUNNER_TEMP/apricot-turnip/out/apricot-native-turnip-26.3.2.zip"
+          unzip -l "$RUNNER_TEMP/apricot-turnip/out/apricot-native-turnip-26.3.2.zip" | grep -F meta.json
+          unzip -l "$RUNNER_TEMP/apricot-turnip/out/apricot-native-turnip-26.3.2.zip" | grep -F libvulkan_freedreno.so
+
+      - name: Share Turnip with the APK job
+        uses: actions/upload-artifact@v4
+        with:
+          name: apricot-turnip
+          path: ${{ runner.temp }}/apricot-turnip/out/apricot-native-turnip-26.3.2.zip
+          if-no-files-found: error
+          retention-days: 1
+
   release-apk:
-    needs: [build-llvm, build-adrenotools]
+    needs: [build-llvm, build-adrenotools, build-turnip]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -145,10 +184,17 @@ jobs:
           name: apricot-adrenotools
           path: ${{ runner.temp }}/apricot-adrenotools
 
+      - name: Download Turnip
+        uses: actions/download-artifact@v4
+        with:
+          name: apricot-turnip
+          path: ${{ runner.temp }}/apricot-turnip
+
       - name: Set build paths
         run: |
           echo "LLVM_ZIP=$RUNNER_TEMP/pocket-native-llvm/llvm-${{ needs.build-llvm.outputs.version }}-android.zip" >> "$GITHUB_ENV"
           echo "ADRENOTOOLS=$RUNNER_TEMP/apricot-adrenotools" >> "$GITHUB_ENV"
+          echo "TURNIP_PACK=$RUNNER_TEMP/apricot-turnip/apricot-native-turnip-26.3.2.zip" >> "$GITHUB_ENV"
           echo "KEYSTORE=$RUNNER_TEMP/apricot-release.keystore" >> "$GITHUB_ENV"
           echo "KEYSTORE_PASS=${{ secrets.ANDROID_KEYSTORE_PASS }}" >> "$GITHUB_ENV"
 
@@ -207,6 +253,8 @@ jobs:
             bash scripts/android/build.sh --out "$RUNNER_TEMP/apricot-native-apk"
           fi
           test -f "$RUNNER_TEMP/apricot-native-apk/apricot-native.apk"
+          unzip -l "$RUNNER_TEMP/apricot-native-apk/apricot-native.apk" | grep -F "assets/drivers/turnip/meta.json"
+          unzip -l "$RUNNER_TEMP/apricot-native-apk/apricot-native.apk" | grep -F "assets/drivers/turnip/libvulkan_freedreno.so"
           cp "$RUNNER_TEMP/apricot-native-apk/apricot-native.apk" "$RUNNER_TEMP/apricot-native.apk"
           cp "$RUNNER_TEMP/apricot-native.apk" \
             "$RUNNER_TEMP/apricot-native-${{ steps.cargo.outputs.version }}.apk"

@@ -26,8 +26,8 @@ final class SettingsDefaults {
             case "small_solid": return "75%";
             case "resolution": return "1x on standard devices; 2x on strong devices";
             case "smooth": return "On";
-            case "renderer": return "OpenGL ES";
-            case "gpu_driver": return "System";
+            case "renderer": return "Vulkan on Adreno 6xx–8xx phones; OpenGL ES otherwise";
+            case "gpu_driver": return "Turnip on Adreno 6xx–8xx phones; System otherwise";
             case "bottom-screen": return "On when a second screen is available";
             case "screens": return "Bottom screen";
             case "paused-menu-screen": return "Main screen";
@@ -35,6 +35,12 @@ final class SettingsDefaults {
             case "fast_forward": return "2×";
             case "save_states": return "Off";
             case "fast_forward_shortcut": return "Off";
+            case "shortcut_menu": return "L3+R2";
+            case "shortcut_quit": return "FN+Start";
+            case "shortcut_swap": return "FN+L1";
+            case "shortcut_one_screen": return "FN+R1";
+            case "shortcut_dpad": return "FN+Select";
+            case "shortcut_right_stick": return "R3";
             case "power": return "Performance";
             case "interpolate_to": return "Off";
             case "show_performance": return "Off";

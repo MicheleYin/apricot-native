@@ -648,7 +648,9 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
             ])
             .collect(),
     ));
-    let renderer = game.renderer.or(global.renderer).unwrap_or(settings::Renderer::Gles);
+    let crashed = settings::crashed() != settings::Crashed::No;
+    let gpu = settings::remembered_gpu();
+    let renderer = game.renderer.unwrap_or_else(|| global.renderer(&gpu, crashed));
     rows.push(row(
         "Picture",
         "renderer",
@@ -664,8 +666,7 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
     let driver = game
         .gpu_driver
         .clone()
-        .or_else(|| global.gpu_driver.clone())
-        .unwrap_or_else(|| "system".into());
+        .unwrap_or_else(|| global.gpu_driver(&gpu, crashed).to_owned());
     let mut drivers = driver_choices(internal, true);
     if !drivers.iter().any(|choice| choice.value == driver) {
         drivers.push(choice(driver.clone(), driver.clone()));
@@ -1709,6 +1710,20 @@ fn set_global(internal: &Path, id: &str, value: &str) -> Result<(), String> {
             }
             settings.fast_forward_shortcut = name.to_owned();
         }
+        "shortcut_menu" | "shortcut_quit" | "shortcut_swap" | "shortcut_one_screen" | "shortcut_dpad" | "shortcut_right_stick" => {
+            if crate::play::shortcut_keys(value).is_none() {
+                return Err("unknown shortcut".into());
+            }
+            let slot = match id {
+                "shortcut_menu" => &mut settings.shortcut_menu,
+                "shortcut_quit" => &mut settings.shortcut_quit,
+                "shortcut_swap" => &mut settings.shortcut_swap,
+                "shortcut_one_screen" => &mut settings.shortcut_one_screen,
+                "shortcut_dpad" => &mut settings.shortcut_dpad,
+                _ => &mut settings.shortcut_right_stick,
+            };
+            *slot = value.to_owned();
+        }
         "name" => {
             let name = value.trim();
             if name.is_empty() || name.chars().count() > 10 {
@@ -1993,14 +2008,14 @@ pub fn global_settings_snapshot(internal: &Path) -> Result<String, String> {
     rows.insert("save_states".into(), json!(settings.save_states.to_string()));
     rows.insert(
         "renderer".into(),
-        json!(match settings.renderer {
-            Some(settings::Renderer::Vulkan) => "vulkan",
-            _ => "gles",
+        json!(match settings.renderer(&settings::remembered_gpu(), settings::crashed() != settings::Crashed::No) {
+            settings::Renderer::Vulkan => "vulkan",
+            settings::Renderer::Gles => "gles",
         }),
     );
     rows.insert(
         "gpu_driver".into(),
-        json!(settings.gpu_driver.as_deref().unwrap_or("system")),
+        json!(settings.gpu_driver(&settings::remembered_gpu(), settings::crashed() != settings::Crashed::No)),
     );
     rows.insert("local_wireless".into(), json!(settings.local_wireless.to_string()));
     rows.insert(

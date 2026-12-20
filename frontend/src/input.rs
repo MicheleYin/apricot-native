@@ -27,6 +27,8 @@ pub const UP: u16 = 544;
 pub const DOWN: u16 = 545;
 pub const LEFT: u16 = 546;
 pub const RIGHT: u16 = 547;
+/// a blow into the microphone, from a mapped button or the touch Blow control.
+pub const BLOW: u16 = 0x1008;
 const BUTTONS: [(u16, PadState); 14] = [
     (A, PadState::A),
     (B, PadState::B),
@@ -45,7 +47,7 @@ const BUTTONS: [(u16, PadState); 14] = [
 ];
 /// the 3DS buttons a game's mapping can move, by name, each with the key
 /// that presses it otherwise, including New 3DS ZL and ZR.
-pub const MAPPED: [(&str, PadState, u16); 10] = [
+pub const MAPPED: [(&str, PadState, u16); 11] = [
     ("A", PadState::A, A),
     ("B", PadState::B, B),
     ("X", PadState::X, X),
@@ -56,6 +58,7 @@ pub const MAPPED: [(&str, PadState, u16); 10] = [
     ("ZR", PadState::ZR, R2),
     ("Start", PadState::START, START),
     ("Select", PadState::SELECT, SELECT),
+    ("Blow", PadState::empty(), BLOW),
 ];
 
 /// the handheld key a mapping names, none for one turned off.
@@ -189,6 +192,14 @@ pub fn osh_pb_pad(name: &str) -> bool {
 /// whether Start with the function button, or the OSH PB's Select, exits.
 pub fn exit_combo(keys: &HashSet<u16>, start_pressed: bool, osh: bool) -> bool {
     start_pressed && (keys.contains(&FN) || keys.contains(&L3) || osh && keys.contains(&SELECT))
+}
+
+/// a blow into the microphone: the touch Blow control, or the mapped button.
+pub fn blowing(keys: &HashSet<u16>, mapping: &std::collections::BTreeMap<String, crate::settings::Key>) -> bool {
+    if keys.contains(&BLOW) {
+        return true;
+    }
+    mapping.get("Blow").and_then(|&key| key_code(key)).is_some_and(|key| keys.contains(&key))
 }
 
 pub fn read_pad(path: String, name: String, pad: Arc<Mutex<Pad>>) {

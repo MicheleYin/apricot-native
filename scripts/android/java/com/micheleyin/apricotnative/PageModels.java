@@ -520,8 +520,11 @@ final class PageModels {
         String filter = values.settingValue("filter");
         if (filter.isEmpty()) filter = "off";
         display.add(shared("filter", "Filter", filter,
-                choices("Off", "off", "LCD grid", "LCD grid", "Scanlines", "Scanlines"),
-                "filter lcd grid scanlines", true));
+                filterChoices(values.settingValue("filter_choices")),
+                "filter lcd grid scanlines import", true));
+        display.add(new Action("import-filters", "Import filters",
+                "Copy shader filters into the app. They appear in this list.",
+                "import filters shader glsl slang", true));
         display.add(new Subsection("display-overlay", "Overlay",
                 "Where the small screen sits, and how large and solid it is.",
                 "overlay corner size opacity small screen"));
@@ -712,6 +715,30 @@ final class PageModels {
                         or(values.settingValue("fast_forward_shortcut"), "off"),
                         choices("Off", "off", "FN+R2", "FN+R2", "Select+R2", "Select+R2"),
                         "fast forward shortcut combo", true));
+        controls.add(shared("shortcut_menu", "Menu shortcut",
+                        or(values.settingValue("shortcut_menu"), "L3+R2"),
+                        choices("L3+R2", "L3+R2", "FN+R2", "FN+R2", "Select+R2", "Select+R2"),
+                        "menu shortcut combo", true));
+        controls.add(shared("shortcut_quit", "Quit shortcut",
+                        or(values.settingValue("shortcut_quit"), "FN+Start"),
+                        choices("FN+Start", "FN+Start", "L3+Start", "L3+Start", "Select+Start", "Select+Start"),
+                        "quit shortcut combo", true));
+        controls.add(shared("shortcut_swap", "Swap screens shortcut",
+                        or(values.settingValue("shortcut_swap"), "FN+L1"),
+                        choices("FN+L1", "FN+L1", "L3+L1", "L3+L1", "FN+L2", "FN+L2"),
+                        "swap screens shortcut combo", true));
+        controls.add(shared("shortcut_one_screen", "One big screen shortcut",
+                        or(values.settingValue("shortcut_one_screen"), "FN+R1"),
+                        choices("FN+R1", "FN+R1", "L3+R1", "L3+R1"),
+                        "one big screen shortcut combo", true));
+        controls.add(shared("shortcut_dpad", "D-pad mode shortcut",
+                        or(values.settingValue("shortcut_dpad"), "FN+Select"),
+                        choices("FN+Select", "FN+Select", "L3+Select", "L3+Select"),
+                        "dpad shortcut combo", true));
+        controls.add(shared("shortcut_right_stick", "Right stick shortcut",
+                        or(values.settingValue("shortcut_right_stick"), "R3"),
+                        choices("R3", "R3", "FN+R3", "FN+R3"),
+                        "right stick shortcut combo", true));
         sections.add(new Section("controls", "Controls", "controller",
                 Copy.get("controls.section_summary"), controls));
         sections.add(section("amiibo", "NFC & Amiibo", "game",
@@ -957,6 +984,23 @@ final class PageModels {
     }
 
     /** Driver rows packed as name, tab, label, one driver a line. */
+    static List<Choice> filterChoices(String packed) {
+        List<Choice> choices = new ArrayList<>();
+        if (packed == null || packed.isEmpty()) {
+            choices.add(new Choice("Off", "off"));
+            choices.add(new Choice("LCD grid", "LCD grid"));
+            choices.add(new Choice("Scanlines", "Scanlines"));
+            return Collections.unmodifiableList(choices);
+        }
+        for (String line : packed.split("\n")) {
+            int tab = line.indexOf('\t');
+            if (tab <= 0) continue;
+            choices.add(new Choice(line.substring(0, tab), line.substring(tab + 1)));
+        }
+        if (choices.isEmpty()) choices.add(new Choice("Off", "off"));
+        return Collections.unmodifiableList(choices);
+    }
+
     static List<Choice> driverChoices(String packed) {
         List<Choice> choices = new ArrayList<>();
         choices.add(new Choice("System", "system"));
