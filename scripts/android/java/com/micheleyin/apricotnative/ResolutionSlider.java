@@ -68,8 +68,8 @@ final class ResolutionSlider {
         ends.addView(high, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         box.addView(ends, PocketUi.gapTop(context, PocketUi.SPACE_1));
 
-        PocketUi.DialogBuilder builder = PocketUi.dialog(context)
-                .setTitle(title)
+        PocketUi.DialogBuilder builder = PocketUi.dialog(context);
+        builder.setTitle(title)
                 .setMessage(Copy.get("resolution"))
                 .setView(box)
                 .setPositiveButton("Set", (dialog, which) -> {
