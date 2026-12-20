@@ -2,7 +2,9 @@
 
 The app's Android and handheld renderer uses OpenGL ES 3.1 through
 `zakuro-gpu` by default. Settings › Screen & display can switch the graphics
-API to Vulkan and pick a GPU driver. The choice applies from the next start.
+API to Vulkan and pick a GPU driver. A game's Graphics settings can leave
+that choice on Default or pick its own API and driver. The choice applies
+from the next start.
 OpenGL ES stays the default on every device, including Adreno and the AYN
 Thor. Vulkan is opt-in until a Thor playtest says otherwise.
 

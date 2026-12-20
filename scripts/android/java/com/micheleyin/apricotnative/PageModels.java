@@ -136,12 +136,47 @@ final class PageModels {
     static final List<String> ADVANCED_SETTING_KEYS = Collections.unmodifiableList(Arrays.asList(
             "skip_bottom", "skip_right_eye", "frame_skip", "shown_only", "fast", "quick_checks",
             "half_precision", "plain_math", "tile_copies", "gpu_clears", "gpu_arrays",
-            "trust_meshes", "trust_textures", "small_cache", "cull", "gpu_drawing",
-            "gpu_vertices", "gpu_transfers", "gpu_texture_copies", "in_place", "past_drawing",
-            "etc1", "etc1a4", "generic_shaders", "generic_lighting", "draw_ranges", "gpu_thread",
-            "realtime_gpu", "recompiled", "exact_events", "prewarm", "read_ahead",
-            "background_shaders", "stand_ins", "separable_shaders", "new3ds", "third_core",
-            "second_core", "unlock_frame_rate"));
+            "trust_meshes", "trust_textures", "small_cache", "cull", "unlock_frame_rate",
+            "gpu_drawing", "gpu_vertices", "gpu_transfers", "gpu_texture_copies", "in_place",
+            "past_drawing", "etc1", "etc1a4", "generic_shaders", "generic_lighting",
+            "draw_ranges", "gpu_thread", "background_shaders", "stand_ins", "separable_shaders",
+            "new3ds", "recompiled", "realtime_gpu", "third_core", "second_core",
+            "exact_events", "prewarm", "read_ahead"));
+
+    /** Pocket Native Advanced pages, used as headings on the Android lists. */
+    static String advancedGroup(String key) {
+        if (key == null) return "Speed hacks";
+        switch (key) {
+            case "gpu_drawing":
+            case "gpu_vertices":
+            case "gpu_transfers":
+            case "gpu_texture_copies":
+            case "in_place":
+            case "past_drawing":
+            case "etc1":
+            case "etc1a4":
+            case "generic_shaders":
+            case "generic_lighting":
+            case "draw_ranges":
+            case "gpu_thread":
+            case "background_shaders":
+            case "stand_ins":
+            case "separable_shaders":
+            case "new3ds":
+                return "Graphics";
+            case "recompiled":
+            case "realtime_gpu":
+            case "third_core":
+            case "second_core":
+                return "CPU";
+            case "exact_events":
+            case "prewarm":
+            case "read_ahead":
+                return "Loading";
+            default:
+                return "Speed hacks";
+        }
+    }
 
     abstract static class Item {
         final String id;
@@ -463,6 +498,9 @@ final class PageModels {
                 "Manage your library, folders, and storage.", library));
 
         List<Item> display = new ArrayList<>();
+        display.add(new Subsection("display-screen", "Screen",
+                "Orientation, aspect, layout, widescreen, and the picture filter.",
+                "screen orientation aspect layout widescreen filter"));
         display.add(shared("orientation", "Orientation", values.orientation,
                 choices("Auto", "auto", "Landscape", "landscape", "Portrait", "portrait"),
                 "device turns auto landscape portrait", true));
@@ -484,6 +522,9 @@ final class PageModels {
         display.add(shared("filter", "Filter", filter,
                 choices("Off", "off", "LCD grid", "LCD grid", "Scanlines", "Scanlines"),
                 "filter lcd grid scanlines", true));
+        display.add(new Subsection("display-overlay", "Overlay",
+                "Where the small screen sits, and how large and solid it is.",
+                "overlay corner size opacity small screen"));
         display.add(shared("small_corner", "Overlay corner",
                 or(values.settingValue("small_corner"), "BottomRight"),
                 choices("Top right", "TopRight", "Top left", "TopLeft",
@@ -497,12 +538,18 @@ final class PageModels {
                 or(values.settingValue("small_solid"), "75"),
                 choices("25%", "25", "50%", "50", "75%", "75", "100%", "100"),
                 "overlay opacity solid small screen", true));
+        display.add(new Subsection("display-scaling", "Scaling",
+                "Render resolution and smooth filtering.",
+                "resolution smooth scaling"));
         display.add(shared("resolution", "Resolution", values.resolution,
                 resolutionChoices(),
                 "sharp 3d gpu native scale", true));
         display.add(shared("smooth", "Smooth scaling", values.smooth,
                 choices("On", "true", "Off", "false"),
                 "blends pixels sharp scaling", true));
+        display.add(new Subsection("display-api", "Graphics API",
+                "OpenGL ES or Vulkan, and the driver Vulkan draws with.",
+                "graphics api renderer vulkan gpu driver"));
         String renderer = or(values.settingValue("renderer"), "gles");
         String rendererHelp = Copy.get("renderer");
         String crash = values.settingValue("renderer_note");
@@ -521,6 +568,9 @@ final class PageModels {
                 Copy.get("remove-gpu-driver"),
                 "remove delete gpu driver vulkan",
                 driverChoices.size() > 1));
+        display.add(new Subsection("display-second", "Second screen",
+                "The companion screen, secondary display, and paused menu.",
+                "bottom screen secondary display paused menu"));
         String bottomHelp = !values.secondDisplayAvailable
                 ? Copy.get("bottom-screen.unavailable")
                 : (values.bottomScreen
@@ -1029,7 +1079,14 @@ final class PageModels {
     private static Section advancedSection(DeviceValues values) {
         boolean override = "true".equalsIgnoreCase(values.settingValue("advanced_override"));
         List<Item> items = new ArrayList<>();
+        String group = "";
         for (String key : ADVANCED_SETTING_KEYS) {
+            String next = advancedGroup(key);
+            if (!next.equals(group)) {
+                group = next;
+                items.add(new Subsection("advanced-" + group.toLowerCase(Locale.ROOT).replace(' ', '-'),
+                        group, group + " options for every game.", "advanced " + group));
+            }
             String id = "advanced:" + key;
             String label = ADVANCED_LABELS.get(key);
             if (label == null) continue;
@@ -1048,6 +1105,9 @@ final class PageModels {
             items.add(setting(id, label, Copy.advanced(key),
                     value, choices, "advanced " + key.replace('_', ' ') + " speed hack new 3ds", true));
         }
+        items.add(new Subsection("advanced-defaults", "Defaults",
+                "Clear Advanced overrides so every game follows these choices.",
+                "reset advanced defaults"));
         items.add(new Action("advanced-reset", "Reset advanced defaults",
                 override ? Copy.get("advanced.reset.on") : Copy.get("advanced.reset.off"),
                 "reset advanced defaults global speed hacks",

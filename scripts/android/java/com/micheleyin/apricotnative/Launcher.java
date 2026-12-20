@@ -2415,6 +2415,17 @@ public final class Launcher extends Activity {
                     titleByGenerated.put(sectionId, sectionTitle);
                     grouped.put(sectionTitle, new ArrayList<>());
                 }
+                String group = row.optString("group", "").trim();
+                if (!group.isEmpty()) {
+                    List<PageModels.Item> sectionItems = grouped.get(sectionTitle);
+                    PageModels.Item last = sectionItems.isEmpty()
+                            ? null : sectionItems.get(sectionItems.size() - 1);
+                    String headingId = sectionId + "-" + group.toLowerCase(Locale.ROOT).replace(' ', '-');
+                    if (!(last instanceof PageModels.Subsection) || !headingId.equals(last.id)) {
+                        sectionItems.add(new PageModels.Subsection(
+                                headingId, group, group + ".", group));
+                    }
+                }
                 String label = row.getString("label");
                 String value = row.getString("value");
                 boolean followsDefault = row.getBoolean("followsDefault");
@@ -3987,7 +3998,9 @@ public final class Launcher extends Activity {
             JSONObject row = rows.getJSONObject(i);
             String id = row.getString("id");
             boolean categorySetting = GamePage.AREA_GRAPHICS.equals(areaId)
-                    ? ("layout".equals(id) || "frame_cap".equals(id))
+                    ? (("Picture".equals(row.optString("section", ""))
+                            || "Speed".equals(row.optString("section", "")))
+                            && !id.startsWith("global:"))
                     : GamePage.AREA_PROFILE_OPTIONS.equals(areaId)
                             ? ("language".equals(id) || "region".equals(id)
                                     || id.startsWith("option:"))

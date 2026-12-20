@@ -96,8 +96,16 @@ public final class PageModelsTest {
                         && item(sections, "library", "storage-list") instanceof PageModels.Subsection,
                 "Library and storage are subsections in one settings group");
         check(itemIds(sections, "advanced").containsAll(Arrays.asList(
-                "advanced:frame_skip", "advanced:skip_bottom", "advanced:fast", "advanced-reset")),
-                "Advanced exposes global speed-hack defaults and a reset action");
+                "advanced-speed-hacks", "advanced:frame_skip", "advanced:skip_bottom",
+                "advanced:fast", "advanced-graphics", "advanced:gpu_drawing",
+                "advanced-cpu", "advanced:recompiled", "advanced-loading",
+                "advanced:read_ahead", "advanced-defaults", "advanced-reset")),
+                "Advanced groups speed hacks, graphics, CPU, and loading");
+        check(itemIds(sections, "display").containsAll(Arrays.asList(
+                "display-screen", "orientation", "display-overlay", "small_corner",
+                "display-scaling", "resolution", "display-api", "renderer",
+                "display-second", "screens")),
+                "Screen and display splits into Screen, Overlay, Scaling, Graphics API, and Second screen");
         setting(sections, "advanced", "advanced:frame_skip", "2", "0", "1", "2", "3");
         setting(sections, "advanced", "advanced:skip_bottom", "true", "false", "true");
         setting(sections, "advanced", "advanced:fast", "false", "false", "true");
