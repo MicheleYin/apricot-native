@@ -393,10 +393,13 @@ public final class PageModelsTest {
             resolutionValues.add(choice.value);
         }
         check(resolutionValues.contains("1.0") && resolutionValues.contains("4.0")
+                        && resolutionValues.contains("1.25")
+                        && (PageModels.resolutionMax() <= 4.0f
+                                || resolutionValues.contains("4.25"))
                         && resolutionValues.get(resolutionValues.size() - 1)
                                 .equals(PageModels.resolutionMax() == 10.0f ? "10.0"
                                         : PageModels.resolutionMax() == 6.0f ? "6.0" : "4.0"),
-                "resolution choices reach the device memory cap");
+                "resolution choices rise by 0.25 up to the device memory cap");
         setting(sections, "display", "resolution", "2.5",
                 resolutionValues.toArray(new String[0]));
         setting(sections, "display", "smooth", "false", "true", "false");
