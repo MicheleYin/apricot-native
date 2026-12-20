@@ -847,6 +847,16 @@ final class PocketUi {
     }
 
     /**
+     * Keep the soft keyboard as the usual half-screen IME, the same as
+     * Settings search.
+     */
+    static void halfScreenKeyboard(EditText field) {
+        field.setImeOptions(field.getImeOptions()
+                | EditorInfo.IME_FLAG_NO_EXTRACT_UI
+                | EditorInfo.IME_FLAG_NO_FULLSCREEN);
+    }
+
+    /**
      * Search field for sheet dialogs: search action, no landscape extract UI
      * (keyboard stays beside content instead of going full-screen).
      */
@@ -859,8 +869,8 @@ final class PocketUi {
         field.setContentDescription(hint);
         field.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        field.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI
-                | EditorInfo.IME_FLAG_NO_FULLSCREEN);
+        field.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        halfScreenKeyboard(field);
         padField(field);
         field.setBackground(round(context, tonalSurfaceColor(context),
                 RADIUS_CONTROL, outlineColor(context), 1));

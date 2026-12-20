@@ -498,8 +498,8 @@ final class LibraryPage {
         dockSearchField.setHintTextColor(PocketUi.mutedColor(context));
         dockSearchField.setTextSize(16);
         dockSearchField.setBackgroundColor(Color.TRANSPARENT);
-        dockSearchField.setImeOptions(EditorInfo.IME_ACTION_SEARCH
-                | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        dockSearchField.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        PocketUi.halfScreenKeyboard(dockSearchField);
         dockSearchField.setPadding(PocketUi.dp(context, 10), 0,
                 PocketUi.dp(context, 8), 0);
         dockSearchBar.addView(dockSearchField, new LinearLayout.LayoutParams(

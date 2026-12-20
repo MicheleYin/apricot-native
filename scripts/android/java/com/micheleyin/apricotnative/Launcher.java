@@ -2860,6 +2860,8 @@ public final class Launcher extends Activity {
         search.setSingleLine(true);
         search.setHint("Search by name or Amiibo ID");
         search.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        PocketUi.halfScreenKeyboard(search);
         page.addView(search, PocketUi.gapTop(this, PocketUi.SPACE_2));
 
         ArrayAdapter<Amiibo3dsDb.Amiibo> adapter =
@@ -4858,6 +4860,7 @@ public final class Launcher extends Activity {
         codes.setHint("Cheat name, then Gateway codes");
         codes.setMinLines(4);
         codes.setGravity(Gravity.TOP | Gravity.START);
+        PocketUi.halfScreenKeyboard(codes);
         PocketUi.dialog(this).setTitle("Add cheats")
                 .setView(paddedDialogField(codes))
                 .setPositiveButton("Add", (dialog, which) -> {
@@ -4988,6 +4991,7 @@ public final class Launcher extends Activity {
             field.setMinLines(3);
             field.setGravity(Gravity.TOP | Gravity.START);
         }
+        PocketUi.halfScreenKeyboard(field);
         field.setText(current);
         field.setSelection(field.length());
         PocketUi.dialog(this).setTitle(title).setView(paddedDialogField(field))
@@ -8061,6 +8065,7 @@ public final class Launcher extends Activity {
         coins.setHint("0 to 300");
         coins.setContentDescription("Play Coins");
         coins.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        PocketUi.halfScreenKeyboard(coins);
         coins.setTextColor(PocketUi.textColor(this));
         coins.setHintTextColor(PocketUi.mutedColor(this));
         coins.setText(Integer.toString(currentPlayCoins()));
@@ -8093,6 +8098,7 @@ public final class Launcher extends Activity {
         name.setContentDescription("Console name");
         name.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        PocketUi.halfScreenKeyboard(name);
         name.setTextColor(PocketUi.textColor(this));
         name.setHintTextColor(PocketUi.mutedColor(this));
         name.setText(serializedSetting("name", "\"\""));
@@ -8140,7 +8146,8 @@ public final class Launcher extends Activity {
         settingsSearch.setContentDescription("Search settings");
         settingsSearch.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        settingsSearch.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        settingsSearch.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        PocketUi.halfScreenKeyboard(settingsSearch);
         PocketUi.padField(settingsSearch);
         settingsSearch.setBackground(PocketUi.round(this, PocketUi.background(this),
                 PocketUi.RADIUS_CONTROL, PocketUi.outlineColor(this), 1));

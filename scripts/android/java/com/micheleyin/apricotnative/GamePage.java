@@ -420,7 +420,7 @@ final class GamePage {
         watchAction(resetFolders, model.id, "reset-folders", callbacks);
         page.addView(resetFolders, PocketUi.gapTop(context, PocketUi.SPACE_2));
         LinearLayout pack = PocketUi.listCard(context);
-        PocketUi.Setting move = PocketUi.setting(context, "move", "Move game to another volume",
+        PocketUi.Setting move = PocketUi.setting(context, "pack_out", "Move game to another volume",
                 view -> callbacks.onMoveGame(model.id)).chevron(context)
                 .value("Move the pack and keep its save data");
         watchAction(move.view, model.id, "move", callbacks);
