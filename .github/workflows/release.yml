@@ -70,8 +70,47 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  build-adrenotools:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Cache libadrenotools
+        id: adrenotools-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/apricot-adrenotools/out/libadrenotools
+          key: apricot-adrenotools-${{ runner.os }}-${{ hashFiles('kit/build-adrenotools.sh') }}-cache-v1
+
+      - name: Install libadrenotools build tools
+        if: steps.adrenotools-cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y cmake ninja-build
+
+      - name: Build libadrenotools
+        if: steps.adrenotools-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/apricot-adrenotools"
+          ANDROID_NDK="$ANDROID_NDK_LATEST_HOME" JOBS=2 bash kit/build-adrenotools.sh "$RUNNER_TEMP/apricot-adrenotools"
+
+      - name: Check libadrenotools
+        run: |
+          test -f "$RUNNER_TEMP/apricot-adrenotools/out/libadrenotools/lib/libadrenotools.a"
+          test -f "$RUNNER_TEMP/apricot-adrenotools/out/libadrenotools/hooks/arm64-v8a/libmain_hook.so"
+          test -f "$RUNNER_TEMP/apricot-adrenotools/out/libadrenotools/hooks/arm64-v8a/libhook_impl.so"
+
+      - name: Share libadrenotools with the APK job
+        uses: actions/upload-artifact@v4
+        with:
+          name: apricot-adrenotools
+          path: ${{ runner.temp }}/apricot-adrenotools/out/libadrenotools
+          if-no-files-found: error
+          retention-days: 1
+
   release-apk:
-    needs: build-llvm
+    needs: [build-llvm, build-adrenotools]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -100,9 +139,16 @@ jobs:
           name: pocket-native-llvm-${{ needs.build-llvm.outputs.version }}
           path: ${{ runner.temp }}/pocket-native-llvm
 
+      - name: Download libadrenotools
+        uses: actions/download-artifact@v4
+        with:
+          name: apricot-adrenotools
+          path: ${{ runner.temp }}/apricot-adrenotools
+
       - name: Set build paths
         run: |
           echo "LLVM_ZIP=$RUNNER_TEMP/pocket-native-llvm/llvm-${{ needs.build-llvm.outputs.version }}-android.zip" >> "$GITHUB_ENV"
+          echo "ADRENOTOOLS=$RUNNER_TEMP/apricot-adrenotools" >> "$GITHUB_ENV"
           echo "KEYSTORE=$RUNNER_TEMP/apricot-release.keystore" >> "$GITHUB_ENV"
           echo "KEYSTORE_PASS=${{ secrets.ANDROID_KEYSTORE_PASS }}" >> "$GITHUB_ENV"
 

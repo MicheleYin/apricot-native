@@ -43,8 +43,8 @@ cp "$engine" "$work/lib/arm64-v8a/libapricotnative.so"
 for extra in "$@"; do
     cp "$extra" "$work/lib/arm64-v8a/$(basename "$extra")"
 done
-# stored, not compressed, and page-aligned by zipalign -p, so that Android
-# loads it from the APK itself rather than unpacking a second copy
+# stored, not compressed, and page-aligned. The manifest extracts native
+# libraries so libadrenotools can load its hooks from nativeLibraryDir.
 (cd "$work" && zip -q -r -0 unaligned.apk lib)
 "$BUILD_TOOLS_BIN/zipalign" -p -f 4 "$work/unaligned.apk" "$work/aligned.apk"
 

@@ -800,17 +800,17 @@ fn set_up(
     }
 }
 
-/// a driver the next game chose, and the Turnip or hooks the app carries,
-/// unpacked into the app's own storage. OpenGL ES stays the default, so
-/// nothing unpacks until a game may draw with a driver of its own.
+/// a driver the next game chose, and the Turnip or hooks the app carries.
+/// libadrenotools loads its hooks from the native library directory.
+/// OpenGL ES stays the default, so nothing unpacks until a game may draw
+/// with a driver of its own.
 fn unpack_drivers(app: &AndroidApp, own: &Path) {
     let (Some(folder), drivers) = pocket_native::vulkan_driver() else {
         return;
     };
-    let hooks = own.join("adrenotools");
     let mut notes = Vec::new();
-    match unpack(app, "adrenotools", &["libhook_impl.so", "libmain_hook.so"], &hooks) {
-        Ok(()) => std::env::set_var("ZAKURO_ADRENOTOOLS_HOOKS", hooks),
+    match adrenotools_hooks(app, own) {
+        Ok(hooks) => std::env::set_var("ZAKURO_ADRENOTOOLS_HOOKS", hooks),
         Err(error) => notes.push(format!("libadrenotools' hooks did not unpack, {error}")),
     }
     if folder == drivers.join("turnip") {
@@ -829,6 +829,37 @@ fn unpack_drivers(app: &AndroidApp, own: &Path) {
             .unwrap_or_default();
         std::env::set_var("POCKET_NATIVE_NOTE", before + &notes.join("; "));
     }
+}
+
+/// the directory libadrenotools loads libhook_impl.so and libmain_hook.so
+/// from. Those files have to sit in nativeLibraryDir. A build that only
+/// packed them as assets still unpacks them into the app's storage.
+fn adrenotools_hooks(app: &AndroidApp, own: &Path) -> Result<PathBuf, String> {
+    if let Ok(dir) = native_library_dir(app) {
+        if dir.join("libhook_impl.so").is_file() && dir.join("libmain_hook.so").is_file() {
+            return Ok(dir);
+        }
+    }
+    let hooks = own.join("adrenotools");
+    unpack(app, "adrenotools", &["libhook_impl.so", "libmain_hook.so"], &hooks)?;
+    Ok(hooks)
+}
+
+/// ApplicationInfo.nativeLibraryDir, where Android extracts the app's
+/// libraries when the manifest asks it to.
+fn native_library_dir(app: &AndroidApp) -> Result<PathBuf, String> {
+    // SAFETY: the activity's VM and activity, which live as long as the app
+    let (vm, activity) = unsafe { (JavaVM::from_raw(app.vm_as_ptr().cast()).map_err(|e| e.to_string())?, JObject::from_raw(app.activity_as_ptr().cast())) };
+    let mut env = vm.attach_current_thread_permanently().map_err(|e| e.to_string())?;
+    let dir = (|| -> jni::errors::Result<String> {
+        let info = env.call_method(&activity, "getApplicationInfo", "()Landroid/content/pm/ApplicationInfo;", &[])?.l()?;
+        let dir = env.get_field(&info, "nativeLibraryDir", "Ljava/lang/String;")?.l()?;
+        Ok(env.get_string(&JString::from(dir))?.into())
+    })();
+    if env.exception_check().unwrap_or(false) {
+        let _ = env.exception_clear();
+    }
+    dir.map(PathBuf::from).map_err(|e| e.to_string())
 }
 
 /// the assets in the APK's folder into the folder, unless it has them

@@ -39,7 +39,8 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:hasCode="true"
-        android:extractNativeLibs="false"
+        <!-- Extracted so libadrenotools can load its hooks from nativeLibraryDir. -->
+        android:extractNativeLibs="true"
         android:isGame="true"
         android:appCategory="game"
         android:theme="@style/Theme.Pocket">
