@@ -34,12 +34,12 @@
     <!-- The native host and game builder use filesystem paths rather than SAF streams. -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
 
+    <!-- extractNativeLibs so libadrenotools can load its hooks from nativeLibraryDir. -->
     <application
         android:label="@LABEL@"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:hasCode="true"
-        <!-- Extracted so libadrenotools can load its hooks from nativeLibraryDir. -->
         android:extractNativeLibs="true"
         android:isGame="true"
         android:appCategory="game"
