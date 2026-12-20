@@ -713,8 +713,8 @@ public final class Game extends NativeActivity {
                         } catch (IOException ignored) {
                         }
                     }
-                    File child = play == null || id.isEmpty() ? null : new File(new File(play), id);
-                    if (child != null && new File(child, "game.3ds").isFile()) {
+                    File child = childFolder(play, id);
+                    if (child != null) {
                         startActivity(new Intent("com.micheleyin.apricotnative.PLAY").setClass(Game.this, Launcher.class)
                                 .putExtra("game", child.getAbsolutePath()));
                     }
@@ -727,6 +727,22 @@ public final class Game extends NativeActivity {
             done.await(1, TimeUnit.SECONDS);
         } catch (InterruptedException ignored) {
         }
+    }
+
+    /** the child folder named by next, only when that name is a child title id. */
+    private static File childFolder(String play, String id) {
+        if (play == null || id == null || !id.matches("00040001[0-9A-Fa-f]{8}")) return null;
+        File[] entries = new File(play).listFiles();
+        if (entries == null) return null;
+        for (File entry : entries) {
+            if (!id.equals(entry.getName()) || !entry.isDirectory()) continue;
+            File[] files = entry.listFiles();
+            if (files == null) return null;
+            for (File file : files) {
+                if ("game.3ds".equals(file.getName()) && file.isFile()) return entry;
+            }
+        }
+        return null;
     }
 
     private void clearPlayingMarker() {

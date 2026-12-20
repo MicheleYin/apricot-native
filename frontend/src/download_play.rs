@@ -377,7 +377,7 @@ mod tests {
     /// forgotten; one not nearby gets nothing.
     #[test]
     fn a_child_is_copied_to_one_nearby_and_goes_after() {
-        let dir = std::env::temp_dir().join(format!("dlp-copy-{}", std::process::id()));
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target").join(format!("dlp-copy-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let host_pack = dir.join("host").join("0004000000030800");
         let joiner_pack = dir.join("joiner").join("0004000000030800");
