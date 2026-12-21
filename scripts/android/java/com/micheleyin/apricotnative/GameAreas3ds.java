@@ -14,6 +14,8 @@ final class GameAreas3ds {
     static final String MODS = "mods";
     static final String CHEATS = "cheats";
     static final String TEXTURES = "textures";
+    /** One game-page area for mods, cheats, and a texture pack. */
+    static final String CONTENT = "content";
     static final String MULTIPLAYER = "multiplayer";
     static final String BUILD = "build";
     static final String FILES = "files";
@@ -50,12 +52,8 @@ final class GameAreas3ds {
                 "Amiibo support and per-game NFC access.", false));
         areas.add(new Area(SAVES, "Saves", "saves",
                 "Back up, import, restore, or clear this game's save.", false));
-        areas.add(new Area(MODS, "Mods", "build",
-                "RomFS, code, and Luma mods kept in this game's pack.", false));
-        areas.add(new Area(CHEATS, "Cheats", "game",
-                "Citra or Azahar Gateway cheats for this game.", false));
-        areas.add(new Area(TEXTURES, "Textures", "picture",
-                "A Citra or Azahar PNG texture pack for this game.", false));
+        areas.add(new Area(CONTENT, "Mods, cheats, textures", "build",
+                "Mods, cheats, and a texture pack for this game.", false));
         areas.add(new Area(MULTIPLAYER, "Multiplayer", "game",
                 "Local wireless and Azahar rooms. Off until you turn it on.", false));
         areas.add(new Area(BUILD, "Build", "build",
@@ -75,10 +73,19 @@ final class GameAreas3ds {
         return SHOWN;
     }
 
+    static boolean contentArea(String id) {
+        return CONTENT.equals(id) || MODS.equals(id) || CHEATS.equals(id) || TEXTURES.equals(id);
+    }
+
+    static String canonical(String id) {
+        return contentArea(id) ? CONTENT : id;
+    }
+
     static Area area(String id) {
         if (id == null) return null;
+        String key = canonical(id);
         for (Area area : SHOWN) {
-            if (area.id.equals(id)) return area;
+            if (area.id.equals(key)) return area;
         }
         return null;
     }
@@ -91,9 +98,10 @@ final class GameAreas3ds {
 
     static String step(String current, int delta) {
         if (current == null || delta == 0) return null;
+        String key = canonical(current);
         int index = -1;
         for (int i = 0; i < SHOWN.size(); i++) {
-            if (SHOWN.get(i).id.equals(current)) {
+            if (SHOWN.get(i).id.equals(key)) {
                 index = i;
                 break;
             }

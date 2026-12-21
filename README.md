@@ -114,7 +114,7 @@ Vulkan draw fix. Apricot keeps its own launcher, packs, and pause sheet.
 | Download Play | The library has **Download Play**. A built game keeps its child, and a nearby host can send one |
 | Mic blow and tilt pad | Touch controls can add **Blow** and a **Tilt** pad. Tilting the device still works |
 | Shortcuts | **Settings › Controls** remaps the menu, quit, swap, one big screen, D-pad, right stick, and fast forward combos. A tap of FN still opens the menu |
-| Mods, cheats, texture packs | Game page **Mods**, **Cheats**, and **Textures**. Texture packs load PNG pictures |
+| Mods, cheats, texture packs | Game page **Mods, cheats, textures**. Texture packs load PNG pictures |
 | Graphics API | An Adreno 6xx–8xx phone starts Vulkan with the bundled Turnip. Other devices use OpenGL ES. Settings can switch the graphics API and import a GPU driver; a game can keep that default or pick its own. The Android builds carry libadrenotools so that driver can load. A Vulkan crash falls back to OpenGL ES |
 | Bluetooth audio | After a headset disconnects, the Android audio stream reopens when the route comes back |
 | Dual-screen picture | A display transfer copies from the drawing that covers the copied rows, so the bottom screen shows that picture |
