@@ -18,9 +18,31 @@ const TEMPORARY: &str = ".temporary";
 /// the most a copy may be, MK7's is 117 MB.
 const MAX: u64 = 1 << 30;
 
-/// what this build is: a copy runs only on the same.
+/// Pocket Native 0.7.1 uses this same Download Play protocol and child ABI.
+const POCKET_NATIVE: &str = "0.7.1";
+
+/// what this build is: a copy runs only on the same, or on Pocket Native 0.7.1
+/// for this processor.
 fn kind() -> String {
     format!("{} {}", env!("CARGO_PKG_VERSION"), std::env::consts::ARCH)
+}
+
+fn pocket_native_kind() -> String {
+    format!("{POCKET_NATIVE} {}", std::env::consts::ARCH)
+}
+
+fn compatible(theirs: &str) -> bool {
+    theirs == kind() || theirs == pocket_native_kind()
+}
+
+/// identities a host may accept. This app's version first, then Pocket Native.
+fn identities() -> Vec<String> {
+    let mut ids = vec![kind()];
+    let pocket = pocket_native_kind();
+    if !ids.contains(&pocket) {
+        ids.push(pocket);
+    }
+    ids
 }
 
 /// a child's files: its pack folder, the ROM in that folder, and its code.
@@ -122,7 +144,7 @@ fn answer(stream: TcpStream, nearby: bool, id: u64, child: &Child) -> std::io::R
     let total: u64 = files.iter().map(|(_, path)| path.metadata().map_or(0, |meta| meta.len())).sum();
     if !nearby {
         return writeln!(out, "NO refused");
-    } else if theirs != kind() {
+    } else if !compatible(&theirs) {
         return writeln!(out, "NO version");
     } else if !files.iter().any(|(name, _)| name == "title.so") || !files.iter().any(|(name, _)| name == "game.3ds") {
         return writeln!(out, "NO missing");
@@ -155,15 +177,23 @@ fn why(answer: &str) -> &'static str {
 }
 
 fn ask(host: SocketAddr, id: u64, what: &str) -> Result<(BufReader<TcpStream>, Vec<u64>), &'static str> {
-    let mut stream = TcpStream::connect_timeout(&host, Duration::from_secs(3)).map_err(|_| "Can't reach the host")?;
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
-    writeln!(stream, "PNDLP 1 {what} {id:016X} {}", kind()).map_err(|_| "Can't reach the host")?;
-    let mut reader = BufReader::new(stream);
-    let mut line = String::new();
-    (&mut reader).take(256).read_line(&mut line).map_err(|_| "Download failed")?;
-    let line = line.trim();
-    let numbers = line.strip_prefix("OK ").ok_or_else(|| why(line))?.split(' ').map(str::parse).collect::<Result<Vec<u64>, _>>().map_err(|_| "Download failed")?;
-    Ok((reader, numbers))
+    let mut refused = "The host has another version";
+    for identity in identities() {
+        let mut stream = TcpStream::connect_timeout(&host, Duration::from_secs(3)).map_err(|_| "Can't reach the host")?;
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
+        writeln!(stream, "PNDLP 1 {what} {id:016X} {identity}").map_err(|_| "Can't reach the host")?;
+        let mut reader = BufReader::new(stream);
+        let mut line = String::new();
+        (&mut reader).take(256).read_line(&mut line).map_err(|_| "Download failed")?;
+        let line = line.trim().to_owned();
+        if line == "NO version" {
+            refused = why(&line);
+            continue;
+        }
+        let numbers = line.strip_prefix("OK ").ok_or_else(|| why(&line))?.split(' ').map(str::parse).collect::<Result<Vec<u64>, _>>().map_err(|_| "Download failed")?;
+        return Ok((reader, numbers));
+    }
+    Err(refused)
 }
 
 /// how big the host's copy of the child is.
@@ -448,5 +478,61 @@ mod tests {
     fn a_copy_holds_only_its_own_names() {
         assert!(fits("title.so") && fits("vertex/vertex.txt") && fits("sysdata/shared_font.bin"));
         assert!(!fits("../title.so") && !fits("vertex/../x") && !fits("data/save.bin") && !fits("vertex/.x") && !fits("/etc/passwd"));
+    }
+
+    #[test]
+    fn pocket_native_071_can_ask_for_a_child() {
+        assert!(compatible(&kind()));
+        assert!(compatible(&pocket_native_kind()));
+        assert!(!compatible(&format!("0.7.0 {}", std::env::consts::ARCH)));
+        assert!(!compatible("0.7.1 other"));
+
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target").join(format!("dlp-pocket-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let pack = dir.join("0004000000030800");
+        std::fs::create_dir_all(pack.join("data")).unwrap();
+        std::env::set_var("ZAKURO_DATA", pack.join("data"));
+        let id = 0x0004_0001_0003_0800;
+        let child = Child::of(&(), &pack.join("title.so"), id);
+        std::fs::create_dir_all(&child.dir).unwrap();
+        std::fs::write(&child.code, elf()).unwrap();
+        std::fs::write(&child.rom, b"game").unwrap();
+        let allowed = Arc::new(Mutex::new(vec![[127, 0, 0, 1].into()]));
+        let port = serve(0, id, child, allowed).unwrap();
+        let at: SocketAddr = ([127, 0, 0, 1], port).into();
+
+        let ask_as = |identity: &str| {
+            let mut stream = TcpStream::connect(at).unwrap();
+            writeln!(stream, "PNDLP 1 INFO {id:016X} {identity}").unwrap();
+            let mut line = String::new();
+            BufReader::new(stream).read_line(&mut line).unwrap();
+            line.trim().to_owned()
+        };
+        assert!(ask_as(&pocket_native_kind()).starts_with("OK "));
+        assert_eq!(ask_as(&format!("0.6.6 {}", std::env::consts::ARCH)), "NO version");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn joining_asks_again_as_pocket_native() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let at = listener.local_addr().unwrap();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let heard = seen.clone();
+        std::thread::spawn(move || {
+            for _ in 0..2 {
+                let (stream, _) = listener.accept().unwrap();
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                let identity = line.split_whitespace().skip(4).collect::<Vec<_>>().join(" ");
+                heard.lock().unwrap().push(identity.clone());
+                let mut out = stream;
+                let answer = if identity == pocket_native_kind() { "OK 12" } else { "NO version" };
+                writeln!(out, "{answer}").unwrap();
+            }
+        });
+        assert_eq!(size(at, 0x0004_0001_0003_0800), Ok(12));
+        assert_eq!(*seen.lock().unwrap(), vec![kind(), pocket_native_kind()]);
     }
 }

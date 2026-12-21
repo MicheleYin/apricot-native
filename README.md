@@ -105,13 +105,13 @@ Vulkan draw fix. Apricot keeps its own launcher, packs, and pause sheet.
 
 | Feature | In Apricot Native |
 |---|---|
-| Local wireless, nearby players, Azahar rooms | **Settings › 3DS system**, the game page **Multiplayer** area, and the pause sheet. Turn wireless on when you want nearby play |
+| Local wireless, nearby players, Azahar rooms | **Settings › 3DS system**, the game page **Multiplayer** area, and the pause sheet. Nearby play works with Apricot Native and Pocket Native 0.7.1 on the same processor |
 | Save states | Three experimental slots. Turn them on in **Settings › Performance › Save states** |
 | Fast forward | 2×, 3×, 4×, or Unlimited, with an optional shortcut under Controls |
 | Frame cap and unlock frame rate | Caps include 90, 120, and Unlimited. **Unlock frame rate** is an Advanced row |
 | Screen layout | Overlay, Hybrid, and Custom, plus the earlier layouts |
 | Widescreen and filters | **Widescreen** Auto turns on above 5:3, including Thor. Filters include LCD grid and Scanlines. **Settings › Screen & display › Import filters** adds your own |
-| Download Play | The library has **Download Play**. A built game keeps its child, and a nearby host can send one |
+| Download Play | The library has **Download Play**. A built game keeps its child, and a nearby Apricot Native or Pocket Native 0.7.1 host can send one for the same processor |
 | Mic blow and tilt pad | Touch controls can add **Blow** and a **Tilt** pad. Tilting the device still works |
 | Shortcuts | **Settings › Controls** remaps the menu, quit, swap, one big screen, D-pad, right stick, and fast forward combos. A tap of FN still opens the menu |
 | Mods, cheats, texture packs | Game page **Mods, cheats, textures**. Texture packs load PNG pictures |
