@@ -261,6 +261,19 @@ final class PageModels {
         }
     }
 
+    /**
+     * A group heading belongs once, above the first row of that group.
+     * Later rows in the same group must not repeat the label.
+     */
+    static boolean needsGroupHeading(List<Item> items, String headingId) {
+        if (items == null || headingId == null || headingId.isEmpty()) return false;
+        for (int i = items.size() - 1; i >= 0; i--) {
+            Item item = items.get(i);
+            if (item instanceof Subsection) return !headingId.equals(item.id);
+        }
+        return true;
+    }
+
     static final class Section {
         final String id;
         final String title;
