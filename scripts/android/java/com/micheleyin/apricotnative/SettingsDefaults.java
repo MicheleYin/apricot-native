@@ -54,6 +54,8 @@ final class SettingsDefaults {
             case "right_stick": return "C-stick + ZL/ZR";
             case "language": return "English, unless changed in General settings";
             case "region": return "Automatic, unless changed in General settings";
+            case "local_wireless": return "Off";
+            case "room": return "Off";
             case "reverse_tilt_x":
             case "reverse_tilt_y": return "Off";
             case "camera_enabled":

@@ -105,7 +105,7 @@ Vulkan draw fix. Apricot keeps its own launcher, packs, and pause sheet.
 
 | Feature | In Apricot Native |
 |---|---|
-| Local wireless, nearby players, Azahar rooms | Game page **Multiplayer** and the pause sheet. Turn wireless on when you want nearby play |
+| Local wireless, nearby players, Azahar rooms | **Settings › 3DS system**, the game page **Multiplayer** area, and the pause sheet. Turn wireless on when you want nearby play |
 | Save states | Three experimental slots. Turn them on in **Settings › Performance › Save states** |
 | Fast forward | 2×, 3×, 4×, or Unlimited, with an optional shortcut under Controls |
 | Frame cap and unlock frame rate | Caps include 90, 120, and Unlimited. **Unlock frame rate** is an Advanced row |

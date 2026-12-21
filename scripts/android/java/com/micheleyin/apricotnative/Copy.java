@@ -128,7 +128,11 @@ final class Copy {
   "display.section_summary.single": "Orientation, shape, and sharpness",
   "performance.section_summary": "Frame cap, power, and performance meters",
   "controls.section_summary": "Camera, microphone, motion sensors, sticks, touch, and how to open pause",
-  "system.section_summary": "Game language, region, console name, Play Coins, and aes_keys for .cia",
+  "system.section_summary": "Game language, region, console name, Play Coins, multiplayer, and aes_keys for .cia",
+  "wireless_peers": "Addresses of players that Wi-Fi broadcasts do not reach. Separate them with commas.",
+  "room_address": "Address of the Azahar room to join.",
+  "room_password": "Password for the Azahar room. Leave it empty for a room with no password.",
+  "wireless_port": "The first port local play listens on. The usual port is 24880.",
   "play_coins": "Play Coins for every game, 0 to 300. A 3DS that has never walked starts at 42. Some games need a restart.",
   "app.section_summary": "Theme, updates, haptics, motion, pop-ups, Smooth Experience, menu tones, and how the launcher feels",
   "app.theme": "Classic is Orchard Mist. Pick Black, Paper, Contours, Game art, or Custom.",
@@ -322,7 +326,11 @@ final class Copy {
         map.put("display.section_summary.single", "Orientation, shape, and sharpness");
         map.put("performance.section_summary", "Frame cap, power, and performance meters");
         map.put("controls.section_summary", "Camera, microphone, motion sensors, sticks, touch, and how to open pause");
-        map.put("system.section_summary", "Game language, region, console name, Play Coins, and aes_keys for .cia");
+        map.put("system.section_summary", "Game language, region, console name, Play Coins, multiplayer, and aes_keys for .cia");
+        map.put("wireless_peers", "Addresses of players that Wi-Fi broadcasts do not reach. Separate them with commas.");
+        map.put("room_address", "Address of the Azahar room to join.");
+        map.put("room_password", "Password for the Azahar room. Leave it empty for a room with no password.");
+        map.put("wireless_port", "The first port local play listens on. The usual port is 24880.");
         map.put("play_coins", "Play Coins for every game, 0 to 300. A 3DS that has never walked starts at 42. Some games need a restart.");
         map.put("app.section_summary", "Theme, updates, haptics, motion, pop-ups, Smooth Experience, menu tones, and how the launcher feels");
         map.put("app.theme", "Classic is Orchard Mist. Pick Black, Paper, Contours, Game art, or Custom.");

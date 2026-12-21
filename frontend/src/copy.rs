@@ -481,7 +481,23 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "system.section_summary",
-        "Game language, region, console name, Play Coins, and aes_keys for .cia",
+        "Game language, region, console name, Play Coins, multiplayer, and aes_keys for .cia",
+    ),
+    (
+        "wireless_peers",
+        "Addresses of players that Wi-Fi broadcasts do not reach. Separate them with commas.",
+    ),
+    (
+        "room_address",
+        "Address of the Azahar room to join.",
+    ),
+    (
+        "room_password",
+        "Password for the Azahar room. Leave it empty for a room with no password.",
+    ),
+    (
+        "wireless_port",
+        "The first port local play listens on. The usual port is 24880.",
     ),
     (
         "play_coins",
