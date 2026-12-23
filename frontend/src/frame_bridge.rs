@@ -139,12 +139,19 @@ fn unix_ms() -> u64 {
 mod tests {
     use super::*;
 
-    #[test]
-    fn ring_keeps_latest_and_copies_oldest_to_newest() {
-        // Isolate from other tests that may have written the static ring.
+    // Both tests write the process-wide ring, so they cannot run together.
+    static RING_TEST: Mutex<()> = Mutex::new(());
+
+    fn clear_ring() {
         if let Ok(mut ring) = RING.lock() {
             ring.samples.clear();
         }
+    }
+
+    #[test]
+    fn ring_keeps_latest_and_copies_oldest_to_newest() {
+        let _guard = RING_TEST.lock().unwrap_or_else(|poison| poison.into_inner());
+        clear_ring();
         for sample in 1..=5 {
             record_ms(sample as f32);
         }
@@ -155,9 +162,8 @@ mod tests {
 
     #[test]
     fn replacing_samples_uses_the_latest_valid_output_intervals() {
-        if let Ok(mut ring) = RING.lock() {
-            ring.samples.clear();
-        }
+        let _guard = RING_TEST.lock().unwrap_or_else(|poison| poison.into_inner());
+        clear_ring();
         replace_times(&[16.0, f32::NAN, 17.0, 18.0]);
         let mut out = [0.0; 3];
         assert_eq!(copy_times(&mut out), 3);

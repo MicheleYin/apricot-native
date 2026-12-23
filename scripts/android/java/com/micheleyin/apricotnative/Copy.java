@@ -128,7 +128,8 @@ final class Copy {
   "display.section_summary.single": "Orientation, shape, and sharpness",
   "performance.section_summary": "Frame cap, power, and performance meters",
   "controls.section_summary": "Camera, microphone, motion sensors, sticks, touch, and how to open pause",
-  "system.section_summary": "Game language, region, console name, and aes_keys for .cia",
+  "system.section_summary": "Game language, region, console name, Play Coins, and aes_keys for .cia",
+  "play_coins": "Play Coins for every game, 0 to 300. A 3DS that has never walked starts at 42. Some games need a restart.",
   "app.section_summary": "Theme, updates, haptics, motion, pop-ups, Smooth Experience, menu tones, and how the launcher feels",
   "app.theme": "Classic is Orchard Mist. Pick Black, Paper, Contours, Game art, or Custom.",
   "smooth_experience": "Hide selected startup and graphics notices while the game keeps working normally.",
@@ -321,7 +322,8 @@ final class Copy {
         map.put("display.section_summary.single", "Orientation, shape, and sharpness");
         map.put("performance.section_summary", "Frame cap, power, and performance meters");
         map.put("controls.section_summary", "Camera, microphone, motion sensors, sticks, touch, and how to open pause");
-        map.put("system.section_summary", "Game language, region, console name, and aes_keys for .cia");
+        map.put("system.section_summary", "Game language, region, console name, Play Coins, and aes_keys for .cia");
+        map.put("play_coins", "Play Coins for every game, 0 to 300. A 3DS that has never walked starts at 42. Some games need a restart.");
         map.put("app.section_summary", "Theme, updates, haptics, motion, pop-ups, Smooth Experience, menu tones, and how the launcher feels");
         map.put("app.theme", "Classic is Orchard Mist. Pick Black, Paper, Contours, Game art, or Custom.");
         map.put("smooth_experience", "Hide selected startup and graphics notices while the game keeps working normally.");

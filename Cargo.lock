@@ -2798,7 +2798,7 @@ dependencies = [
 
 [[package]]
 name = "pocket-native"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "env_logger",
  "libc",
@@ -2815,7 +2815,7 @@ dependencies = [
 
 [[package]]
 name = "pocket-native-android"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "android-activity",
  "jni 0.21.1",
@@ -2827,7 +2827,7 @@ dependencies = [
 
 [[package]]
 name = "pocket-native-kit"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "eframe",
  "rfd",
@@ -3005,14 +3005,14 @@ dependencies = [
 
 [[package]]
 name = "recomp-abi"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "libloading",
 ]
 
 [[package]]
 name = "recomp3ds"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "aes",
  "miniz_oxide 0.8.9",
@@ -4577,7 +4577,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "zakuro-common"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "bitflags 2.13.2",
  "log",
@@ -4587,7 +4587,7 @@ dependencies = [
 
 [[package]]
 name = "zakuro-core"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "aes",
  "bitflags 2.13.2",
@@ -4613,7 +4613,7 @@ dependencies = [
 
 [[package]]
 name = "zakuro-cpu"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "log",
  "serde",
@@ -4622,7 +4622,7 @@ dependencies = [
 
 [[package]]
 name = "zakuro-fs"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "log",
  "memmap2",
@@ -4633,7 +4633,7 @@ dependencies = [
 
 [[package]]
 name = "zakuro-gpu"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "ash",
  "bitflags 2.13.2",
@@ -4656,7 +4656,7 @@ dependencies = [
 
 [[package]]
 name = "zakuro-gpu-standard"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "ash",
  "ash-window",

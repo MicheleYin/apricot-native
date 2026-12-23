@@ -359,6 +359,20 @@ public final class PageModelsTest {
         check(item(sections, "system", "edit-console-name") instanceof PageModels.Action
                 && item(sections, "system", "edit-console-name").description.equals("Current name: Player"),
                 "3DS console name is editable from global settings");
+        check(item(sections, "system", "edit-play-coins") instanceof PageModels.Action
+                && item(sections, "system", "edit-play-coins").description.contains("42 Play Coins"),
+                "Play Coins show the unused-console count until a value is saved");
+        Map<String, String> coinSettings = new LinkedHashMap<>(serializedSettings);
+        coinSettings.put("play_coins", "120");
+        List<PageModels.Section> coinSections = PageModels.deviceSettings(
+                new PageModels.DeviceValues(
+                        "auto", "Original", "1.0", "true", "bottom", "main", "auto",
+                        "No packs folder", "No game data measured yet", "Packs folder",
+                        "Originals folder", false, true, true, "No console keys",
+                        "No games hidden", coinSettings, "grid",
+                        Arrays.asList(titleDefault)));
+        check(item(coinSections, "system", "edit-play-coins").description.contains("120 Play Coins"),
+                "Play Coins settings row shows the saved count");
         check(item(sections, "system", "add-console-keys") instanceof PageModels.Action
                 && item(sections, "system", "add-console-keys").description.toLowerCase().contains("keys"),
                 "console keys are a top-level Settings action");

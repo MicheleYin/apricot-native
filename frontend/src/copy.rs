@@ -481,7 +481,11 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "system.section_summary",
-        "Game language, region, console name, and aes_keys for .cia",
+        "Game language, region, console name, Play Coins, and aes_keys for .cia",
+    ),
+    (
+        "play_coins",
+        "Play Coins for every game, 0 to 300. A 3DS that has never walked starts at 42. Some games need a restart.",
     ),
     (
         "app.section_summary",

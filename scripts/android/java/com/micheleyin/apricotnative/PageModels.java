@@ -697,6 +697,9 @@ final class PageModels {
                                 ? Copy.get("name.empty")
                                 : "Current name: " + values.settingValue("name"),
                         "3ds console owner name system", true),
+                new Action("edit-play-coins", "Play Coins",
+                        PlayCoins.description(PlayCoins.parse(values.settingValue("play_coins"))),
+                        "play coins gamecoin 3ds system", true),
                 new Action("add-console-keys", "Console keys",
                         values.consoleKeysStatus,
                         "aes_keys.txt console keys cia encrypted games", true)));
