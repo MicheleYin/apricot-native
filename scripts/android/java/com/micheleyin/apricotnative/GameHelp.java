@@ -17,14 +17,8 @@ final class GameHelp {
         if (GameAreas3ds.SAVES.equals(id)) {
             return "Back up, import, restore, or clear this game's savedata.";
         }
-        if (GameAreas3ds.MODS.equals(id)) {
-            return "Import a mod folder with a romfs folder, code.ips, or code.bps. A mod without a title ID is matched by folder name. Code mods need a rebuild.";
-        }
-        if (GameAreas3ds.CHEATS.equals(id)) {
-            return "Import a Citra or Azahar cheat file, or add Gateway codes. Code cheats need a rebuild.";
-        }
-        if (GameAreas3ds.TEXTURES.equals(id)) {
-            return "Import a Citra or Azahar texture pack. Only PNG pictures load, not DDS or KTX.";
+        if (GameAreas3ds.contentArea(id)) {
+            return "Import mods, Citra or Azahar cheats, or a PNG texture pack. A mod without a title ID is matched by folder name. Code mods and code cheats need a rebuild. Only PNG pictures load, not DDS or KTX.";
         }
         if (GameAreas3ds.MULTIPLAYER.equals(id)) {
             return "Local wireless starts off. Everyone needs the same app version. Azahar rooms are experimental.";

@@ -1508,9 +1508,7 @@ public final class Launcher extends Activity {
                     || GamePage.AREA_FILES.equals(activeGameSettingsArea)
                     || GamePage.AREA_HELP.equals(activeGameSettingsArea)
                     || GamePage.AREA_SAVES.equals(activeGameSettingsArea)
-                    || GamePage.AREA_MODS.equals(activeGameSettingsArea)
-                    || GamePage.AREA_CHEATS.equals(activeGameSettingsArea)
-                    || GamePage.AREA_TEXTURES.equals(activeGameSettingsArea)
+                    || GameAreas3ds.contentArea(activeGameSettingsArea)
                     || GamePage.AREA_MULTIPLAYER.equals(activeGameSettingsArea)) {
                 if (gamePlayFocused) {
                     boolean readyForPlay = LibraryReadiness.ready(folder,
@@ -2126,9 +2124,9 @@ public final class Launcher extends Activity {
                 BuildTrace.mark(this, "Could not read game area summaries for " + id, error);
             }
         }
-        summaries.put(GamePage.AREA_MODS, ContentFiles.modsSummary(folder));
-        summaries.put(GamePage.AREA_CHEATS, ContentFiles.cheatsSummary(folder));
-        summaries.put(GamePage.AREA_TEXTURES, ContentFiles.texturesSummary(folder));
+        summaries.put(GamePage.AREA_CONTENT, ContentFiles.modsSummary(folder)
+                + " · " + ContentFiles.cheatsSummary(folder)
+                + " · " + ContentFiles.texturesSummary(folder));
         summaries.put(GamePage.AREA_MULTIPLAYER, multiplayerSummary());
         gameAreaSummaryCache = Collections.unmodifiableMap(summaries);
         return gameAreaSummaryCache;
@@ -2305,12 +2303,8 @@ public final class Launcher extends Activity {
     private void routeGameArea(File folder, String areaId) {
         if (GamePage.AREA_SAVES.equals(areaId)) {
             showGameSavesPage(folder);
-        } else if (GamePage.AREA_MODS.equals(areaId)) {
-            showGameModsPage(folder);
-        } else if (GamePage.AREA_CHEATS.equals(areaId)) {
-            showGameCheatsPage(folder);
-        } else if (GamePage.AREA_TEXTURES.equals(areaId)) {
-            showGameTexturesPage(folder);
+        } else if (GameAreas3ds.contentArea(areaId)) {
+            showGameContentPage(folder);
         } else if (GamePage.AREA_MULTIPLAYER.equals(areaId)) {
             showGameMultiplayerPage(folder);
         } else if (GamePage.AREA_BUILD.equals(areaId)) {
@@ -4788,13 +4782,15 @@ public final class Launcher extends Activity {
         return true;
     }
 
-    private void showGameModsPage(File folder) {
+    private void showGameContentPage(File folder) {
         if (!contentAllowed(folder)) return;
         gameAreaSummaryId = "";
         LinearLayout page = PocketUi.page(this);
+        page.addView(PocketUi.section(this, "Mods"));
         page.addView(PocketUi.small(this,
-                "Mods stay in this game's pack. A folder with no title ID is matched by name. Code mods need a rebuild."));
-        LinearLayout list = PocketUi.listCard(this);
+                "Mods stay in this game's pack. A folder with no title ID is matched by name. Code mods need a rebuild."),
+                PocketUi.gapTop(this, PocketUi.SPACE_1));
+        LinearLayout modsList = PocketUi.listCard(this);
         List<ContentFiles.Mod> mods = ContentFiles.mods(folder);
         if (mods.isEmpty()) {
             page.addView(PocketUi.small(this, "No mods yet."), PocketUi.gapTop(this, PocketUi.SPACE_2));
@@ -4811,34 +4807,21 @@ public final class Launcher extends Activity {
                                 if (on == mod.on) return;
                                 toggleMod(folder, mod);
                             })).chevron(this).value(value);
-            list.addView(row.view);
+            modsList.addView(row.view);
             PocketUi.Setting remove = PocketUi.setting(this, "delete", "Remove " + mod.name, v -> {
                 Launcher.deleteAll(mod.folder);
-                showGameModsPage(folder);
+                showGameContentPage(folder);
             });
-            list.addView(remove.view, PocketUi.gapTop(this, PocketUi.SPACE_1));
+            modsList.addView(remove.view, PocketUi.gapTop(this, PocketUi.SPACE_1));
         }
-        if (!mods.isEmpty()) page.addView(list, PocketUi.gapTop(this, PocketUi.SPACE_2));
+        if (!mods.isEmpty()) page.addView(modsList, PocketUi.gapTop(this, PocketUi.SPACE_2));
         page.addView(PocketUi.button(this, "Import mod", PocketUi.Kind.PRIMARY, v -> startContentImport(folder, IMPORT_MOD)),
                 PocketUi.gapTop(this, PocketUi.SPACE_2));
-        showGameAreaPage(folder, GamePage.AREA_MODS, page);
-    }
 
-    private void toggleMod(File folder, ContentFiles.Mod mod) {
-        try {
-            ContentFiles.setModOn(mod, !mod.on);
-            showGameModsPage(folder);
-        } catch (IOException error) {
-            Popups.warning(this, "Could not switch " + mod.name + ": " + error.getMessage(), null);
-        }
-    }
-
-    private void showGameCheatsPage(File folder) {
-        if (!contentAllowed(folder)) return;
-        gameAreaSummaryId = "";
-        LinearLayout page = PocketUi.page(this);
+        page.addView(PocketUi.section(this, "Cheats"), PocketUi.gapTop(this, PocketUi.SECTION_GAP));
         page.addView(PocketUi.small(this,
-                "Citra or Azahar cheat file. Code cheats need a rebuild after you turn them on."));
+                "Citra or Azahar cheat file. Code cheats need a rebuild after you turn them on."),
+                PocketUi.gapTop(this, PocketUi.SPACE_1));
         try {
             List<ContentFiles.Cheat> cheats = ContentFiles.cheats(folder);
             if (cheats.isEmpty()) {
@@ -4856,7 +4839,7 @@ public final class Launcher extends Activity {
                                         if (on == cheat.on) return;
                                         try {
                                             ContentFiles.setCheatOn(folder, index, on);
-                                            showGameCheatsPage(folder);
+                                            showGameContentPage(folder);
                                         } catch (IOException error) {
                                             Popups.warning(this, "Could not switch " + cheat.name, null);
                                         }
@@ -4871,7 +4854,36 @@ public final class Launcher extends Activity {
                 PocketUi.gapTop(this, PocketUi.SPACE_2));
         page.addView(PocketUi.button(this, "Add cheats", PocketUi.Kind.TONAL, v -> addCheats(folder)),
                 PocketUi.gapTop(this, PocketUi.SPACE_1));
-        showGameAreaPage(folder, GamePage.AREA_CHEATS, page);
+
+        page.addView(PocketUi.section(this, "Textures"), PocketUi.gapTop(this, PocketUi.SECTION_GAP));
+        boolean present = ContentFiles.texturePackPresent(folder);
+        page.addView(PocketUi.small(this, present
+                ? "A new pack replaces the one this game has. Only PNG pictures load."
+                : "A Citra or Azahar texture pack folder. Only PNG pictures load, not DDS or KTX."),
+                PocketUi.gapTop(this, PocketUi.SPACE_1));
+        if (present && ContentFiles.hasUnreadTextures(ContentFiles.texturesDir(folder))) {
+            page.addView(PocketUi.small(this, "This pack has DDS or KTX pictures. Only PNG loads."),
+                    PocketUi.gapTop(this, PocketUi.SPACE_1));
+        }
+        page.addView(PocketUi.button(this, present ? "Replace texture pack" : "Import texture pack",
+                PocketUi.Kind.PRIMARY, v -> startContentImport(folder, IMPORT_TEXTURES)),
+                PocketUi.gapTop(this, PocketUi.SPACE_2));
+        if (present) {
+            page.addView(PocketUi.button(this, "Remove texture pack", PocketUi.Kind.DANGER, v -> {
+                Launcher.deleteAll(ContentFiles.texturesDir(folder));
+                showGameContentPage(folder);
+            }), PocketUi.gapTop(this, PocketUi.SPACE_1));
+        }
+        showGameAreaPage(folder, GamePage.AREA_CONTENT, page);
+    }
+
+    private void toggleMod(File folder, ContentFiles.Mod mod) {
+        try {
+            ContentFiles.setModOn(mod, !mod.on);
+            showGameContentPage(folder);
+        } catch (IOException error) {
+            Popups.warning(this, "Could not switch " + mod.name + ": " + error.getMessage(), null);
+        }
     }
 
     private void addCheats(File folder) {
@@ -4906,37 +4918,13 @@ public final class Launcher extends Activity {
                         int added = ContentFiles.merge(have, typed);
                         ContentFiles.save(folder, have);
                         Popups.success(this, added == 0 ? "Those cheats are already here" : added + " added", null);
-                        showGameCheatsPage(folder);
+                        showGameContentPage(folder);
                     } catch (IOException error) {
                         Popups.warning(this, "Could not add cheats: " + error.getMessage(), null);
                     }
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
-    }
-
-    private void showGameTexturesPage(File folder) {
-        if (!contentAllowed(folder)) return;
-        gameAreaSummaryId = "";
-        LinearLayout page = PocketUi.page(this);
-        boolean present = ContentFiles.texturePackPresent(folder);
-        page.addView(PocketUi.small(this, present
-                ? "A new pack replaces the one this game has. Only PNG pictures load."
-                : "A Citra or Azahar texture pack folder. Only PNG pictures load, not DDS or KTX."));
-        if (present && ContentFiles.hasUnreadTextures(ContentFiles.texturesDir(folder))) {
-            page.addView(PocketUi.small(this, "This pack has DDS or KTX pictures. Only PNG loads."),
-                    PocketUi.gapTop(this, PocketUi.SPACE_1));
-        }
-        page.addView(PocketUi.button(this, present ? "Replace texture pack" : "Import texture pack",
-                PocketUi.Kind.PRIMARY, v -> startContentImport(folder, IMPORT_TEXTURES)),
-                PocketUi.gapTop(this, PocketUi.SPACE_2));
-        if (present) {
-            page.addView(PocketUi.button(this, "Remove texture pack", PocketUi.Kind.DANGER, v -> {
-                Launcher.deleteAll(ContentFiles.texturesDir(folder));
-                showGameTexturesPage(folder);
-            }), PocketUi.gapTop(this, PocketUi.SPACE_1));
-        }
-        showGameAreaPage(folder, GamePage.AREA_TEXTURES, page);
     }
 
     private String multiplayerSummary() {
@@ -5288,12 +5276,12 @@ public final class Launcher extends Activity {
                 int added = ContentFiles.merge(have, ContentFiles.parse(new String(bytes, StandardCharsets.UTF_8)));
                 ContentFiles.save(folder, have);
                 Popups.success(this, added == 0 ? "No new cheats" : added + " cheats added", null);
-                showGameCheatsPage(folder);
+                showGameContentPage(folder);
             } else {
                 File source = FolderSelection.fromTree(this, uri);
                 if (request == IMPORT_MOD) {
                     importMods(folder, source);
-                    showGameModsPage(folder);
+                    showGameContentPage(folder);
                 } else {
                     File target = ContentFiles.texturesDir(folder);
                     Launcher.deleteAll(target);
@@ -5303,7 +5291,7 @@ public final class Launcher extends Activity {
                     } else {
                         Popups.success(this, "Texture pack imported", null);
                     }
-                    showGameTexturesPage(folder);
+                    showGameContentPage(folder);
                 }
             }
         } catch (IOException error) {
