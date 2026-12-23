@@ -495,6 +495,23 @@ public final class PageModelsTest {
                 true, true);
         check(inherited.followsDefault,
                 "per-game settings can distinguish inherited values from game overrides");
+        List<PageModels.Item> grouped = new java.util.ArrayList<>();
+        String[] groups = {"Screen", "Screen", "Scaling", "Scaling", "Performance", "Performance"};
+        String[] ids = {"layout", "widescreen", "resolution", "smooth", "interpolate_to", "show_saving"};
+        for (int i = 0; i < groups.length; i++) {
+            String headingId = "game-section-0-" + groups[i].toLowerCase();
+            if (PageModels.needsGroupHeading(grouped, headingId)) {
+                grouped.add(new PageModels.Subsection(headingId, groups[i], groups[i] + ".", groups[i]));
+            }
+            grouped.add(new PageModels.Setting(ids[i], ids[i], "", ids[i], "default",
+                    PageModels.choices("Default", "default"), true, true));
+        }
+        java.util.ArrayList<String> headings = new java.util.ArrayList<>();
+        for (PageModels.Item item : grouped) {
+            if (item instanceof PageModels.Subsection) headings.add(item.title);
+        }
+        check(headings.equals(Arrays.asList("Screen", "Scaling", "Performance")),
+                "game settings show each group heading once");
         System.out.println("PageModelsTest passed");
     }
 

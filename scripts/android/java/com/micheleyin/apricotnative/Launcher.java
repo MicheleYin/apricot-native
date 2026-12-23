@@ -2423,17 +2423,6 @@ public final class Launcher extends Activity {
                     titleByGenerated.put(sectionId, sectionTitle);
                     grouped.put(sectionTitle, new ArrayList<>());
                 }
-                String group = row.optString("group", "").trim();
-                if (!group.isEmpty()) {
-                    List<PageModels.Item> sectionItems = grouped.get(sectionTitle);
-                    PageModels.Item last = sectionItems.isEmpty()
-                            ? null : sectionItems.get(sectionItems.size() - 1);
-                    String headingId = sectionId + "-" + group.toLowerCase(Locale.ROOT).replace(' ', '-');
-                    if (!(last instanceof PageModels.Subsection) || !headingId.equals(last.id)) {
-                        sectionItems.add(new PageModels.Subsection(
-                                headingId, group, group + ".", group));
-                    }
-                }
                 String label = row.getString("label");
                 String value = row.getString("value");
                 boolean followsDefault = row.getBoolean("followsDefault");
@@ -2447,6 +2436,15 @@ public final class Launcher extends Activity {
                     choiceLabels.add(choiceLabel);
                 }
                 if (choices.isEmpty()) continue;
+                String group = row.optString("group", "").trim();
+                if (!group.isEmpty()) {
+                    List<PageModels.Item> sectionItems = grouped.get(sectionTitle);
+                    String headingId = sectionId + "-" + group.toLowerCase(Locale.ROOT).replace(' ', '-');
+                    if (PageModels.needsGroupHeading(sectionItems, headingId)) {
+                        sectionItems.add(new PageModels.Subsection(
+                                headingId, group, group + ".", group));
+                    }
+                }
                 String help = row.optString("help", "").trim();
                 String description = !help.isEmpty()
                         ? help
