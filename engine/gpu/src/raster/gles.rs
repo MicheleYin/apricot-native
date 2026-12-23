@@ -4428,9 +4428,13 @@ impl Gles {
         let Some((addr, input_size, row, drawn_under)) = self
             .surfaces
             .iter()
-            .filter(|s| s.kind == input_kind && s.tiled == tiled && s.width == t.input_width)
+            .filter(|s| s.kind == input_kind && s.tiled == tiled && !s.stale && s.width == t.input_width)
             .filter_map(|s| Some((s, row_in(s)?)))
-            .max_by_key(|(s, _)| (s.dirty.is_some(), s.height))
+            // Prefer the drawing over the copied rows to a taller surface
+            // whose dirty rows lie elsewhere in the same memory. A bottom
+            // screen transfer that took the taller one copied its stale end.
+            .max_by_key(|(s, row)| (drawn_over(s, *row, rows), s.dirty.is_some(), s.height))
+            .filter(|(s, row)| drawn_over(s, *row, rows))
             .map(|(s, row)| (s.addr, (s.width, s.height), row, s.dirty_overlaps(t.output, output_len)))
         else {
             return Ok(self.transfer_depth(memory, t)? || self.transfer_below_memory(memory, t)?);
@@ -8613,6 +8617,61 @@ mod tests {
         // memory there: the taller one, which drew elsewhere, holds nothing
         gles.write_back(&mut memory, vec![end]).unwrap();
         assert!(!gles.holds(&texture), "read from memory");
+    }
+
+    #[test]
+    fn a_transfer_from_the_end_of_a_taller_drawing_copies_the_later_picture() {
+        let mut gles = match Gles::new() {
+            Ok(gles) => gles,
+            Err(error) => {
+                eprintln!("no OpenGL ES here, skipped: {error}");
+                return;
+            }
+        };
+        // a 256x512 drawing of an earlier screen, then a 256x256 drawing at
+        // its end, as a bottom-screen transfer reads rows the taller cache
+        // never drew. the copy has to come from that later drawing.
+        let format = ColorFormat::Rgba8;
+        let (base, width, output) = (0x1000u32, 256u32, 0x100000u32);
+        let half = width * 256 * 4;
+        let mut memory = Flat(vec![0; (output + half) as usize + 0x1000]);
+        for (i, byte) in memory.0[base as usize..(base + 2 * half) as usize].iter_mut().enumerate() {
+            *byte = (i * 7 + i / 11) as u8;
+        }
+        let tall = gles.surface_rows(&mut memory, base, (width, 512), Kind::Color(format), true, None).unwrap();
+        gles.surfaces[tall].drew((0, 256));
+        for (i, byte) in memory.0[(base + half) as usize..(base + 2 * half) as usize].iter_mut().enumerate() {
+            *byte = (i * 13 + 5) as u8;
+        }
+        let end = gles.surface_rows(&mut memory, base + half, (width, 256), Kind::Color(format), true, None).unwrap();
+        gles.surfaces[end].drew((0, 256));
+        let transfer = Transfer {
+            input: base + half,
+            output,
+            input_width: width,
+            input_height: 256,
+            output_width: width,
+            output_height: 256,
+            copy: (width, 256),
+            scale: (1, 1),
+            flip: false,
+            input_linear: false,
+            output_tiled: false,
+            input_format: format,
+            output_format: format,
+            column: 0,
+        };
+        let mut expected = vec![0u8; half as usize];
+        for y in 0..256u32 {
+            for x in 0..width {
+                let at = (base + half + pixel_offset(true, x, y, width, 4) as u32) as usize;
+                let to = pixel_offset(false, x, y, width, 4);
+                expected[to..to + 4].copy_from_slice(&memory.0[at..at + 4]);
+            }
+        }
+        assert!(gles.display_transfer(&mut memory, &transfer).unwrap());
+        gles.flush(&mut memory).unwrap();
+        assert_eq!(&memory.0[output as usize..output as usize + expected.len()], &expected[..]);
     }
 
 }
