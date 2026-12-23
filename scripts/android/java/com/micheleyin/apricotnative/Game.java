@@ -190,6 +190,31 @@ public final class Game extends NativeActivity {
         }
     }
 
+    String localWirelessAddresses(int port) {
+        if (port <= 0) return "Local wireless is not listening";
+        StringBuilder addresses = new StringBuilder();
+        try {
+            java.util.Enumeration<java.net.NetworkInterface> interfaces =
+                    java.net.NetworkInterface.getNetworkInterfaces();
+            while (interfaces != null && interfaces.hasMoreElements()) {
+                java.net.NetworkInterface network = interfaces.nextElement();
+                if (!network.isUp() || network.isLoopback()) continue;
+                java.util.Enumeration<java.net.InetAddress> found = network.getInetAddresses();
+                while (found.hasMoreElements()) {
+                    java.net.InetAddress address = found.nextElement();
+                    if (!(address instanceof java.net.Inet4Address)
+                            || address.isLoopbackAddress() || address.isLinkLocalAddress()) continue;
+                    if (addresses.length() > 0) addresses.append(" · ");
+                    addresses.append(network.getName()).append(": ")
+                            .append(address.getHostAddress()).append(":").append(port);
+                }
+            }
+        } catch (Exception error) {
+            Log.w("ApricotNative", "Could not read local wireless addresses", error);
+        }
+        return addresses.length() == 0 ? "No active IPv4 address found" : addresses.toString();
+    }
+
     /**
      * the display's mode at its size refreshing at least so many times a
      * second, the fastest where none does, from the game's thread; 0 for the

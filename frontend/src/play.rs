@@ -204,6 +204,8 @@ pub fn publish(system: &System, settings: &Settings, data: &Path) {
         "roomMode": match settings.room { RoomMode::Off => "off", RoomMode::Join => "join", RoomMode::Host => "host" },
         "roomAddress": settings.room_address,
         "roomPassword": !settings.room_password.is_empty(),
+        "localPort": uds::port(system).unwrap_or_default(),
+        "consoleId": settings.wireless_mac.as_deref().unwrap_or_default(),
         "slots": saved_slots(data),
         "saveStates": settings.save_states,
         "note": note(),

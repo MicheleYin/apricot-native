@@ -455,6 +455,16 @@ final class PauseMenu {
         if (!note.isEmpty()) page.addView(PocketUi.small(activity, note));
         page.addView(PocketUi.small(activity, play.optString("status", "Off")),
                 PocketUi.gapTop(activity, PocketUi.SPACE_2));
+        int localPort = play.optInt("localPort", 0);
+        page.addView(PocketUi.section(activity, "This console"),
+                PocketUi.gapTop(activity, PocketUi.SECTION_GAP));
+        page.addView(PocketUi.small(activity, "Address: " + activity.localWirelessAddresses(localPort)),
+                PocketUi.gapTop(activity, PocketUi.SPACE_1));
+        String consoleId = play.optString("consoleId", "");
+        if (!consoleId.isEmpty()) {
+            page.addView(PocketUi.small(activity, "Console ID: " + consoleId),
+                    PocketUi.gapTop(activity, PocketUi.SPACE_1));
+        }
         boolean on = play.optBoolean("on", false);
         LinearLayout list = PocketUi.listCard(activity);
         list.addView(menuRow(activity, "game", "Local wireless", true, view -> {
@@ -475,12 +485,39 @@ final class PauseMenu {
                     });
             trackChildDialog(picker, parent);
         }).value(on ? "On" : "Off").view);
+        String roomMode = play.optString("roomMode", "off");
+        list.addView(menuRow(activity, "game", "Online room", true, view -> {
+            MenuFeel.select(view);
+            AlertDialog parent = openDialog;
+            AlertDialog picker = PocketUi.choose(activity, "Online room",
+                    new String[] {"Off", "Join", "Host"},
+                    "host".equals(roomMode) ? 2 : "join".equals(roomMode) ? 1 : 0, which -> {
+                        String value = which == 2 ? "host" : which == 1 ? "join" : "off";
+                        applyMultiplayerSetting(activity, folder, "room", value, action, done);
+                    });
+            trackChildDialog(picker, parent);
+        }).value("host".equals(roomMode) ? "Host" : "join".equals(roomMode) ? "Join" : "Off").view,
+                PocketUi.gapTop(activity, PocketUi.SPACE_1));
+        list.addView(menuRow(activity, "settings", "Room address", true, view -> {
+            MenuFeel.select(view);
+            editMultiplayerText(activity, folder, "Room address", "room_address",
+                    play.optString("roomAddress", ""), "Host name or IP:port", action, done);
+        }).value(play.optString("roomAddress", "").isEmpty() ? "Not set" : play.optString("roomAddress")).view,
+                PocketUi.gapTop(activity, PocketUi.SPACE_1));
+        list.addView(menuRow(activity, "settings", "Room password", true, view -> {
+            MenuFeel.select(view);
+            editMultiplayerText(activity, folder, "Room password", "room_password", "",
+                    "Leave blank for no password", action, done);
+        }).value(play.optBoolean("roomPassword", false) ? "Set (edit or clear)" : "None").view,
+                PocketUi.gapTop(activity, PocketUi.SPACE_1));
         page.addView(list, PocketUi.gapTop(activity, PocketUi.SPACE_2));
         JSONArray nearby = play.optJSONArray("nearby");
         if (nearby == null || nearby.length() == 0) {
             page.addView(PocketUi.small(activity, on ? "No nearby players yet." : "Turn local wireless on to look for players."),
                     PocketUi.gapTop(activity, PocketUi.SPACE_2));
         } else {
+            page.addView(PocketUi.section(activity, "Nearby players"),
+                    PocketUi.gapTop(activity, PocketUi.SECTION_GAP));
             LinearLayout found = PocketUi.listCard(activity);
             for (int i = 0; i < nearby.length(); i++) {
                 JSONObject player = nearby.optJSONObject(i);
@@ -492,6 +529,11 @@ final class PauseMenu {
                     MenuFeel.select(view);
                     finish("invite:" + id, action, done);
                 }).value("Invite").view);
+                String address = player.optString("address", "");
+                if (!address.isEmpty()) {
+                    found.addView(PocketUi.small(activity, "Address: " + address),
+                            PocketUi.gapTop(activity, PocketUi.SPACE_1));
+                }
                 found.addView(menuRow(activity, "game", "Favorite " + name, false, view -> {
                     MenuFeel.select(view);
                     if (GameSettingsBridge.set(folder.getAbsolutePath(), activity.getFilesDir().getAbsolutePath(),
@@ -510,13 +552,31 @@ final class PauseMenu {
             page.addView(found, PocketUi.gapTop(activity, PocketUi.SPACE_2));
         }
         JSONArray room = play.optJSONArray("room");
-        if (play.optBoolean("hosting", false) && room != null) {
+        if (room != null && room.length() > 0) {
+            page.addView(PocketUi.section(activity, "Room members"),
+                    PocketUi.gapTop(activity, PocketUi.SECTION_GAP));
             for (int i = 0; i < room.length(); i++) {
                 String id = room.optString(i);
-                page.addView(menuRow(activity, "close", "Kick " + id, false, view -> {
-                    MenuFeel.select(view);
-                    finish("kick:" + id, action, done);
-                }).view, PocketUi.gapTop(activity, PocketUi.SPACE_1));
+                String memberName = id;
+                if (nearby != null) {
+                    for (int j = 0; j < nearby.length(); j++) {
+                        JSONObject player = nearby.optJSONObject(j);
+                        if (player != null && id.equals(player.optString("id"))) {
+                            memberName = player.optString("name", id);
+                            break;
+                        }
+                    }
+                }
+                if (play.optBoolean("hosting", false)) {
+                    String kickedId = id;
+                    page.addView(menuRow(activity, "close", "Kick " + memberName, false, view -> {
+                        MenuFeel.select(view);
+                        finish("kick:" + kickedId, action, done);
+                    }).value(id).view, PocketUi.gapTop(activity, PocketUi.SPACE_1));
+                } else {
+                    page.addView(PocketUi.small(activity, memberName + " · " + id),
+                            PocketUi.gapTop(activity, PocketUi.SPACE_1));
+                }
             }
         }
         String roomStatus = play.optString("roomStatus", "");
@@ -524,6 +584,38 @@ final class PauseMenu {
             page.addView(PocketUi.small(activity, roomStatus), PocketUi.gapTop(activity, PocketUi.SPACE_2));
         }
         showPauseSheet(activity, "Multiplayer", page);
+    }
+
+    private static void applyMultiplayerSetting(Game activity, File folder, String key, String value,
+            AtomicReference<String> action, CountDownLatch done) {
+        boolean ok = GameSettingsBridge.set(folder.getAbsolutePath(),
+                activity.getFilesDir().getAbsolutePath(), "global:" + key, value);
+        if (ok) {
+            finish("apply", action, done);
+        } else {
+            Popups.warning(activity, "Could not change " + key.replace('_', ' '), "wireless-setting");
+        }
+    }
+
+    private static void editMultiplayerText(Game activity, File folder, String title, String key,
+            String current, String hint, AtomicReference<String> action, CountDownLatch done) {
+        EditText field = new EditText(activity);
+        field.setSingleLine(true);
+        field.setHint(hint);
+        field.setText(current);
+        field.setSelection(field.length());
+        field.setTextColor(PocketUi.textColor(activity));
+        field.setHintTextColor(PocketUi.mutedColor(activity));
+        PocketUi.halfScreenKeyboard(field);
+        PocketUi.padField(field);
+        AlertDialog parent = openDialog;
+        AlertDialog editor = PocketUi.dialog(activity).setTitle(title).setView(field)
+                .setPositiveButton("Save", (dialog, which) -> applyMultiplayerSetting(activity,
+                        folder, key, field.getText().toString(), action, done))
+                .setNegativeButton("Cancel", null)
+                .create();
+        trackChildDialog(editor, parent);
+        editor.show();
     }
 
     private static void showPauseSheet(Game activity, String title, LinearLayout page) {
