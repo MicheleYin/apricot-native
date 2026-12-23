@@ -88,12 +88,37 @@ save interop, and docs:
 | NFC / Amiibo | — | Opt-in Amiibo catalog, user-provided `.bin` tags, and physical NFC where available; keyless support has compatibility limits ([docs/amiibo-nfc.md](docs/amiibo-nfc.md)) |
 | Second display | Upstream companion | Launcher companion card (cover, Play/Details), paused menu on bottom screen, and handoff so the game can own both panels (Thor-oriented) |
 | Storage / folders | Upstream paths | **Choose folders** for packs root, optional save and build/shader roots; per-game folder overrides; **Move game** copies a pack elsewhere |
+| Play Coins | Device Play Coins count | Library line shows the shared count; **Settings › 3DS system › Play Coins** sets 0 to 300 for every game |
+| Resolution | Radio choices | Ticked slider in 0.25 steps in general settings, game settings, and in-game settings; a game can stay on **Default** |
 | Docs / About | Pocket Native README | Fork notice, **AOT** wording, credits for Pocket Native + Peanuts + Zakuro versions (no upstream Ko-fi links) |
 
-Inherited from Pocket Native 0.6.6 (unchanged in spirit; see
-[upstream release notes](https://github.com/whovian64/pocket-native/releases/latest)):
+Inherited from Pocket Native 0.7.1 (see
+[0.7.0 notes](https://github.com/whovian64/pocket-native/releases/tag/v0.7.0)
+and
+[0.7.1 notes](https://github.com/whovian64/pocket-native/releases/tag/v0.7.1)):
 PC kit without Docker/Podman, on-device AOT builds, Mali/R36S performance
-work, and game profiles such as Minecraft: New Nintendo 3DS Edition.
+work, game profiles such as Minecraft: New Nintendo 3DS Edition, the 0.7
+play features below, and the 0.7.1 Bluetooth audio restore and Qualcomm
+Vulkan draw fix. Apricot keeps its own launcher, packs, and pause sheet.
+
+### From Pocket Native 0.7.1
+
+| Feature | In Apricot Native |
+|---|---|
+| Local wireless, nearby players, Azahar rooms | Game page **Multiplayer** and the pause sheet. Turn wireless on when you want nearby play |
+| Save states | Three experimental slots. Turn them on in **Settings › Performance › Save states** |
+| Fast forward | 2×, 3×, 4×, or Unlimited, with an optional shortcut under Controls |
+| Frame cap and unlock frame rate | Caps include 90, 120, and Unlimited. **Unlock frame rate** is an Advanced row |
+| Screen layout | Overlay, Hybrid, and Custom, plus the earlier layouts |
+| Widescreen and filters | **Widescreen** Auto turns on above 5:3, including Thor. Filters include LCD grid and Scanlines |
+| Mods, cheats, texture packs | Game page **Mods**, **Cheats**, and **Textures**. Texture packs load PNG pictures |
+| Graphics API | OpenGL ES stays the default. Settings can switch to Vulkan and import a GPU driver; a Vulkan crash falls back to OpenGL ES |
+| Bluetooth audio | After a headset disconnects, the Android audio stream reopens when the route comes back |
+| Dual-screen picture | A display transfer copies from the drawing that covers the copied rows, so the bottom screen shows that picture |
+| Play Coins | Shared count on the library line and in **Settings › 3DS system**. A console that has not walked starts at 42 |
+| Resolution | Ticked slider from 1× to the device cap, in 0.25 steps. Changing it needs a restart |
+
+Packs stamped **0.9.0** are offered a rebuild on **0.9.1**.
 
 ## How it works
 
@@ -226,7 +251,8 @@ shows the focused setting's description and value, or a game's current value,
 default status and available choices. While the library is open, a second
 display can show the selected cover with **Play** / **Details**; that card
 closes before a game starts so Zakuro can use both panels, then returns when
-you quit.
+you quit. The library line shows the app version and the shared **Play Coins**
+count.
 
 The library discovers **packs** (settled title folders with `game.3ds`) and
 **originals** (loose dumps) automatically. Tap a ready tile to play; a dump
@@ -259,6 +285,10 @@ built-in). Inherited boolean values show their effective state (for example,
 **Default · On**) in the row and its details. On dual-screen devices, general
 settings edited from either display update the same shared setting.
 Advanced rows inherit **global Advanced defaults** until you override them.
+**Resolution** is a ticked slider in 0.25 steps in general settings, game
+settings, and the in-game settings. A game can choose **Default** to follow
+the global value. **Settings › 3DS system › Play Coins** sets the shared
+count, from 0 to 300.
 
 **Title updates and DLC** are read from the configured Originals (ROMs)
 folder during first builds and pack rebuilds. Keep each CIA beside its base
@@ -341,12 +371,14 @@ cards as the launcher). Linux handhelds keep the Rust overlay menu; Android
 falls back to it if the sheet fails. Stick and D-pad move the focus; every
 row has a short help line.
 
-- **Picture:** layout (big top, side by side, one screen, original size
-  and more), aspect ratio, render resolution, smooth scaling, frame
-  interpolation, shader and saving popups, rotation, and the paused menu
-  on the bottom screen when a second screen is available
-- **Speed:** frame cap (15–60, kept per game), power (saver, balanced,
-  performance), and **Performance HUD** — one On/Off toggle for a
+- **Picture:** layout (big top, side by side, one screen, original size,
+  Overlay, Hybrid, Custom, and more), aspect ratio, widescreen, filter,
+  render resolution, smooth scaling, frame interpolation, shader and
+  saving popups, rotation, and the paused menu on the bottom screen when
+  a second screen is available
+- **Speed:** frame cap (15 through 60, then 90, 120, or Unlimited, kept
+  per game), fast forward, power (saver, balanced, performance), save
+  states, and **Performance HUD** — one On/Off toggle for a
   Peanuts-style dark pill (FPS, level-coloured frame bars, 1% low, SoC
   temp, battery, clock) while playing
 - **This game:** options from the game's profile, where it has some
@@ -364,9 +396,10 @@ top, Side by side, …) on the main/top panel — useful when docked;
 While secondary is on, layout choices are kept for when you turn it Off;
 **Stretch panels** letterboxes or fills each display, and Aspect collapses
 to keep-shape vs stretch-to-fill. **Smooth filtering** and **Render
-resolution** are always available (resolution needs a restart). The
-Performance HUD prefers the bottom display when one is available. The
-pause sheet can open on the bottom screen too when that option is on.
+resolution** are always available. Resolution is a ticked slider in 0.25
+steps and needs a restart. The Performance HUD prefers the bottom display
+when one is available. The pause sheet can open on the bottom screen too
+when that option is on.
 
 The layout and which screen is on top are kept per game, a game played
 for the first time starting with the last one used. Strong devices (PCs,

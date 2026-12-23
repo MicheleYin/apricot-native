@@ -153,9 +153,8 @@ final class GameKeyboard {
         EditText field = new EditText(activity);
         field.setSingleLine(true);
         field.setInputType(inputType(request));
-        field.setImeOptions(EditorInfo.IME_ACTION_DONE
-                | EditorInfo.IME_FLAG_NO_EXTRACT_UI
-                | EditorInfo.IME_FLAG_NO_FULLSCREEN);
+        field.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        PocketUi.halfScreenKeyboard(field);
         field.setHint(request.hint);
         if (request.maxLength > 0) {
             field.setFilters(new InputFilter[] {new InputFilter.LengthFilter(request.maxLength)});
