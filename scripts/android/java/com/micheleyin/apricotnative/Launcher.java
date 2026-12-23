@@ -7584,6 +7584,21 @@ public final class Launcher extends Activity {
                     shareReport(null);
                 } else if ("edit-console-name".equals(actionId)) {
                     editConsoleName();
+                } else if ("edit-wireless-peers".equals(actionId)) {
+                    editSystemText("Addresses broadcasts miss", "wireless_peers",
+                            multiplayerSetting("wireless_peers", ""), false);
+                } else if ("edit-wireless-port".equals(actionId)) {
+                    editSystemText("Local play port", "wireless_port",
+                            multiplayerSetting("wireless_port", "24880"), true);
+                } else if ("edit-room-address".equals(actionId)) {
+                    editSystemText("Room address", "room_address",
+                            multiplayerSetting("room_address", ""), true);
+                } else if ("edit-room-password".equals(actionId)) {
+                    editSystemText("Room password", "room_password", "", true);
+                } else if ("manage-favorite-players".equals(actionId)) {
+                    showSystemPlayers(false);
+                } else if ("manage-blocked-players".equals(actionId)) {
+                    showSystemPlayers(true);
                 } else if ("edit-play-coins".equals(actionId)) {
                     editPlayCoins();
                 } else if ("add-console-keys".equals(actionId)) {
@@ -7975,6 +7990,14 @@ public final class Launcher extends Activity {
             values.put("advanced_override", json.optBoolean("override", false) ? "true" : "false");
             values.put("language", json.optString("language", "default"));
             values.put("region", json.optString("region", "default"));
+            values.put("local_wireless", json.optString("local_wireless", "false"));
+            values.put("room", json.optString("room", "off"));
+            values.put("room_address", json.optString("room_address", ""));
+            values.put("room_password", json.optBoolean("room_password", false) ? "true" : "false");
+            values.put("wireless_peers", json.optString("wireless_peers", ""));
+            values.put("wireless_port", json.optString("wireless_port", "24880"));
+            values.put("favorites_summary", playerSummary(json.optJSONArray("favorites"), false));
+            values.put("blocked_summary", playerSummary(json.optJSONArray("blocked"), true));
             for (String key : PageModels.ADVANCED_SETTING_KEYS) {
                 String id = "advanced:" + key;
                 if (json.has(id)) values.put(id, json.optString(id, ""));
@@ -8074,7 +8097,7 @@ public final class Launcher extends Activity {
                 || "shortcut_dpad".equals(id) || "shortcut_right_stick".equals(id)
                 || "renderer".equals(id) || "gpu_driver".equals(id)
                 || "room".equals(id) || "room_address".equals(id) || "room_password".equals(id)
-                || "wireless_peers".equals(id) || "name".equals(id)
+                || "wireless_peers".equals(id) || "wireless_port".equals(id) || "name".equals(id)
                 || "player_favorite".equals(id) || "player_block".equals(id)
                 || "player_forget".equals(id)) {
             try {
@@ -8249,6 +8272,95 @@ public final class Launcher extends Activity {
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
+    }
+
+    private String multiplayerSetting(String key, String fallback) {
+        JSONObject play = playSettings();
+        if (!play.has(key)) return serializedSetting(key, fallback);
+        String value = play.optString(key, fallback);
+        return value == null || value.isEmpty() ? fallback : value;
+    }
+
+    private void editSystemText(String title, String id, String current, boolean singleLine) {
+        EditText field = new EditText(this);
+        field.setSingleLine(singleLine);
+        if (!singleLine) {
+            field.setMinLines(3);
+            field.setGravity(Gravity.TOP | Gravity.START);
+        }
+        if ("wireless_port".equals(id)) {
+            field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        }
+        PocketUi.halfScreenKeyboard(field);
+        field.setText(current == null ? "" : current);
+        field.setSelection(field.length());
+        PocketUi.dialog(this).setTitle(title).setView(paddedDialogField(field))
+                .setPositiveButton("Save", (dialog, which) -> {
+                    applyDeviceSetting(id, field.getText().toString());
+                    deviceSection = deviceSectionIndex("system");
+                    deviceNavFocused = false;
+                    deviceFocusSectionId = "system";
+                    deviceFocusItemId = systemActionFor(id);
+                    deviceSettingFocusLabel = title;
+                    showDevice(true);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private static String systemActionFor(String id) {
+        if ("wireless_peers".equals(id)) return "edit-wireless-peers";
+        if ("wireless_port".equals(id)) return "edit-wireless-port";
+        if ("room_address".equals(id)) return "edit-room-address";
+        if ("room_password".equals(id)) return "edit-room-password";
+        return id;
+    }
+
+    private void showSystemPlayers(boolean blocked) {
+        JSONObject play = playSettings();
+        JSONArray players = play.optJSONArray(blocked ? "blocked" : "favorites");
+        LinearLayout page = PocketUi.page(this);
+        AlertDialog[] open = new AlertDialog[1];
+        if (players == null || players.length() == 0) {
+            page.addView(PocketUi.small(this, blocked ? "No blocked players." : "No favorite players."));
+        } else {
+            LinearLayout list = PocketUi.listCard(this);
+            for (int i = 0; i < players.length(); i++) {
+                JSONObject player = players.optJSONObject(i);
+                if (player == null) continue;
+                String id = player.optString("id");
+                String name = player.optString("name", id);
+                list.addView(PocketUi.setting(this, "close", name, v -> {
+                    applyDeviceSetting("player_forget", id + "\t" + name + "\t");
+                    deviceSection = deviceSectionIndex("system");
+                    deviceNavFocused = false;
+                    deviceFocusSectionId = "system";
+                    deviceFocusItemId = blocked ? "manage-blocked-players" : "manage-favorite-players";
+                    deviceSettingFocusLabel = blocked ? "Blocked players" : "Favorite players";
+                    if (open[0] != null) open[0].dismiss();
+                    showDevice(true);
+                    showSystemPlayers(blocked);
+                }).value("Remove").view);
+            }
+            page.addView(list);
+        }
+        open[0] = PocketUi.dialog(this)
+                .setTitle(blocked ? "Blocked players" : "Favorite players")
+                .setView(page)
+                .setPositiveButton("Done", null)
+                .show();
+    }
+
+    private static String playerSummary(JSONArray players, boolean blocked) {
+        if (players == null || players.length() == 0) {
+            return blocked ? "No blocked players." : "No favorite players.";
+        }
+        if (players.length() == 1) {
+            JSONObject player = players.optJSONObject(0);
+            String name = player == null ? "" : player.optString("name", player.optString("id"));
+            return name.isEmpty() ? "1 player" : name;
+        }
+        return players.length() + " players";
     }
 
     /** Legacy settings implementation retained for its existing focus and search helpers. */

@@ -386,6 +386,21 @@ public final class PageModelsTest {
         check(item(sections, "system", "add-console-keys") instanceof PageModels.Action
                 && item(sections, "system", "add-console-keys").description.toLowerCase().contains("keys"),
                 "console keys are a top-level Settings action");
+        check(item(sections, "system", "system-multiplayer") instanceof PageModels.Subsection
+                        && "Multiplayer".equals(item(sections, "system", "system-multiplayer").title),
+                "3DS system groups multiplayer settings");
+        setting(sections, "system", "local_wireless", "false", "false", "true");
+        setting(sections, "system", "room", "off", "off", "join", "host");
+        check(item(sections, "system", "edit-wireless-peers") instanceof PageModels.Action
+                        && item(sections, "system", "edit-room-address") instanceof PageModels.Action
+                        && item(sections, "system", "edit-room-password") instanceof PageModels.Action
+                        && item(sections, "system", "edit-wireless-port") instanceof PageModels.Action
+                        && item(sections, "system", "manage-favorite-players") instanceof PageModels.Action
+                        && item(sections, "system", "manage-blocked-players") instanceof PageModels.Action,
+                "3DS system can edit the other multiplayer settings");
+        check(SettingsDefaults.forItem(item(sections, "system", "local_wireless")).equals("Off")
+                        && SettingsDefaults.forItem(item(sections, "system", "room")).equals("Off"),
+                "multiplayer settings start off");
 
         setting(sections, "display", "orientation", "portrait",
                 "auto", "landscape", "portrait");

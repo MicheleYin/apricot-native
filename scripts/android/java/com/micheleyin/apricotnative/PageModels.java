@@ -767,32 +767,65 @@ final class PageModels {
                 new Info("amiibo-compatibility", "Keyless support",
                         "Apricot reads public Amiibo identity data only; games that require encrypted tag data may not work correctly.",
                         "amiibo keys encrypted identity compatibility keyless")));
-        sections.add(section("system", "3DS system", "console",
-                Copy.get("system.section_summary"),
-                shared("language", "Game language", values.settingValue("language"),
-                        choices("Default (English)", "default",
-                                "Japanese", "0", "English", "1", "French", "2",
-                                "German", "3", "Italian", "4", "Spanish", "5",
-                                "Chinese (simplified)", "6", "Korean", "7",
-                                "Dutch", "8", "Portuguese", "9", "Russian", "10",
-                                "Chinese (traditional)", "11"),
-                        "3ds game language console language", true),
-                shared("region", "Game region", values.settingValue("region"),
-                        choices("Default (Auto)", "default", "Japan", "0", "USA", "1",
-                                "Europe", "2", "Australia", "3", "China", "4",
-                                "Korea", "5", "Taiwan", "6"),
-                        "3ds game region console region", true),
-                new Action("edit-console-name", "Console name",
-                        values.settingValue("name").isEmpty()
-                                ? Copy.get("name.empty")
-                                : "Current name: " + values.settingValue("name"),
-                        "3ds console owner name system", true),
-                new Action("edit-play-coins", "Play Coins",
-                        PlayCoins.description(PlayCoins.parse(values.settingValue("play_coins"))),
-                        "play coins gamecoin 3ds system", true),
-                new Action("add-console-keys", "Console keys",
-                        values.consoleKeysStatus,
-                        "aes_keys.txt console keys cia encrypted games", true)));
+        List<Item> system = new ArrayList<>();
+        system.add(shared("language", "Game language", values.settingValue("language"),
+                choices("Default (English)", "default",
+                        "Japanese", "0", "English", "1", "French", "2",
+                        "German", "3", "Italian", "4", "Spanish", "5",
+                        "Chinese (simplified)", "6", "Korean", "7",
+                        "Dutch", "8", "Portuguese", "9", "Russian", "10",
+                        "Chinese (traditional)", "11"),
+                "3ds game language console language", true));
+        system.add(shared("region", "Game region", values.settingValue("region"),
+                choices("Default (Auto)", "default", "Japan", "0", "USA", "1",
+                        "Europe", "2", "Australia", "3", "China", "4",
+                        "Korea", "5", "Taiwan", "6"),
+                "3ds game region console region", true));
+        system.add(new Action("edit-console-name", "Console name",
+                values.settingValue("name").isEmpty()
+                        ? Copy.get("name.empty")
+                        : "Current name: " + values.settingValue("name"),
+                "3ds console owner name system", true));
+        system.add(new Action("edit-play-coins", "Play Coins",
+                PlayCoins.description(PlayCoins.parse(values.settingValue("play_coins"))),
+                "play coins gamecoin 3ds system", true));
+        system.add(new Action("add-console-keys", "Console keys",
+                values.consoleKeysStatus,
+                "aes_keys.txt console keys cia encrypted games", true));
+        system.add(new Subsection("system-multiplayer", "Multiplayer",
+                "Local wireless, Azahar rooms, and saved players.",
+                "multiplayer local wireless room players"));
+        String wireless = or(values.settingValue("local_wireless"), "false");
+        system.add(shared("local_wireless", "Local wireless",
+                "true".equalsIgnoreCase(wireless) ? "true" : "false",
+                choices("Off", "false", "On", "true"),
+                "local wireless multiplayer nearby play on off", true));
+        String peers = values.settingValue("wireless_peers");
+        system.add(new Action("edit-wireless-peers", "Addresses broadcasts miss",
+                peers.isEmpty() ? "None" : peers,
+                "wireless peers addresses broadcasts multiplayer", true));
+        system.add(new Action("edit-wireless-port", "Local play port",
+                or(values.settingValue("wireless_port"), "24880"),
+                "wireless port local play multiplayer", true));
+        String room = or(values.settingValue("room"), "off");
+        system.add(shared("room", "Azahar room", room,
+                choices("Off", "off", "Join", "join", "Host", "host"),
+                "azahar room host join multiplayer", true));
+        String roomAddress = values.settingValue("room_address");
+        system.add(new Action("edit-room-address", "Room address",
+                roomAddress.isEmpty() ? "None" : roomAddress,
+                "azahar room address multiplayer", true));
+        system.add(new Action("edit-room-password", "Room password",
+                "true".equalsIgnoreCase(values.settingValue("room_password")) ? "Set" : "None",
+                "azahar room password multiplayer", true));
+        system.add(new Action("manage-favorite-players", "Favorite players",
+                or(values.settingValue("favorites_summary"), "No favorite players."),
+                "favorite players multiplayer", true));
+        system.add(new Action("manage-blocked-players", "Blocked players",
+                or(values.settingValue("blocked_summary"), "No blocked players."),
+                "blocked players multiplayer", true));
+        sections.add(new Section("system", "3DS system", "console",
+                Copy.get("system.section_summary"), system));
         boolean hapticsOn = !"false".equalsIgnoreCase(values.settingValue("haptics"));
         boolean motionOn = !"false".equalsIgnoreCase(values.settingValue("motion"));
         boolean menuTones = "true".equalsIgnoreCase(values.settingValue("menu_tones"));
