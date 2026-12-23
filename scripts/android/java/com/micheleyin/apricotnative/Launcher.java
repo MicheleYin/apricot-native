@@ -4692,10 +4692,12 @@ public final class Launcher extends Activity {
         page.addView(PocketUi.small(this,
                 "Experimental. A state loads only for the same game and this app version. Extra cores, wireless play, or a keyboard block it. Loading does not roll back the in-game save."));
         LinearLayout stateCard = PocketUi.listCard(this);
-        stateCard.addView(PocketUi.setting(this, "saves", "Save states", v -> {
-            applyDeviceSetting("save_states", states ? "false" : "true");
-            showGameSavesPage(folder);
-        }).value(states ? "On" : "Off").view);
+        stateCard.addView(PocketUi.setting(this, "saves", "Save states", v ->
+                choosePageSetting("Save states", new String[] {"Off", "On"},
+                        new String[] {"false", "true"}, states ? "true" : "false", value -> {
+                            applyDeviceSetting("save_states", value);
+                            showGameSavesPage(folder);
+                        })).chevron(this).value(states ? "On" : "Off").view);
         for (int slot = 1; slot <= 3; slot++) {
             final int chosen = slot;
             File state = new File(save, "state-" + slot + ".bin");
@@ -4748,8 +4750,13 @@ public final class Launcher extends Activity {
             if (ContentFiles.matchedByName(mod.folder, folder.getName())) {
                 value += " · matched by name";
             }
-            PocketUi.Setting row = PocketUi.setting(this, "build", mod.name, v -> toggleMod(folder, mod))
-                    .value(value);
+            PocketUi.Setting row = PocketUi.setting(this, "build", mod.name, v ->
+                    choosePageSetting(mod.name, new String[] {"Off", "On"},
+                            new String[] {"false", "true"}, mod.on ? "true" : "false", chosen -> {
+                                boolean on = "true".equals(chosen);
+                                if (on == mod.on) return;
+                                toggleMod(folder, mod);
+                            })).chevron(this).value(value);
             list.addView(row.view);
             PocketUi.Setting remove = PocketUi.setting(this, "delete", "Remove " + mod.name, v -> {
                 Launcher.deleteAll(mod.folder);
@@ -4787,14 +4794,19 @@ public final class Launcher extends Activity {
                 for (int i = 0; i < cheats.size(); i++) {
                     final int index = i;
                     ContentFiles.Cheat cheat = cheats.get(i);
-                    list.addView(PocketUi.setting(this, "game", cheat.name, v -> {
-                        try {
-                            ContentFiles.setCheatOn(folder, index, !cheat.on);
-                            showGameCheatsPage(folder);
-                        } catch (IOException error) {
-                            Popups.warning(this, "Could not switch " + cheat.name, null);
-                        }
-                    }).value(cheat.on ? "On" : "Off").view);
+                    list.addView(PocketUi.setting(this, "game", cheat.name, v ->
+                            choosePageSetting(cheat.name, new String[] {"Off", "On"},
+                                    new String[] {"false", "true"}, cheat.on ? "true" : "false",
+                                    chosen -> {
+                                        boolean on = "true".equals(chosen);
+                                        if (on == cheat.on) return;
+                                        try {
+                                            ContentFiles.setCheatOn(folder, index, on);
+                                            showGameCheatsPage(folder);
+                                        } catch (IOException error) {
+                                            Popups.warning(this, "Could not switch " + cheat.name, null);
+                                        }
+                                    })).chevron(this).value(cheat.on ? "On" : "Off").view);
                 }
                 page.addView(list, PocketUi.gapTop(this, PocketUi.SPACE_2));
             }
@@ -4809,11 +4821,12 @@ public final class Launcher extends Activity {
     }
 
     private void addCheats(File folder) {
-        android.widget.EditText codes = new android.widget.EditText(this);
+        EditText codes = new EditText(this);
         codes.setHint("Cheat name, then Gateway codes");
         codes.setMinLines(4);
+        codes.setGravity(Gravity.TOP | Gravity.START);
         PocketUi.dialog(this).setTitle("Add cheats")
-                .setView(codes)
+                .setView(paddedDialogField(codes))
                 .setPositiveButton("Add", (dialog, which) -> {
                     try {
                         List<ContentFiles.Cheat> typed = ContentFiles.parse(codes.getText().toString());
@@ -4889,10 +4902,12 @@ public final class Launcher extends Activity {
         LinearLayout list = PocketUi.listCard(this);
         boolean wireless = play.optBoolean("local_wireless", false)
                 || "true".equals(play.optString("local_wireless"));
-        list.addView(PocketUi.setting(this, "game", "Local wireless", v -> {
-            applyDeviceSetting("local_wireless", wireless ? "false" : "true");
-            showGameMultiplayerPage(folder);
-        }).value(wireless ? "On" : "Off").view);
+        list.addView(PocketUi.setting(this, "game", "Local wireless", v ->
+                choosePageSetting("Local wireless", new String[] {"Off", "On"},
+                        new String[] {"false", "true"}, wireless ? "true" : "false", value -> {
+                            applyDeviceSetting("local_wireless", value);
+                            showGameMultiplayerPage(folder);
+                        })).chevron(this).value(wireless ? "On" : "Off").view);
         list.addView(PocketUi.setting(this, "settings", "Console name", v -> editPlayText(
                 folder, "Console name", play.optString("name", "Player"), "name")).chevron(this)
                 .value(play.optString("name", "Player")).view, PocketUi.gapTop(this, PocketUi.SPACE_1));
@@ -4901,11 +4916,13 @@ public final class Launcher extends Activity {
                 .value(play.optString("wireless_peers", "").isEmpty() ? "None" : play.optString("wireless_peers")).view,
                 PocketUi.gapTop(this, PocketUi.SPACE_1));
         String room = play.optString("room", "off");
-        list.addView(PocketUi.setting(this, "game", "Azahar room", v -> {
-            String next = "off".equals(room) ? "join" : "join".equals(room) ? "host" : "off";
-            applyDeviceSetting("room", next);
-            showGameMultiplayerPage(folder);
-        }).value("host".equals(room) ? "Host" : "join".equals(room) ? "Join" : "Off").view,
+        list.addView(PocketUi.setting(this, "game", "Azahar room", v ->
+                choosePageSetting("Azahar room", new String[] {"Off", "Join", "Host"},
+                        new String[] {"off", "join", "host"}, room, value -> {
+                            applyDeviceSetting("room", value);
+                            showGameMultiplayerPage(folder);
+                        })).chevron(this)
+                .value("host".equals(room) ? "Host" : "join".equals(room) ? "Join" : "Off").view,
                 PocketUi.gapTop(this, PocketUi.SPACE_1));
         list.addView(PocketUi.setting(this, "settings", "Room address", v -> editPlayText(
                 folder, "Room address", play.optString("room_address", ""), "room_address")).chevron(this)
@@ -4934,12 +4951,46 @@ public final class Launcher extends Activity {
     private void editPlayText(File folder, String title, String current, String id) {
         EditText field = new EditText(this);
         field.setSingleLine(!"wireless_peers".equals(id));
+        if ("wireless_peers".equals(id)) {
+            field.setMinLines(3);
+            field.setGravity(Gravity.TOP | Gravity.START);
+        }
         field.setText(current);
-        field.setTextColor(PocketUi.textColor(this));
-        PocketUi.dialog(this).setTitle(title).setView(field)
+        field.setSelection(field.length());
+        PocketUi.dialog(this).setTitle(title).setView(paddedDialogField(field))
                 .setPositiveButton("Save", (dialog, which) -> {
                     applyDeviceSetting(id, field.getText().toString());
                     showGameMultiplayerPage(folder);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    /** Same inset field box as the console-name dialog. */
+    private LinearLayout paddedDialogField(EditText field) {
+        field.setTextColor(PocketUi.textColor(this));
+        field.setHintTextColor(PocketUi.mutedColor(this));
+        PocketUi.padField(field);
+        field.setMinHeight(dp(PocketUi.CONTROL_MIN));
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(PocketUi.SPACE_6), dp(PocketUi.SPACE_2), dp(PocketUi.SPACE_6),
+                dp(PocketUi.SPACE_2));
+        box.addView(field, PocketUi.fill());
+        return box;
+    }
+
+    /** Choice dialog used by game-page settings, matching device and per-game settings. */
+    private void choosePageSetting(String title, String[] labels, String[] values, String current,
+            Consumer<String> pick) {
+        int selected = indexOf(values, current);
+        PocketUi.dialog(this)
+                .setTitle(title)
+                .setSingleChoiceItems(labels, selected, (dialog, which) -> {
+                    if (which >= 0 && which < values.length && pick != null) {
+                        pick.accept(values[which]);
+                    }
+                    dialog.dismiss();
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
@@ -5032,8 +5083,9 @@ public final class Launcher extends Activity {
         }
         String[] labels = new String[added.size()];
         for (int i = 0; i < added.size(); i++) labels[i] = GpuDrivers.label(gpuDriversDir(), added.get(i));
-        new AlertDialog.Builder(this).setTitle("Remove added GPU driver")
+        PocketUi.dialog(this).setTitle("Remove added GPU driver")
                 .setItems(labels, (dialog, which) -> {
+                    if (which < 0 || which >= added.size()) return;
                     String name = added.get(which);
                     try {
                         GpuDrivers.delete(gpuDriversDir(), name, settingsFile());
@@ -5044,7 +5096,9 @@ public final class Launcher extends Activity {
                     } catch (IOException error) {
                         Popups.warning(this, "Could not remove that driver", "gpu-driver");
                     }
-                }).show();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     private void startContentImport(File folder, int request) {

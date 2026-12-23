@@ -333,17 +333,24 @@ final class PauseMenu {
         } else {
             LinearLayout list = PocketUi.listCard(activity);
             for (ContentFiles.Mod mod : mods) {
-                list.addView(menuRow(activity, "build", mod.name, false, view -> {
+                list.addView(menuRow(activity, "build", mod.name, true, view -> {
                     MenuFeel.select(view);
-                    try {
-                        ContentFiles.setModOn(mod, !mod.on);
-                        if (requestRestart != null) requestRestart.run();
-                        Popups.warning(activity, mod.name + (mod.on ? " off" : " on") + ". Restart to apply.",
-                                "mod-restart");
-                        refreshPauseChild(() -> showPauseMods(activity, folder, requestRestart));
-                    } catch (IOException error) {
-                        Popups.warning(activity, "Could not switch " + mod.name, "mod-switch");
-                    }
+                    AlertDialog parent = openDialog;
+                    AlertDialog picker = PocketUi.choose(activity, mod.name,
+                            new String[] {"Off", "On"}, mod.on ? 1 : 0, which -> {
+                                boolean on = which == 1;
+                                if (on == mod.on) return;
+                                try {
+                                    ContentFiles.setModOn(mod, on);
+                                    if (requestRestart != null) requestRestart.run();
+                                    Popups.warning(activity, mod.name + (on ? " on" : " off")
+                                            + ". Restart to apply.", "mod-restart");
+                                    refreshPauseChild(() -> showPauseMods(activity, folder, requestRestart));
+                                } catch (IOException error) {
+                                    Popups.warning(activity, "Could not switch " + mod.name, "mod-switch");
+                                }
+                            });
+                    trackChildDialog(picker, parent);
                 }).value(mod.on ? "On" : "Off").view);
             }
             page.addView(list, PocketUi.gapTop(activity, PocketUi.SPACE_2));
@@ -365,18 +372,25 @@ final class PauseMenu {
                 for (int i = 0; i < cheats.size(); i++) {
                     final int index = i;
                     ContentFiles.Cheat cheat = cheats.get(i);
-                    list.addView(menuRow(activity, "game", cheat.name, false, view -> {
+                    list.addView(menuRow(activity, "game", cheat.name, true, view -> {
                         MenuFeel.select(view);
-                        try {
-                            ContentFiles.setCheatOn(folder, index, !cheat.on);
-                            activity.reloadCheats();
-                            if (ContentFiles.writesCode(cheat) && requestRestart != null) {
-                                requestRestart.run();
-                            }
-                            refreshPauseChild(() -> showPauseCheats(activity, folder, requestRestart));
-                        } catch (IOException error) {
-                            Popups.warning(activity, "Could not switch " + cheat.name, "cheat-switch");
-                        }
+                        AlertDialog parent = openDialog;
+                        AlertDialog picker = PocketUi.choose(activity, cheat.name,
+                                new String[] {"Off", "On"}, cheat.on ? 1 : 0, which -> {
+                                    boolean on = which == 1;
+                                    if (on == cheat.on) return;
+                                    try {
+                                        ContentFiles.setCheatOn(folder, index, on);
+                                        activity.reloadCheats();
+                                        if (ContentFiles.writesCode(cheat) && requestRestart != null) {
+                                            requestRestart.run();
+                                        }
+                                        refreshPauseChild(() -> showPauseCheats(activity, folder, requestRestart));
+                                    } catch (IOException error) {
+                                        Popups.warning(activity, "Could not switch " + cheat.name, "cheat-switch");
+                                    }
+                                });
+                        trackChildDialog(picker, parent);
                     }).value(cheat.on ? "On" : "Off").view);
                 }
                 page.addView(list, PocketUi.gapTop(activity, PocketUi.SPACE_2));
@@ -443,15 +457,23 @@ final class PauseMenu {
                 PocketUi.gapTop(activity, PocketUi.SPACE_2));
         boolean on = play.optBoolean("on", false);
         LinearLayout list = PocketUi.listCard(activity);
-        list.addView(menuRow(activity, "game", "Local wireless", false, view -> {
+        list.addView(menuRow(activity, "game", "Local wireless", true, view -> {
             MenuFeel.select(view);
-            boolean ok = GameSettingsBridge.set(folder.getAbsolutePath(),
-                    activity.getFilesDir().getAbsolutePath(), "global:local_wireless", on ? "false" : "true");
-            if (ok) {
-                finish("apply", action, done);
-            } else {
-                Popups.warning(activity, "Could not change local wireless", "wireless-switch");
-            }
+            AlertDialog parent = openDialog;
+            AlertDialog picker = PocketUi.choose(activity, "Local wireless",
+                    new String[] {"Off", "On"}, on ? 1 : 0, which -> {
+                        boolean want = which == 1;
+                        if (want == on) return;
+                        boolean ok = GameSettingsBridge.set(folder.getAbsolutePath(),
+                                activity.getFilesDir().getAbsolutePath(), "global:local_wireless",
+                                want ? "true" : "false");
+                        if (ok) {
+                            finish("apply", action, done);
+                        } else {
+                            Popups.warning(activity, "Could not change local wireless", "wireless-switch");
+                        }
+                    });
+            trackChildDialog(picker, parent);
         }).value(on ? "On" : "Off").view);
         page.addView(list, PocketUi.gapTop(activity, PocketUi.SPACE_2));
         JSONArray nearby = play.optJSONArray("nearby");
