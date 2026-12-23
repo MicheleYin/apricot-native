@@ -873,19 +873,8 @@ final class PageModels {
 
     static List<Choice> resolutionChoices() {
         List<Choice> choices = new ArrayList<>();
-        float max = resolutionMax();
-        for (int step = 4; step <= 16; step++) {
-            float scale = step / 4.0f;
-            if (scale > max + 0.01f) break;
-            String value = Math.abs(scale - 1.0f) < 0.01f ? "1.0" : String.valueOf(scale);
-            String label = Math.abs(scale - 1.0f) < 0.01f ? "Native"
-                    : (Math.abs(scale - Math.round(scale)) < 0.01f
-                            ? ((int) Math.round(scale)) + "x"
-                            : scale + "x");
-            choices.add(new Choice(label, value));
-        }
-        for (int whole = 5; whole <= (int) max; whole++) {
-            choices.add(new Choice(whole + "x", whole + ".0"));
+        for (float scale : ResolutionScale.steps()) {
+            choices.add(new Choice(ResolutionScale.label(scale), ResolutionScale.value(scale)));
         }
         return Collections.unmodifiableList(choices);
     }

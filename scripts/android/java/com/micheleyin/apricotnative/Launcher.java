@@ -2432,7 +2432,7 @@ public final class Launcher extends Activity {
                 String description = !help.isEmpty()
                         ? help
                         : ("Default follows the global setting, this game's profile, or built-in defaults."
-                                + (choiceLabels.isEmpty() ? ""
+                                + (choiceLabels.isEmpty() || ResolutionScale.isResolutionId(id) ? ""
                                         : " Choices: " + String.join(" · ", choiceLabels) + "."));
                 grouped.get(sectionTitle).add(new PageModels.Setting(id, label,
                         description, id + " " + label, value, choices, true, followsDefault));
@@ -3791,9 +3791,38 @@ public final class Launcher extends Activity {
                         PageModels.Setting setting = (PageModels.Setting) item;
                         selected = selectedGameSettingChoice(
                                 values, setting.value, setting.followsDefault);
+                        current = setting.value;
+                        follows = setting.followsDefault;
                         break;
                     }
                 }
+            }
+            if (ResolutionScale.isResolutionId(id)) {
+                final String sliderValue = current;
+                final boolean sliderFollows = follows;
+                gameSettingsChoiceDialog = ResolutionSlider.show(this, label, sliderValue,
+                        sliderFollows, true, value -> {
+                            if (titleIsRunning(folder)) {
+                                Popups.warning(this, "Close this game before changing its settings",
+                                        "close-game-settings");
+                                return;
+                            }
+                            if (!GameSettingsBridge.set(folder.getAbsolutePath(),
+                                    getFilesDir().getAbsolutePath(), id, value)) {
+                                Popups.warning(this, "Could not save this game's setting",
+                                        "save-game-setting");
+                                return;
+                            }
+                            gameSettingsFocusId = id;
+                            refreshGameSettingsRowsInPlace(folder);
+                            updateLauncherSecondDisplay();
+                        });
+                gameSettingsChoiceDialog.setOnKeyListener((dialog, keyCode, event) ->
+                        handleSettingsControllerKey(gameSettingsChoiceDialog, keyCode, event));
+                gameSettingsChoiceDialog.setOnDismissListener(dialog -> {
+                    if (gameSettingsChoiceDialog == dialog) gameSettingsChoiceDialog = null;
+                });
+                return;
             }
             gameSettingsChoiceDialog = PocketUi.dialog(this)
                     .setTitle(label)
@@ -7607,6 +7636,27 @@ public final class Launcher extends Activity {
             if (choice.value.equals(live.value)) selected = i;
         }
         final PageModels.Setting chosen = live;
+        if (ResolutionScale.isResolutionId(chosen.id)) {
+            deviceSettingChoiceDialog = ResolutionSlider.show(this, chosen.title, chosen.value,
+                    false, false, value -> {
+                        deviceSection = deviceSectionIndex(sectionId);
+                        deviceNavFocused = false;
+                        deviceFocusSectionId = sectionId;
+                        deviceFocusItemId = chosen.id;
+                        deviceSettingFocusLabel = chosen.title;
+                        applyDeviceSetting(chosen.id, value);
+                        if (deviceSettingsPage != null) {
+                            deviceSettingsPage.applySettingValue(sectionId, chosen.id, value, false);
+                        }
+                        updateLauncherSecondDisplay();
+                    });
+            deviceSettingChoiceDialog.setOnKeyListener((dialog, keyCode, event) ->
+                    handleSettingsControllerKey(deviceSettingChoiceDialog, keyCode, event));
+            deviceSettingChoiceDialog.setOnDismissListener(dialog -> {
+                if (deviceSettingChoiceDialog == dialog) deviceSettingChoiceDialog = null;
+            });
+            return;
+        }
         deviceSettingChoiceDialog = PocketUi.dialog(this)
                 .setTitle(chosen.title)
                 .setSingleChoiceItems(labels, selected, (dialog, which) -> {

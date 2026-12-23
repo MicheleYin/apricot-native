@@ -774,17 +774,10 @@ pub fn resolution_max() -> f32 {
     }
 }
 
-/// quarter steps from 1 to 4, then whole steps up to the device cap.
+/// quarter steps from Native up to the device cap.
 pub fn resolutions() -> Vec<f32> {
-    let max = resolution_max();
-    let mut scales: Vec<f32> = (4..=16).map(|step| step as f32 / 4.0).collect();
-    let mut whole = 5.0;
-    while whole <= max + 0.01 {
-        scales.push(whole);
-        whole += 1.0;
-    }
-    scales.retain(|scale| *scale <= max + 0.01);
-    scales
+    let last = (resolution_max() * 4.0).round() as i32;
+    (4..=last).map(|step| step as f32 / 4.0).collect()
 }
 
 pub fn frame_cap_label(cap: u32) -> String {
@@ -1347,6 +1340,10 @@ mod tests {
         let loaded: Settings = toml::from_str("resolution = 12.0\nframe_cap = 90\n").unwrap();
         assert_eq!(loaded.resolution, 10.0);
         assert_eq!(loaded.frame_cap, 90);
+        let scales = super::resolutions();
+        assert_eq!(scales.first().copied(), Some(1.0));
+        assert!(scales.windows(2).all(|pair| (pair[1] - pair[0] - 0.25).abs() < 0.01));
+        assert_eq!(scales.last().copied(), Some(super::resolution_max()));
     }
 
     #[test]

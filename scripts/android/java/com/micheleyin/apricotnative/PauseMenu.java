@@ -1418,6 +1418,31 @@ final class PauseMenu {
         hold[0] = PocketUi.setting(activity, icon, label, view -> {
             MenuFeel.select(view);
             AlertDialog parent = openDialog;
+            if (ResolutionScale.isResolutionId(id)) {
+                AlertDialog picker = ResolutionSlider.show(activity, label, value, follows,
+                        choiceValues.contains("default"), chosen -> {
+                            boolean ok = GameSettingsBridge.set(
+                                    folder.getAbsolutePath(),
+                                    activity.getFilesDir().getAbsolutePath(),
+                                    id,
+                                    chosen);
+                            if (ok) {
+                                changed.set(true);
+                                MenuFeel.select(view);
+                                String shownNow = "default".equals(chosen)
+                                        ? "Default · " + ResolutionScale.label(ResolutionScale.parse(value))
+                                        : ResolutionScale.label(ResolutionScale.parse(chosen));
+                                hold[0].value(needsRestart
+                                        ? PocketUi.joined(shownNow, "Restart to apply")
+                                        : shownNow);
+                                if (needsRestart && requestRestart != null) requestRestart.run();
+                            } else {
+                                Popups.warning(activity, "Could not save setting", "save-setting");
+                            }
+                        });
+                trackChildDialog(picker, parent);
+                return;
+            }
             AlertDialog picker = PocketUi.choose(activity, label,
                     choiceLabels.toArray(new String[0]), selected[0],
                     which -> {
