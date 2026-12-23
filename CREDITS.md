@@ -114,6 +114,13 @@ Open Font License 1.1) and [GNU Unifont](https://unifoundry.com/unifont/)
 (GPL-2.0-or-later with the GNU font embedding exception). The build
 downloads it; it is not part of this repository.
 
+## libadrenotools
+
+An imported Vulkan driver on Android loads through
+[libadrenotools](https://github.com/bylaws/libadrenotools) by **Billy Laws**,
+under the BSD 2-Clause license, together with its linkernsbypass. The Android
+builds carry that library and its hooks.
+
 ## Rust crates
 
 The program is built from about seventy crates from crates.io, nearly all

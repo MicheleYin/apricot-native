@@ -12,9 +12,12 @@ OpenGL ES, including when Vulkan was the player's own choice.
 
 A custom driver is a zip or a 64-bit ARM library imported from Settings. It
 is kept in the app's `drivers` folder. The system driver stays available.
-A build may also carry Turnip and libadrenotools when `TURNIP_PACK` and
-`ADRENOTOOLS` are set; without them, Vulkan uses the system driver or an
-imported one.
+The Android test and release builds carry libadrenotools and its hooks, so
+an imported driver can load. `ADRENOTOOLS` names the folder
+`kit/build-adrenotools.sh` writes. A build may also carry Turnip when
+`TURNIP_PACK` is set. Without libadrenotools, Vulkan uses the system driver.
+Android extracts the native libraries so those hooks sit in the app's
+native library directory.
 
 On Linux, Vulkan is the default only for a Mali-G52 under Panfrost when the
 program carries PanVK beside it. Other Mali GPUs stay on OpenGL ES unless
