@@ -112,7 +112,7 @@ Vulkan draw fix. Apricot keeps its own launcher, packs, and pause sheet.
 | Screen layout | Overlay, Hybrid, and Custom, plus the earlier layouts |
 | Widescreen and filters | **Widescreen** Auto turns on above 5:3, including Thor. Filters include LCD grid and Scanlines |
 | Mods, cheats, texture packs | Game page **Mods**, **Cheats**, and **Textures**. Texture packs load PNG pictures |
-| Graphics API | OpenGL ES stays the default. Settings can switch to Vulkan and import a GPU driver; the Android builds carry libadrenotools so that driver can load. A Vulkan crash falls back to OpenGL ES |
+| Graphics API | OpenGL ES stays the default. Settings can switch to Vulkan and import a GPU driver; a game can keep that default or pick its own. The Android builds carry libadrenotools so that driver can load. A Vulkan crash falls back to OpenGL ES |
 | Bluetooth audio | After a headset disconnects, the Android audio stream reopens when the route comes back |
 | Dual-screen picture | A display transfer copies from the drawing that covers the copied rows, so the bottom screen shows that picture |
 | Play Coins | Shared count on the library line and in **Settings › 3DS system**. A console that has not walked starts at 42 |

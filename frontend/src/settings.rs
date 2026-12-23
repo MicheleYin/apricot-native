@@ -911,6 +911,12 @@ pub struct GameSettings {
     pub microphone_enabled: Option<bool>,
     /// optional per-game Amiibo override; none follows the global setting.
     pub amiibo_enabled: Option<bool>,
+    /// OpenGL ES or Vulkan for this game; none follows the global setting.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub renderer: Option<Renderer>,
+    /// the Vulkan driver for this game; none follows the global setting.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gpu_driver: Option<String>,
     pub gyro_sensitivity: Option<u16>,
     /// the right stick as this game's C-stick or touch cursor; none follows
     /// the global setting.
@@ -975,6 +981,8 @@ impl Default for GameSettings {
             camera_enabled: None,
             microphone_enabled: None,
             amiibo_enabled: None,
+            renderer: None,
+            gpu_driver: None,
             gyro_sensitivity: None,
             right_stick: None,
             buttons: BTreeMap::new(),

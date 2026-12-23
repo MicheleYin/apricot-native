@@ -64,6 +64,8 @@ fn requires_restart(id: &str) -> bool {
         | "microphone_enabled"
         | "amiibo_enabled"
         | "resolution"
+        | "renderer"
+        | "gpu_driver"
         | "widescreen"
         | "global:widescreen"
         | "advanced-reset"
@@ -99,8 +101,41 @@ fn row(
         "followsDefault": follows_default,
         "requiresRestart": requires_restart(id),
         "help": crate::copy::for_id(id),
+        "group": row_group(section, id),
         "choices": choices.into_iter().map(|choice| json!({"label": choice.label, "value": choice.value})).collect::<Vec<_>>(),
     })
+}
+
+fn row_group(section: &str, id: &str) -> &'static str {
+    if section == "Advanced" {
+        return id.strip_prefix("advanced:").map(advanced_group).unwrap_or("");
+    }
+    if section == "Picture" {
+        return picture_group(id);
+    }
+    ""
+}
+
+fn renderer_name(renderer: settings::Renderer) -> &'static str {
+    match renderer {
+        settings::Renderer::Vulkan => "vulkan",
+        settings::Renderer::Gles => "gles",
+    }
+}
+
+fn driver_choices(internal: &Path, with_default: bool) -> Vec<Choice> {
+    let dir = internal.join("drivers");
+    let built_in = dir.join(settings::BUILT_IN).join("meta.json").is_file();
+    let mut choices = Vec::new();
+    if with_default {
+        choices.push(choice("Default (global)", "default"));
+    }
+    choices.extend(
+        settings::drivers(&dir, built_in)
+            .into_iter()
+            .map(|(value, label)| choice(label, value)),
+    );
+    choices
 }
 
 fn game_settings_path(folder: &Path) -> PathBuf {
@@ -354,6 +389,7 @@ pub const ADVANCED: [(&str, &str, bool); 39] = [
     ("trust_textures", "Trust cached textures", true),
     ("small_cache", "Small texture cache", true),
     ("cull", "Hide scenery out of view", true),
+    ("unlock_frame_rate", "Unlock frame rate", true),
     ("gpu_drawing", "GPU renderer", true),
     ("gpu_vertices", "GPU vertex shading", true),
     ("gpu_transfers", "GPU display transfers", true),
@@ -366,19 +402,41 @@ pub const ADVANCED: [(&str, &str, bool); 39] = [
     ("generic_lighting", "Generic lighting", true),
     ("draw_ranges", "Vertex ranges", true),
     ("gpu_thread", "GPU thread", true),
-    ("realtime_gpu", "Real-time GPU", true),
-    ("recompiled", "Recompiled CPU", true),
-    ("exact_events", "Exact event timing", true),
-    ("prewarm", "Shader prewarm", true),
-    ("read_ahead", "ROM read-ahead", true),
     ("background_shaders", "Background shader compiling", true),
     ("stand_ins", "Shader stand-ins", true),
     ("separable_shaders", "Separable shaders", true),
     ("new3ds", "New 3DS mode", true),
+    ("recompiled", "Recompiled CPU", true),
+    ("realtime_gpu", "Real-time GPU", true),
     ("third_core", "New 3DS third core", true),
     ("second_core", "3DS second core", true),
-    ("unlock_frame_rate", "Unlock frame rate", true),
+    ("exact_events", "Exact event timing", true),
+    ("prewarm", "Shader prewarm", true),
+    ("read_ahead", "ROM read-ahead", true),
 ];
+
+/// Pocket Native's Advanced pages, used as headings on the Android lists.
+fn advanced_group(key: &str) -> &'static str {
+    match key {
+        "gpu_drawing" | "gpu_vertices" | "gpu_transfers" | "gpu_texture_copies" | "in_place"
+        | "past_drawing" | "etc1" | "etc1a4" | "generic_shaders" | "generic_lighting"
+        | "draw_ranges" | "gpu_thread" | "background_shaders" | "stand_ins"
+        | "separable_shaders" | "new3ds" => "Graphics",
+        "recompiled" | "realtime_gpu" | "third_core" | "second_core" => "CPU",
+        "exact_events" | "prewarm" | "read_ahead" => "Loading",
+        _ => "Speed hacks",
+    }
+}
+
+fn picture_group(id: &str) -> &'static str {
+    match id {
+        "small_corner" | "small_size" | "small_solid" => "Overlay",
+        "resolution" | "smooth" => "Scaling",
+        "renderer" | "gpu_driver" => "Graphics API",
+        "interpolate_to" | "show_building" | "show_saving" => "Performance",
+        _ => "Screen",
+    }
+}
 
 /// A typed JSON view of the same TOML `GameSettings` the game menu loads.
 pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
@@ -463,6 +521,52 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
         game.filter.is_none(),
         filter_choices(true),
     ));
+    rows.push(row(
+        "Picture",
+        "aspect",
+        "Aspect ratio",
+        match game.aspect.unwrap_or(global.aspect) {
+            Aspect::Original => "Original",
+            Aspect::Integer => "Integer",
+            Aspect::FourThree => "FourThree",
+            Aspect::SixteenTen => "SixteenTen",
+            Aspect::SixteenNine => "SixteenNine",
+            Aspect::Stretch => "Stretch",
+            Aspect::Crop => "Crop",
+        },
+        game.aspect.is_none(),
+        std::iter::once(choice("Default (global)", "default"))
+            .chain([
+                choice("Original", "Original"),
+                choice("Integer scale", "Integer"),
+                choice("4:3", "FourThree"),
+                choice("16:10", "SixteenTen"),
+                choice("16:9", "SixteenNine"),
+                // Distinct from Stretch panels: fills the layout area, not per-display.
+                choice("Stretch to fill", "Stretch"),
+                choice("Crop (4:3 middle)", "Crop"),
+            ])
+            .collect(),
+    ));
+    // Dual-screen only (PauseMenu hides when no companion): letterbox vs stretch each panel.
+    rows.push(row(
+        "Picture",
+        "global:stretched",
+        "Stretch panels",
+        match global.stretched {
+            Stretch::Off => "Off",
+            Stretch::Top => "Top",
+            Stretch::Bottom => "Bottom",
+            Stretch::Both => "Both",
+        },
+        false,
+        vec![
+            choice("Letterbox (keep shape)", "Off"),
+            choice("Top panel only", "Top"),
+            choice("Bottom panel only", "Bottom"),
+            choice("Both panels", "Both"),
+        ],
+    ));
     if matches!(
         game.layout.unwrap_or(global.layout),
         Layout::Overlay
@@ -512,52 +616,6 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
         ));
     }
 
-    rows.push(row(
-        "Picture",
-        "aspect",
-        "Aspect ratio",
-        match game.aspect.unwrap_or(global.aspect) {
-            Aspect::Original => "Original",
-            Aspect::Integer => "Integer",
-            Aspect::FourThree => "FourThree",
-            Aspect::SixteenTen => "SixteenTen",
-            Aspect::SixteenNine => "SixteenNine",
-            Aspect::Stretch => "Stretch",
-            Aspect::Crop => "Crop",
-        },
-        game.aspect.is_none(),
-        std::iter::once(choice("Default (global)", "default"))
-            .chain([
-                choice("Original", "Original"),
-                choice("Integer scale", "Integer"),
-                choice("4:3", "FourThree"),
-                choice("16:10", "SixteenTen"),
-                choice("16:9", "SixteenNine"),
-                // Distinct from Stretch panels: fills the layout area, not per-display.
-                choice("Stretch to fill", "Stretch"),
-                choice("Crop (4:3 middle)", "Crop"),
-            ])
-            .collect(),
-    ));
-    // Dual-screen only (PauseMenu hides when no companion): letterbox vs stretch each panel.
-    rows.push(row(
-        "Picture",
-        "global:stretched",
-        "Stretch panels",
-        match global.stretched {
-            Stretch::Off => "Off",
-            Stretch::Top => "Top",
-            Stretch::Bottom => "Bottom",
-            Stretch::Both => "Both",
-        },
-        false,
-        vec![
-            choice("Letterbox (keep shape)", "Off"),
-            choice("Top panel only", "Top"),
-            choice("Bottom panel only", "Bottom"),
-            choice("Both panels", "Both"),
-        ],
-    ));
     let resolution = game.resolution.unwrap_or(global.resolution);
     rows.push(row(
         "Picture",
@@ -589,6 +647,36 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
                 choice("Off (sharp pixels)", "false"),
             ])
             .collect(),
+    ));
+    let renderer = game.renderer.or(global.renderer).unwrap_or(settings::Renderer::Gles);
+    rows.push(row(
+        "Picture",
+        "renderer",
+        "Graphics API",
+        renderer_name(renderer),
+        game.renderer.is_none(),
+        vec![
+            choice("Default (global)", "default"),
+            choice("OpenGL ES", "gles"),
+            choice("Vulkan", "vulkan"),
+        ],
+    ));
+    let driver = game
+        .gpu_driver
+        .clone()
+        .or_else(|| global.gpu_driver.clone())
+        .unwrap_or_else(|| "system".into());
+    let mut drivers = driver_choices(internal, true);
+    if !drivers.iter().any(|choice| choice.value == driver) {
+        drivers.push(choice(driver.clone(), driver.clone()));
+    }
+    rows.push(row(
+        "Picture",
+        "gpu_driver",
+        "GPU driver",
+        driver,
+        game.gpu_driver.is_none(),
+        drivers,
     ));
     rows.push(row(
         "Picture",
@@ -1157,6 +1245,30 @@ pub fn set(folder: &Path, internal: &Path, id: &str, value: &str) -> Result<(), 
                 }
                 Some(scale)
             };
+        }
+        "renderer" => {
+            game.renderer = match value {
+                "default" => None,
+                "gles" => Some(settings::Renderer::Gles),
+                "vulkan" => Some(settings::Renderer::Vulkan),
+                _ => return Err("unknown renderer".into()),
+            };
+        }
+        "gpu_driver" => {
+            if value == "default" {
+                game.gpu_driver = None;
+            } else if value.is_empty()
+                || value.len() > 64
+                || !value.bytes().enumerate().all(|(at, byte)| {
+                    byte.is_ascii_alphanumeric()
+                        || byte == b'_'
+                        || (at > 0 && matches!(byte, b'.' | b'-'))
+                })
+            {
+                return Err("unknown GPU driver".into());
+            } else {
+                game.gpu_driver = Some(value.to_owned());
+            }
         }
         "smooth" => {
             game.smooth = if value == "default" {
@@ -2018,6 +2130,8 @@ pub fn reset_category(folder: &Path, category: &str) -> Result<(), String> {
             game.custom_upright = None;
             game.resolution = None;
             game.smooth = None;
+            game.renderer = None;
+            game.gpu_driver = None;
             game.interpolate_to = None;
             game.show_performance = None;
             game.show_building = None;
@@ -2805,16 +2919,58 @@ mod tests {
         .unwrap();
         fs::write(
             game_settings_path(&folder),
-            "gpu_backend = \"vulkan\"\ngpu_driver = \"turnip\"\n",
+            "gpu_backend = \"vulkan\"\n",
         )
         .unwrap();
 
         let snapshot: Value = serde_json::from_str(&snapshot(&folder, internal).unwrap()).unwrap();
         let rows = snapshot["rows"].as_array().unwrap();
-        assert!(rows
-            .iter()
-            .all(|row| row["id"] != "gpu_backend" && row["id"] != "gpu_driver"));
+        assert!(rows.iter().all(|row| row["id"] != "gpu_backend"));
+        let renderer = rows.iter().find(|row| row["id"] == "renderer").unwrap();
+        let driver = rows.iter().find(|row| row["id"] == "gpu_driver").unwrap();
+        assert_eq!(renderer["value"], "gles");
+        assert_eq!(renderer["followsDefault"], true);
+        assert_eq!(renderer["group"], "Graphics API");
+        assert_eq!(driver["value"], "system");
+        assert_eq!(driver["followsDefault"], true);
+        assert_eq!(
+            rows.iter()
+                .find(|row| row["id"] == "advanced:fast")
+                .unwrap()["group"],
+            "Speed hacks"
+        );
+        assert_eq!(
+            rows.iter()
+                .find(|row| row["id"] == "advanced:gpu_drawing")
+                .unwrap()["group"],
+            "Graphics"
+        );
+        assert_eq!(
+            rows.iter()
+                .find(|row| row["id"] == "advanced:recompiled")
+                .unwrap()["group"],
+            "CPU"
+        );
+        assert_eq!(
+            rows.iter()
+                .find(|row| row["id"] == "advanced:read_ahead")
+                .unwrap()["group"],
+            "Loading"
+        );
         assert!(set(&folder, internal, "gpu_backend", "vulkan").is_err());
+        set(&folder, internal, "renderer", "vulkan").unwrap();
+        set(&folder, internal, "gpu_driver", "system").unwrap();
+        let snapshot: Value =
+            serde_json::from_str(&super::snapshot(&folder, internal).unwrap()).unwrap();
+        let rows = snapshot["rows"].as_array().unwrap();
+        let renderer = rows.iter().find(|row| row["id"] == "renderer").unwrap();
+        assert_eq!(renderer["value"], "vulkan");
+        assert_eq!(renderer["followsDefault"], false);
+        set(&folder, internal, "renderer", "default").unwrap();
+        set(&folder, internal, "gpu_driver", "default").unwrap();
+        let saved = fs::read_to_string(game_settings_path(&folder)).unwrap();
+        assert!(!saved.contains("renderer"));
+        assert!(!saved.contains("gpu_driver"));
 
         let global: Value =
             serde_json::from_str(&global_settings_snapshot(internal).unwrap()).unwrap();

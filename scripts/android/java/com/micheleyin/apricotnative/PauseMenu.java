@@ -1198,12 +1198,22 @@ final class PauseMenu {
                 addPauseControls(activity, page, folder, rows, changed, requestRestart,
                         action, done);
             } else {
-                LinearLayout card = PocketUi.listCard(activity);
+                String group = "";
+                LinearLayout card = null;
                 for (JSONObject row : rows) {
+                    String next = row.optString("group", "").trim();
+                    if (card == null || (!next.isEmpty() && !next.equals(group))) {
+                        if (!next.isEmpty()) {
+                            group = next;
+                            page.addView(PocketUi.section(activity, group),
+                                    PocketUi.gapTop(activity, PocketUi.SECTION_GAP));
+                        }
+                        card = PocketUi.listCard(activity);
+                        page.addView(card, PocketUi.gapTop(activity, PocketUi.SPACE_2));
+                    }
                     card.addView(settingRow(activity, folder, row, changed, requestRestart,
                             action, done).view);
                 }
-                page.addView(card);
             }
         } catch (Exception error) {
             Popups.warning(activity, "Could not build " + title + " settings", "open-game-settings");
@@ -1284,13 +1294,14 @@ final class PauseMenu {
             JSONArray rows = snapshot.getJSONArray("rows");
             LinearLayout page = PocketUi.page(activity);
             // Dialog title is already "Advanced".
-            page.addView(PocketUi.small(activity, Copy.get("pause.advanced.intro")));
             Map<String, List<JSONObject>> grouped = new LinkedHashMap<>();
             for (int i = 0; i < rows.length(); i++) {
                 JSONObject row = rows.getJSONObject(i);
                 String section = row.getString("section");
                 if (!"Advanced".equals(section)) continue;
-                grouped.computeIfAbsent(section, key -> new ArrayList<>()).add(row);
+                String group = row.optString("group", "Advanced");
+                if (group.isEmpty()) group = "Advanced";
+                grouped.computeIfAbsent(group, key -> new ArrayList<>()).add(row);
             }
             for (Map.Entry<String, List<JSONObject>> entry : grouped.entrySet()) {
                 page.addView(PocketUi.section(activity, entry.getKey()),

@@ -351,6 +351,15 @@ fn apply_game_settings(settings: &mut Settings, game: &GameSettings) {
     settings.buttons = game.buttons_layout.unwrap_or(settings.buttons);
     settings.left_stick = game.left_stick.unwrap_or(settings.left_stick);
     settings.dpad = game.dpad.unwrap_or(settings.dpad);
+    if let Some(renderer) = game.renderer {
+        settings.renderer = Some(renderer);
+    }
+    if let Some(driver) = game.gpu_driver.clone() {
+        settings.gpu_driver = Some(driver);
+    }
+    if settings::crashed() == settings::Crashed::LastTime {
+        settings.renderer = Some(settings::Renderer::Gles);
+    }
 }
 
 fn save_settings(
@@ -383,6 +392,8 @@ fn save_settings(
     global.buttons = global_settings.buttons;
     global.left_stick = global_settings.left_stick;
     global.dpad = global_settings.dpad;
+    global.renderer = global_settings.renderer;
+    global.gpu_driver = global_settings.gpu_driver.clone();
     settings::save(settings_path, &global);
 }
 
@@ -513,9 +524,19 @@ pub fn run_with_media(
             settings::save(&settings_path, &settings);
         }
     }
+    let mut chosen = settings.clone();
+    if let Some(renderer) = game.renderer {
+        chosen.renderer = Some(renderer);
+    }
+    if let Some(driver) = game.gpu_driver.clone() {
+        chosen.gpu_driver = Some(driver);
+    }
+    if settings::crashed() == settings::Crashed::LastTime {
+        chosen.renderer = Some(settings::Renderer::Gles);
+    }
     let config_dir = settings::config_dir();
     let (chosen, marks, crashed) = (
-        settings.clone(),
+        chosen,
         config_dir.clone(),
         settings::crashed() != settings::Crashed::No,
     );
@@ -1754,7 +1775,19 @@ fn prepare_shaders(system: &mut System, font: &Font, settings: &Settings, pad: &
 /// the folder of the Vulkan driver the next game may draw with, none for
 /// the system's or OpenGL ES, and the drivers folder.
 pub fn vulkan_driver() -> (Option<PathBuf>, PathBuf) {
-    let settings: Settings = settings::load(&settings::config_dir().join("settings.toml"));
+    let mut settings: Settings = settings::load(&settings::config_dir().join("settings.toml"));
+    if let Some(data) = std::env::var_os("ZAKURO_DATA") {
+        let game: GameSettings = settings::load(&PathBuf::from(data).join("settings.toml"));
+        if let Some(renderer) = game.renderer {
+            settings.renderer = Some(renderer);
+        }
+        if let Some(driver) = game.gpu_driver {
+            settings.gpu_driver = Some(driver);
+        }
+    }
+    if settings::crashed() == settings::Crashed::LastTime {
+        settings.renderer = Some(settings::Renderer::Gles);
+    }
     let crashed = settings::crashed() != settings::Crashed::No;
     (
         settings.vulkan("", crashed).flatten(),
