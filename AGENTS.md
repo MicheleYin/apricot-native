@@ -4,8 +4,8 @@
 
 **Apricot Native** (`com.micheleyin.apricotnative`) is a **fork of
 [Pocket Native](https://github.com/whovian64/pocket-native)** by whovian64.
-**Version line:** Apricot **0.9.0** (this repo’s `Cargo.toml`); based on
-Pocket Native **0.6.6** (`BuildInfo.POCKET_NATIVE_BASE`). It **AOT-recompiles**
+**Version line:** Apricot **0.9.1** (this repo’s `Cargo.toml`); based on
+Pocket Native **0.7.1** (`BuildInfo.POCKET_NATIVE_BASE`). It **AOT-recompiles**
 **Nintendo 3DS** games (ahead-of-time via 3dsrecomp) to native ARM64 for
 Android and Linux handhelds — not classic JIT/interpreter emulation while
 playing. Dual-screen devices such as the AYN Thor and Anbernic RG DS are in
@@ -45,6 +45,7 @@ Versions shown in Settings › About come from `BuildInfo.java` /
 | Title updates (bake at build) | [`docs/title-updates.md`](docs/title-updates.md) |
 | Peanuts UI parity work | [`docs/peanuts-ui-parity.md`](docs/peanuts-ui-parity.md) |
 | Claimed Peanuts 0.1.10 plans (resume) | [`docs/peanuts-parity/`](docs/peanuts-parity/README.md) |
+| Pocket Native 0.7.1 integration plan | [`docs/pocket-native-0.7.1-plan.md`](docs/pocket-native-0.7.1-plan.md) |
 | Orchard Mist brand tokens | [`design/apricot-native/README.md`](design/apricot-native/README.md) |
 | Credits / fork wording | [`CREDITS.md`](CREDITS.md) |
 

@@ -24,6 +24,7 @@ pub const UP: u64 = 1 << 13;
 pub const RIGHT: u64 = 1 << 14;
 pub const DOWN: u64 = 1 << 15;
 pub const MENU: u64 = 1 << 16;
+pub const BLOW: u64 = 1 << 17;
 pub const FACE: u64 = A | B | X | Y;
 pub const PAD: u64 = UP | DOWN | LEFT | RIGHT;
 
@@ -67,8 +68,8 @@ pub struct Map {
     gh: f32,
     pointers: Vec<Pointer>,
     pub pressed: Vec<u64>,
-    pub sx: [f32; 2],
-    pub sy: [f32; 2],
+    pub sx: [f32; 3],
+    pub sy: [f32; 3],
     pair: i32,
     diagonal: i32,
     dpad_slide: bool,
@@ -86,8 +87,8 @@ impl Default for Map {
             gh: 1.0,
             pointers: Vec::new(),
             pressed: Vec::new(),
-            sx: [0.0; 2],
-            sy: [0.0; 2],
+            sx: [0.0; 3],
+            sy: [0.0; 3],
             pair: 50,
             diagonal: 80,
             dpad_slide: true,
@@ -128,7 +129,7 @@ impl Map {
         self.pointers.clear();
         self.controls = controls.into_iter().take(MAX).collect();
         for control in &mut self.controls {
-            if control.stick != 1 {
+            if control.stick != 1 && control.stick != 2 {
                 control.stick = 0;
             }
             if control.r <= 0.0 {
@@ -136,8 +137,8 @@ impl Map {
             }
         }
         self.pressed = vec![0; self.controls.len()];
-        self.sx = [0.0; 2];
-        self.sy = [0.0; 2];
+        self.sx = [0.0; 3];
+        self.sy = [0.0; 3];
     }
 
     pub fn down(&mut self, id: i32, x: f32, y: f32) {
@@ -426,8 +427,8 @@ impl Map {
 
     fn update(&mut self) {
         self.pressed = vec![0; self.controls.len()];
-        self.sx = [0.0; 2];
-        self.sy = [0.0; 2];
+        self.sx = [0.0; 3];
+        self.sy = [0.0; 3];
         let pointers = self.pointers.clone();
         for pointer in pointers {
             if pointer.ctl < 0 {
@@ -471,6 +472,7 @@ pub fn key_bits(key: u16) -> u64 {
         crate::input::LEFT => LEFT,
         crate::input::RIGHT => RIGHT,
         crate::input::FN => MENU,
+        crate::input::BLOW => BLOW,
         _ => 0,
     }
 }
@@ -493,6 +495,7 @@ pub fn keys_from_bits(bits: u64) -> Vec<u16> {
         (LEFT, crate::input::LEFT),
         (RIGHT, crate::input::RIGHT),
         (MENU, crate::input::FN),
+        (BLOW, crate::input::BLOW),
     ];
     for (bit, key) in pairs {
         if bits & bit != 0 {

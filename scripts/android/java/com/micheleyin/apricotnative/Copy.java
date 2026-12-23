@@ -13,13 +13,22 @@ final class Copy {
     /*
 // BEGIN CATALOG
 {
-  "layout": "Where the screens go. Swap with FN+L1 (or tap L2 in touch-cursor mode). FN+R1 toggles one big screen.",
+  "layout": "Where the screens go, including Overlay, Hybrid and Custom. Swap with FN+L1. FN+R1 toggles one big screen.",
   "layout.dual": "Secondary display is on: this only swaps which panel shows which. Set Secondary display to Off for Big top / Side by side on one panel.",
   "layout.main": "Where the screens go on the main panel when Secondary display is Off.",
   "aspect": "Shape of the screens: original, integer, ratios, stretch to fill, or crop. Dual-screen uses keep-shape or stretch only.",
+  "widescreen": "Auto widens 3D on a panel wider than 5:3, including Thor. After five minutes with no 3D, Auto stays 5:3. Needs a restart.",
+  "filter": "LCD grid, Scanlines, or a filter file in the filters folder. Kept per game.",
+  "small_corner": "Where Overlay puts the small screen on the big one.",
+  "small_size": "How tall Overlay's small screen is, as a percent of the big one.",
+  "small_solid": "How solid Overlay's small screen is. Lower shows more of the big screen through it.",
   "stretched": "With a screen on each display: letterbox to keep shape, or stretch one/both panels to fill (no bars, out of shape).",
   "resolution": "How sharp the 3D is drawn, times the 3DS's own. Higher takes more GPU. Restart after changing.",
   "smooth": "Filters pixels when scaling to the panel. Off keeps sharp (sometimes uneven) pixels.",
+  "renderer": "OpenGL ES or Vulkan from the next start. Adreno 6xx to 8xx phones start Vulkan. A crash falls back to OpenGL ES.",
+  "gpu_driver": "The driver Vulkan draws with. System uses the device driver. Needs a restart.",
+  "import-gpu-driver": "Add a Vulkan driver from a zip or a 64-bit ARM library. It stays in the app's drivers folder.",
+  "remove-gpu-driver": "Remove a driver you added. The system driver and a built-in Turnip stay.",
   "interpolate_to": "Fills in pictures halfway between a game's, up to 30 or 60 a second.",
   "orientation": "How games are held. Auto turns with the device.",
   "screens": "Off keeps both screens on the main panel (layouts apply). Bottom or Top sends that screen to the companion display.",
@@ -31,7 +40,12 @@ final class Copy {
   "paused-menu-screen": "Show the in-game menu over the bottom screen while paused. Both game screens stay in place; B, Back or Menu resumes.",
   "paused-menu-screen.unavailable": "Needs an active second display. Without one, the menu stays on the main screen.",
   "rotation": "Turns the picture for a screen that shows it the wrong way round. Takes effect when the game starts again.",
-  "frame_cap": "The most pictures shown a second. Lower lasts longer and runs cooler.",
+  "frame_cap": "The most pictures shown a second. 90, 120 and Unlimited need a display that refreshes that fast.",
+  "fast_forward": "How many times as fast the game runs while fast forward is on.",
+  "fast_forward_shortcut": "The combo that turns fast forward on and off. Off leaves the existing Thor shortcuts alone.",
+  "save_states": "Experimental. A state loads only for the same game and this app version. Extra cores, wireless play, or a keyboard block it. Loading does not roll back the in-game save.",
+  "local_wireless": "Local play with nearby Apricot Native or Pocket Native 0.7.1 devices. Off until you turn it on. Both need the same processor.",
+  "room": "Experimental Azahar room in place of the LAN. Apricot Native and Pocket Native 0.7.1 can share a room.",
   "power": "How fast the CPU and GPU run. Performance is fastest and warmest; Saver lasts longest.",
   "show_performance": "Live FPS, frame bars, 1% low, temp, battery and clock while playing.",
   "show_building": "Top-left notice while new shaders build. Off hides it; they still build.",
@@ -95,6 +109,7 @@ final class Copy {
   "new3ds": "On by default: New 3DS memory and features for titles that have a New mode. Off if slower or wrong.",
   "third_core": "On by default: third CPU core on its own thread. Helps on 6+ cores; try Off on 4-core devices.",
   "second_core": "Second 3DS core on its own thread. Often even; try On for a slow title.",
+  "unlock_frame_rate": "Lets the game draw up to the frame cap. Games that count frames run faster.",
   "option": "Profile option for this title. Default follows the profile.",
   "button": "Handheld button that presses this 3DS button. Default follows the A/B layout.",
   "advanced.fallback": "Speed or graphics switch. Most need a restart.",
@@ -113,7 +128,12 @@ final class Copy {
   "display.section_summary.single": "Orientation, shape, and sharpness",
   "performance.section_summary": "Frame cap, power, and performance meters",
   "controls.section_summary": "Camera, microphone, motion sensors, sticks, touch, and how to open pause",
-  "system.section_summary": "Game language, region, console name, and aes_keys for .cia",
+  "system.section_summary": "Game language, region, console name, Play Coins, multiplayer, and aes_keys for .cia",
+  "wireless_peers": "Addresses of players that Wi-Fi broadcasts do not reach. Separate them with commas.",
+  "room_address": "Address of the Azahar room to join.",
+  "room_password": "Password for the Azahar room. Leave it empty for a room with no password.",
+  "wireless_port": "The first port local play listens on. The usual port is 24880.",
+  "play_coins": "Play Coins for every game, 0 to 300. A 3DS that has never walked starts at 42. Some games need a restart.",
   "app.section_summary": "Theme, updates, haptics, motion, pop-ups, Smooth Experience, menu tones, and how the launcher feels",
   "app.theme": "Classic is Orchard Mist. Pick Black, Paper, Contours, Game art, or Custom.",
   "smooth_experience": "Hide selected startup and graphics notices while the game keeps working normally.",
@@ -191,13 +211,22 @@ final class Copy {
 
     private static Map<String, String> load() {
         Map<String, String> map = new LinkedHashMap<>();
-        map.put("layout", "Where the screens go. Swap with FN+L1 (or tap L2 in touch-cursor mode). FN+R1 toggles one big screen.");
+        map.put("layout", "Where the screens go, including Overlay, Hybrid and Custom. Swap with FN+L1. FN+R1 toggles one big screen.");
         map.put("layout.dual", "Secondary display is on: this only swaps which panel shows which. Set Secondary display to Off for Big top / Side by side on one panel.");
         map.put("layout.main", "Where the screens go on the main panel when Secondary display is Off.");
         map.put("aspect", "Shape of the screens: original, integer, ratios, stretch to fill, or crop. Dual-screen uses keep-shape or stretch only.");
+        map.put("widescreen", "Auto widens 3D on a panel wider than 5:3, including Thor. After five minutes with no 3D, Auto stays 5:3. Needs a restart.");
+        map.put("filter", "LCD grid, Scanlines, or a filter file in the filters folder. Kept per game.");
+        map.put("small_corner", "Where Overlay puts the small screen on the big one.");
+        map.put("small_size", "How tall Overlay's small screen is, as a percent of the big one.");
+        map.put("small_solid", "How solid Overlay's small screen is. Lower shows more of the big screen through it.");
         map.put("stretched", "With a screen on each display: letterbox to keep shape, or stretch one/both panels to fill (no bars, out of shape).");
         map.put("resolution", "How sharp the 3D is drawn, times the 3DS's own. Higher takes more GPU. Restart after changing.");
         map.put("smooth", "Filters pixels when scaling to the panel. Off keeps sharp (sometimes uneven) pixels.");
+        map.put("renderer", "OpenGL ES or Vulkan from the next start. Adreno 6xx to 8xx phones start Vulkan. A crash falls back to OpenGL ES.");
+        map.put("gpu_driver", "The driver Vulkan draws with. System uses the device driver. Needs a restart.");
+        map.put("import-gpu-driver", "Add a Vulkan driver from a zip or a 64-bit ARM library. It stays in the app's drivers folder.");
+        map.put("remove-gpu-driver", "Remove a driver you added. The system driver and a built-in Turnip stay.");
         map.put("interpolate_to", "Fills in pictures halfway between a game's, up to 30 or 60 a second.");
         map.put("orientation", "How games are held. Auto turns with the device.");
         map.put("screens", "Off keeps both screens on the main panel (layouts apply). Bottom or Top sends that screen to the companion display.");
@@ -209,7 +238,12 @@ final class Copy {
         map.put("paused-menu-screen", "Show the in-game menu over the bottom screen while paused. Both game screens stay in place; B, Back or Menu resumes.");
         map.put("paused-menu-screen.unavailable", "Needs an active second display. Without one, the menu stays on the main screen.");
         map.put("rotation", "Turns the picture for a screen that shows it the wrong way round. Takes effect when the game starts again.");
-        map.put("frame_cap", "The most pictures shown a second. Lower lasts longer and runs cooler.");
+        map.put("frame_cap", "The most pictures shown a second. 90, 120 and Unlimited need a display that refreshes that fast.");
+        map.put("fast_forward", "How many times as fast the game runs while fast forward is on.");
+        map.put("fast_forward_shortcut", "The combo that turns fast forward on and off. Off leaves the existing Thor shortcuts alone.");
+        map.put("save_states", "Experimental. A state loads only for the same game and this app version. Extra cores, wireless play, or a keyboard block it. Loading does not roll back the in-game save.");
+        map.put("local_wireless", "Local play with nearby Apricot Native or Pocket Native 0.7.1 devices. Off until you turn it on. Both need the same processor.");
+        map.put("room", "Experimental Azahar room in place of the LAN. Apricot Native and Pocket Native 0.7.1 can share a room.");
         map.put("power", "How fast the CPU and GPU run. Performance is fastest and warmest; Saver lasts longest.");
         map.put("show_performance", "Live FPS, frame bars, 1% low, temp, battery and clock while playing.");
         map.put("show_building", "Top-left notice while new shaders build. Off hides it; they still build.");
@@ -273,6 +307,7 @@ final class Copy {
         map.put("new3ds", "On by default: New 3DS memory and features for titles that have a New mode. Off if slower or wrong.");
         map.put("third_core", "On by default: third CPU core on its own thread. Helps on 6+ cores; try Off on 4-core devices.");
         map.put("second_core", "Second 3DS core on its own thread. Often even; try On for a slow title.");
+        map.put("unlock_frame_rate", "Lets the game draw up to the frame cap. Games that count frames run faster.");
         map.put("option", "Profile option for this title. Default follows the profile.");
         map.put("button", "Handheld button that presses this 3DS button. Default follows the A/B layout.");
         map.put("advanced.fallback", "Speed or graphics switch. Most need a restart.");
@@ -291,7 +326,12 @@ final class Copy {
         map.put("display.section_summary.single", "Orientation, shape, and sharpness");
         map.put("performance.section_summary", "Frame cap, power, and performance meters");
         map.put("controls.section_summary", "Camera, microphone, motion sensors, sticks, touch, and how to open pause");
-        map.put("system.section_summary", "Game language, region, console name, and aes_keys for .cia");
+        map.put("system.section_summary", "Game language, region, console name, Play Coins, multiplayer, and aes_keys for .cia");
+        map.put("wireless_peers", "Addresses of players that Wi-Fi broadcasts do not reach. Separate them with commas.");
+        map.put("room_address", "Address of the Azahar room to join.");
+        map.put("room_password", "Password for the Azahar room. Leave it empty for a room with no password.");
+        map.put("wireless_port", "The first port local play listens on. The usual port is 24880.");
+        map.put("play_coins", "Play Coins for every game, 0 to 300. A 3DS that has never walked starts at 42. Some games need a restart.");
         map.put("app.section_summary", "Theme, updates, haptics, motion, pop-ups, Smooth Experience, menu tones, and how the launcher feels");
         map.put("app.theme", "Classic is Orchard Mist. Pick Black, Paper, Contours, Game art, or Custom.");
         map.put("smooth_experience", "Hide selected startup and graphics notices while the game keeps working normally.");

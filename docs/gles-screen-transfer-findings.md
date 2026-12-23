@@ -7,10 +7,14 @@ the primary screen duplicated on the secondary/bottom screen when using the
 GLES transfer path. The user confirmed that synchronizing the bottom transfer
 source through the normal GPU memory-coherence path removes the visible issue.
 
-The minimal fix is in `engine/gpu/src/lib.rs`: before a GLES transfer that
-reaches the bottom screen, synchronize the source range with
-`Gpu::sync_memory_for`, then leave the transfer on the GPU. It is not a global
+The earlier Apricot workaround synced the bottom transfer source with
+`Gpu::sync_memory_for` and left the transfer on the GPU. That was not a global
 `glFlush`, a `glFinish`, or a CPU-transfer fallback.
+
+A display transfer now copies from the surface whose dirty rows cover the
+copied rows, the same rule texture sampling uses for an overlapping taller
+cache. If no drawing covers those rows, the transfer reads coherent memory.
+GPU display transfers stay on.
 
 ## Evidence
 

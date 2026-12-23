@@ -395,6 +395,19 @@ fn poll_panel_hold(pad: &std::sync::Mutex<Pad>) {
     pad.pad_used = true;
 }
 
+/// the pause sheet changed cheats.txt; the running game reads it again.
+#[no_mangle]
+pub extern "system" fn Java_com_micheleyin_apricotnative_Game_nativeReloadCheats(_env: JNIEnv, _class: JClass) {
+    pocket_native::cheats::reload();
+}
+
+/// nearby players and save slots the pause sheet reads while the game is stopped.
+#[no_mangle]
+pub extern "system" fn Java_com_micheleyin_apricotnative_Game_nativePlaySnapshot(mut env: JNIEnv, _class: JClass) -> jstring {
+    env.new_string(pocket_native::play::snapshot())
+        .map_or(std::ptr::null_mut(), |text| text.into_raw())
+}
+
 /// The launcher edits the exact typed settings files the game frontend reads.
 #[no_mangle]
 pub extern "system" fn Java_com_micheleyin_apricotnative_GameSettingsBridge_snapshotNative(
@@ -535,6 +548,7 @@ fn android_main(app: AndroidApp) {
         let _ = std::env::set_current_dir(&folder);
         std::env::set_var("POCKET_NATIVE_LOG", data.join("log.txt"));
         std::env::set_var("POCKET_NATIVE_CONFIG", own.join("config"));
+        std::env::set_var("POCKET_NATIVE_DRIVERS", own.join("drivers"));
         std::env::set_var("TMPDIR", &data);
     } else {
         set_up(
@@ -545,6 +559,7 @@ fn android_main(app: AndroidApp) {
             shader_data.as_deref(),
         );
     }
+    unpack_drivers(&app, &own);
     std::panic::set_hook(Box::new(|info| {
         log::error!("{info}");
         let _ = std::fs::write("data/panic.txt", info.to_string());
@@ -567,6 +582,11 @@ fn android_main(app: AndroidApp) {
     let stacked = window_height * 2 == window_width * 3;
     zakuro_gpu::set_stacked(stacked);
     zakuro_gpu::set_window(window.ptr().as_ptr().cast());
+    let refresh = display_refresh(&app);
+    if refresh > 0.0 {
+        log::info!("the display refreshes up to {refresh:.0} Hz");
+        zakuro_gpu::set_refresh_rate(refresh as f64);
+    }
     for axis in [Axis::Z, Axis::Rz, Axis::Rx, Axis::Ry, Axis::HatX, Axis::HatY, Axis::Ltrigger, Axis::Rtrigger, Axis::Gas, Axis::Brake] {
         app.enable_motion_axis(axis);
     }
@@ -590,6 +610,7 @@ fn android_main(app: AndroidApp) {
     pocket_native::set_stats_ui_handler(android_stats_ui);
     pocket_native::set_pause_ui_handler(android_pause_ui);
     let _ = pocket_native::BEFORE_EXIT.set(finish);
+    let _ = pocket_native::WIRELESS.set(wireless);
     MOTION_ENABLED.store(true, Ordering::Relaxed);
     MOTION_STOP.store(false, Ordering::Relaxed);
     let motion = {
@@ -599,7 +620,11 @@ fn android_main(app: AndroidApp) {
     if let Err(error) = &motion {
         log::error!("could not start the Android motion sensor thread: {error}");
     }
-    let rom = folder.join("game.3ds").to_string_lossy().into_owned();
+    let rom = if folder.file_name().is_some_and(|name| name == "download-play") {
+        folder.to_string_lossy().into_owned()
+    } else {
+        folder.join("game.3ds").to_string_lossy().into_owned()
+    };
     let game = std::thread::Builder::new()
         .name(if editing { "touch-editor".into() } else { "game".into() })
         .spawn(move || {
@@ -618,6 +643,8 @@ fn android_main(app: AndroidApp) {
 
     let mut window = Some(window);
     let mut last_size = None;
+    // the frame rate the window was asked for, the game's wish
+    let mut asked = (0.0, std::ptr::null_mut());
     loop {
         app.poll_events(Some(Duration::from_millis(8)), |event| match event {
             // the app away holds the game still, back it goes on
@@ -648,6 +675,22 @@ fn android_main(app: AndroidApp) {
             }
             _ => {}
         });
+        // the refresh rate the game wants, interpolating above 60, asked
+        // of the window, again of a new one
+        let wanted = (
+            zakuro_gpu::asked_frame_rate(),
+            window.as_ref().map_or(std::ptr::null_mut(), |window| window.ptr().as_ptr()),
+        );
+        if wanted != asked && !wanted.1.is_null() {
+            if wanted.0 > 0.0 || asked.0 > 0.0 {
+                // SAFETY: the activity's window, which it keeps while it is
+                // ours; 0 is the default compatibility
+                let result = unsafe { ANativeWindow_setFrameRate(wanted.1, wanted.0 as f32, 0) };
+                log::info!("asked the display for {} fps, {result}", wanted.0);
+                refresh_at(wanted.0 as f32);
+            }
+            asked = wanted;
+        }
         // the window's size now, which turns with the phone
         let size = window.as_ref().map(|window| (window.width(), window.height()));
         // which way the device is turned, for the motion sensors' axes
@@ -721,6 +764,7 @@ fn set_up(
     std::env::set_var("ZAKURO_VERTEX_LIST", folder.join("vertex").join("vertex.txt"));
     std::env::set_var("POCKET_NATIVE_TITLES", own.join("titles"));
     std::env::set_var("POCKET_NATIVE_CONFIG", own.join("config"));
+    std::env::set_var("POCKET_NATIVE_DRIVERS", own.join("drivers"));
     let drops = data.join("drops.txt");
     if let Ok(rules) = std::fs::read_to_string(drops) {
         std::env::set_var("ZAKURO_DROP_DRAWS", rules.trim());
@@ -759,6 +803,114 @@ fn set_up(
         }
         std::env::set_var("POCKET_NATIVE_NOTE", format!("switches from data/env.txt: {}", taken.join(", ")));
     }
+}
+
+/// a driver the next game chose, and the Turnip or hooks the app carries.
+/// libadrenotools loads its hooks from the native library directory.
+/// Turnip unpacks when the APK carries it and the player has not forced
+/// OpenGL ES, so an Adreno phone can start Vulkan on the first run.
+fn unpack_drivers(app: &AndroidApp, own: &Path) {
+    let (folder, drivers) = pocket_native::vulkan_driver();
+    let mut notes = Vec::new();
+    let carry_turnip = std::ffi::CString::new("drivers/turnip/meta.json").ok().and_then(|path| app.asset_manager().open(&path)).is_some();
+    if folder.is_none() && !carry_turnip {
+        return;
+    }
+    match adrenotools_hooks(app, own) {
+        Ok(hooks) => std::env::set_var("ZAKURO_ADRENOTOOLS_HOOKS", hooks),
+        Err(error) => notes.push(format!("libadrenotools' hooks did not unpack, {error}")),
+    }
+    let turnip = drivers.join("turnip");
+    if carry_turnip || folder.as_ref() == Some(&turnip) {
+        if let Err(error) = unpack(
+            app,
+            "drivers/turnip",
+            &["meta.json", "libvulkan_freedreno.so"],
+            &turnip,
+        ) {
+            notes.push(format!("the Turnip in the app did not unpack, {error}"));
+        }
+    }
+    if !notes.is_empty() {
+        let before = std::env::var("POCKET_NATIVE_NOTE")
+            .map(|note| note + "; ")
+            .unwrap_or_default();
+        std::env::set_var("POCKET_NATIVE_NOTE", before + &notes.join("; "));
+    }
+}
+
+/// the directory libadrenotools loads libhook_impl.so and libmain_hook.so
+/// from. Those files have to sit in nativeLibraryDir. A build that only
+/// packed them as assets still unpacks them into the app's storage.
+fn adrenotools_hooks(app: &AndroidApp, own: &Path) -> Result<PathBuf, String> {
+    if let Ok(dir) = native_library_dir(app) {
+        if dir.join("libhook_impl.so").is_file() && dir.join("libmain_hook.so").is_file() {
+            return Ok(dir);
+        }
+    }
+    let hooks = own.join("adrenotools");
+    unpack(app, "adrenotools", &["libhook_impl.so", "libmain_hook.so"], &hooks)?;
+    Ok(hooks)
+}
+
+/// ApplicationInfo.nativeLibraryDir, where Android extracts the app's
+/// libraries when the manifest asks it to.
+fn native_library_dir(app: &AndroidApp) -> Result<PathBuf, String> {
+    // SAFETY: the activity's VM and activity, which live as long as the app
+    let (vm, activity) = unsafe { (JavaVM::from_raw(app.vm_as_ptr().cast()).map_err(|e| e.to_string())?, JObject::from_raw(app.activity_as_ptr().cast())) };
+    let mut env = vm.attach_current_thread_permanently().map_err(|e| e.to_string())?;
+    let dir = (|| -> jni::errors::Result<String> {
+        let info = env.call_method(&activity, "getApplicationInfo", "()Landroid/content/pm/ApplicationInfo;", &[])?.l()?;
+        let dir = env.get_field(&info, "nativeLibraryDir", "Ljava/lang/String;")?.l()?;
+        Ok(env.get_string(&JString::from(dir))?.into())
+    })();
+    if env.exception_check().unwrap_or(false) {
+        let _ = env.exception_clear();
+    }
+    dir.map(PathBuf::from).map_err(|e| e.to_string())
+}
+
+/// the assets in the APK's folder into the folder, unless it has them
+/// already: a new folder beside it, put in its place once whole.
+fn unpack(app: &AndroidApp, dir: &str, names: &[&str], to: &Path) -> Result<(), String> {
+    use std::io::Read;
+    let assets = app.asset_manager();
+    let open = |name: &str| {
+        std::ffi::CString::new(format!("{dir}/{name}"))
+            .ok()
+            .and_then(|path| assets.open(&path))
+            .ok_or_else(|| format!("no {dir}/{name} in the app"))
+    };
+    let same = names.iter().all(|name| {
+        let Ok(mut asset) = open(name) else {
+            return false;
+        };
+        let (length, mut bytes) = (asset.length(), Vec::new());
+        std::fs::metadata(to.join(name)).is_ok_and(|file| file.len() == length as u64)
+            && (length > 1 << 20
+                || (asset.read_to_end(&mut bytes).is_ok()
+                    && std::fs::read(to.join(name)).is_ok_and(|file| file == bytes)))
+    });
+    if same {
+        return Ok(());
+    }
+    let part = to.with_file_name(format!(
+        ".{}.part",
+        to.file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("unpacking")
+    ));
+    let _ = std::fs::remove_dir_all(&part);
+    std::fs::create_dir_all(&part).map_err(|error| error.to_string())?;
+    for name in names {
+        let mut asset = open(name)?;
+        let mut file = std::fs::File::create(part.join(name)).map_err(|error| error.to_string())?;
+        std::io::copy(&mut asset, &mut file)
+            .and_then(|_| file.sync_all())
+            .map_err(|error| format!("{name}, {error}"))?;
+    }
+    let _ = std::fs::remove_dir_all(to);
+    std::fs::rename(&part, to).map_err(|error| error.to_string())
 }
 
 /// one event into the pad, handled when it was the gamepad's or the touch
@@ -993,6 +1145,25 @@ static SECOND: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
 /// the activity and its VM, for finishing it from the game's thread.
 static ACTIVITY: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
 static VM: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
+
+/// Game's lock that lets Wi-Fi broadcasts in, held while local wireless is on.
+fn wireless(on: bool) {
+    let (vm, activity) = (VM.load(Ordering::Relaxed), ACTIVITY.load(Ordering::Relaxed));
+    if vm.is_null() || activity.is_null() {
+        return;
+    }
+    // SAFETY: the VM and activity android_main was given, which live as long
+    // as the app
+    let Ok(vm) = (unsafe { JavaVM::from_raw(vm.cast()) }) else { return };
+    let Ok(mut env) = vm.attach_current_thread_permanently() else { return };
+    let activity = unsafe { JObject::from_raw(activity.cast()) };
+    if env.call_method(&activity, "wireless", "(Z)V", &[JValue::Bool(on.into())]).is_err()
+        || env.exception_check().unwrap_or(false)
+    {
+        let _ = env.exception_clear();
+        log::warn!("wireless: no lock for broadcasts");
+    }
+}
 
 /// finishes the activity with the game's exit code: 3 has the launcher start
 /// the game again.
@@ -1551,6 +1722,62 @@ pub extern "system" fn Java_com_micheleyin_apricotnative_Game_nativeMicrophoneSa
         }
         Err(error) => log::error!("Android microphone sample queue is unavailable: {error}"),
     }
+}
+
+/// the display's mode set to refresh so many times a second, 0 for the one
+/// the system picks, where a window's frame rate alone leaves it at 60.
+fn refresh_at(rate: f32) {
+    let (vm, activity) = (VM.load(Ordering::Relaxed), ACTIVITY.load(Ordering::Relaxed));
+    if vm.is_null() || activity.is_null() {
+        return;
+    }
+    // SAFETY: the VM and activity android_main was given, which live as long
+    // as the app
+    let Ok(vm) = (unsafe { JavaVM::from_raw(vm.cast()) }) else { return };
+    let Ok(mut env) = vm.attach_current_thread_permanently() else { return };
+    let activity = unsafe { JObject::from_raw(activity.cast()) };
+    let _ = env.call_method(&activity, "refreshAt", "(F)V", &[JValue::Float(rate)]);
+    if env.exception_check().unwrap_or(false) {
+        let _ = env.exception_clear();
+    }
+}
+
+/// the highest refresh rate the display has at its resolution, 0 when not
+/// known: a 120 Hz phone's, which goes there when asked.
+fn display_refresh(app: &AndroidApp) -> f32 {
+    // SAFETY: the activity's VM and activity, which live as long as the app
+    let Ok(vm) = (unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) }) else { return 0.0 };
+    let activity = unsafe { JObject::from_raw(app.activity_as_ptr().cast()) };
+    let Ok(mut env) = vm.attach_current_thread_permanently() else { return 0.0 };
+    let rate = (|| -> jni::errors::Result<f32> {
+        let manager = env.call_method(&activity, "getWindowManager", "()Landroid/view/WindowManager;", &[])?.l()?;
+        let display = env.call_method(&manager, "getDefaultDisplay", "()Landroid/view/Display;", &[])?.l()?;
+        let mode = env.call_method(&display, "getMode", "()Landroid/view/Display$Mode;", &[])?.l()?;
+        let size = |env: &mut JNIEnv, mode: &JObject| -> jni::errors::Result<(i32, i32)> {
+            Ok((env.call_method(mode, "getPhysicalWidth", "()I", &[])?.i()?, env.call_method(mode, "getPhysicalHeight", "()I", &[])?.i()?))
+        };
+        let current = size(&mut env, &mode)?;
+        let mut most = env.call_method(&mode, "getRefreshRate", "()F", &[])?.f()?;
+        let modes = jni::objects::JObjectArray::from(env.call_method(&display, "getSupportedModes", "()[Landroid/view/Display$Mode;", &[])?.l()?);
+        for index in 0..env.get_array_length(&modes)? {
+            let other = env.get_object_array_element(&modes, index)?;
+            if size(&mut env, &other)? == current {
+                most = most.max(env.call_method(&other, "getRefreshRate", "()F", &[])?.f()?);
+            }
+        }
+        Ok(most)
+    })();
+    if env.exception_check().unwrap_or(false) {
+        let _ = env.exception_clear();
+    }
+    rate.unwrap_or(0.0)
+}
+
+// in libnativewindow, which an app has to name: libandroid doesn't carry it
+// in the app's namespace, and nothing loaded without it
+#[link(name = "nativewindow")]
+unsafe extern "C" {
+    fn ANativeWindow_setFrameRate(window: *mut android_activity::ndk_sys::ANativeWindow, frame_rate: f32, compatibility: i8) -> i32;
 }
 
 /// the display's rotation, Display.getRotation, 0 when it cannot be asked.

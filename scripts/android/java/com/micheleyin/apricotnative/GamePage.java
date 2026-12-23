@@ -30,6 +30,8 @@ final class GamePage {
     static final String AREA_CONTROLS = GameAreas3ds.CONTROLS;
     static final String AREA_AMIIBO = GameAreas3ds.AMIIBO;
     static final String AREA_SAVES = GameAreas3ds.SAVES;
+    static final String AREA_CONTENT = GameAreas3ds.CONTENT;
+    static final String AREA_MULTIPLAYER = GameAreas3ds.MULTIPLAYER;
     static final String AREA_BUILD = GameAreas3ds.BUILD;
     static final String AREA_FILES = GameAreas3ds.FILES;
     static final String AREA_HELP = GameAreas3ds.HELP;
@@ -416,7 +418,7 @@ final class GamePage {
         watchAction(resetFolders, model.id, "reset-folders", callbacks);
         page.addView(resetFolders, PocketUi.gapTop(context, PocketUi.SPACE_2));
         LinearLayout pack = PocketUi.listCard(context);
-        PocketUi.Setting move = PocketUi.setting(context, "move", "Move game to another volume",
+        PocketUi.Setting move = PocketUi.setting(context, "pack_out", "Move game to another volume",
                 view -> callbacks.onMoveGame(model.id)).chevron(context)
                 .value("Move the pack and keep its save data");
         watchAction(move.view, model.id, "move", callbacks);
@@ -881,6 +883,8 @@ final class GamePage {
         boolean enabled = AREA_BUILD.equals(area.id) || (!model.building
                 && ((!AREA_FILES.equals(area.id) || model.foldersEnabled)
                         && (!AREA_SAVES.equals(area.id) || model.settingsEnabled)
+                        && (!AREA_CONTENT.equals(area.id) || model.settingsEnabled)
+                        && (!AREA_MULTIPLAYER.equals(area.id) || model.settingsEnabled)
                         && (!(AREA_GRAPHICS.equals(area.id)
                                 || AREA_PROFILE_OPTIONS.equals(area.id)
                                 || AREA_CONTROLS.equals(area.id)
@@ -957,6 +961,9 @@ final class GamePage {
         if (AREA_FILES.equals(area.id)) return model.location;
         if (AREA_SAVES.equals(area.id)) return model.settingsEnabled
                 ? "Back up, restore, or clear" : "Unavailable while the game is running";
+        if (AREA_CONTENT.equals(area.id) || AREA_MULTIPLAYER.equals(area.id)) {
+            return model.settingsEnabled ? area.line : "Unavailable while the game is running";
+        }
         return area.line;
     }
 

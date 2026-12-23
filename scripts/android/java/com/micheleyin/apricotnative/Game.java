@@ -6,6 +6,7 @@ import android.content.pm.ActivityInfo;
 import android.database.Cursor;
 import android.hardware.input.InputManager;
 import android.net.Uri;
+import android.net.wifi.WifiManager;
 import android.nfc.NfcAdapter;
 import android.nfc.Tag;
 import android.nfc.tech.MifareUltralight;
@@ -13,6 +14,7 @@ import android.os.Bundle;
 import android.os.SystemClock;
 import android.provider.OpenableColumns;
 import android.util.Log;
+import android.view.Display;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.WindowInsets;
@@ -57,6 +59,7 @@ public final class Game extends NativeActivity {
     static native void nativeCameraUnavailable(int port);
     static native void nativeMicrophoneSamples(float[] samples);
     private HostCapture hostCapture;
+    private WifiManager.MulticastLock broadcasts;
     private InputManager inputManager;
     private PadMotion padMotion;
     private final InputManager.InputDeviceListener controllerListener =
@@ -166,6 +169,62 @@ public final class Game extends NativeActivity {
      */
     public String presentPauseMenu() {
         return PauseMenu.present();
+    }
+
+    static native void nativeReloadCheats();
+    static native String nativePlaySnapshot();
+
+    void reloadCheats() {
+        try {
+            nativeReloadCheats();
+        } catch (UnsatisfiedLinkError ignored) {
+        }
+    }
+
+    String playSnapshot() {
+        try {
+            String snapshot = nativePlaySnapshot();
+            return snapshot == null ? "{}" : snapshot;
+        } catch (UnsatisfiedLinkError ignored) {
+            return "{}";
+        }
+    }
+
+    /**
+     * the display's mode at its size refreshing at least so many times a
+     * second, the fastest where none does, from the game's thread; 0 for the
+     * one the system picks. A rate the window only asks for, some displays
+     * keep at 60.
+     */
+    public void refreshAt(float rate) {
+        runOnUiThread(() -> {
+            Display display = getDisplay();
+            if (display == null) {
+                return;
+            }
+            Display.Mode current = display.getMode();
+            Display.Mode chosen = null;
+            for (Display.Mode mode : rate > 0 ? display.getSupportedModes() : new Display.Mode[0]) {
+                if (mode.getPhysicalWidth() != current.getPhysicalWidth()
+                        || mode.getPhysicalHeight() != current.getPhysicalHeight()) {
+                    continue;
+                }
+                boolean enough = mode.getRefreshRate() >= rate - 1;
+                if (chosen == null
+                        || enough && (chosen.getRefreshRate() < rate - 1
+                                || mode.getRefreshRate() < chosen.getRefreshRate())
+                        || !enough && chosen.getRefreshRate() < rate - 1
+                                && mode.getRefreshRate() > chosen.getRefreshRate()) {
+                    chosen = mode;
+                }
+            }
+            WindowManager.LayoutParams attributes = getWindow().getAttributes();
+            int id = chosen == null ? 0 : chosen.getModeId();
+            if (attributes.preferredDisplayModeId != id) {
+                attributes.preferredDisplayModeId = id;
+                getWindow().setAttributes(attributes);
+            }
+        });
     }
 
     public void setCameraCapture(int port, boolean on) {
@@ -545,7 +604,28 @@ public final class Game extends NativeActivity {
         PauseMenu.gone(this);
         SecondScreen.hide();
         if (isFinishing()) clearPlayingMarker();
+        wireless(false);
         super.onDestroy();
+    }
+
+    /**
+     * local wireless on or off, from the game's thread: the broadcasts other
+     * devices find this one by, which Wi-Fi drops while no lock is held.
+     */
+    public synchronized void wireless(boolean on) {
+        if (broadcasts == null) {
+            WifiManager wifi = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
+            if (wifi == null) {
+                return;
+            }
+            broadcasts = wifi.createMulticastLock("apricot-native local wireless");
+            broadcasts.setReferenceCounted(false);
+        }
+        if (on) {
+            broadcasts.acquire();
+        } else if (broadcasts.isHeld()) {
+            broadcasts.release();
+        }
     }
 
     @Override
@@ -621,6 +701,23 @@ public final class Game extends NativeActivity {
                 if (code == 3) {
                     startActivity(new Intent("com.micheleyin.apricotnative.PLAY").setClass(Game.this, Launcher.class)
                             .putExtra("game", getIntent().getStringExtra("game")).putExtra("again", true));
+                } else if (code == 4) {
+                    String play = getIntent().getStringExtra("game");
+                    File next = play == null ? null : new File(play, "next");
+                    String id = "";
+                    if (next != null && next.isFile()) {
+                        try (java.io.FileInputStream in = new java.io.FileInputStream(next)) {
+                            byte[] bytes = new byte[(int) next.length()];
+                            int read = in.read(bytes);
+                            if (read > 0) id = new String(bytes, 0, read, java.nio.charset.StandardCharsets.UTF_8).trim();
+                        } catch (IOException ignored) {
+                        }
+                    }
+                    File child = childFolder(play, id);
+                    if (child != null) {
+                        startActivity(new Intent("com.micheleyin.apricotnative.PLAY").setClass(Game.this, Launcher.class)
+                                .putExtra("game", child.getAbsolutePath()));
+                    }
                 }
                 finish();
                 done.countDown();
@@ -630,6 +727,22 @@ public final class Game extends NativeActivity {
             done.await(1, TimeUnit.SECONDS);
         } catch (InterruptedException ignored) {
         }
+    }
+
+    /** the child folder named by next, only when that name is a child title id. */
+    private static File childFolder(String play, String id) {
+        if (play == null || id == null || !id.matches("00040001[0-9A-Fa-f]{8}")) return null;
+        File[] entries = new File(play).listFiles();
+        if (entries == null) return null;
+        for (File entry : entries) {
+            if (!id.equals(entry.getName()) || !entry.isDirectory()) continue;
+            File[] files = entry.listFiles();
+            if (files == null) return null;
+            for (File file : files) {
+                if ("game.3ds".equals(file.getName()) && file.isFile()) return entry;
+            }
+        }
+        return null;
     }
 
     private void clearPlayingMarker() {

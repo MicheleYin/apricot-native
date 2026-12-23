@@ -13,16 +13,16 @@ use serde::{Deserialize, Serialize};
 use zakuro_gpu::Overlay;
 
 use crate::font::{rgba, Canvas, Font};
-use crate::input::{A, B, DOWN, FN, L1, L2, LEFT, R1, R2, RIGHT, SELECT, START, UP, X, Y};
+use crate::input::{A, B, BLOW, DOWN, FN, L1, L2, LEFT, R1, R2, RIGHT, SELECT, START, UP, X, Y};
 use crate::touch_map::{self, Map};
 
 /// the font's faces, the menu's list and its small one.
 const BIG: usize = 0;
 const SMALL: usize = 1;
 /// the editor's tools along the top, Peanuts' without the picture place.
-const TOOLS: [&str; 6] = ["Undo", "Grid", "Buttons", "Colors", "Reset", "Done"];
+const TOOLS: [&str; 7] = ["Undo", "Grid", "Add", "Buttons", "Colors", "Reset", "Done"];
 const LOOKS: [&str; 4] = ["default", "light", "red_blue", "four_colors"];
-const PRESS_CHIPS: [&str; 15] = ["A", "B", "X", "Y", "L", "R", "ZL", "ZR", "Select", "Start", "Menu", "Up", "Down", "Left", "Right"];
+const PRESS_CHIPS: [&str; 16] = ["A", "B", "X", "Y", "L", "R", "ZL", "ZR", "Select", "Start", "Menu", "Blow", "Up", "Down", "Left", "Right"];
 const OPACITY: f32 = 0.7;
 const GRID: f32 = 24.0;
 
@@ -35,6 +35,8 @@ enum Kind {
     Stick,
     /// the New 3DS's C-stick, for its games.
     CStick,
+    /// a stick that tilts the console, for a phone with no gyroscope.
+    Tilt,
 }
 
 #[derive(Clone)]
@@ -65,6 +67,7 @@ pub struct Held {
     pub keys: HashSet<u16>,
     pub stick: Option<(f32, f32)>,
     pub c_stick: Option<(f32, f32)>,
+    pub tilt: Option<(f32, f32)>,
     pub free: Vec<(f32, f32)>,
 }
 
@@ -113,7 +116,7 @@ pub struct Controls {
     /// the layout's size and the screens' areas they were placed around.
     around: Option<((u32, u32), [Option<[i32; 4]>; 2])>,
     /// the keys, circle pad and C-stick the overlay last drawn shows held.
-    drawn: Option<(Vec<u16>, [Option<(i8, i8)>; 2], Arc<Overlay>)>,
+    drawn: Option<(Vec<u16>, [Option<(i8, i8)>; 3], Arc<Overlay>)>,
     custom: Custom,
     editing: Option<Editing>,
     map: Map,
@@ -128,7 +131,7 @@ fn path() -> std::path::PathBuf {
 
 /// the control nearest a point, within its reach, of those which takes.
 fn nearest(placed: &[Control], (x, y): (f32, f32), which: impl Fn(&Control) -> bool) -> Option<usize> {
-    let reach = |control: &Control| control.radius * if matches!(control.kind, Kind::Stick | Kind::CStick) { 1.4 } else { 1.5 };
+    let reach = |control: &Control| control.radius * if matches!(control.kind, Kind::Stick | Kind::CStick | Kind::Tilt) { 1.4 } else { 1.5 };
     (0..placed.len())
         .filter(|&index| which(&placed[index]))
         .map(|index| ((x - placed[index].at[0]).hypot(y - placed[index].at[1]) / reach(&placed[index]), index))
@@ -140,7 +143,7 @@ fn nearest(placed: &[Control], (x, y): (f32, f32), which: impl Fn(&Control) -> b
 fn button(kind: Kind) -> Option<(&'static str, u16)> {
     let (key, name) = match kind {
         Kind::Round(key, name) | Kind::Flat(key, name) => (key, name),
-        Kind::Dpad | Kind::Stick | Kind::CStick => return None,
+        Kind::Dpad | Kind::Stick | Kind::CStick | Kind::Tilt => return None,
     };
     Some((name, key))
 }
@@ -162,6 +165,7 @@ fn key_name(key: u16) -> &'static str {
         DOWN => "Down",
         LEFT => "Left",
         RIGHT => "Right",
+        BLOW => "Blow",
         0 => "Off",
         _ => "?",
     }
@@ -184,6 +188,7 @@ fn press_name(name: &str) -> &'static str {
         "Down" | "down" => "Down",
         "Left" | "left" => "Left",
         "Right" | "right" => "Right",
+        "Blow" | "blow" => "Blow",
         _ => "?",
     }
 }
@@ -205,6 +210,7 @@ fn press_key(name: &str) -> Option<u16> {
         "Down" => DOWN,
         "Left" => LEFT,
         "Right" => RIGHT,
+        "Blow" => BLOW,
         _ => return None,
     })
 }
@@ -309,6 +315,8 @@ impl Controls {
                 other(Kind::CStick, "C-stick", w - 2.7 * u, row(0.88), 1.1),
                 flat(SELECT, "Select", w / 2.0 - 1.3 * u, h - 0.9 * u),
                 flat(START, "Start", w / 2.0 + 1.3 * u, h - 0.9 * u),
+                other(Kind::Tilt, "Tilt", w / 2.0, row(0.62), 1.2),
+                flat(BLOW, "Blow", w / 2.0, row(0.22)),
             ]
             .into_iter()
             .chain(face(w - 2.7 * u, row(0.58)))
@@ -330,6 +338,8 @@ impl Controls {
                 flat(FN, "Menu", left, h - 0.75 * u),
                 flat(SELECT, "Select", right - 1.2 * u, h - 0.75 * u),
                 flat(START, "Start", right + 1.2 * u, h - 0.75 * u),
+                other(Kind::Tilt, "Tilt", w / 2.0, 0.55 * h, 1.15),
+                flat(BLOW, "Blow", w / 2.0, 0.18 * h),
             ]
             .into_iter()
             .chain(face(right, 0.48 * h))
@@ -361,7 +371,8 @@ impl Controls {
             if button(control.kind).is_some() {
                 control.presses = self.presses_for(control.id);
             }
-            control.shown = !self.custom.hidden.get(control.id).copied().unwrap_or(false);
+            let extra = matches!(control.kind, Kind::Tilt) || control.id == "Blow";
+            control.shown = !self.custom.hidden.get(control.id).copied().unwrap_or(extra);
             control.cross = control.kind == Kind::Dpad && self.custom.cross;
             control.opacity = self.custom.opacity.get(control.id).copied().unwrap_or(OPACITY);
         }
@@ -375,7 +386,7 @@ impl Controls {
         let controls = self.placed.iter().filter(|control| control.shown).map(|control| {
             let kind = match control.kind {
                 Kind::Dpad => touch_map::DPAD,
-                Kind::Stick | Kind::CStick => touch_map::STICK,
+                Kind::Stick | Kind::CStick | Kind::Tilt => touch_map::STICK,
                 _ => touch_map::BUTTON,
             };
             let buttons = if kind == touch_map::DPAD { touch_map::PAD } else { bits_of(&control.presses) };
@@ -386,7 +397,7 @@ impl Controls {
             touch_map::Control {
                 kind,
                 buttons,
-                stick: i32::from(control.kind == Kind::CStick),
+                stick: match control.kind { Kind::CStick => 1, Kind::Tilt => 2, _ => 0 },
                 x: control.at[0] / w,
                 y: control.at[1] / h,
                 r: (radius / h).max(0.01),
@@ -432,13 +443,16 @@ impl Controls {
             self.map.set_picture(0.0, 0.0, 0.0, 0.0);
         }
         self.feed(size, fingers, lifted);
-        let mut held = Held { keys: HashSet::new(), stick: None, c_stick: None, free: Vec::new() };
+        let mut held = Held { keys: HashSet::new(), stick: None, c_stick: None, tilt: None, free: Vec::new() };
         held.keys.extend(touch_map::keys_from_bits(self.map.buttons()));
         if self.map.stick_held(0) {
             held.stick = Some((self.map.sx[0], -self.map.sy[0]));
         }
         if self.map.stick_held(1) {
             held.c_stick = Some((self.map.sx[1], -self.map.sy[1]));
+        }
+        if self.map.stick_held(2) {
+            held.tilt = Some((self.map.sx[2], -self.map.sy[2]));
         }
         if let Some([left, top, width, height]) = picture {
             for (_, across, down) in self.map.stylus() {
@@ -453,7 +467,7 @@ impl Controls {
     pub fn overlay(&mut self, font: &Font, held: &Held) -> Arc<Overlay> {
         let mut keys: Vec<u16> = held.keys.iter().copied().collect();
         keys.sort_unstable();
-        let stick = [held.stick, held.c_stick].map(|at| at.map(|(x, y)| ((x * 8.0) as i8, (y * 8.0) as i8)));
+        let stick = [held.stick, held.c_stick, held.tilt].map(|at| at.map(|(x, y)| ((x * 8.0) as i8, (y * 8.0) as i8)));
         if let Some((drawn_keys, drawn_stick, overlay)) = &self.drawn {
             if *drawn_keys == keys && *drawn_stick == stick {
                 return overlay.clone();
@@ -474,6 +488,7 @@ impl Controls {
             Kind::Dpad => false,
             Kind::Stick => held.stick.is_some(),
             Kind::CStick => held.c_stick.is_some(),
+            Kind::Tilt => held.tilt.is_some(),
         }, held);
         let overlay = finish(canvas);
         self.drawn = Some((keys, stick, overlay.clone()));
@@ -505,9 +520,13 @@ impl Controls {
                     let dir = [held.keys.contains(&UP), held.keys.contains(&RIGHT), held.keys.contains(&DOWN), held.keys.contains(&LEFT)];
                     paint_dpad(canvas, [x, y], r, dir, rgb, opacity, control.cross);
                 }
-                Kind::Stick | Kind::CStick => {
-                    let (across, down) = if control.kind == Kind::Stick { held.stick } else { held.c_stick }.unwrap_or_default();
-                    paint_stick(canvas, [x, y], r, across, down, rgb, opacity, control.kind == Kind::CStick);
+                Kind::Stick | Kind::CStick | Kind::Tilt => {
+                    let (across, down) = match control.kind {
+                        Kind::Stick => held.stick,
+                        Kind::CStick => held.c_stick,
+                        _ => held.tilt,
+                    }.unwrap_or_default();
+                    paint_stick(canvas, [x, y], r, across, down, rgb, opacity, control.kind != Kind::Stick);
                 }
             }
         }
@@ -671,14 +690,20 @@ impl Controls {
                             }
                         }
                         1 => self.custom.grid = !self.custom.grid,
-                        2 => editing.panel = Panel::Buttons,
-                        3 => {
+                        2 => {
+                            self.snapshot_into(&mut editing);
+                            self.custom.hidden.insert("Tilt".into(), false);
+                            self.custom.hidden.insert("Blow".into(), false);
+                            self.around = None;
+                        }
+                        3 => editing.panel = Panel::Buttons,
+                        4 => {
                             self.snapshot_into(&mut editing);
                             let now = LOOKS.iter().position(|look| *look == self.custom.look).unwrap_or(0);
                             self.custom.look = LOOKS[(now + 1) % LOOKS.len()].to_owned();
                             self.around = None;
                         }
-                        4 => {
+                        5 => {
                             self.snapshot_into(&mut editing);
                             self.custom_for(size).clear();
                             self.custom.buttons.clear();
@@ -902,13 +927,13 @@ impl Controls {
             }
         }
         let id = editing.and_then(|editing| editing.id);
-        let held = Held { keys: HashSet::new(), stick: None, c_stick: None, free: Vec::new() };
+        let held = Held { keys: HashSet::new(), stick: None, c_stick: None, tilt: None, free: Vec::new() };
         self.draw(&mut canvas, |_, _| false, &held);
         if let Some(id) = id {
             if let Some(index) = self.control_index(id) {
                 let control = &self.placed[index];
                 ring(&mut canvas, control.at, control.radius + 6.0, rgba([255, 210, 60], 230));
-                let grab = if matches!(control.kind, Kind::Stick | Kind::CStick) { 1.4 } else if control.kind == Kind::Dpad { 1.3 } else { 1.0 };
+                let grab = if matches!(control.kind, Kind::Stick | Kind::CStick | Kind::Tilt) { 1.4 } else if control.kind == Kind::Dpad { 1.3 } else { 1.0 };
                 ring(&mut canvas, control.at, control.radius * grab, rgba([255, 210, 60], 140));
             }
         }

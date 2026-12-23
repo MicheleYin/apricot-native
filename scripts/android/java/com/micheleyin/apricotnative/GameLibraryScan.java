@@ -162,7 +162,8 @@ final class GameLibraryScan {
             return;
         }
         for (File child : children) {
-            if (child != null && child.isDirectory() && !child.getName().startsWith(".")) {
+            if (child != null && child.isDirectory() && !child.getName().startsWith(".")
+                    && !"download-play".equals(child.getName())) {
                 walkGames(child, depth + 1, maxDepth, found);
             }
         }

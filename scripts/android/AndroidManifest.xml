@@ -33,13 +33,16 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- The native host and game builder use filesystem paths rather than SAF streams. -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <!-- local wireless and Download Play: the broadcasts devices find each other by -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
 
+    <!-- extractNativeLibs so libadrenotools can load its hooks from nativeLibraryDir. -->
     <application
         android:label="@LABEL@"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:hasCode="true"
-        android:extractNativeLibs="false"
+        android:extractNativeLibs="true"
         android:isGame="true"
         android:appCategory="game"
         android:theme="@style/Theme.Pocket">

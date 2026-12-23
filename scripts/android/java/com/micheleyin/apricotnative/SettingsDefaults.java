@@ -18,12 +18,29 @@ final class SettingsDefaults {
             case "build_precache": return "On";
             case "orientation": return "Auto";
             case "aspect": return "Original";
+            case "layout": return "Big top";
+            case "widescreen": return "Auto";
+            case "filter": return "Off";
+            case "small_corner": return "Bottom right";
+            case "small_size": return "35%";
+            case "small_solid": return "75%";
             case "resolution": return "1x on standard devices; 2x on strong devices";
             case "smooth": return "On";
+            case "renderer": return "Vulkan on Adreno 6xx–8xx phones; OpenGL ES otherwise";
+            case "gpu_driver": return "Turnip on Adreno 6xx–8xx phones; System otherwise";
             case "bottom-screen": return "On when a second screen is available";
             case "screens": return "Bottom screen";
             case "paused-menu-screen": return "Main screen";
             case "frame_cap": return "30 fps on standard devices; 60 fps on strong devices";
+            case "fast_forward": return "2×";
+            case "save_states": return "Off";
+            case "fast_forward_shortcut": return "Off";
+            case "shortcut_menu": return "L3+R2";
+            case "shortcut_quit": return "FN+Start";
+            case "shortcut_swap": return "FN+L1";
+            case "shortcut_one_screen": return "FN+R1";
+            case "shortcut_dpad": return "FN+Select";
+            case "shortcut_right_stick": return "R3";
             case "power": return "Performance";
             case "interpolate_to": return "Off";
             case "show_performance": return "Off";
@@ -37,6 +54,8 @@ final class SettingsDefaults {
             case "right_stick": return "C-stick + ZL/ZR";
             case "language": return "English, unless changed in General settings";
             case "region": return "Automatic, unless changed in General settings";
+            case "local_wireless": return "Off";
+            case "room": return "Off";
             case "reverse_tilt_x":
             case "reverse_tilt_y": return "Off";
             case "camera_enabled":
@@ -99,6 +118,8 @@ final class SettingsDefaults {
             case "third_core":
             case "second_core":
                 return "On";
+            case "unlock_frame_rate":
+                return "Off";
             case "shown_only":
             case "generic_shaders":
             case "generic_lighting":

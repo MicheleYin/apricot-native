@@ -96,8 +96,16 @@ public final class PageModelsTest {
                         && item(sections, "library", "storage-list") instanceof PageModels.Subsection,
                 "Library and storage are subsections in one settings group");
         check(itemIds(sections, "advanced").containsAll(Arrays.asList(
-                "advanced:frame_skip", "advanced:skip_bottom", "advanced:fast", "advanced-reset")),
-                "Advanced exposes global speed-hack defaults and a reset action");
+                "advanced-speed-hacks", "advanced:frame_skip", "advanced:skip_bottom",
+                "advanced:fast", "advanced-graphics", "advanced:gpu_drawing",
+                "advanced-cpu", "advanced:recompiled", "advanced-loading",
+                "advanced:read_ahead", "advanced-defaults", "advanced-reset")),
+                "Advanced groups speed hacks, graphics, CPU, and loading");
+        check(itemIds(sections, "display").containsAll(Arrays.asList(
+                "display-screen", "orientation", "display-overlay", "small_corner",
+                "display-scaling", "resolution", "display-api", "renderer",
+                "display-second", "screens")),
+                "Screen and display splits into Screen, Overlay, Scaling, Graphics API, and Second screen");
         setting(sections, "advanced", "advanced:frame_skip", "2", "0", "1", "2", "3");
         setting(sections, "advanced", "advanced:skip_bottom", "true", "false", "true");
         setting(sections, "advanced", "advanced:fast", "false", "false", "true");
@@ -114,15 +122,17 @@ public final class PageModelsTest {
                 && item(sections, "advanced", "advanced-reset").enabled,
                 "Reset advanced defaults is enabled when a global override exists");
         check(itemIds(sections, "performance").equals(Arrays.asList(
-                "frame_cap", "power", "interpolate_to", "show_performance",
-                "show_building", "show_saving")),
+                "frame_cap", "fast_forward", "power", "interpolate_to", "show_performance",
+                "show_building", "show_saving", "save_states")),
                 "Performance exposes GPU backend/driver rows and supported serialized settings");
         check(itemIds(sections, "controls").equals(Arrays.asList(
                 "controller-setup", "touch-controls", "controller-mapping",
                 "buttons", "left_stick", "dpad", "right_stick",
                 "input", "reverse_tilt_x", "reverse_tilt_y", "camera_enabled",
                 "microphone_enabled", "motion_enabled", "gyro_sensitivity",
-                "in-game", "panel-pad", "quick-menu-button")),
+                "in-game", "panel-pad", "quick-menu-button", "fast_forward_shortcut",
+                "shortcut_menu", "shortcut_quit", "shortcut_swap", "shortcut_one_screen",
+                "shortcut_dpad", "shortcut_right_stick")),
                 "Controls links to controller and touch subpages before global input settings");
         check(item(sections, "controls", "input") instanceof PageModels.Subsection,
                 "Sensor and tilt settings share a dedicated Input subsection");
@@ -359,9 +369,38 @@ public final class PageModelsTest {
         check(item(sections, "system", "edit-console-name") instanceof PageModels.Action
                 && item(sections, "system", "edit-console-name").description.equals("Current name: Player"),
                 "3DS console name is editable from global settings");
+        check(item(sections, "system", "edit-play-coins") instanceof PageModels.Action
+                && item(sections, "system", "edit-play-coins").description.contains("42 Play Coins"),
+                "Play Coins show the unused-console count until a value is saved");
+        Map<String, String> coinSettings = new LinkedHashMap<>(serializedSettings);
+        coinSettings.put("play_coins", "120");
+        List<PageModels.Section> coinSections = PageModels.deviceSettings(
+                new PageModels.DeviceValues(
+                        "auto", "Original", "1.0", "true", "bottom", "main", "auto",
+                        "No packs folder", "No game data measured yet", "Packs folder",
+                        "Originals folder", false, true, true, "No console keys",
+                        "No games hidden", coinSettings, "grid",
+                        Arrays.asList(titleDefault)));
+        check(item(coinSections, "system", "edit-play-coins").description.contains("120 Play Coins"),
+                "Play Coins settings row shows the saved count");
         check(item(sections, "system", "add-console-keys") instanceof PageModels.Action
                 && item(sections, "system", "add-console-keys").description.toLowerCase().contains("keys"),
                 "console keys are a top-level Settings action");
+        check(item(sections, "system", "system-multiplayer") instanceof PageModels.Subsection
+                        && "Multiplayer".equals(item(sections, "system", "system-multiplayer").title),
+                "3DS system groups multiplayer settings");
+        setting(sections, "system", "local_wireless", "false", "false", "true");
+        setting(sections, "system", "room", "off", "off", "join", "host");
+        check(item(sections, "system", "edit-wireless-peers") instanceof PageModels.Action
+                        && item(sections, "system", "edit-room-address") instanceof PageModels.Action
+                        && item(sections, "system", "edit-room-password") instanceof PageModels.Action
+                        && item(sections, "system", "edit-wireless-port") instanceof PageModels.Action
+                        && item(sections, "system", "manage-favorite-players") instanceof PageModels.Action
+                        && item(sections, "system", "manage-blocked-players") instanceof PageModels.Action,
+                "3DS system can edit the other multiplayer settings");
+        check(SettingsDefaults.forItem(item(sections, "system", "local_wireless")).equals("Off")
+                        && SettingsDefaults.forItem(item(sections, "system", "room")).equals("Off"),
+                "multiplayer settings start off");
 
         setting(sections, "display", "orientation", "portrait",
                 "auto", "landscape", "portrait");
@@ -372,10 +411,33 @@ public final class PageModelsTest {
                 "orientation uses value-specific icons where matching assets exist");
         setting(sections, "display", "aspect", "SixteenNine",
                 "Original", "Integer", "FourThree", "SixteenTen", "SixteenNine", "Stretch");
+        setting(sections, "display", "widescreen", "Auto", "Auto", "On", "Off");
+        setting(sections, "display", "filter", "off", "off", "LCD grid", "Scanlines");
+        check(item(sections, "display", "import-filters") instanceof PageModels.Action,
+                "Import filters is a Settings action");
+        java.util.ArrayList<String> resolutionValues = new java.util.ArrayList<>();
+        for (PageModels.Choice choice : PageModels.resolutionChoices()) {
+            resolutionValues.add(choice.value);
+        }
+        check(resolutionValues.contains("1.0") && resolutionValues.contains("4.0")
+                        && resolutionValues.contains("1.25")
+                        && (PageModels.resolutionMax() <= 4.0f
+                                || resolutionValues.contains("4.25"))
+                        && resolutionValues.get(resolutionValues.size() - 1)
+                                .equals(PageModels.resolutionMax() == 10.0f ? "10.0"
+                                        : PageModels.resolutionMax() == 6.0f ? "6.0" : "4.0"),
+                "resolution choices rise by 0.25 up to the device memory cap");
         setting(sections, "display", "resolution", "2.5",
-                "1.0", "1.25", "1.5", "1.75", "2.0", "2.25", "2.5",
-                "2.75", "3.0", "3.25", "3.5", "3.75", "4.0");
+                resolutionValues.toArray(new String[0]));
         setting(sections, "display", "smooth", "false", "true", "false");
+        setting(sections, "display", "renderer", "gles", "gles", "vulkan");
+        setting(sections, "display", "gpu_driver", "system", "system");
+        check(item(sections, "display", "import-gpu-driver") instanceof PageModels.Action,
+                "custom GPU driver import is a Settings action");
+        check(SettingsDefaults.forItem(item(sections, "display", "renderer")).contains("Vulkan")
+                        && SettingsDefaults.forItem(item(sections, "display", "gpu_driver"))
+                                .contains("Turnip"),
+                "graphics defaults name Vulkan and Turnip on Adreno phones");
         setting(sections, "display", "bottom-screen", "true", "true", "false");
         check("companion".equals(PageModels.valueIcon("display", "bottom-screen", "true"))
                 && "screens-android".equals(
@@ -396,7 +458,16 @@ public final class PageModelsTest {
         check(item(sections, "controls", "quick-menu-button") instanceof PageModels.Action,
                 "Controller mapping has a Quick menu button action");
         setting(sections, "performance", "frame_cap", "60",
-                "15", "20", "30", "40", "45", "60");
+                "15", "20", "30", "40", "45", "60", "90", "120", "1000");
+        setting(sections, "performance", "fast_forward", "2",
+                "2", "3", "4", "1000");
+        setting(sections, "performance", "save_states", "false", "false", "true");
+        setting(sections, "controls", "fast_forward_shortcut", "off",
+                "off", "FN+R2", "Select+R2");
+        setting(sections, "controls", "shortcut_swap", "FN+L1",
+                "FN+L1", "L3+L1", "FN+L2");
+        check(item(sections, "advanced", "advanced:unlock_frame_rate") instanceof PageModels.Setting,
+                "Advanced exposes unlock frame rate");
         setting(sections, "performance", "power", "Performance",
                 "Saver", "Balanced", "Performance");
         setting(sections, "performance", "interpolate_to", "0", "0", "30", "60");
@@ -439,6 +510,23 @@ public final class PageModelsTest {
                 true, true);
         check(inherited.followsDefault,
                 "per-game settings can distinguish inherited values from game overrides");
+        List<PageModels.Item> grouped = new java.util.ArrayList<>();
+        String[] groups = {"Screen", "Screen", "Scaling", "Scaling", "Performance", "Performance"};
+        String[] ids = {"layout", "widescreen", "resolution", "smooth", "interpolate_to", "show_saving"};
+        for (int i = 0; i < groups.length; i++) {
+            String headingId = "game-section-0-" + groups[i].toLowerCase();
+            if (PageModels.needsGroupHeading(grouped, headingId)) {
+                grouped.add(new PageModels.Subsection(headingId, groups[i], groups[i] + ".", groups[i]));
+            }
+            grouped.add(new PageModels.Setting(ids[i], ids[i], "", ids[i], "default",
+                    PageModels.choices("Default", "default"), true, true));
+        }
+        java.util.ArrayList<String> headings = new java.util.ArrayList<>();
+        for (PageModels.Item item : grouped) {
+            if (item instanceof PageModels.Subsection) headings.add(item.title);
+        }
+        check(headings.equals(Arrays.asList("Screen", "Scaling", "Performance")),
+                "game settings show each group heading once");
         System.out.println("PageModelsTest passed");
     }
 

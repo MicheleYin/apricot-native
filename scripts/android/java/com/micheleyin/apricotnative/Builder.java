@@ -474,6 +474,14 @@ public final class Builder extends Service {
                 }
                 expectedUpdateName = stageBuildAddons(game, name, work, fileRom, games);
             }
+            try {
+                if (rebuildSettled && fileRom != null && fileRom.getParentFile() != null) {
+                    android.system.Os.setenv("ZAKURO_PACK", fileRom.getParentFile().getAbsolutePath(), true);
+                } else {
+                    android.system.Os.unsetenv("ZAKURO_PACK");
+                }
+            } catch (android.system.ErrnoException ignored) {
+            }
             String[] paths = {game.getPath(), out.getPath(), getFilesDir().getPath(), new File(work, "kit").getPath(), keys == null ? "" : keys, tools.getPath()};
             String error = build(paths, jobs, precache, this);
             if (error != null) {
@@ -484,10 +492,23 @@ public final class Builder extends Service {
                 }
                 return error;
             }
-            File[] built = new File(out, "Apricot Native/apricot-native/games").listFiles();
-            if (built == null || built.length != 1) {
-                built = new File(out, "Pocket Native/pocket-native/games").listFiles();
+            File gamesDir = new File(out, "Apricot Native/apricot-native/games");
+            File[] listed = gamesDir.listFiles();
+            if (listed == null) {
+                gamesDir = new File(out, "Pocket Native/pocket-native/games");
+                listed = gamesDir.listFiles();
             }
+            File parent = null;
+            File childRoot = null;
+            if (listed != null) {
+                for (File file : listed) {
+                    if (file == null || !file.isDirectory()) continue;
+                    if ("download-play".equals(file.getName())) childRoot = file;
+                    else if (parent != null) parent = null;
+                    else parent = file;
+                }
+            }
+            File[] built = parent == null ? null : new File[] {parent};
             if (built == null || built.length != 1) {
                 return "the build left no game";
             }
@@ -518,6 +539,27 @@ public final class Builder extends Service {
             Launcher.deleteAll(settled);
             if (!built[0].renameTo(settled)) {
                 return "could not move the game into place";
+            }
+            if (childRoot != null) {
+                File play = new File(games, "download-play");
+                if (!play.isDirectory() && !play.mkdirs()) {
+                    return "could not keep the Download Play child";
+                }
+                File[] children = childRoot.listFiles();
+                if (children != null) {
+                    for (File child : children) {
+                        if (child == null || !child.isDirectory()) continue;
+                        File into = new File(play, child.getName());
+                        Launcher.deleteAll(into);
+                        if (!child.renameTo(into)) {
+                            return "could not keep the Download Play child";
+                        }
+                        File code = new File(into, "title.so");
+                        if (code.isFile()) {
+                            TitleCode.sync(into, getFilesDir());
+                        }
+                    }
+                }
             }
             // Soft-skip leaves no packed update.cia even when a sibling was copied.
             if (expectedUpdateName != null && !new File(settled, "update.cia").isFile()

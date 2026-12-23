@@ -5,6 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::abi;
 use crate::build::{self, Event};
 use crate::decrypt::{self, Keys};
 
@@ -54,6 +55,62 @@ impl Kit<'_> {
     }
 }
 
+/// the child a card hands out through Download Play, decrypted into the
+/// work folder.
+pub fn child_of(game: &Path, work: &Path, keys: Option<&Keys>) -> Result<Option<PathBuf>, String> {
+    let Some(cia) = child_cia(game)? else { return Ok(None) };
+    let (packed, child) = (work.join("child.cia"), work.join("child.cci"));
+    std::fs::write(&packed, cia).map_err(|e| format!("{}, {e}", packed.display()))?;
+    let decrypted = decrypt::decrypt(&packed, &child, keys);
+    let _ = std::fs::remove_file(&packed);
+    if decrypted.is_err() {
+        let _ = std::fs::remove_file(&child);
+    }
+    decrypted.map(|()| Some(child))
+}
+
+/// the .cia in the RomFS of a card's third partition, Download Play's child.
+fn child_cia(game: &Path) -> Result<Option<Vec<u8>>, String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let at = |error: std::io::Error| format!("{}, {error}", game.display());
+    let mut file = std::fs::File::open(game).map_err(at)?;
+    let mut read = |offset: u64, size: usize| -> Result<Vec<u8>, String> {
+        let mut bytes = vec![0u8; size];
+        file.seek(SeekFrom::Start(offset)).and_then(|_| file.read_exact(&mut bytes)).map_err(at)?;
+        Ok(bytes)
+    };
+    let word = |bytes: &[u8], at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap()) as u64;
+    let card = read(0, 0x200)?;
+    if &card[0x100..0x104] != b"NCSD" || word(&card, 0x134) == 0 {
+        return Ok(None);
+    }
+    let unit = 0x200u64 << card[0x18E];
+    let partition = word(&card, 0x130) * unit;
+    let ncch = read(partition, 0x200)?;
+    if &ncch[0x100..0x104] != b"NCCH" || ncch[0x18F] & 4 == 0 {
+        return Err("its Download Play child is still encrypted".to_owned());
+    }
+    let (romfs, size) = (partition + word(&ncch, 0x1B0) * unit, (word(&ncch, 0x1B4) * unit) as usize);
+    let ivfc = read(romfs, 0x60)?;
+    if &ivfc[..4] != b"IVFC" {
+        return Ok(None);
+    }
+    let block = 1u64 << word(&ivfc, 0x4C);
+    let level3 = (0x60 + word(&ivfc, 8)).div_ceil(block) * block;
+    let data = read(romfs + level3, size.saturating_sub(level3 as usize))?;
+    Ok(romfs_files(&data).into_iter().find(|(name, _)| name.to_ascii_lowercase().ends_with(".cia")).map(|(_, cia)| cia.to_vec()))
+}
+
+/// the pack whose code mods and code cheats this build should bake, when
+/// that pack is already on disk. Android sets ZAKURO_PACK on a rebuild.
+fn pack_folders(kit: &Kit, id: &str) -> Option<abi::folders::Folders> {
+    if let Some(pack) = std::env::var_os("ZAKURO_PACK").map(PathBuf::from).filter(|path| path.is_dir()) {
+        return Some(abi::folders::Folders::in_pack(pack));
+    }
+    let games = kit.out.join("Apricot Native").join("apricot-native").join("games").join(id);
+    games.is_dir().then(|| abi::folders::Folders::in_pack(games))
+}
+
 /// the build, saying how it goes through events as build::build does.
 pub fn run(kit: &Kit, events: &(dyn Fn(Event) + Sync)) -> Result<(), String> {
     crate::compile::check()?;
@@ -64,11 +121,25 @@ pub fn run(kit: &Kit, events: &(dyn Fn(Event) + Sync)) -> Result<(), String> {
         events(Event::Compiled { done, total });
         true
     };
-    crate::compile::compile(&prepared.dir, &prepared.sources, &prepared.library, &progress)?;
+    crate::compile::compile(&prepared.dir, &prepared.sources, &prepared.library, &progress, &|text| events(Event::Note(text)))?;
     let (most, gave_way) = (crate::compile::MOST_AT_ONCE.load(std::sync::atomic::Ordering::Relaxed), crate::compile::GAVE_WAY.load(std::sync::atomic::Ordering::Relaxed));
     events(Event::Note(format!("compiled in {} s, at most {most} at once, {gave_way} gave way for memory", start.elapsed().as_secs())));
     events(Event::Built { library: prepared.library.clone(), took: start.elapsed() });
-    finish(kit, &prepared, events)
+    finish(kit, &prepared, events)?;
+    let keys = kit.keys.map(decrypt::load_keys).transpose()?;
+    let child = if abi::folders::is_child(&prepared.id) { Ok(None) } else { child_of(&prepared.game, kit.work, keys.as_ref()) };
+    match child {
+        Ok(Some(child)) => {
+            let built = run(&Kit { rom: &child, out: kit.out, kit: kit.kit, work: kit.work, precache: kit.precache, keys: kit.keys, game_only: true, fetch: kit.fetch }, events);
+            let _ = std::fs::remove_file(&child);
+            if let Err(error) = built {
+                events(Event::Note(format!("== its Download Play child didn't build: {error}")));
+            }
+        }
+        Ok(None) => {}
+        Err(error) => events(Event::Note(format!("== its Download Play child is left out: {error}"))),
+    }
+    Ok(())
 }
 
 /// what prepare leaves for the compile and finish: the game unpacked, its
@@ -148,13 +219,10 @@ pub fn prepare(kit: &Kit, events: &(dyn Fn(Event) + Sync)) -> Result<Prepared, S
 
     let baked_update = bake_update(kit, &id, keys.as_ref(), &say)?;
     let baked_dlc = bake_dlc(kit, &id, keys.as_ref(), &say)?;
-    let code_rom = match baked_update.as_ref() {
-        Some(update) if update_has_code(update) => {
-            say("== recompiling from the baked title update (.code overlay)".to_owned());
-            update.clone()
-        }
-        _ => game.clone(),
-    };
+    let update_code = baked_update.as_deref().filter(|update| update_has_code(update));
+    if update_code.is_some() {
+        say("== recompiling from the baked title update (.code overlay)".to_owned());
+    }
 
     say("== recompiling the game for the handheld".to_owned());
     // the places the handheld ran the interpreter at, for the build to take,
@@ -166,7 +234,8 @@ pub fn prepare(kit: &Kit, events: &(dyn Fn(Event) + Sync)) -> Result<Prepared, S
     }
     let recomp = kit.work.join("recomp").join(&id);
     let overrides = kit.kit.join("titles").join(&id).join("overrides");
-    let generated = build::generate(&code_rom, |_| recomp.clone(), overrides.is_dir().then_some(overrides.as_path()), events)?;
+    let folders = pack_folders(kit, &id);
+    let generated = build::generate(&game, |_| recomp.clone(), overrides.is_dir().then_some(overrides.as_path()), folders.as_ref(), update_code, events)?;
     if let Some(parts) = generated.title.mii_parts() {
         std::fs::write(generated.dir.join("CFL_Res.dat"), parts).map_err(|error| format!("could not write the Mii parts, {error}"))?;
         say("the game carries the console's Mii parts, kept for Mii heads (experimental)".to_owned());
@@ -194,7 +263,11 @@ pub fn finish(kit: &Kit, prepared: &Prepared, events: &(dyn Fn(Event) + Sync)) -
     let keys = kit.keys.map(decrypt::load_keys).transpose()?;
     let top = kit.out.join("Apricot Native");
     let pn = top.join("apricot-native");
-    let games = pn.join("games").join(id);
+    let games = if abi::folders::is_child(id) {
+        pn.join("games").join(abi::folders::DOWNLOAD_PLAY).join(id)
+    } else {
+        pn.join("games").join(id)
+    };
 
     say("== finding the game's shaders".to_owned());
     // the title's own list first, with what the handheld built while it
@@ -269,12 +342,23 @@ pub fn finish(kit: &Kit, prepared: &Prepared, events: &(dyn Fn(Event) + Sync)) -
         .and_then(|profile| profile.lines().find_map(|line| line.strip_prefix("name = \"")?.strip_suffix('"').map(str::to_owned)))
         .unwrap_or_else(|| id.clone());
     let named: String = name.replace(": ", " - ").chars().filter(|c| !"\\/:*?\"<>|".contains(*c)).collect();
+    if !abi::folders::is_child(id) {
     let launcher = top.join(format!("{named}.sh"));
     std::fs::write(&launcher, format!("#!/bin/bash\nexec \"$(dirname \"$0\")/apricot-native/run.sh\" {id}\n")).map_err(|e| at(&launcher, e))?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         let _ = std::fs::set_permissions(&launcher, std::fs::Permissions::from_mode(0o755));
+    }
+    if !kit.game_only && !abi::folders::is_child(id) {
+        let play = top.join("Download Play.sh");
+        std::fs::write(&play, "#!/bin/bash\nexec \"$(dirname \"$0\")/apricot-native/run.sh\" download-play\n").map_err(|e| at(&play, e))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&play, std::fs::Permissions::from_mode(0o755));
+        }
+    }
     }
 
     say("== copying the game".to_owned());
@@ -700,7 +784,7 @@ fn unpack_z3ds(rom: &Path, out: &Path) -> Result<PathBuf, String> {
 }
 
 fn update_has_code(update: &Path) -> bool {
-    crate::rom::Title::load(update).is_ok()
+    crate::rom::Title::load_update(update).is_ok()
 }
 
 /// Title id from an update image (CIA / NCSD / NCCH), 16 hex digits.

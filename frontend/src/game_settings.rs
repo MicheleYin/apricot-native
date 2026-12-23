@@ -6,9 +6,9 @@ use serde_json::{json, Value};
 
 use crate::profile::{self, Profile};
 use crate::settings::{
-    self, Advanced, Aspect, Buttons, Cursor, Dpad, GameSettings, Key, Layout, Power, RightStick,
-    SecondaryDisplay, Settings, Speed, Stick, Stretch, TouchControls, FRAME_CAPS,
-    GYRO_SENSITIVITY_PERCENT,
+    self, Advanced, Aspect, Buttons, Corner, Cursor, Dpad, GameSettings, Key, Layout, Power,
+    RightStick, SecondaryDisplay, Settings, Speed, Stick, Stretch, TouchControls, Widescreen,
+    FAST_FORWARD, FRAME_CAPS, GYRO_SENSITIVITY_PERCENT, SMALL_SIZES, SMALL_SOLIDS, UNLIMITED,
 };
 
 #[derive(Clone)]
@@ -64,6 +64,10 @@ fn requires_restart(id: &str) -> bool {
         | "microphone_enabled"
         | "amiibo_enabled"
         | "resolution"
+        | "renderer"
+        | "gpu_driver"
+        | "widescreen"
+        | "global:widescreen"
         | "advanced-reset"
         | "global:advanced-reset" => true,
         _ if id.starts_with("advanced:") => advanced_key_needs_restart(&id["advanced:".len()..]),
@@ -97,8 +101,41 @@ fn row(
         "followsDefault": follows_default,
         "requiresRestart": requires_restart(id),
         "help": crate::copy::for_id(id),
+        "group": row_group(section, id),
         "choices": choices.into_iter().map(|choice| json!({"label": choice.label, "value": choice.value})).collect::<Vec<_>>(),
     })
+}
+
+fn row_group(section: &str, id: &str) -> &'static str {
+    if section == "Advanced" {
+        return id.strip_prefix("advanced:").map(advanced_group).unwrap_or("");
+    }
+    if section == "Picture" {
+        return picture_group(id);
+    }
+    ""
+}
+
+fn renderer_name(renderer: settings::Renderer) -> &'static str {
+    match renderer {
+        settings::Renderer::Vulkan => "vulkan",
+        settings::Renderer::Gles => "gles",
+    }
+}
+
+fn driver_choices(internal: &Path, with_default: bool) -> Vec<Choice> {
+    let dir = internal.join("drivers");
+    let built_in = dir.join(settings::BUILT_IN).join("meta.json").is_file();
+    let mut choices = Vec::new();
+    if with_default {
+        choices.push(choice("Default (global)", "default"));
+    }
+    choices.extend(
+        settings::drivers(&dir, built_in)
+            .into_iter()
+            .map(|(value, label)| choice(label, value)),
+    );
+    choices
 }
 
 fn game_settings_path(folder: &Path) -> PathBuf {
@@ -154,7 +191,7 @@ fn sync_one_screen_flag(internal: &Path, secondary: SecondaryDisplay) -> Result<
     Ok(())
 }
 
-fn layouts() -> [(Layout, bool, &'static str, &'static str); 7] {
+fn layouts() -> [(Layout, bool, &'static str, &'static str); 10] {
     [
         (Layout::BigTop, false, "big-top", "Big top"),
         (Layout::BigTop, true, "swapped", "Swapped"),
@@ -168,7 +205,68 @@ fn layouts() -> [(Layout, bool, &'static str, &'static str); 7] {
             "Big top, small beside",
         ),
         (Layout::Original, false, "original", "Original size"),
+        (Layout::Overlay, false, "overlay", "Overlay"),
+        (Layout::Hybrid, false, "hybrid", "Hybrid"),
+        (Layout::Custom, false, "custom", "Custom (experimental)"),
     ]
+}
+
+fn resolution_label(scale: f32) -> String {
+    if (scale - 1.0).abs() < 0.01 {
+        "Native".into()
+    } else if (scale - scale.round()).abs() < 0.01 {
+        format!("{}x", scale.round() as i32)
+    } else {
+        format!("{scale}x")
+    }
+}
+
+fn resolution_value(scale: f32) -> String {
+    if (scale - 1.0).abs() < 0.01 {
+        "1.0".into()
+    } else {
+        format!("{scale}")
+    }
+}
+
+fn allowed_resolution(scale: f32) -> bool {
+    settings::resolutions()
+        .iter()
+        .any(|candidate| (*candidate - scale).abs() < 0.01)
+        || ((1.0..=settings::resolution_max()).contains(&scale)
+            && ((scale * 4.0).round() - scale * 4.0).abs() < 0.01)
+}
+
+fn frame_cap_choices(include_default: bool) -> Vec<Choice> {
+    let caps = crate::pacing::caps(zakuro_gpu::refresh_rate());
+    let mut choices = Vec::new();
+    if include_default {
+        choices.push(choice("Default", "default"));
+    }
+    choices.extend(caps.into_iter().map(|cap| {
+        choice(
+            if cap == UNLIMITED {
+                "Unlimited".into()
+            } else {
+                format!("{cap} FPS")
+            },
+            cap.to_string(),
+        )
+    }));
+    choices
+}
+
+fn filter_choices(include_default: bool) -> Vec<Choice> {
+    let mut choices = Vec::new();
+    if include_default {
+        choices.push(choice("Default (global)", "default"));
+    }
+    choices.extend(
+        crate::filters::choices()
+            .into_iter()
+            .map(|(label, value)| choice(label, value)),
+    );
+    choices
 }
 
 fn advanced_value(advanced: &Advanced, name: &str) -> Option<String> {
@@ -211,6 +309,7 @@ fn advanced_value(advanced: &Advanced, name: &str) -> Option<String> {
         "new3ds" => advanced.new3ds.to_string(),
         "third_core" => advanced.third_core.to_string(),
         "second_core" => advanced.second_core.to_string(),
+        "unlock_frame_rate" => advanced.unlock_frame_rate.to_string(),
         _ => return None,
     })
 }
@@ -267,13 +366,14 @@ fn set_advanced(advanced: &mut Advanced, name: &str, value: &str) -> bool {
         "new3ds" => &mut advanced.new3ds,
         "third_core" => &mut advanced.third_core,
         "second_core" => &mut advanced.second_core,
+        "unlock_frame_rate" => &mut advanced.unlock_frame_rate,
         _ => return false,
     };
     *target = parsed;
     true
 }
 
-pub const ADVANCED: [(&str, &str, bool); 38] = [
+pub const ADVANCED: [(&str, &str, bool); 39] = [
     ("skip_bottom", "Bottom screen skipping", true),
     ("skip_right_eye", "Skip the right eye", true),
     ("frame_skip", "Frame skip", false),
@@ -289,6 +389,7 @@ pub const ADVANCED: [(&str, &str, bool); 38] = [
     ("trust_textures", "Trust cached textures", true),
     ("small_cache", "Small texture cache", true),
     ("cull", "Hide scenery out of view", true),
+    ("unlock_frame_rate", "Unlock frame rate", true),
     ("gpu_drawing", "GPU renderer", true),
     ("gpu_vertices", "GPU vertex shading", true),
     ("gpu_transfers", "GPU display transfers", true),
@@ -301,18 +402,41 @@ pub const ADVANCED: [(&str, &str, bool); 38] = [
     ("generic_lighting", "Generic lighting", true),
     ("draw_ranges", "Vertex ranges", true),
     ("gpu_thread", "GPU thread", true),
-    ("realtime_gpu", "Real-time GPU", true),
-    ("recompiled", "Recompiled CPU", true),
-    ("exact_events", "Exact event timing", true),
-    ("prewarm", "Shader prewarm", true),
-    ("read_ahead", "ROM read-ahead", true),
     ("background_shaders", "Background shader compiling", true),
     ("stand_ins", "Shader stand-ins", true),
     ("separable_shaders", "Separable shaders", true),
     ("new3ds", "New 3DS mode", true),
+    ("recompiled", "Recompiled CPU", true),
+    ("realtime_gpu", "Real-time GPU", true),
     ("third_core", "New 3DS third core", true),
     ("second_core", "3DS second core", true),
+    ("exact_events", "Exact event timing", true),
+    ("prewarm", "Shader prewarm", true),
+    ("read_ahead", "ROM read-ahead", true),
 ];
+
+/// Pocket Native's Advanced pages, used as headings on the Android lists.
+fn advanced_group(key: &str) -> &'static str {
+    match key {
+        "gpu_drawing" | "gpu_vertices" | "gpu_transfers" | "gpu_texture_copies" | "in_place"
+        | "past_drawing" | "etc1" | "etc1a4" | "generic_shaders" | "generic_lighting"
+        | "draw_ranges" | "gpu_thread" | "background_shaders" | "stand_ins"
+        | "separable_shaders" | "new3ds" => "Graphics",
+        "recompiled" | "realtime_gpu" | "third_core" | "second_core" => "CPU",
+        "exact_events" | "prewarm" | "read_ahead" => "Loading",
+        _ => "Speed hacks",
+    }
+}
+
+fn picture_group(id: &str) -> &'static str {
+    match id {
+        "small_corner" | "small_size" | "small_solid" => "Overlay",
+        "resolution" | "smooth" => "Scaling",
+        "renderer" | "gpu_driver" => "Graphics API",
+        "interpolate_to" | "show_building" | "show_saving" => "Performance",
+        _ => "Screen",
+    }
+}
 
 /// A typed JSON view of the same TOML `GameSettings` the game menu loads.
 pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
@@ -370,6 +494,33 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
             .collect(),
     ));
 
+    let widescreen = game.widescreen.unwrap_or(global.widescreen);
+    rows.push(row(
+        "Picture",
+        "widescreen",
+        "Widescreen",
+        widescreen.as_str(),
+        game.widescreen.is_none(),
+        std::iter::once(choice("Default (global)", "default"))
+            .chain([
+                choice("Auto", "Auto"),
+                choice("On", "On"),
+                choice("Off", "Off"),
+            ])
+            .collect(),
+    ));
+    let filter = game
+        .filter
+        .clone()
+        .unwrap_or_else(|| global.filter.clone());
+    rows.push(row(
+        "Picture",
+        "filter",
+        "Filter",
+        if filter.is_empty() { "off".into() } else { filter },
+        game.filter.is_none(),
+        filter_choices(true),
+    ));
     rows.push(row(
         "Picture",
         "aspect",
@@ -416,36 +567,68 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
             choice("Both panels", "Both"),
         ],
     ));
+    if matches!(
+        game.layout.unwrap_or(global.layout),
+        Layout::Overlay
+    ) {
+        let corner = game.small_corner.unwrap_or(global.small_corner);
+        rows.push(row(
+            "Picture",
+            "small_corner",
+            "Overlay corner",
+            corner.as_str(),
+            game.small_corner.is_none(),
+            std::iter::once(choice("Default (global)", "default"))
+                .chain(Corner::ALL.map(|corner| {
+                    choice(
+                        match corner {
+                            Corner::TopRight => "Top right",
+                            Corner::TopLeft => "Top left",
+                            Corner::BottomRight => "Bottom right",
+                            Corner::BottomLeft => "Bottom left",
+                        },
+                        corner.as_str(),
+                    )
+                }))
+                .collect(),
+        ));
+        let size = game.small_size.unwrap_or(global.small_size);
+        rows.push(row(
+            "Picture",
+            "small_size",
+            "Overlay size",
+            size.to_string(),
+            game.small_size.is_none(),
+            std::iter::once(choice("Default (global)", "default"))
+                .chain(SMALL_SIZES.iter().map(|size| choice(format!("{size}%"), size.to_string())))
+                .collect(),
+        ));
+        let solid = game.small_solid.unwrap_or(global.small_solid);
+        rows.push(row(
+            "Picture",
+            "small_solid",
+            "Overlay opacity",
+            solid.to_string(),
+            game.small_solid.is_none(),
+            std::iter::once(choice("Default (global)", "default"))
+                .chain(SMALL_SOLIDS.iter().map(|solid| choice(format!("{solid}%"), solid.to_string())))
+                .collect(),
+        ));
+    }
+
     let resolution = game.resolution.unwrap_or(global.resolution);
-    let resolution = if (resolution - 1.0).abs() < 0.01 {
-        "1.0".into()
-    } else {
-        format!("{resolution}")
-    };
     rows.push(row(
         "Picture",
         "resolution",
         "Render resolution",
-        resolution,
+        resolution_value(resolution),
         game.resolution.is_none(),
         std::iter::once(choice("Default (global)", "default"))
-            .chain([
-            1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75, 3.0, 3.25, 3.5, 3.75, 4.0,
-            ]
-            .into_iter()
-            .map(|scale: f32| {
-                let value = if (scale - 1.0).abs() < 0.01 {
-                    "1.0".into()
-                } else {
-                    format!("{scale}")
-                };
-                let label = if (scale - 1.0).abs() < 0.01 {
-                    "Native".into()
-                } else {
-                    format!("{scale}x")
-                };
-                choice(label, value)
-            }))
+            .chain(
+                settings::resolutions()
+                    .into_iter()
+                    .map(|scale| choice(resolution_label(scale), resolution_value(scale))),
+            )
             .collect(),
     ));
     rows.push(row(
@@ -464,6 +647,37 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
                 choice("Off (sharp pixels)", "false"),
             ])
             .collect(),
+    ));
+    let crashed = settings::crashed() != settings::Crashed::No;
+    let gpu = settings::remembered_gpu();
+    let renderer = game.renderer.unwrap_or_else(|| global.renderer(&gpu, crashed));
+    rows.push(row(
+        "Picture",
+        "renderer",
+        "Graphics API",
+        renderer_name(renderer),
+        game.renderer.is_none(),
+        vec![
+            choice("Default (global)", "default"),
+            choice("OpenGL ES", "gles"),
+            choice("Vulkan", "vulkan"),
+        ],
+    ));
+    let driver = game
+        .gpu_driver
+        .clone()
+        .unwrap_or_else(|| global.gpu_driver(&gpu, crashed).to_owned());
+    let mut drivers = driver_choices(internal, true);
+    if !drivers.iter().any(|choice| choice.value == driver) {
+        drivers.push(choice(driver.clone(), driver.clone()));
+    }
+    rows.push(row(
+        "Picture",
+        "gpu_driver",
+        "GPU driver",
+        driver,
+        game.gpu_driver.is_none(),
+        drivers,
     ));
     rows.push(row(
         "Picture",
@@ -507,10 +721,16 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
     ));
 
     let cap = game.frame_cap.unwrap_or(global.frame_cap);
-    let mut caps: Vec<u32> = FRAME_CAPS.to_vec();
-    if !caps.contains(&cap) {
-        caps.push(cap);
-        caps.sort_unstable();
+    let mut cap_choices = frame_cap_choices(true);
+    if !cap_choices.iter().any(|choice| choice.value == cap.to_string()) {
+        cap_choices.push(choice(
+            if cap == UNLIMITED {
+                "Unlimited".into()
+            } else {
+                format!("{cap} FPS")
+            },
+            cap.to_string(),
+        ));
     }
     rows.push(row(
         "Speed",
@@ -518,11 +738,19 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
         "Frame cap",
         cap.to_string(),
         game.frame_cap.is_none(),
-        std::iter::once(choice("Default", "default"))
-            .chain(
-                caps.into_iter()
-                    .map(|cap| choice(format!("{cap} FPS"), cap.to_string())),
-            )
+        cap_choices,
+    ));
+    let fast = game.fast_forward.unwrap_or(global.fast_forward);
+    rows.push(row(
+        "Speed",
+        "fast_forward",
+        "Fast forward",
+        fast.to_string(),
+        game.fast_forward.is_none(),
+        std::iter::once(choice("Default (global)", "default"))
+            .chain(FAST_FORWARD.iter().map(|&speed| {
+                choice(settings::fast_forward_label(speed), speed.to_string())
+            }))
             .collect(),
     ));
     rows.push(row(
@@ -541,6 +769,14 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
     ));
     rows.push(row(
         "Speed",
+        "global:save_states",
+        "Save states",
+        if global.save_states { "true" } else { "false" },
+        false,
+        vec![choice("Off", "false"), choice("On", "true")],
+    ));
+    rows.push(row(
+        "Speed",
         "show_performance",
         "Performance HUD",
         if game.show_performance.unwrap_or(global.show_performance) {
@@ -552,6 +788,22 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
         bool_override_choices(),
     )); // FPS, battery and clock are drawn on this pill — no separate toggles.
 
+    rows.push(row(
+        "Controls",
+        "global:fast_forward_shortcut",
+        "Fast forward shortcut",
+        if global.fast_forward_shortcut.is_empty() {
+            "off".into()
+        } else {
+            global.fast_forward_shortcut.clone()
+        },
+        false,
+        vec![
+            choice("Off", "off"),
+            choice("FN+R2", "FN+R2"),
+            choice("Select+R2", "Select+R2"),
+        ],
+    ));
     rows.push(row(
         "Controls",
         "touch_speed",
@@ -939,16 +1191,85 @@ pub fn set(folder: &Path, internal: &Path, id: &str, value: &str) -> Result<(), 
                 })
             };
         }
+        "widescreen" => {
+            game.widescreen = if value == "default" {
+                None
+            } else {
+                Some(Widescreen::parse(value).ok_or("unknown widescreen")?)
+            };
+        }
+        "filter" => {
+            game.filter = if value == "default" {
+                None
+            } else if value == "off" || value.is_empty() {
+                Some(String::new())
+            } else {
+                Some(value.to_owned())
+            };
+        }
+        "small_corner" => {
+            game.small_corner = if value == "default" {
+                None
+            } else {
+                Some(Corner::parse(value).ok_or("unknown overlay corner")?)
+            };
+        }
+        "small_size" => {
+            game.small_size = if value == "default" {
+                None
+            } else {
+                let size = value.parse::<u32>().map_err(|_| "invalid overlay size")?;
+                if !SMALL_SIZES.contains(&size) {
+                    return Err("invalid overlay size".into());
+                }
+                Some(size)
+            };
+        }
+        "small_solid" => {
+            game.small_solid = if value == "default" {
+                None
+            } else {
+                let solid = value.parse::<u32>().map_err(|_| "invalid overlay opacity")?;
+                if !SMALL_SOLIDS.contains(&solid) {
+                    return Err("invalid overlay opacity".into());
+                }
+                Some(solid)
+            };
+        }
         "resolution" => {
             game.resolution = if value == "default" {
                 None
             } else {
                 let scale = value.parse::<f32>().map_err(|_| "invalid resolution")?;
-                if !(1.0..=4.0).contains(&scale) {
+                if !allowed_resolution(scale) {
                     return Err("invalid resolution".into());
                 }
                 Some(scale)
             };
+        }
+        "renderer" => {
+            game.renderer = match value {
+                "default" => None,
+                "gles" => Some(settings::Renderer::Gles),
+                "vulkan" => Some(settings::Renderer::Vulkan),
+                _ => return Err("unknown renderer".into()),
+            };
+        }
+        "gpu_driver" => {
+            if value == "default" {
+                game.gpu_driver = None;
+            } else if value.is_empty()
+                || value.len() > 64
+                || !value.bytes().enumerate().all(|(at, byte)| {
+                    byte.is_ascii_alphanumeric()
+                        || byte == b'_'
+                        || (at > 0 && matches!(byte, b'.' | b'-'))
+                })
+            {
+                return Err("unknown GPU driver".into());
+            } else {
+                game.gpu_driver = Some(value.to_owned());
+            }
         }
         "smooth" => {
             game.smooth = if value == "default" {
@@ -1002,6 +1323,17 @@ pub fn set(folder: &Path, internal: &Path, id: &str, value: &str) -> Result<(), 
                     return Err("invalid frame cap".into());
                 }
                 Some(cap)
+            };
+        }
+        "fast_forward" => {
+            game.fast_forward = if value == "default" {
+                None
+            } else {
+                let speed = value.parse::<u32>().map_err(|_| "invalid fast forward")?;
+                if !FAST_FORWARD.contains(&speed) {
+                    return Err("invalid fast forward".into());
+                }
+                Some(speed)
             };
         }
         "power" => {
@@ -1304,12 +1636,148 @@ fn set_global(internal: &Path, id: &str, value: &str) -> Result<(), String> {
             settings::save(&path, &settings);
             return Ok(());
         }
+        "widescreen" => {
+            settings.widescreen = Widescreen::parse(value).ok_or("unknown widescreen")?;
+        }
+        "filter" => {
+            settings.filter = if value == "off" || value.is_empty() {
+                String::new()
+            } else {
+                value.to_owned()
+            };
+        }
+        "small_corner" => {
+            settings.small_corner = Corner::parse(value).ok_or("unknown overlay corner")?;
+        }
+        "small_size" => {
+            let size = value.parse::<u32>().map_err(|_| "invalid overlay size")?;
+            if !SMALL_SIZES.contains(&size) {
+                return Err("invalid overlay size".into());
+            }
+            settings.small_size = size;
+        }
+        "small_solid" => {
+            let solid = value.parse::<u32>().map_err(|_| "invalid overlay opacity")?;
+            if !SMALL_SOLIDS.contains(&solid) {
+                return Err("invalid overlay opacity".into());
+            }
+            settings.small_solid = solid;
+        }
+        "layout" => {
+            if let Some((layout, swapped, ..)) = layouts()
+                .into_iter()
+                .find(|(_, _, candidate, _)| *candidate == value)
+            {
+                settings.layout = layout;
+                settings.swapped = swapped;
+            } else {
+                return Err("unknown screen layout".into());
+            }
+        }
         "resolution" => {
             let scale = value.parse::<f32>().map_err(|_| "invalid resolution")?;
-            if !(1.0..=4.0).contains(&scale) {
+            if !allowed_resolution(scale) {
                 return Err("invalid resolution".into());
             }
             settings.resolution = scale;
+        }
+        "frame_cap" => {
+            let cap = value.parse::<u32>().map_err(|_| "invalid frame cap")?;
+            if !FRAME_CAPS.contains(&cap) {
+                return Err("invalid frame cap".into());
+            }
+            settings.frame_cap = cap;
+        }
+        "fast_forward" => {
+            let speed = value.parse::<u32>().map_err(|_| "invalid fast forward")?;
+            if !FAST_FORWARD.contains(&speed) {
+                return Err("invalid fast forward".into());
+            }
+            settings.fast_forward = speed;
+        }
+        "local_wireless" => {
+            settings.local_wireless = value
+                .parse::<bool>()
+                .map_err(|_| "invalid local wireless")?;
+        }
+        "save_states" => {
+            settings.save_states = value.parse::<bool>().map_err(|_| "invalid save states")?;
+        }
+        "fast_forward_shortcut" => {
+            let name = if value == "off" { "" } else { value };
+            if crate::play::shortcut_keys(name).is_none() {
+                return Err("unknown fast forward shortcut".into());
+            }
+            settings.fast_forward_shortcut = name.to_owned();
+        }
+        "shortcut_menu" | "shortcut_quit" | "shortcut_swap" | "shortcut_one_screen" | "shortcut_dpad" | "shortcut_right_stick" => {
+            if crate::play::shortcut_keys(value).is_none() {
+                return Err("unknown shortcut".into());
+            }
+            let slot = match id {
+                "shortcut_menu" => &mut settings.shortcut_menu,
+                "shortcut_quit" => &mut settings.shortcut_quit,
+                "shortcut_swap" => &mut settings.shortcut_swap,
+                "shortcut_one_screen" => &mut settings.shortcut_one_screen,
+                "shortcut_dpad" => &mut settings.shortcut_dpad,
+                _ => &mut settings.shortcut_right_stick,
+            };
+            *slot = value.to_owned();
+        }
+        "name" => {
+            let name = value.trim();
+            if name.is_empty() || name.chars().count() > 10 {
+                return Err("invalid console name".into());
+            }
+            settings.name = name.to_owned();
+        }
+        "wireless_peers" => {
+            settings.wireless_peers = value
+                .split([',', ' ', '\n'])
+                .map(str::trim)
+                .filter(|peer| !peer.is_empty())
+                .map(str::to_owned)
+                .collect();
+        }
+        "wireless_port" => {
+            let port = value.parse::<u16>().map_err(|_| "invalid wireless port")?;
+            if port == 0 {
+                return Err("invalid wireless port".into());
+            }
+            settings.wireless_port = port;
+        }
+        "room" => {
+            settings.room = match value {
+                "off" => settings::RoomMode::Off,
+                "join" => settings::RoomMode::Join,
+                "host" => settings::RoomMode::Host,
+                _ => return Err("unknown room mode".into()),
+            };
+        }
+        "room_address" => settings.room_address = value.trim().to_owned(),
+        "room_password" => settings.room_password = value.to_owned(),
+        "player_favorite" | "player_block" | "player_forget" => {
+            let mut parts = value.splitn(3, '\t');
+            let player = parts.next().unwrap_or("").trim();
+            let name = parts.next().unwrap_or("").trim();
+            let address = parts.next().unwrap_or("").trim();
+            if player.is_empty() {
+                return Err("missing player".into());
+            }
+            match id {
+                "player_favorite" => {
+                    crate::play::keep_player(&mut settings.favorites, player, name, address, true);
+                    settings.blocked.retain(|kept| kept.id != player);
+                }
+                "player_block" => {
+                    crate::play::keep_player(&mut settings.blocked, player, name, address, true);
+                    settings.favorites.retain(|kept| kept.id != player);
+                }
+                _ => {
+                    settings.favorites.retain(|kept| kept.id != player);
+                    settings.blocked.retain(|kept| kept.id != player);
+                }
+            }
         }
         "smooth" => {
             settings.smooth = value
@@ -1463,6 +1931,26 @@ fn set_global(internal: &Path, id: &str, value: &str) -> Result<(), String> {
                 .parse::<bool>()
                 .map_err(|_| "invalid motion setting")?;
         }
+        "renderer" => {
+            settings.renderer = match value {
+                "gles" => Some(settings::Renderer::Gles),
+                "vulkan" => Some(settings::Renderer::Vulkan),
+                _ => return Err("unknown renderer".into()),
+            };
+        }
+        "gpu_driver" => {
+            if value.is_empty()
+                || value.len() > 64
+                || !value.bytes().enumerate().all(|(at, byte)| {
+                    byte.is_ascii_alphanumeric()
+                        || byte == b'_'
+                        || (at > 0 && matches!(byte, b'.' | b'-'))
+                })
+            {
+                return Err("unknown GPU driver".into());
+            }
+            settings.gpu_driver = Some(value.to_owned());
+        }
         "gyro_sensitivity" => {
             let percent = value
                 .parse::<u16>()
@@ -1517,6 +2005,42 @@ pub fn global_settings_snapshot(internal: &Path) -> Result<String, String> {
             json!(advanced_value(&advanced, key).expect("known advanced setting")),
         );
     }
+    rows.insert("save_states".into(), json!(settings.save_states.to_string()));
+    rows.insert(
+        "renderer".into(),
+        json!(match settings.renderer(&settings::remembered_gpu(), settings::crashed() != settings::Crashed::No) {
+            settings::Renderer::Vulkan => "vulkan",
+            settings::Renderer::Gles => "gles",
+        }),
+    );
+    rows.insert(
+        "gpu_driver".into(),
+        json!(settings.gpu_driver(&settings::remembered_gpu(), settings::crashed() != settings::Crashed::No)),
+    );
+    rows.insert("local_wireless".into(), json!(settings.local_wireless.to_string()));
+    rows.insert(
+        "fast_forward_shortcut".into(),
+        json!(if settings.fast_forward_shortcut.is_empty() {
+            "off".to_owned()
+        } else {
+            settings.fast_forward_shortcut.clone()
+        }),
+    );
+    rows.insert(
+        "room".into(),
+        json!(match settings.room {
+            settings::RoomMode::Off => "off",
+            settings::RoomMode::Join => "join",
+            settings::RoomMode::Host => "host",
+        }),
+    );
+    rows.insert("room_address".into(), json!(settings.room_address));
+    rows.insert("room_password".into(), json!(!settings.room_password.is_empty()));
+    rows.insert("wireless_peers".into(), json!(settings.wireless_peers.join(", ")));
+    rows.insert("wireless_port".into(), json!(settings.wireless_port.to_string()));
+    rows.insert("name".into(), json!(settings.name));
+    rows.insert("favorites".into(), json!(settings.favorites));
+    rows.insert("blocked".into(), json!(settings.blocked));
     rows.insert(
         "language".into(),
         json!(settings.language.map(|value| value.to_string()).unwrap_or_else(|| "default".into())),
@@ -1612,13 +2136,23 @@ pub fn reset_category(folder: &Path, category: &str) -> Result<(), String> {
             game.layout = None;
             game.swapped = None;
             game.aspect = None;
+            game.widescreen = None;
+            game.filter = None;
+            game.small_corner = None;
+            game.small_size = None;
+            game.small_solid = None;
+            game.custom_sideways = None;
+            game.custom_upright = None;
             game.resolution = None;
             game.smooth = None;
+            game.renderer = None;
+            game.gpu_driver = None;
             game.interpolate_to = None;
             game.show_performance = None;
             game.show_building = None;
             game.show_saving = None;
             game.frame_cap = None;
+            game.fast_forward = None;
             game.power = None;
         }
         "options" => {
@@ -1700,13 +2234,62 @@ mod tests {
     }
 
     #[test]
-    fn global_resolution_allows_four_x_but_rejects_higher_values() {
+    fn global_resolution_allows_up_to_the_device_cap() {
         let fixture = Fixture::new();
         let folder = fixture.folder();
         set(&folder, &fixture.0, "global:resolution", "4.0").unwrap();
         let settings: Settings = settings::load(&fixture.0.join("config/settings.toml"));
         assert_eq!(settings.resolution, 4.0);
-        assert!(set(&folder, &fixture.0, "global:resolution", "4.25").is_err());
+        let max = settings::resolution_max();
+        if max >= 10.0 {
+            set(&folder, &fixture.0, "global:resolution", "10.0").unwrap();
+            let settings: Settings = settings::load(&fixture.0.join("config/settings.toml"));
+            assert_eq!(settings.resolution, 10.0);
+        }
+        assert!(set(&folder, &fixture.0, "global:resolution", "10.25").is_err());
+        fixture.drop_fixture();
+    }
+
+    #[test]
+    fn stage_two_rows_persist_and_widescreen_needs_a_restart() {
+        let fixture = Fixture::new();
+        let folder = fixture.folder();
+        let internal = &fixture.0;
+        set(&folder, internal, "widescreen", "On").unwrap();
+        set(&folder, internal, "filter", "Scanlines").unwrap();
+        set(&folder, internal, "layout", "overlay").unwrap();
+        set(&folder, internal, "small_corner", "TopLeft").unwrap();
+        set(&folder, internal, "fast_forward", "3").unwrap();
+        set(&folder, internal, "frame_cap", "90").unwrap();
+        set(&folder, internal, "advanced:unlock_frame_rate", "true").unwrap();
+        set(&folder, internal, "global:local_wireless", "false").unwrap();
+        set(&folder, internal, "global:save_states", "true").unwrap();
+        set(&folder, internal, "global:fast_forward_shortcut", "FN+R2").unwrap();
+        set(&folder, internal, "global:room", "host").unwrap();
+        let encoded = snapshot(&folder, internal).unwrap();
+        let parsed: Value = serde_json::from_str(&encoded).unwrap();
+        let rows = parsed["rows"].as_array().unwrap();
+        let row = |id: &str| rows.iter().find(|row| row["id"] == id).unwrap();
+        assert_eq!(row("widescreen")["value"], "On");
+        assert_eq!(row("widescreen")["requiresRestart"], true);
+        assert_eq!(row("filter")["value"], "Scanlines");
+        set(&folder, internal, "filter", "off").unwrap();
+        let off: Value = serde_json::from_str(&snapshot(&folder, internal).unwrap()).unwrap();
+        let off_rows = off["rows"].as_array().unwrap();
+        assert_eq!(
+            off_rows.iter().find(|row| row["id"] == "filter").unwrap()["value"],
+            "off"
+        );
+        assert_eq!(row("layout")["value"], "Overlay");
+        assert_eq!(row("small_corner")["value"], "TopLeft");
+        assert_eq!(row("fast_forward")["value"], "3");
+        assert_eq!(row("frame_cap")["value"], "90");
+        assert_eq!(row("advanced:unlock_frame_rate")["value"], "true");
+        let settings: Settings = settings::load(&internal.join("config/settings.toml"));
+        assert!(!settings.local_wireless);
+        assert!(settings.save_states);
+        assert_eq!(settings.fast_forward_shortcut, "FN+R2");
+        assert_eq!(settings.room, settings::RoomMode::Host);
         fixture.drop_fixture();
     }
 
@@ -2159,8 +2742,8 @@ mod tests {
             .map(|choice| choice["value"].as_str().unwrap())
             .collect();
         assert_eq!(
-            frame_choices,
-            vec!["default", "15", "20", "30", "40", "45", "60"]
+            &frame_choices[..7],
+            ["default", "15", "20", "30", "40", "45", "60"]
         );
         assert_eq!(
             rows.iter()
@@ -2340,7 +2923,7 @@ mod tests {
     }
 
     #[test]
-    fn legacy_gpu_settings_are_ignored_and_not_exposed() {
+    fn legacy_gpu_backend_is_ignored_and_vulkan_is_opt_in() {
         let fixture = Fixture::new();
         let folder = fixture.folder();
         let internal = &fixture.0;
@@ -2351,17 +2934,71 @@ mod tests {
         .unwrap();
         fs::write(
             game_settings_path(&folder),
-            "gpu_backend = \"vulkan\"\ngpu_driver = \"turnip\"\n",
+            "gpu_backend = \"vulkan\"\n",
         )
         .unwrap();
 
         let snapshot: Value = serde_json::from_str(&snapshot(&folder, internal).unwrap()).unwrap();
         let rows = snapshot["rows"].as_array().unwrap();
-        assert!(rows
-            .iter()
-            .all(|row| row["id"] != "gpu_backend" && row["id"] != "gpu_driver"));
+        assert!(rows.iter().all(|row| row["id"] != "gpu_backend"));
+        let renderer = rows.iter().find(|row| row["id"] == "renderer").unwrap();
+        let driver = rows.iter().find(|row| row["id"] == "gpu_driver").unwrap();
+        assert_eq!(renderer["value"], "gles");
+        assert_eq!(renderer["followsDefault"], true);
+        assert_eq!(renderer["group"], "Graphics API");
+        assert_eq!(driver["value"], "system");
+        assert_eq!(driver["followsDefault"], true);
+        assert_eq!(
+            rows.iter()
+                .find(|row| row["id"] == "advanced:fast")
+                .unwrap()["group"],
+            "Speed hacks"
+        );
+        assert_eq!(
+            rows.iter()
+                .find(|row| row["id"] == "advanced:gpu_drawing")
+                .unwrap()["group"],
+            "Graphics"
+        );
+        assert_eq!(
+            rows.iter()
+                .find(|row| row["id"] == "advanced:recompiled")
+                .unwrap()["group"],
+            "CPU"
+        );
+        assert_eq!(
+            rows.iter()
+                .find(|row| row["id"] == "advanced:read_ahead")
+                .unwrap()["group"],
+            "Loading"
+        );
         assert!(set(&folder, internal, "gpu_backend", "vulkan").is_err());
-        assert!(set(&folder, internal, "gpu_driver", "turnip").is_err());
+        set(&folder, internal, "renderer", "vulkan").unwrap();
+        set(&folder, internal, "gpu_driver", "system").unwrap();
+        let snapshot: Value =
+            serde_json::from_str(&super::snapshot(&folder, internal).unwrap()).unwrap();
+        let rows = snapshot["rows"].as_array().unwrap();
+        let renderer = rows.iter().find(|row| row["id"] == "renderer").unwrap();
+        assert_eq!(renderer["value"], "vulkan");
+        assert_eq!(renderer["followsDefault"], false);
+        set(&folder, internal, "renderer", "default").unwrap();
+        set(&folder, internal, "gpu_driver", "default").unwrap();
+        let saved = fs::read_to_string(game_settings_path(&folder)).unwrap();
+        assert!(!saved.contains("renderer"));
+        assert!(!saved.contains("gpu_driver"));
+
+        let global: Value =
+            serde_json::from_str(&global_settings_snapshot(internal).unwrap()).unwrap();
+        assert_eq!(global["renderer"], "gles");
+        assert_eq!(global["gpu_driver"], "system");
+        set(internal, internal, "global:renderer", "vulkan").unwrap();
+        set(internal, internal, "global:gpu_driver", "system").unwrap();
+        let global: Value =
+            serde_json::from_str(&global_settings_snapshot(internal).unwrap()).unwrap();
+        assert_eq!(global["renderer"], "vulkan");
+        let saved = fs::read_to_string(internal.join("config/settings.toml")).unwrap();
+        assert!(saved.contains("renderer = \"vulkan\""));
+        assert!(!saved.contains("gpu_backend"));
 
         fixture.drop_fixture();
     }

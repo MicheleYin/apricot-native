@@ -238,6 +238,26 @@ final class PauseMenu {
                     secondAvailable, dualActive);
         }).view);
         if (folder != null) {
+            menuRows.addView(menuRow(activity, "build", "Mods", true, view -> {
+                MenuFeel.select(view);
+                showPauseMods(activity, folder, requestRestart);
+            }).view);
+            menuRows.addView(menuRow(activity, "game", "Cheats", true, view -> {
+                MenuFeel.select(view);
+                showPauseCheats(activity, folder, requestRestart);
+            }).view);
+            menuRows.addView(menuRow(activity, "game", "Multiplayer", true, view -> {
+                MenuFeel.select(view);
+                showPauseMultiplayer(activity, folder, changed, action, done);
+            }).view);
+            if (playFlag(activity, "saveStates")) {
+                menuRows.addView(menuRow(activity, "saves", "Save state", true, view -> {
+                    MenuFeel.select(view);
+                    showPauseStates(activity, action, done);
+                }).view);
+            }
+        }
+        if (folder != null) {
             menuRows.addView(menuRow(activity, "settings", "Game settings", true, view -> {
                 MenuFeel.select(view);
                 showSettingsSections(activity, folder, changed, requestRestart, action,
@@ -300,6 +320,237 @@ final class PauseMenu {
                 }
             }, "apricot-pause-cover").start();
         }
+    }
+
+    private static void showPauseMods(Game activity, File folder, Runnable requestRestart) {
+        LinearLayout page = PocketUi.page(activity);
+        page.addView(PocketUi.small(activity,
+                "A mod change applies after Restart. Code mods also need a rebuild from the Game page."));
+        List<ContentFiles.Mod> mods = ContentFiles.mods(folder);
+        if (mods.isEmpty()) {
+            page.addView(PocketUi.small(activity, "No mods yet. Import them from the Game page."),
+                    PocketUi.gapTop(activity, PocketUi.SPACE_2));
+        } else {
+            LinearLayout list = PocketUi.listCard(activity);
+            for (ContentFiles.Mod mod : mods) {
+                list.addView(menuRow(activity, "build", mod.name, true, view -> {
+                    MenuFeel.select(view);
+                    AlertDialog parent = openDialog;
+                    AlertDialog picker = PocketUi.choose(activity, mod.name,
+                            new String[] {"Off", "On"}, mod.on ? 1 : 0, which -> {
+                                boolean on = which == 1;
+                                if (on == mod.on) return;
+                                try {
+                                    ContentFiles.setModOn(mod, on);
+                                    if (requestRestart != null) requestRestart.run();
+                                    Popups.warning(activity, mod.name + (on ? " on" : " off")
+                                            + ". Restart to apply.", "mod-restart");
+                                    refreshPauseChild(() -> showPauseMods(activity, folder, requestRestart));
+                                } catch (IOException error) {
+                                    Popups.warning(activity, "Could not switch " + mod.name, "mod-switch");
+                                }
+                            });
+                    trackChildDialog(picker, parent);
+                }).value(mod.on ? "On" : "Off").view);
+            }
+            page.addView(list, PocketUi.gapTop(activity, PocketUi.SPACE_2));
+        }
+        showPauseSheet(activity, "Mods", page);
+    }
+
+    private static void showPauseCheats(Game activity, File folder, Runnable requestRestart) {
+        LinearLayout page = PocketUi.page(activity);
+        page.addView(PocketUi.small(activity,
+                "Memory cheats apply now. A code cheat needs Restart, and a rebuild if this pack was built without it."));
+        try {
+            List<ContentFiles.Cheat> cheats = ContentFiles.cheats(folder);
+            if (cheats.isEmpty()) {
+                page.addView(PocketUi.small(activity, "No cheats yet. Import them from the Game page."),
+                        PocketUi.gapTop(activity, PocketUi.SPACE_2));
+            } else {
+                LinearLayout list = PocketUi.listCard(activity);
+                for (int i = 0; i < cheats.size(); i++) {
+                    final int index = i;
+                    ContentFiles.Cheat cheat = cheats.get(i);
+                    list.addView(menuRow(activity, "game", cheat.name, true, view -> {
+                        MenuFeel.select(view);
+                        AlertDialog parent = openDialog;
+                        AlertDialog picker = PocketUi.choose(activity, cheat.name,
+                                new String[] {"Off", "On"}, cheat.on ? 1 : 0, which -> {
+                                    boolean on = which == 1;
+                                    if (on == cheat.on) return;
+                                    try {
+                                        ContentFiles.setCheatOn(folder, index, on);
+                                        activity.reloadCheats();
+                                        if (ContentFiles.writesCode(cheat) && requestRestart != null) {
+                                            requestRestart.run();
+                                        }
+                                        refreshPauseChild(() -> showPauseCheats(activity, folder, requestRestart));
+                                    } catch (IOException error) {
+                                        Popups.warning(activity, "Could not switch " + cheat.name, "cheat-switch");
+                                    }
+                                });
+                        trackChildDialog(picker, parent);
+                    }).value(cheat.on ? "On" : "Off").view);
+                }
+                page.addView(list, PocketUi.gapTop(activity, PocketUi.SPACE_2));
+            }
+        } catch (IOException error) {
+            page.addView(PocketUi.small(activity, "Could not read cheats."),
+                    PocketUi.gapTop(activity, PocketUi.SPACE_2));
+        }
+        showPauseSheet(activity, "Cheats", page);
+    }
+
+    private static JSONObject playSnapshot(Game activity) {
+        try {
+            return new JSONObject(activity.playSnapshot());
+        } catch (Exception error) {
+            return new JSONObject();
+        }
+    }
+
+    private static boolean playFlag(Game activity, String key) {
+        return playSnapshot(activity).optBoolean(key, false);
+    }
+
+    private static void showPauseStates(Game activity, AtomicReference<String> action, CountDownLatch done) {
+        JSONObject play = playSnapshot(activity);
+        LinearLayout page = PocketUi.page(activity);
+        page.addView(PocketUi.small(activity,
+                "Same game and this app version. Extra cores, wireless play, or a keyboard block a state. Loading does not roll back the in-game save."));
+        String note = play.optString("note", "");
+        if (!note.isEmpty()) {
+            page.addView(PocketUi.small(activity, note), PocketUi.gapTop(activity, PocketUi.SPACE_2));
+        }
+        JSONArray slots = play.optJSONArray("slots");
+        LinearLayout list = PocketUi.listCard(activity);
+        for (int slot = 1; slot <= 3; slot++) {
+            final int chosen = slot;
+            boolean saved = slots != null && slots.optBoolean(slot - 1, false);
+            list.addView(menuRow(activity, "saves", "Save slot " + slot, false, view -> {
+                MenuFeel.select(view);
+                finish("save:" + chosen, action, done);
+            }).view);
+            list.addView(menuRow(activity, "history", "Load slot " + slot, false, view -> {
+                MenuFeel.select(view);
+                if (!saved) {
+                    Popups.warning(activity, "Slot " + chosen + " is empty", "state-empty");
+                    return;
+                }
+                finish("load:" + chosen, action, done);
+            }).value(saved ? "Saved" : "Empty").view);
+        }
+        page.addView(list, PocketUi.gapTop(activity, PocketUi.SPACE_2));
+        showPauseSheet(activity, "Save state", page);
+    }
+
+    private static void showPauseMultiplayer(Game activity, File folder, AtomicBoolean changed,
+            AtomicReference<String> action, CountDownLatch done) {
+        JSONObject play = playSnapshot(activity);
+        LinearLayout page = PocketUi.page(activity);
+        page.addView(PocketUi.small(activity,
+                "Nearby play works with Apricot Native and Pocket Native 0.7.1 on the same processor. Azahar rooms are experimental."));
+        String note = play.optString("note", "");
+        if (!note.isEmpty()) page.addView(PocketUi.small(activity, note));
+        page.addView(PocketUi.small(activity, play.optString("status", "Off")),
+                PocketUi.gapTop(activity, PocketUi.SPACE_2));
+        boolean on = play.optBoolean("on", false);
+        LinearLayout list = PocketUi.listCard(activity);
+        list.addView(menuRow(activity, "game", "Local wireless", true, view -> {
+            MenuFeel.select(view);
+            AlertDialog parent = openDialog;
+            AlertDialog picker = PocketUi.choose(activity, "Local wireless",
+                    new String[] {"Off", "On"}, on ? 1 : 0, which -> {
+                        boolean want = which == 1;
+                        if (want == on) return;
+                        boolean ok = GameSettingsBridge.set(folder.getAbsolutePath(),
+                                activity.getFilesDir().getAbsolutePath(), "global:local_wireless",
+                                want ? "true" : "false");
+                        if (ok) {
+                            finish("apply", action, done);
+                        } else {
+                            Popups.warning(activity, "Could not change local wireless", "wireless-switch");
+                        }
+                    });
+            trackChildDialog(picker, parent);
+        }).value(on ? "On" : "Off").view);
+        page.addView(list, PocketUi.gapTop(activity, PocketUi.SPACE_2));
+        JSONArray nearby = play.optJSONArray("nearby");
+        if (nearby == null || nearby.length() == 0) {
+            page.addView(PocketUi.small(activity, on ? "No nearby players yet." : "Turn local wireless on to look for players."),
+                    PocketUi.gapTop(activity, PocketUi.SPACE_2));
+        } else {
+            LinearLayout found = PocketUi.listCard(activity);
+            for (int i = 0; i < nearby.length(); i++) {
+                JSONObject player = nearby.optJSONObject(i);
+                if (player == null) continue;
+                String id = player.optString("id");
+                String name = player.optString("name", id);
+                String line = name + (player.optString("game").isEmpty() ? "" : " · " + player.optString("game"));
+                found.addView(menuRow(activity, "game", line, false, view -> {
+                    MenuFeel.select(view);
+                    finish("invite:" + id, action, done);
+                }).value("Invite").view);
+                found.addView(menuRow(activity, "game", "Favorite " + name, false, view -> {
+                    MenuFeel.select(view);
+                    if (GameSettingsBridge.set(folder.getAbsolutePath(), activity.getFilesDir().getAbsolutePath(),
+                            "global:player_favorite", id + "\t" + name + "\t" + player.optString("address"))) {
+                        finish("apply", action, done);
+                    }
+                }).view);
+                found.addView(menuRow(activity, "close", "Block " + name, false, view -> {
+                    MenuFeel.select(view);
+                    if (GameSettingsBridge.set(folder.getAbsolutePath(), activity.getFilesDir().getAbsolutePath(),
+                            "global:player_block", id + "\t" + name + "\t" + player.optString("address"))) {
+                        finish("apply", action, done);
+                    }
+                }).view);
+            }
+            page.addView(found, PocketUi.gapTop(activity, PocketUi.SPACE_2));
+        }
+        JSONArray room = play.optJSONArray("room");
+        if (play.optBoolean("hosting", false) && room != null) {
+            for (int i = 0; i < room.length(); i++) {
+                String id = room.optString(i);
+                page.addView(menuRow(activity, "close", "Kick " + id, false, view -> {
+                    MenuFeel.select(view);
+                    finish("kick:" + id, action, done);
+                }).view, PocketUi.gapTop(activity, PocketUi.SPACE_1));
+            }
+        }
+        String roomStatus = play.optString("roomStatus", "");
+        if (!roomStatus.isEmpty()) {
+            page.addView(PocketUi.small(activity, roomStatus), PocketUi.gapTop(activity, PocketUi.SPACE_2));
+        }
+        showPauseSheet(activity, "Multiplayer", page);
+    }
+
+    private static void showPauseSheet(Game activity, String title, LinearLayout page) {
+        AlertDialog parent = openDialog;
+        AlertDialog sheet = PocketUi.sheet(activity, title, page)
+                .setPositiveButton("Done", null)
+                .create();
+        trackChildDialog(sheet, parent);
+        sheet.setOnDismissListener(ignored -> {
+            if (openDialog == sheet) openDialog = parent;
+            MenuFeel.back(page);
+        });
+        PocketUi.onShow(sheet, ignored -> {
+            configureDialogWindow(sheet, page, firstFocusable(page), false);
+            MenuFeel.open(page);
+        });
+        sheet.show();
+    }
+
+    private static void refreshPauseChild(Runnable again) {
+        AlertDialog child = openDialog;
+        if (child != null && child != rootDialog) {
+            child.setOnDismissListener(null);
+            child.dismiss();
+            openDialog = rootDialog;
+        }
+        again.run();
     }
 
     private static void showAmiiboOptions(Game activity, File folder,
@@ -947,12 +1198,22 @@ final class PauseMenu {
                 addPauseControls(activity, page, folder, rows, changed, requestRestart,
                         action, done);
             } else {
-                LinearLayout card = PocketUi.listCard(activity);
+                String group = "";
+                LinearLayout card = null;
                 for (JSONObject row : rows) {
+                    String next = row.optString("group", "").trim();
+                    if (card == null || (!next.isEmpty() && !next.equals(group))) {
+                        if (!next.isEmpty()) {
+                            group = next;
+                            page.addView(PocketUi.section(activity, group),
+                                    PocketUi.gapTop(activity, PocketUi.SECTION_GAP));
+                        }
+                        card = PocketUi.listCard(activity);
+                        page.addView(card, PocketUi.gapTop(activity, PocketUi.SPACE_2));
+                    }
                     card.addView(settingRow(activity, folder, row, changed, requestRestart,
                             action, done).view);
                 }
-                page.addView(card);
             }
         } catch (Exception error) {
             Popups.warning(activity, "Could not build " + title + " settings", "open-game-settings");
@@ -1033,13 +1294,14 @@ final class PauseMenu {
             JSONArray rows = snapshot.getJSONArray("rows");
             LinearLayout page = PocketUi.page(activity);
             // Dialog title is already "Advanced".
-            page.addView(PocketUi.small(activity, Copy.get("pause.advanced.intro")));
             Map<String, List<JSONObject>> grouped = new LinkedHashMap<>();
             for (int i = 0; i < rows.length(); i++) {
                 JSONObject row = rows.getJSONObject(i);
                 String section = row.getString("section");
                 if (!"Advanced".equals(section)) continue;
-                grouped.computeIfAbsent(section, key -> new ArrayList<>()).add(row);
+                String group = row.optString("group", "Advanced");
+                if (group.isEmpty()) group = "Advanced";
+                grouped.computeIfAbsent(group, key -> new ArrayList<>()).add(row);
             }
             for (Map.Entry<String, List<JSONObject>> entry : grouped.entrySet()) {
                 page.addView(PocketUi.section(activity, entry.getKey()),
@@ -1167,6 +1429,31 @@ final class PauseMenu {
         hold[0] = PocketUi.setting(activity, icon, label, view -> {
             MenuFeel.select(view);
             AlertDialog parent = openDialog;
+            if (ResolutionScale.isResolutionId(id)) {
+                AlertDialog picker = ResolutionSlider.show(activity, label, value, follows,
+                        choiceValues.contains("default"), chosen -> {
+                            boolean ok = GameSettingsBridge.set(
+                                    folder.getAbsolutePath(),
+                                    activity.getFilesDir().getAbsolutePath(),
+                                    id,
+                                    chosen);
+                            if (ok) {
+                                changed.set(true);
+                                MenuFeel.select(view);
+                                String shownNow = "default".equals(chosen)
+                                        ? "Default · " + ResolutionScale.label(ResolutionScale.parse(value))
+                                        : ResolutionScale.label(ResolutionScale.parse(chosen));
+                                hold[0].value(needsRestart
+                                        ? PocketUi.joined(shownNow, "Restart to apply")
+                                        : shownNow);
+                                if (needsRestart && requestRestart != null) requestRestart.run();
+                            } else {
+                                Popups.warning(activity, "Could not save setting", "save-setting");
+                            }
+                        });
+                trackChildDialog(picker, parent);
+                return;
+            }
             AlertDialog picker = PocketUi.choose(activity, label,
                     choiceLabels.toArray(new String[0]), selected[0],
                     which -> {

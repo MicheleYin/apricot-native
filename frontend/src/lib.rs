@@ -16,14 +16,20 @@
 //! writes a report of how it went, see probe.rs.
 
 mod busy;
+pub mod cheats;
 mod crash;
 mod font;
 mod hint;
 pub mod input;
 mod keyboard;
+mod download_play;
+mod filters;
 mod layout;
+pub mod mods;
+pub mod play;
 pub mod frame_bridge;
 mod menu;
+mod pacing;
 mod performance;
 mod probe;
 mod profile;
@@ -61,14 +67,20 @@ pub fn validate_amiibo_file(bytes: &[u8]) -> bool {
 }
 
 use crate::font::{Canvas, Font};
-use crate::input::{Pad, B, FN, L1, L2, L3, R1, R2, R3, SELECT, START};
+use crate::input::{Pad, B, FN, L1, L2, L3, R1, R2, SELECT, START};
 use crate::menu::{Action, Menu, Status};
 use crate::performance::FrameHistory;
 use crate::profile::Profile;
-use crate::settings::{Advanced, Cursor, Dpad, GameSettings, Layout, Power, RightStick, Rotation, Settings, Stick};
+use crate::settings::{
+    Advanced, Cursor, Dpad, GameSettings, Layout, Power, RightStick, Rotation, Settings, Stick,
+    Widescreen,
+};
 
 /// the exit code that asks the launcher to start the game again.
 const RESET: i32 = 3;
+/// the exit code that starts the Download Play child named in `next`.
+const NEXT: i32 = 4;
+pub static DOWNLOAD_PLAY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 const PANEL: (u32, u32) = (640, 480);
 
 pub type TextInputHandler = fn(
@@ -92,6 +104,8 @@ pub type PauseUiHandler = fn() -> Result<String, String>;
 static TEXT_INPUT_HANDLER: OnceLock<TextInputHandler> = OnceLock::new();
 static STATS_UI_HANDLER: OnceLock<StatsUiHandler> = OnceLock::new();
 static PAUSE_UI_HANDLER: OnceLock<PauseUiHandler> = OnceLock::new();
+/// Android holds a Wi-Fi multicast lock while local wireless is on.
+pub static WIRELESS: OnceLock<fn(bool)> = OnceLock::new();
 
 pub fn set_text_input_handler(handler: TextInputHandler) {
     if TEXT_INPUT_HANDLER.set(handler).is_err() {
@@ -168,7 +182,7 @@ pub fn edit_touch_controls() {
             (keys, fingers)
         };
         if input::PAUSED.load(std::sync::atomic::Ordering::Relaxed) {
-            system.present_panel(layout::shown(&settings), None, Vec::new(), settings.smooth, false);
+            system.present_panel(layout::shown(&settings), None, Vec::new(), settings.smooth, None);
             std::thread::sleep(frame);
             continue;
         }
@@ -177,7 +191,7 @@ pub fn edit_touch_controls() {
             break;
         }
         let edited = controls.edit_overlay(&font);
-        system.present_panel(layout::shown(&settings), None, vec![edited], settings.smooth, false);
+        system.present_panel(layout::shown(&settings), None, vec![edited], settings.smooth, None);
         held = keys;
         std::thread::sleep(frame);
     }
@@ -260,6 +274,23 @@ fn apply_options(
     system.set_skip_right_eye(advanced.skip_right_eye);
 }
 
+/// puts the code mods and cheats in now into the game's code.
+fn change_code(system: &mut System, now: &mut zakuro_core::mods::CodeMods, text: &std::ops::Range<u32>, starting: bool) -> bool {
+    let mut lines = Vec::new();
+    match system.change_code(starting, |code| lines = now.apply(code, text)) {
+        Ok(_) => {
+            for line in &lines {
+                log::warn!("{line}. The game runs without it; if that's wrong, report it with this line.");
+            }
+            true
+        }
+        Err(error) => {
+            log::warn!("could not change the game's code, {error}");
+            false
+        }
+    }
+}
+
 /// a .3ds/.cci image's title id from its header, 0 for anything else.
 fn title_id_of(path: &str) -> u64 {
     let mut header = [0u8; 0x110];
@@ -305,6 +336,13 @@ fn apply_game_settings(settings: &mut Settings, game: &GameSettings) {
     settings.layout = game.layout.unwrap_or(settings.layout);
     settings.swapped = game.swapped.unwrap_or(settings.swapped);
     settings.aspect = game.aspect.unwrap_or(settings.aspect);
+    settings.widescreen = game.widescreen.unwrap_or(settings.widescreen);
+    settings.filter = game.filter.clone().unwrap_or(settings.filter.clone());
+    settings.small_corner = game.small_corner.unwrap_or(settings.small_corner);
+    settings.small_size = game.small_size.unwrap_or(settings.small_size);
+    settings.small_solid = game.small_solid.unwrap_or(settings.small_solid);
+    settings.custom_sideways = game.custom_sideways.or(settings.custom_sideways);
+    settings.custom_upright = game.custom_upright.or(settings.custom_upright);
     settings.resolution = game.resolution.unwrap_or(settings.resolution);
     settings.smooth = game.smooth.unwrap_or(settings.smooth);
     settings.interpolate_to = game.interpolate_to.unwrap_or(settings.interpolate_to);
@@ -312,12 +350,22 @@ fn apply_game_settings(settings: &mut Settings, game: &GameSettings) {
     settings.show_building = game.show_building.unwrap_or(settings.show_building);
     settings.show_saving = game.show_saving.unwrap_or(settings.show_saving);
     settings.frame_cap = game.frame_cap.unwrap_or(settings.frame_cap);
+    settings.fast_forward = game.fast_forward.unwrap_or(settings.fast_forward);
     settings.power = game.power.unwrap_or(settings.power);
     settings.touch_speed = game.touch_speed.unwrap_or(settings.touch_speed);
     settings.cursor = game.cursor.unwrap_or(settings.cursor);
     settings.buttons = game.buttons_layout.unwrap_or(settings.buttons);
     settings.left_stick = game.left_stick.unwrap_or(settings.left_stick);
     settings.dpad = game.dpad.unwrap_or(settings.dpad);
+    if let Some(renderer) = game.renderer {
+        settings.renderer = Some(renderer);
+    }
+    if let Some(driver) = game.gpu_driver.clone() {
+        settings.gpu_driver = Some(driver);
+    }
+    if settings::crashed() == settings::Crashed::LastTime {
+        settings.renderer = Some(settings::Renderer::Gles);
+    }
 }
 
 fn save_settings(
@@ -329,6 +377,13 @@ fn save_settings(
     global.layout = global_settings.layout;
     global.swapped = global_settings.swapped;
     global.aspect = global_settings.aspect;
+    global.widescreen = global_settings.widescreen;
+    global.filter = global_settings.filter.clone();
+    global.small_corner = global_settings.small_corner;
+    global.small_size = global_settings.small_size;
+    global.small_solid = global_settings.small_solid;
+    global.custom_sideways = global_settings.custom_sideways;
+    global.custom_upright = global_settings.custom_upright;
     global.resolution = global_settings.resolution;
     global.smooth = global_settings.smooth;
     global.interpolate_to = global_settings.interpolate_to;
@@ -336,12 +391,15 @@ fn save_settings(
     global.show_building = global_settings.show_building;
     global.show_saving = global_settings.show_saving;
     global.frame_cap = global_settings.frame_cap;
+    global.fast_forward = global_settings.fast_forward;
     global.power = global_settings.power;
     global.touch_speed = global_settings.touch_speed;
     global.cursor = global_settings.cursor;
     global.buttons = global_settings.buttons;
     global.left_stick = global_settings.left_stick;
     global.dpad = global_settings.dpad;
+    global.renderer = global_settings.renderer;
+    global.gpu_driver = global_settings.gpu_driver.clone();
     settings::save(settings_path, &global);
 }
 
@@ -354,6 +412,21 @@ fn save_game_controls(game: &mut GameSettings, settings: &Settings, global: &Set
     }
     if game.aspect.is_some() || settings.aspect != global.aspect {
         game.aspect = Some(settings.aspect);
+    }
+    if game.widescreen.is_some() || settings.widescreen != global.widescreen {
+        game.widescreen = Some(settings.widescreen);
+    }
+    if game.filter.is_some() || settings.filter != global.filter {
+        game.filter = Some(settings.filter.clone());
+    }
+    if game.small_corner.is_some() || settings.small_corner != global.small_corner {
+        game.small_corner = Some(settings.small_corner);
+    }
+    if game.small_size.is_some() || settings.small_size != global.small_size {
+        game.small_size = Some(settings.small_size);
+    }
+    if game.small_solid.is_some() || settings.small_solid != global.small_solid {
+        game.small_solid = Some(settings.small_solid);
     }
     if game.resolution.is_some() || settings.resolution != global.resolution {
         game.resolution = Some(settings.resolution);
@@ -375,6 +448,9 @@ fn save_game_controls(game: &mut GameSettings, settings: &Settings, global: &Set
     }
     if game.frame_cap.is_some() || settings.frame_cap != global.frame_cap {
         game.frame_cap = Some(settings.frame_cap);
+    }
+    if game.fast_forward.is_some() || settings.fast_forward != global.fast_forward {
+        game.fast_forward = Some(settings.fast_forward);
     }
     if game.power.is_some() || settings.power != global.power {
         game.power = Some(settings.power);
@@ -440,13 +516,51 @@ pub fn run_with_media(
         std::process::exit(2);
     };
     let data = PathBuf::from(std::env::var_os("ZAKURO_DATA").unwrap_or_else(|| ".".into()));
+    let download_play = std::path::Path::new(&path).is_dir();
+    let rebooted: Option<[u8; 16]> = std::fs::read(data.join("wireless-reboot")).ok().and_then(|info| info.try_into().ok());
+    let _ = std::fs::remove_file(data.join("wireless-reboot"));
+    DOWNLOAD_PLAY.store(download_play || rebooted.is_some(), std::sync::atomic::Ordering::Relaxed);
     let game_path = data.join("settings.toml");
     let mut game: GameSettings = settings::load(&game_path);
+    layout::set_flat(game.flat == Some(true));
     let settings_path = settings::config_dir().join("settings.toml");
     let mut settings: Settings = settings::load(&settings_path);
+    // a crash while Vulkan was starting draws with OpenGL ES from now on,
+    // including a Vulkan the player chose, so the next start can still open
+    if settings::crashed() == settings::Crashed::LastTime {
+        log::warn!("Vulkan crashed last time, OpenGL ES from now on");
+        if settings.renderer == Some(settings::Renderer::Vulkan) {
+            settings.renderer = Some(settings::Renderer::Gles);
+            settings::save(&settings_path, &settings);
+        }
+    }
+    let mut chosen = settings.clone();
+    if let Some(renderer) = game.renderer {
+        chosen.renderer = Some(renderer);
+    }
+    if let Some(driver) = game.gpu_driver.clone() {
+        chosen.gpu_driver = Some(driver);
+    }
+    if settings::crashed() == settings::Crashed::LastTime {
+        chosen.renderer = Some(settings::Renderer::Gles);
+    }
+    let config_dir = settings::config_dir();
+    let (chosen, marks, crashed) = (
+        chosen,
+        config_dir.clone(),
+        settings::crashed() != settings::Crashed::No,
+    );
+    zakuro_gpu::choose_vulkan(move |gpu| {
+        settings::remember_gpu(gpu);
+        let vulkan = chosen.vulkan(gpu, crashed);
+        if vulkan.is_some() && std::env::var_os("ZAKURO_VULKAN").is_none() {
+            settings::starting_in(&marks);
+        }
+        vulkan
+    });
     let mut global_settings = settings.clone();
     // a game made only for Europe or Australia starts on a console of its own region
-    let default_region = if game.region.is_none()
+    let default_region = if !download_play && game.region.is_none()
         && settings.region.is_none()
         && loader::region_lockout(&path).is_some_and(|regions| regions & 2 == 0 && regions & 0xC != 0)
     {
@@ -467,6 +581,9 @@ pub fn run_with_media(
     }
     // Apply this game's overrides over the global settings snapshot.
     apply_game_settings(&mut settings, &game);
+    if settings.widescreen != Widescreen::Off {
+        zakuro_gpu::may_widen();
+    }
     // Azahar-style secondary display: when dual is on and this game has no
     // explicit swap, Top/Bottom pick which 3DS screen sits on the companion.
     if game.swapped.is_none() {
@@ -486,7 +603,15 @@ pub fn run_with_media(
     if let Some(rotate) = rotate {
         std::env::set_var("ZAKURO_PANEL_ROTATE", rotate);
     }
+    // the mods that are on, laid over the game's RomFS
+    let folders = zakuro_core::folders::Folders::for_game(&data);
+    let title_guess = title_id_of(&path);
+    let mods = mods::Mods::load(&folders, title_guess);
+    let (romfs_mods, exheader) = (mods.romfs(), zakuro_core::mods::exheader(&folders, title_guess));
+    mods::set(mods);
     let config = Config {
+        romfs_mods,
+        exheader,
         recompiled: std::env::var("ZAKURO_RECOMPILED").ok().filter(|_| advanced.recompiled).map(Into::into),
         hardware_renderer: true,
         software_draws: !advanced.gpu_drawing,
@@ -503,15 +628,38 @@ pub fn run_with_media(
         // ZAKURO_CLOCK=milliseconds since 1900 starts the clock there, as boot
         // takes it, so that a scripted run meets the same encounters
         clock: std::env::var("ZAKURO_CLOCK").ok().and_then(|v| v.parse().ok()),
+        wireless: play::wireless(
+            &mut settings,
+            &settings_path,
+            &if profile.name.is_empty() {
+                format!("{title_guess:016X}")
+            } else {
+                profile.name.clone()
+            },
+            title_guess,
+        ),
+        play_coins: settings.play_coins.unwrap_or(zakuro_core::services::fs::FIRST_PLAY_COINS),
         ..Config::default()
     };
-    let mut system = match loader::load(&path, config) {
-        Ok(system) => system,
-        Err(error) => {
-            eprintln!("failed to load {path}: {error}");
-            std::process::exit(1);
+    // a count set in the library is written into this game before it opens
+    // the shared extra data, so every game sees the same Play Coins.
+    if let Some(coins) = settings.play_coins {
+        zakuro_core::services::fs::set_play_coins(&data, coins.min(300));
+    }
+    let mut system = if download_play {
+        loader::empty(config)
+    } else {
+        match loader::load(&path, config) {
+            Ok(system) => system,
+            Err(error) => {
+                eprintln!("failed to load {path}: {error}");
+                std::process::exit(1);
+            }
         }
     };
+    if let Some(info) = rebooted {
+        system.services.apt.wireless_reboot = info;
+    }
     system.camera = if game.camera_enabled.unwrap_or(settings.camera_enabled) {
         camera
     } else {
@@ -526,9 +674,10 @@ pub fn run_with_media(
         None
     };
 
-    // a Citra or Azahar texture pack in the game's data folder, what the pack
-    // puts in load/textures/<title id>/
-    let pack_dir = data.join("textures");
+    // a Citra or Azahar texture pack in the pack, what the pack puts in
+    // load/textures/<title id>/
+    let title_id = system.title.as_ref().map_or(title_guess, |title| title.program_id());
+    let pack_dir = folders.textures(&zakuro_core::folders::id(title_id));
     if let Some(pack) = zakuro_gpu::pack::Pack::open(&pack_dir) {
         if system.gpu.set_texture_pack(Some(std::sync::Arc::new(pack))) {
             log::info!("texture pack from {}", pack_dir.display());
@@ -536,9 +685,12 @@ pub fn run_with_media(
             log::warn!("a texture pack in {} needs the GPU drawing", pack_dir.display());
         }
     }
+    if zakuro_gpu::pack::unread() > 0 {
+        log::warn!("texture pack: only PNG loads, not DDS or KTX");
+    }
 
-    let title_id = system.title.as_ref().map_or(0, |title| title.program_id());
-    let title = if profile.name.is_empty() { format!("{title_id:016X}") } else { profile.name.clone() };
+    let title_id = if title_id == 0 { title_guess } else { title_id };
+    let title = if download_play { "Download Play".into() } else if profile.name.is_empty() { format!("{title_id:016X}") } else { profile.name.clone() };
     log::info!("Apricot Native {}, {title}, {} options", env!("CARGO_PKG_VERSION"), profile.options.len());
     let base_drops = std::env::var("ZAKURO_DROP_DRAWS").unwrap_or_default();
     apply_options(&mut system, &game, &profile, &base_drops, &settings);
@@ -568,13 +720,80 @@ pub fn run_with_media(
     };
     let (sound, samples) = mpsc::channel();
     sound::play(samples);
+    // cheats.txt in the pack, as Citra and Azahar keep a title's cheats
+    let code = system.title.as_ref().map_or(0..0, |title| title.exheader.text.address..title.exheader.text.address + title.exheader.text.num_pages * 0x1000);
+    let mut switched = std::collections::BTreeMap::new();
+    let (mut cheats, _) = cheats::Cheats::load(&folders, &data, title_id, code, &mut switched);
+    let titles = profile::titles_dir();
+    let shipped: Vec<(String, String)> = [titles.join("patches.txt"), titles.join(format!("{title_id:016X}")).join("patches.txt")]
+        .iter()
+        .filter_map(|file| std::fs::read_to_string(file).ok())
+        .flat_map(|text| zakuro_core::found::parse(&text))
+        .collect();
+    if !shipped.is_empty() || cheats.list.iter().any(|cheat| zakuro_core::found::patch_of(cheat).is_some()) {
+        if let Some(Ok(code)) = system.title.as_ref().map(|title| title.code()) {
+            cheats.found(&shipped, &[], &code, 60);
+        }
+    }
+    cheats.live = system.code_changes();
+    if !cheats.list.is_empty() {
+        let on = cheats.list.iter().filter(|cheat| cheat.enabled).count();
+        log::info!("{} cheats in {}, {on} on", cheats.list.len(), cheats.file_name());
+    }
+    match cheats.code_mods(&folders, title_id) {
+        Ok(mut now) => {
+            let built = system.recompiled.as_ref().and_then(|library| library.code_mods()).map_or(0, |(stamp, _)| stamp);
+            let code = !now.patches.is_empty() || !now.cheats.is_empty();
+            if cheats.live && (code || built != 0) {
+                let _ = change_code(&mut system, &mut now, &cheats.code, true);
+            } else if code {
+                if let Some(Ok(mut code)) = system.title.as_ref().map(|title| title.code()) {
+                    for line in now.apply(&mut code, &cheats.code) {
+                        log::warn!("{line}. The game runs without it; if that's wrong, report it with this line.");
+                    }
+                }
+            }
+            if !cheats.live && system.recompiled.is_some() && now.stamp() != built {
+                log::warn!("the code mods and code cheats on, {:016X}, aren't those the code was built with, {built:016X}: build the game again for them", now.stamp());
+            }
+        }
+        Err(error) => log::warn!("could not read the code mods, {error}"),
+    }
+    cheats::set(cheats);
 
     let font = Font::load();
     let mut menu = Menu::default();
+    let mut joined: Option<zakuro_core::services::dlp::Session> = None;
+    let mut fetching: Option<(zakuro_core::services::dlp::Session, std::net::SocketAddr, std::sync::mpsc::Receiver<download_play::Fetched>)> = None;
+    let mut fetch = menu::Fetch::None;
+    let mut hosting = download_play::Host::default();
+    let recompiled = PathBuf::from(std::env::var_os("ZAKURO_RECOMPILED").unwrap_or_default());
+    let child_of = |id: u64| download_play::Child::of(&(), &recompiled, id);
+    if download_play {
+        download_play::sweep(&(), &recompiled);
+        zakuro_core::services::dlp::search(&mut system);
+        menu.download_play();
+    }
     let mut overlay: Option<Arc<Overlay>> = None;
     let mut performance_overlay: Option<Arc<Overlay>> = None;
     let mut frame_history = FrameHistory::default();
     let mut last_performance_draw = Instant::now();
+    let hung = filters::load(&data);
+    if let Some(hung) = &hung {
+        log::warn!("the filter {hung} ended the last start, it is off now");
+        if settings.filter == *hung {
+            settings.filter.clear();
+        }
+        if global_settings.filter == *hung {
+            global_settings.filter.clear();
+        }
+        if game.filter.as_deref() == Some(hung.as_str()) {
+            game.filter = Some(String::new());
+        }
+        settings::save(&settings_path, &global_settings);
+        settings::save(&game_path, &game);
+    }
+    filters::apply(&settings.filter);
     frame_bridge::mark_started();
     frame_bridge::set_rates(0, 0, settings.frame_cap);
     let mut controls = touch::Controls::load();
@@ -588,11 +807,15 @@ pub fn run_with_media(
     let mut building_since: Option<Instant> = None;
     // what the screen says for a moment after a hotkey, and since when
     let mut note: Option<(&str, Instant)> = None;
+    let mut vulkan_said = false;
+    let mut starting = settings::starting(&config_dir).then(zakuro_gpu::shown);
     let mut fn_alone = false;
     let mut exit_code = 0;
 
     let mut frame = Duration::from_secs_f64(1.0 / 60.0);
     let mut next = Instant::now();
+    // fast forward, and the sound it keeps so that sound lasts as long as the time.
+    let mut fast: Option<(Instant, pacing::Skipping)> = None;
     // ZAKURO_FPS_CAP=n shows the screens at most n times a second whatever
     // the menu says, counted in the title's 60 frames
     let fixed_cap: Option<f64> = std::env::var("ZAKURO_FPS_CAP").ok().and_then(|v| v.parse().ok()).filter(|&n: &f64| n > 0.0);
@@ -607,6 +830,9 @@ pub fn run_with_media(
     let fixed_skip: Option<u32> = std::env::var("ZAKURO_FRAMESKIP").ok().and_then(|value| value.parse().ok());
     let mut most_skipped = fixed_skip.unwrap_or(advanced.frame_skip);
     let mut shown_only = advanced.shown_only;
+    let mut unlock = advanced.unlock_frame_rate;
+    let mut to_cap_speed = pacing::ToCap::default();
+    let mut pinned_speed: Option<f64> = None;
     // a probe timing as a player plays leaves out the unshown frames too
     let as_played = !probing || std::env::var_os("ZAKURO_PROBE_NO_WATCH").is_some();
     let mut skipped = 0;
@@ -688,7 +914,7 @@ pub fn run_with_media(
         // when the renderer lets go of a window that went
         if input::PAUSED.load(std::sync::atomic::Ordering::Relaxed) {
             controls.rest();
-            system.present_panel(layout::shown(&settings), None, Vec::new(), settings.smooth, false);
+            system.present_panel(layout::shown(&settings), None, Vec::new(), settings.smooth, None);
             std::thread::sleep(frame);
             next = Instant::now();
             continue;
@@ -705,7 +931,7 @@ pub fn run_with_media(
                 next = Instant::now();
             } else {
                 let edited = controls.edit_overlay(&font);
-                system.present_panel(layout::shown(&settings), None, vec![edited], settings.smooth, false);
+                system.present_panel(layout::shown(&settings), None, vec![edited], settings.smooth, None);
             }
             held = keys;
             std::thread::sleep(frame);
@@ -742,7 +968,7 @@ pub fn run_with_media(
         let controls_overlay = on_screen.as_ref().map(|held| controls.overlay(&font, held));
         tick += 1;
         let pressed = |key: u16| keys.contains(&key) && !held.contains(&key);
-        let [fn_pressed, start, select, l1, l2, r1] = [FN, START, SELECT, L1, L2, R1].map(pressed);
+        let [fn_pressed, start, _select, _l1, l2, _r1] = [FN, START, SELECT, L1, L2, R1].map(pressed);
         // FN pressed and let go on its own opens and closes the menu
         if fn_pressed {
             fn_alone = true;
@@ -753,7 +979,8 @@ pub fn run_with_media(
         let tapped = fn_alone && held.contains(&FN) && !keys.contains(&FN);
         fn_alone &= !tapped;
         // L3 and R2 together do the same, for handhelds with no FN
-        let tapped = tapped || [L3, R2].iter().all(|key| keys.contains(key)) && ![L3, R2].iter().all(|key| held.contains(key));
+        let menu_combo = play::shortcut_or(&settings.shortcut_menu, "L3+R2");
+        let tapped = tapped || play::shortcut_fired(&keys, &held, menu_combo);
 
         if let Some(open) = typing.as_mut() {
             // a finger in the keyboard's pixels, over the bottom screen
@@ -792,7 +1019,7 @@ pub fn run_with_media(
                     let mut drawn = canvas.finish();
                     drawn.bottom = true;
                     overlay = Some(Arc::new(drawn));
-                    system.present_panel(areas, None, overlays(&overlay, &controls_overlay), settings.smooth, false);
+                    system.present_panel(areas, None, overlays(&overlay, &controls_overlay), settings.smooth, None);
                     typing_drawn = true;
                 }
                 std::thread::sleep(frame);
@@ -800,13 +1027,24 @@ pub fn run_with_media(
             }
         }
 
-        if menu.open || tapped {
+        if menu.open || tapped || download_play {
             // Android: PocketUi pause sheet (same chrome as launcher Settings).
             // Linux handhelds keep the Rust GPU overlay. FN/Back while the sheet
             // is open is handled in Game.java (PauseMenu.cancelOpen).
+            // Download Play has no game, so its page stays the Rust overlay.
             let mut opened_overlay = false;
-            if !menu.open && tapped {
+            if download_play && !menu.open {
+                menu.download_play();
+            }
+            if !download_play && !menu.open && tapped {
                 if let Some(handler) = PAUSE_UI_HANDLER.get().copied() {
+                    let mut reopen = true;
+                    let mut leave_game = false;
+                    let mut edit_controls = false;
+                    while reopen {
+                    reopen = false;
+                    zakuro_core::services::uds::listen(&mut system);
+                    play::publish(&system, &settings, &data);
                     input::MENU_OPEN.store(true, std::sync::atomic::Ordering::Relaxed);
                     held = keys.clone();
                     let result = match handler() {
@@ -817,6 +1055,42 @@ pub fn run_with_media(
                         }
                     };
                     input::MENU_OPEN.store(false, std::sync::atomic::Ordering::Relaxed);
+                    if let Some(action) = play::pause_action(&result) {
+                        match action {
+                            play::PauseAction::Save(slot) => {
+                                match play::save_state(&mut system, &play::state_path(&data, slot)) {
+                                    Ok(()) => play::set_note(format!("Saved slot {slot}")),
+                                    Err(error) => play::set_note(error),
+                                }
+                                reopen = true;
+                            }
+                            play::PauseAction::Load(slot) => {
+                                match play::load_state(&mut system, &play::state_path(&data, slot)) {
+                                    Ok(()) => {
+                                        play::set_note("");
+                                        (overlay, status, next) = (None, None, Instant::now());
+                                    }
+                                    Err(error) => {
+                                        play::set_note(error);
+                                        reopen = true;
+                                    }
+                                }
+                            }
+                            play::PauseAction::Invite(mac) => {
+                                if let Some(mac) = zakuro_core::wireless::parse_mac(mac) {
+                                    zakuro_core::services::uds::invite(&mut system, mac);
+                                }
+                                reopen = true;
+                            }
+                            play::PauseAction::Kick(mac) => {
+                                if let Some(mac) = zakuro_core::wireless::parse_mac(mac) {
+                                    zakuro_core::services::uds::kick(&mut system, mac);
+                                }
+                                reopen = true;
+                            }
+                        }
+                        continue;
+                    }
                     if result.is_empty() {
                         menu.show();
                         menu_drawn = false;
@@ -835,7 +1109,7 @@ pub fn run_with_media(
                                     &mut game,
                                     &mut global_settings,
                                 );
-                                break;
+                                leave_game = true;
                             }
                             "reset" => {
                                 reload_pause_settings(
@@ -846,15 +1120,15 @@ pub fn run_with_media(
                                     &mut global_settings,
                                 );
                                 exit_code = RESET;
-                                break;
+                                leave_game = true;
                             }
                             "edit_controls" => {
                                 save_settings(&settings_path, &settings, &global_settings);
                                 (overlay, status) = (None, None);
                                 controls.start_editing();
-                                continue;
+                                edit_controls = true;
                             }
-                            "changed" => {
+                            "changed" | "apply" => {
                                 reload_pause_settings(
                                     &settings_path,
                                     &game_path,
@@ -864,32 +1138,53 @@ pub fn run_with_media(
                                 );
                                 apply_options(&mut system, &game, &profile, &base_drops, &settings);
                                 let advanced = Advanced::of(&game, &profile, &settings.advanced);
-                                (most_skipped, shown_only) = (
+                                (most_skipped, shown_only, unlock) = (
                                     fixed_skip.unwrap_or(advanced.frame_skip),
                                     advanced.shown_only,
+                                    advanced.unlock_frame_rate,
                                 );
+                                filters::apply(&settings.filter);
+                                layout::set_flat(game.flat == Some(true));
                                 apply_power(settings.power);
+                                let wireless = play::wireless(&mut settings, &settings_path, &title, title_id);
+                                zakuro_core::services::uds::configure(&mut system, wireless);
                                 save_settings(&settings_path, &settings, &global_settings);
                                 save_game_controls(&mut game, &settings, &global_settings);
                                 settings::save(&game_path, &game);
                                 (overlay, status, next) = (None, None, Instant::now());
-                                continue;
+                                if result == "apply" {
+                                    reopen = true;
+                                }
                             }
                             _ => {
                                 save_settings(&settings_path, &settings, &global_settings);
                                 save_game_controls(&mut game, &settings, &global_settings);
                                 settings::save(&game_path, &game);
                                 (overlay, status, next) = (None, None, Instant::now());
-                                continue;
                             }
                         }
                     }
+                    }
+                    if leave_game {
+                        break;
+                    }
+                    if edit_controls {
+                        continue;
+                    }
                 }
+            }
+            // Android pause already applied its action. The Linux overlay
+            // still draws below when the Android sheet was not used.
+            if PAUSE_UI_HANDLER.get().is_some() && !menu.open && !opened_overlay {
+                continue;
             }
             // FN / Android Back (mapped to FN) and L3+R2: one step back while the
             // menu is open — subpage → Main → resume — matching B (peanuts).
             // Opening the overlay on this same tap uses Redraw (not step_back).
-            let action = if !menu.open {
+            let action = if download_play && tapped {
+                menu.download_play();
+                Action::Redraw
+            } else if !menu.open {
                 menu.show();
                 Action::Redraw
             } else if tapped && !opened_overlay {
@@ -959,6 +1254,85 @@ pub fn run_with_media(
                     continue;
                 }
                 Action::Quit => break,
+                Action::Join(host) => {
+                    joined = zakuro_core::services::dlp::sessions(&system).into_iter().find(|session| session.host == host);
+                    zakuro_core::services::dlp::join(&mut system, host);
+                    menu_drawn = false;
+                }
+                Action::Download(host) => {
+                    let session = zakuro_core::services::dlp::sessions(&system).into_iter().find(|session| session.host == host);
+                    let address = zakuro_core::services::uds::found(&system).into_iter().find(|found| found.mac == host).map(|found| found.address);
+                    if let (Some(session), Some(address)) = (session, address) {
+                        let receiver = download_play::fetch(address, session.child, child_of(session.child), false);
+                        (fetching, fetch) = (Some((session, address, receiver)), menu::Fetch::Asking);
+                    } else {
+                        menu.say("Can't reach the host");
+                    }
+                    menu_drawn = false;
+                }
+                Action::Accept => {
+                    if let (Some((session, address, receiver)), menu::Fetch::Offer(size)) = (&mut fetching, fetch) {
+                        (*receiver, fetch) = (download_play::fetch(*address, session.child, child_of(session.child), true), menu::Fetch::Getting(0, size));
+                    }
+                    menu_drawn = false;
+                }
+                Action::Leave => {
+                    joined = None;
+                    (fetching, fetch) = (None, menu::Fetch::None);
+                    download_play::sweep(&(), &recompiled);
+                    zakuro_core::services::dlp::search(&mut system);
+                    menu_drawn = false;
+                }
+            }
+            if download_play {
+                use zakuro_core::services::dlp::{self, Download};
+                system.run_frame();
+                let state = dlp::download(&system);
+                if let (Download::Begun(info), Some(session)) = (state, &joined) {
+                    let next = zakuro_core::folders::id(session.child);
+                    let child_data = download_play::folder().join(&next).join("data");
+                    match std::fs::create_dir_all(&child_data).and_then(|()| std::fs::write(child_data.join("wireless-reboot"), info)).and_then(|()| std::fs::write(std::path::Path::new(&path).join("next"), &next)) {
+                        Ok(()) => {
+                            log::info!("Download Play starts the child of {}", session.title);
+                            exit_code = NEXT;
+                            break;
+                        }
+                        Err(error) => log::warn!("Download Play can't start the child: {error}"),
+                    }
+                }
+                if state == Download::Lost {
+                    if let Some(session) = joined.take() {
+                        download_play::forget(&child_of(session.child));
+                    }
+                    dlp::search(&mut system);
+                }
+                let mut came = false;
+                for said in fetching.iter().flat_map(|(_, _, receiver)| receiver.try_iter()) {
+                    match said {
+                        download_play::Fetched::Size(size) => fetch = menu::Fetch::Offer(size),
+                        download_play::Fetched::Progress(done, size) => fetch = menu::Fetch::Getting(done, size),
+                        download_play::Fetched::Done => came = true,
+                        download_play::Fetched::Failed(why) => {
+                            menu.say(why);
+                            fetch = menu::Fetch::None;
+                        }
+                    }
+                }
+                if came || fetch == menu::Fetch::None {
+                    if let Some((session, _, _)) = fetching.take().filter(|_| came) {
+                        dlp::join(&mut system, session.host);
+                        joined = Some(session);
+                    }
+                    if came {
+                        fetch = menu::Fetch::None;
+                    }
+                }
+                let sessions = dlp::sessions(&system).into_iter().map(|session| {
+                    let built = child_of(session.child).built();
+                    (session, built)
+                });
+                let shown = joined.as_ref().or(fetching.as_ref().map(|(session, _, _)| session)).map_or("", |session| session.title.as_str());
+                menu_drawn &= !menu::set_download(state, sessions.collect(), shown, fetch);
             }
             if menu.open {
                 let drawn_controls = controls_overlay.as_ref().map(|overlay| Arc::as_ptr(overlay) as usize);
@@ -970,7 +1344,7 @@ pub fn run_with_media(
                         drawn.bottom = menu_overlay_on_bottom(&settings, zakuro_gpu::second_window() || zakuro_gpu::stacked());
                         overlay = Some(Arc::new(drawn));
                     }
-                    system.present_panel(layout::shown(&settings), None, overlays(&overlay, &controls_overlay), settings.smooth, false);
+                    system.present_panel(layout::shown(&settings), None, overlays(&overlay, &controls_overlay), settings.smooth, None);
                     (menu_drawn, menu_controls) = (true, drawn_controls);
                 }
                 std::thread::sleep(frame);
@@ -980,7 +1354,8 @@ pub fn run_with_media(
 
         // L3 stands in for FN on handhelds with no FN
         let hotkey = keys.contains(&FN) || keys.contains(&L3);
-        if input::exit_combo(&keys, start, osh_pb) {
+        let quit = play::shortcut_or(&settings.shortcut_quit, "FN+Start");
+        if play::shortcut_fired(&keys, &held, quit) || (osh_pb && start && keys.contains(&SELECT)) {
             break;
         }
         if l2 {
@@ -992,7 +1367,9 @@ pub fn run_with_media(
         let right_stick = game.right_stick.unwrap_or(settings.right_stick);
         let c_stick = right_stick == RightStick::CStick || on_screen.is_some();
         let reversed = |reverse: bool| if reverse { -1.0 } else { 1.0 };
-        let tilt = if keys.contains(&L2) && !c_stick {
+        let tilt = if let Some((across, down)) = on_screen.as_ref().and_then(|held| held.tilt) {
+            (across * reversed(settings.reverse_tilt_x), down * reversed(settings.reverse_tilt_y))
+        } else if keys.contains(&L2) && !c_stick {
             (
                 input::stick_with_calibration(axes[3], axes_calibrated)
                     * reversed(settings.reverse_tilt_x),
@@ -1005,13 +1382,16 @@ pub fn run_with_media(
         tilt_from.1 |= tilt != (0.0, 0.0);
         // L2 let go soon and without tilting swaps the screens
         let l2_tapped = !c_stick && held.contains(&L2) && !keys.contains(&L2) && !tilt_from.1 && tilt_from.0.elapsed() < Duration::from_millis(300);
-        if hotkey && l1 || l2_tapped {
+        let swap = play::shortcut_or(&settings.shortcut_swap, "FN+L1");
+        if play::shortcut_fired(&keys, &held, swap) || l2_tapped {
             settings.swapped = !settings.swapped;
         }
-        if hotkey && r1 {
+        let one = play::shortcut_or(&settings.shortcut_one_screen, "FN+R1");
+        if play::shortcut_fired(&keys, &held, one) {
             settings.layout = if settings.layout == Layout::TopOnly { Layout::BigTop } else { Layout::TopOnly };
         }
-        if hotkey && select {
+        let dpad = play::shortcut_or(&settings.shortcut_dpad, "FN+Select");
+        if play::shortcut_fired(&keys, &held, dpad) {
             let (dpad, said) = match settings.dpad {
                 Dpad::Dpad => (Dpad::CirclePad, crate::copy::get("overlay.note.dpad_circle").unwrap()),
                 Dpad::CirclePad => (Dpad::Touch, crate::copy::get("overlay.note.dpad_touch").unwrap()),
@@ -1019,8 +1399,25 @@ pub fn run_with_media(
             };
             (settings.dpad, note) = (dpad, Some((said, Instant::now())));
         }
+        let fast_now = play::shortcut_down(&keys, &settings.fast_forward_shortcut);
+        let fast_was = play::shortcut_down(&held, &settings.fast_forward_shortcut);
+        if fast_now && !fast_was {
+            fast = match fast {
+                Some(_) => None,
+                None => Some((Instant::now(), pacing::Skipping::default())),
+            };
+            let said = match (fast.is_some(), pacing::fast_speed(settings.fast_forward)) {
+                (false, _) => "Fast forward: off",
+                (true, None) => "Fast forward: unlimited",
+                (true, Some(speed)) if speed >= 4.0 => "Fast forward: 4x",
+                (true, Some(speed)) if speed >= 3.0 => "Fast forward: 3x",
+                (true, Some(_)) => "Fast forward: 2x",
+            };
+            (note, next) = (Some((said, Instant::now())), Instant::now());
+        }
         // R3 switches the right stick between the touch cursor and the C-stick
-        if !hotkey && keys.contains(&R3) && !held.contains(&R3) {
+        let stick = play::shortcut_or(&settings.shortcut_right_stick, "R3");
+        if play::shortcut_fired(&keys, &held, stick) {
             let (right_stick, said) = match right_stick {
                 RightStick::Cursor => (RightStick::CStick, crate::copy::get("overlay.note.cstick").unwrap()),
                 RightStick::CStick => (RightStick::Cursor, crate::copy::get("overlay.note.cursor").unwrap()),
@@ -1036,20 +1433,46 @@ pub fn run_with_media(
         }
         held = keys.clone();
 
+        let wanted = unlock && pacing::to_cap(settings.frame_cap, settings.interpolate_to > 0);
+        if wanted && frame_number.is_multiple_of(60) {
+            to_cap_speed.window(frame_number, system.top_pictures(), settings.frame_cap);
+        }
+        let to_cap = Some(to_cap_speed.speed).filter(|&aim| wanted && aim > 1.0);
+        if to_cap != pinned_speed {
+            pinned_speed = to_cap;
+            system.set_vblanks(60.0 * to_cap.unwrap_or(1.0));
+        }
+        let pace = match fast.as_ref().map(|_| pacing::fast_speed(settings.fast_forward)) {
+            Some(Some(speed)) => frame.div_f64(speed),
+            Some(None) => Duration::ZERO,
+            None => frame,
+        };
         let behind = match probe.as_mut() {
             Some(probe) => probe.behind(),
-            None => Instant::now() > next + frame / 2,
+            None => !pace.is_zero() && Instant::now() > next + pace / 2,
         };
         let skip = behind && skipped < most_skipped;
         skipped = if skip { skipped + 1 } else { 0 };
         if skip {
             last_skip = frame_number;
         }
-        let interpolating = settings.interpolate_to > 0 && frame_number > last_skip + 60;
+        let shown_rate = fixed_cap.unwrap_or_else(|| {
+            pacing::shown(settings.frame_cap, zakuro_gpu::refresh_rate())
+        });
+        zakuro_gpu::ask_frame_rate(if shown_rate > 60.0 { shown_rate } else { 0.0 });
+        let interpolating = fast.is_none()
+            && (settings.interpolate_to > 0 || shown_rate > 60.0)
+            && frame_number > last_skip + 60;
+        let every = if let Some(speed) = fast.as_ref().map(|_| pacing::fast_speed(settings.fast_forward)) {
+            pacing::fast_every(speed.map_or(60.0 * 8.0, |speed| 60.0 * speed), shown_rate.min(60.0).max(1.0))
+        } else if interpolating && shown_rate <= 60.0 {
+            60 / settings.interpolate_to.max(1) as u64
+        } else {
+            pacing::every(shown_rate.min(60.0).max(1.0))
+        };
         // a frame the panel will not show, which a title making a picture
         // every frame need not draw
-        let cap = fixed_cap.unwrap_or(settings.frame_cap as f64);
-        let unshown = shown_only && as_played && settings.interpolate_to == 0 && frame_number + 1 < presented + (60.0 / cap).ceil() as u64;
+        let unshown = shown_only && as_played && settings.interpolate_to == 0 && frame_number + 1 < presented + every;
         system.skip_frames(skip, unshown, most_skipped);
         let (mut buttons, circle_x, circle_y) = if hotkey {
             (Default::default(), 0.0, 0.0)
@@ -1128,7 +1551,7 @@ pub fn run_with_media(
             } else {
                 None
             };
-            system.set_input(InputState { buttons, circle_x, circle_y, c_stick_x, c_stick_y, touch: touching.then_some((cursor.0 as u16, cursor.1 as u16)), tilt, motion });
+            system.set_input(InputState { buttons, circle_x, circle_y, c_stick_x, c_stick_y, touch: touching.then_some((cursor.0 as u16, cursor.1 as u16)), tilt, motion, blow: input::blowing(&keys, &game.buttons) });
         } else {
             system.set_input(scripted_input(&script, frame_number));
         }
@@ -1157,6 +1580,14 @@ pub fn run_with_media(
         }
         frame_number += 1;
 
+        // a cheat that writes into the code switched from the pause sheet
+        let switched = cheats::lock().changed_code();
+        if let Some(mut now) = switched {
+            let code = cheats::lock().code.clone();
+            let _ = change_code(&mut system, &mut now, &code, false);
+        }
+        cheats::run(&mut system.cheat_space(), buttons.bits());
+
         if let Some(host) = nfc.as_mut() {
             while let Some(update) = host.take_tag_update() {
                 if let Err(error) = zakuro_core::services::nfc::set_tag(&mut system, update) {
@@ -1165,6 +1596,7 @@ pub fn run_with_media(
             }
         }
 
+        hosting.update(&system, &());
         match system.run_frame() {
             FrameOutcome::Completed => {}
             outcome => {
@@ -1186,7 +1618,8 @@ pub fn run_with_media(
             }
         }
         let audio = system.take_audio();
-        if !audio.is_empty() && probe.is_none() {
+        let kept = fast.as_mut().is_none_or(|(since, skipping)| skipping.keep(since.elapsed().as_secs_f64()));
+        if kept && !audio.is_empty() && probe.is_none() {
             let _ = sound.send(audio);
         }
 
@@ -1215,12 +1648,34 @@ pub fn run_with_media(
         if !skip {
             rendered += 1;
         }
-        let every = if interpolating { 60 / settings.interpolate_to as u64 } else { (60.0 / cap).ceil().max(1.0) as u64 };
         if !skip && frame_number >= presented + every {
             presented = frame_number;
-            let second = status_since.elapsed() >= Duration::from_secs(1);
+            let per_frame = shown_rate / 60.0;
+            let presents = if interpolating && per_frame > 1.0 {
+                pacing::presents(frame_number, per_frame)
+            } else {
+                vec![0.0]
+            };
+            for at in presents {
+                if at > 0.0 {
+                    let due = next + frame.mul_f64(at);
+                    let now = Instant::now();
+                    if due > now {
+                        std::thread::sleep(due - now);
+                    } else if now - due > frame.div_f64(per_frame.max(1.0)) {
+                        continue;
+                    }
+                }
+                let second = status_since.elapsed() >= Duration::from_secs(1);
             if second {
                 status_since = Instant::now();
+                let crashed = (settings::crashed() == settings::Crashed::LastTime
+                    && settings.renderer != Some(settings::Renderer::Vulkan))
+                    .then_some(settings::CRASHED_NOTE);
+                if let Some(said) = zakuro_gpu::vulkan_note().or(crashed).filter(|_| !vulkan_said) {
+                    note = Some((said, Instant::now() + Duration::from_secs(4)));
+                    vulkan_said = true;
+                }
             }
             let target = if settings.interpolate_to > 0 {
                 settings.interpolate_to
@@ -1230,7 +1685,7 @@ pub fn run_with_media(
             let rates = zakuro_gpu::panel_rates();
             frame_bridge::set_rates(rates.game_fps, rates.presented_fps, target);
             let said = note.filter(|(_, at)| at.elapsed() < Duration::from_secs(2)).map(|(said, _)| said);
-            let saving = zakuro_core::services::host_archive::saving();
+            let saving = zakuro_core::services::host_archive::saving(&data);
             if second || said != status.as_ref().and_then(|status: &Status| status.note) || saving != status.as_ref().is_some_and(|status| status.saving) {
                 let building = zakuro_gpu::compiling();
                 building_since = if building > 0 { building_since.or(Some(Instant::now())) } else { None };
@@ -1286,7 +1741,17 @@ pub fn run_with_media(
             if let Some(controls) = &controls_overlay {
                 shown_overlays.push(controls.clone());
             }
-            system.present_panel(areas, pointer, shown_overlays, settings.smooth, interpolating);
+            let timing = interpolating.then_some(zakuro_gpu::Timing {
+                at: frame_number as f64 + at,
+                step: if per_frame > 1.0 { 1.0 / per_frame } else { 1.0 },
+            });
+            system.present_panel(areas, pointer, shown_overlays, settings.smooth, timing);
+            filters::lasted();
+            if starting.is_some_and(|before| zakuro_gpu::shown() > before) {
+                settings::started_in(&config_dir);
+                starting = None;
+            }
+            }
         }
 
         if let Some(limit) = slow {
@@ -1298,19 +1763,21 @@ pub fn run_with_media(
         if probe.as_ref().is_some_and(|probe| frame_number >= probe.frames) {
             break;
         }
-        next += frame;
+        next += pace;
         if probe.is_some() {
             continue;
         }
         // a frame lasts as long as the panel's refresh, and the frames move
         // to hand the panel its pictures halfway between two refreshes, where
         // a little late or early does not hold one up a refresh longer
-        if let Some((period, slack)) = zakuro_gpu::panel_timing() {
-            frame = period;
-            if let Some(slack) = slack.filter(|_| !behind) {
-                let error = slack.as_secs_f64() - period.as_secs_f64() / 2.0;
-                let nudge = Duration::from_secs_f64((error.abs() / 4.0).min(0.001));
-                next = if error > 0.0 { next + nudge } else { next - nudge };
+        if fast.is_none() {
+            if let Some((period, slack)) = zakuro_gpu::panel_timing() {
+                frame = period;
+                if let Some(slack) = slack.filter(|_| !behind) {
+                    let error = slack.as_secs_f64() - period.as_secs_f64() / 2.0;
+                    let nudge = Duration::from_secs_f64((error.abs() / 4.0).min(0.001));
+                    next = if error > 0.0 { next + nudge } else { next - nudge };
+                }
             }
         }
         let now = Instant::now();
@@ -1326,6 +1793,14 @@ pub fn run_with_media(
         }
     }
     read_ahead.save();
+    if exit_code != NEXT {
+        zakuro_core::services::uds::configure(&mut system, None);
+    }
+    if download_play && exit_code != NEXT {
+        download_play::sweep(&(), &recompiled);
+    } else if !download_play && exit_code != RESET {
+        download_play::ended(&(), title_id, &data, &recompiled);
+    }
     // a run that ends inside the profiled frames still stops the timer,
     // which left going holds up the exit, and writes what it sampled
     if profiler::running() {
@@ -1348,8 +1823,22 @@ pub fn run_with_media(
             &mut global_settings,
         );
     }
+    filters::ended();
+    // what the game left in Play Coins, for the library and the next game.
+    if let Some(coins) = zakuro_core::services::fs::play_coins(&data) {
+        settings.play_coins = Some(coins);
+        global_settings.play_coins = Some(coins);
+    }
+    game.flat = match zakuro_gpu::drew_in_perspective() {
+        true => None,
+        false if frame_number >= 18000 => Some(true),
+        false => game.flat,
+    };
     save_settings(&settings_path, &settings, &global_settings);
     save_game_controls(&mut game, &settings, &global_settings);
+    if starting.is_some() {
+        settings::started_in(&config_dir);
+    }
     settings::save(&game_path, &game);
     system.stop_gpu();
     if let Some(before) = BEFORE_EXIT.get() {
@@ -1409,10 +1898,33 @@ fn prepare_shaders(system: &mut System, font: &Font, settings: &Settings, pad: &
             menu::preparing(&mut canvas, PANEL, done, total, remaining, loading);
             Arc::new(canvas.finish())
         });
-        system.present_panel(layout::shown(settings), None, overlays(&screen, &None), settings.smooth, false);
+        system.present_panel(layout::shown(settings), None, overlays(&screen, &None), settings.smooth, None);
         std::thread::sleep(Duration::from_millis(20));
     }
     log::info!("prepared {} shaders in {:.1} s", zakuro_gpu::preparing().0, started.elapsed().as_secs_f64());
+}
+
+/// the folder of the Vulkan driver the next game may draw with, none for
+/// the system's or OpenGL ES, and the drivers folder.
+pub fn vulkan_driver() -> (Option<PathBuf>, PathBuf) {
+    let mut settings: Settings = settings::load(&settings::config_dir().join("settings.toml"));
+    if let Some(data) = std::env::var_os("ZAKURO_DATA") {
+        let game: GameSettings = settings::load(&PathBuf::from(data).join("settings.toml"));
+        if let Some(renderer) = game.renderer {
+            settings.renderer = Some(renderer);
+        }
+        if let Some(driver) = game.gpu_driver {
+            settings.gpu_driver = Some(driver);
+        }
+    }
+    if settings::crashed() == settings::Crashed::LastTime {
+        settings.renderer = Some(settings::Renderer::Gles);
+    }
+    let crashed = settings::crashed() != settings::Crashed::No;
+    (
+        settings.vulkan("", crashed).flatten(),
+        settings::drivers_dir(),
+    )
 }
 
 fn overlays(overlay: &Option<Arc<Overlay>>, controls: &Option<Arc<Overlay>>) -> Vec<Arc<Overlay>> {

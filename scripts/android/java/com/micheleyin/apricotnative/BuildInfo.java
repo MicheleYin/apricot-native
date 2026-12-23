@@ -13,12 +13,12 @@ package com.micheleyin.apricotnative;
  */
 final class BuildInfo {
     /** Apricot Native / workspace crate version (Cargo.toml). Fork line. */
-    static final String CARGO = "0.9.0";
+    static final String CARGO = "0.9.1";
     /**
      * Upstream [Pocket Native](https://github.com/whovian64/pocket-native)
      * version this Apricot tree is based on.
      */
-    static final String POCKET_NATIVE_BASE = "0.6.6";
+    static final String POCKET_NATIVE_BASE = "0.7.1";
     /**
      * Zakuro engine version this APK runs: the forked {@code zakuro-*} crates
      * in {@code engine/}. Explicit so a pack or companion can name the engine

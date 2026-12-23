@@ -136,12 +136,47 @@ final class PageModels {
     static final List<String> ADVANCED_SETTING_KEYS = Collections.unmodifiableList(Arrays.asList(
             "skip_bottom", "skip_right_eye", "frame_skip", "shown_only", "fast", "quick_checks",
             "half_precision", "plain_math", "tile_copies", "gpu_clears", "gpu_arrays",
-            "trust_meshes", "trust_textures", "small_cache", "cull", "gpu_drawing",
-            "gpu_vertices", "gpu_transfers", "gpu_texture_copies", "in_place", "past_drawing",
-            "etc1", "etc1a4", "generic_shaders", "generic_lighting", "draw_ranges", "gpu_thread",
-            "realtime_gpu", "recompiled", "exact_events", "prewarm", "read_ahead",
-            "background_shaders", "stand_ins", "separable_shaders", "new3ds", "third_core",
-            "second_core"));
+            "trust_meshes", "trust_textures", "small_cache", "cull", "unlock_frame_rate",
+            "gpu_drawing", "gpu_vertices", "gpu_transfers", "gpu_texture_copies", "in_place",
+            "past_drawing", "etc1", "etc1a4", "generic_shaders", "generic_lighting",
+            "draw_ranges", "gpu_thread", "background_shaders", "stand_ins", "separable_shaders",
+            "new3ds", "recompiled", "realtime_gpu", "third_core", "second_core",
+            "exact_events", "prewarm", "read_ahead"));
+
+    /** Pocket Native Advanced pages, used as headings on the Android lists. */
+    static String advancedGroup(String key) {
+        if (key == null) return "Speed hacks";
+        switch (key) {
+            case "gpu_drawing":
+            case "gpu_vertices":
+            case "gpu_transfers":
+            case "gpu_texture_copies":
+            case "in_place":
+            case "past_drawing":
+            case "etc1":
+            case "etc1a4":
+            case "generic_shaders":
+            case "generic_lighting":
+            case "draw_ranges":
+            case "gpu_thread":
+            case "background_shaders":
+            case "stand_ins":
+            case "separable_shaders":
+            case "new3ds":
+                return "Graphics";
+            case "recompiled":
+            case "realtime_gpu":
+            case "third_core":
+            case "second_core":
+                return "CPU";
+            case "exact_events":
+            case "prewarm":
+            case "read_ahead":
+                return "Loading";
+            default:
+                return "Speed hacks";
+        }
+    }
 
     abstract static class Item {
         final String id;
@@ -224,6 +259,19 @@ final class PageModels {
         Subsection(String id, String title, String description, String searchTerms) {
             super(id, title, description, searchTerms, true);
         }
+    }
+
+    /**
+     * A group heading belongs once, above the first row of that group.
+     * Later rows in the same group must not repeat the label.
+     */
+    static boolean needsGroupHeading(List<Item> items, String headingId) {
+        if (items == null || headingId == null || headingId.isEmpty()) return false;
+        for (int i = items.size() - 1; i >= 0; i--) {
+            Item item = items.get(i);
+            if (item instanceof Subsection) return !headingId.equals(item.id);
+        }
+        return true;
     }
 
     static final class Section {
@@ -463,6 +511,9 @@ final class PageModels {
                 "Manage your library, folders, and storage.", library));
 
         List<Item> display = new ArrayList<>();
+        display.add(new Subsection("display-screen", "Screen",
+                "Orientation, aspect, layout, widescreen, and the picture filter.",
+                "screen orientation aspect layout widescreen filter"));
         display.add(shared("orientation", "Orientation", values.orientation,
                 choices("Auto", "auto", "Landscape", "landscape", "Portrait", "portrait"),
                 "device turns auto landscape portrait", true));
@@ -471,15 +522,71 @@ final class PageModels {
                         "4:3", "FourThree", "16:10", "SixteenTen", "16:9", "SixteenNine",
                         "Stretch", "Stretch"),
                 "screen shape original integer 4:3 16:10 16:9 stretch", true));
+        display.add(shared("layout", "Screen layout",
+                layoutChoice(values.settingValue("layout"), values.settingValue("swapped")),
+                layoutChoices(),
+                "screen layout overlay hybrid custom big top swapped", true));
+        String widescreen = or(values.settingValue("widescreen"), "Auto");
+        display.add(shared("widescreen", "Widescreen", widescreen,
+                choices("Auto", "Auto", "On", "On", "Off", "Off"),
+                "widescreen 16:9 thor auto 5:3", true));
+        String filter = values.settingValue("filter");
+        if (filter.isEmpty()) filter = "off";
+        display.add(shared("filter", "Filter", filter,
+                filterChoices(values.settingValue("filter_choices")),
+                "filter lcd grid scanlines import", true));
+        display.add(new Action("import-filters", "Import filters",
+                "Copy shader filters into the app. They appear in this list.",
+                "import filters shader glsl slang", true));
+        display.add(new Subsection("display-overlay", "Overlay",
+                "Where the small screen sits, and how large and solid it is.",
+                "overlay corner size opacity small screen"));
+        display.add(shared("small_corner", "Overlay corner",
+                or(values.settingValue("small_corner"), "BottomRight"),
+                choices("Top right", "TopRight", "Top left", "TopLeft",
+                        "Bottom right", "BottomRight", "Bottom left", "BottomLeft"),
+                "overlay corner small screen", true));
+        display.add(shared("small_size", "Overlay size",
+                or(values.settingValue("small_size"), "35"),
+                choices("25%", "25", "35%", "35", "50%", "50", "75%", "75"),
+                "overlay size small screen", true));
+        display.add(shared("small_solid", "Overlay opacity",
+                or(values.settingValue("small_solid"), "75"),
+                choices("25%", "25", "50%", "50", "75%", "75", "100%", "100"),
+                "overlay opacity solid small screen", true));
+        display.add(new Subsection("display-scaling", "Scaling",
+                "Render resolution and smooth filtering.",
+                "resolution smooth scaling"));
         display.add(shared("resolution", "Resolution", values.resolution,
-                choices("Native", "1.0", "1.25x", "1.25", "1.5x", "1.5",
-                        "1.75x", "1.75", "2x", "2.0", "2.25x", "2.25", "2.5x", "2.5",
-                        "2.75x", "2.75", "3x", "3.0", "3.25x", "3.25", "3.5x", "3.5",
-                        "3.75x", "3.75", "4x", "4.0"),
+                resolutionChoices(),
                 "sharp 3d gpu native scale", true));
         display.add(shared("smooth", "Smooth scaling", values.smooth,
                 choices("On", "true", "Off", "false"),
                 "blends pixels sharp scaling", true));
+        display.add(new Subsection("display-api", "Graphics API",
+                "OpenGL ES or Vulkan, and the driver Vulkan draws with.",
+                "graphics api renderer vulkan gpu driver"));
+        String renderer = or(values.settingValue("renderer"), "gles");
+        String rendererHelp = Copy.get("renderer");
+        String crash = values.settingValue("renderer_note");
+        if (!crash.isEmpty()) rendererHelp = crash;
+        display.add(setting("renderer", "Graphics API", rendererHelp, renderer,
+                choices("OpenGL ES", "gles", "Vulkan", "vulkan"),
+                "graphics api renderer vulkan opengl gles driver", true));
+        List<Choice> driverChoices = driverChoices(values.settingValue("gpu_drivers"));
+        String driver = or(values.settingValue("gpu_driver"), "system");
+        display.add(shared("gpu_driver", "GPU driver", driver, driverChoices,
+                "gpu driver vulkan turnip system custom", "vulkan".equals(renderer)));
+        display.add(new Action("import-gpu-driver", "Import GPU driver",
+                Copy.get("import-gpu-driver"),
+                "import gpu driver vulkan zip library", true));
+        display.add(new Action("remove-gpu-driver", "Remove added GPU driver",
+                Copy.get("remove-gpu-driver"),
+                "remove delete gpu driver vulkan",
+                driverChoices.size() > 1));
+        display.add(new Subsection("display-second", "Second screen",
+                "The companion screen, secondary display, and paused menu.",
+                "bottom screen secondary display paused menu"));
         String bottomHelp = !values.secondDisplayAvailable
                 ? Copy.get("bottom-screen.unavailable")
                 : (values.bottomScreen
@@ -514,9 +621,12 @@ final class PageModels {
         sections.add(section("performance", "Performance", "gauge",
                 Copy.get("performance.section_summary"),
                 shared("frame_cap", "Frame cap", values.settingValue("frame_cap"),
-                        choices("15 fps", "15", "20 fps", "20", "30 fps", "30",
-                                "40 fps", "40", "45 fps", "45", "60 fps", "60"),
+                        frameCapChoices(),
                         "frame rate pictures per second", true),
+                shared("fast_forward", "Fast forward",
+                        or(values.settingValue("fast_forward"), "2"),
+                        choices("2×", "2", "3×", "3", "4×", "4", "Unlimited", "1000"),
+                        "fast forward speed", true),
                 shared("power", "Power", values.settingValue("power"),
                         choices("Saver", "Saver", "Balanced", "Balanced",
                                 "Performance", "Performance"),
@@ -534,7 +644,11 @@ final class PageModels {
                         choices("Off", "false", "On", "true"), "shader building popup", true),
                 shared("show_saving", "Saving popup",
                         values.settingValue("show_saving"),
-                        choices("Off", "false", "On", "true"), "saving popup", true)));
+                        choices("Off", "false", "On", "true"), "saving popup", true),
+                shared("save_states", "Save states",
+                        or(values.settingValue("save_states"), "false"),
+                        choices("Off", "false", "On", "true"),
+                        "save states experimental slot", true)));
 
         sections.add(advancedSection(values));
 
@@ -610,6 +724,34 @@ final class PageModels {
         controls.add(new Action("quick-menu-button", "Quick menu button",
                         Copy.get("quick-menu-button"),
                         "quick menu button controller thor pause", true));
+        controls.add(shared("fast_forward_shortcut", "Fast forward shortcut",
+                        or(values.settingValue("fast_forward_shortcut"), "off"),
+                        choices("Off", "off", "FN+R2", "FN+R2", "Select+R2", "Select+R2"),
+                        "fast forward shortcut combo", true));
+        controls.add(shared("shortcut_menu", "Menu shortcut",
+                        or(values.settingValue("shortcut_menu"), "L3+R2"),
+                        choices("L3+R2", "L3+R2", "FN+R2", "FN+R2", "Select+R2", "Select+R2"),
+                        "menu shortcut combo", true));
+        controls.add(shared("shortcut_quit", "Quit shortcut",
+                        or(values.settingValue("shortcut_quit"), "FN+Start"),
+                        choices("FN+Start", "FN+Start", "L3+Start", "L3+Start", "Select+Start", "Select+Start"),
+                        "quit shortcut combo", true));
+        controls.add(shared("shortcut_swap", "Swap screens shortcut",
+                        or(values.settingValue("shortcut_swap"), "FN+L1"),
+                        choices("FN+L1", "FN+L1", "L3+L1", "L3+L1", "FN+L2", "FN+L2"),
+                        "swap screens shortcut combo", true));
+        controls.add(shared("shortcut_one_screen", "One big screen shortcut",
+                        or(values.settingValue("shortcut_one_screen"), "FN+R1"),
+                        choices("FN+R1", "FN+R1", "L3+R1", "L3+R1"),
+                        "one big screen shortcut combo", true));
+        controls.add(shared("shortcut_dpad", "D-pad mode shortcut",
+                        or(values.settingValue("shortcut_dpad"), "FN+Select"),
+                        choices("FN+Select", "FN+Select", "L3+Select", "L3+Select"),
+                        "dpad shortcut combo", true));
+        controls.add(shared("shortcut_right_stick", "Right stick shortcut",
+                        or(values.settingValue("shortcut_right_stick"), "R3"),
+                        choices("R3", "R3", "FN+R3", "FN+R3"),
+                        "right stick shortcut combo", true));
         sections.add(new Section("controls", "Controls", "controller",
                 Copy.get("controls.section_summary"), controls));
         sections.add(section("amiibo", "NFC & Amiibo", "game",
@@ -625,29 +767,65 @@ final class PageModels {
                 new Info("amiibo-compatibility", "Keyless support",
                         "Apricot reads public Amiibo identity data only; games that require encrypted tag data may not work correctly.",
                         "amiibo keys encrypted identity compatibility keyless")));
-        sections.add(section("system", "3DS system", "console",
-                Copy.get("system.section_summary"),
-                shared("language", "Game language", values.settingValue("language"),
-                        choices("Default (English)", "default",
-                                "Japanese", "0", "English", "1", "French", "2",
-                                "German", "3", "Italian", "4", "Spanish", "5",
-                                "Chinese (simplified)", "6", "Korean", "7",
-                                "Dutch", "8", "Portuguese", "9", "Russian", "10",
-                                "Chinese (traditional)", "11"),
-                        "3ds game language console language", true),
-                shared("region", "Game region", values.settingValue("region"),
-                        choices("Default (Auto)", "default", "Japan", "0", "USA", "1",
-                                "Europe", "2", "Australia", "3", "China", "4",
-                                "Korea", "5", "Taiwan", "6"),
-                        "3ds game region console region", true),
-                new Action("edit-console-name", "Console name",
-                        values.settingValue("name").isEmpty()
-                                ? Copy.get("name.empty")
-                                : "Current name: " + values.settingValue("name"),
-                        "3ds console owner name system", true),
-                new Action("add-console-keys", "Console keys",
-                        values.consoleKeysStatus,
-                        "aes_keys.txt console keys cia encrypted games", true)));
+        List<Item> system = new ArrayList<>();
+        system.add(shared("language", "Game language", values.settingValue("language"),
+                choices("Default (English)", "default",
+                        "Japanese", "0", "English", "1", "French", "2",
+                        "German", "3", "Italian", "4", "Spanish", "5",
+                        "Chinese (simplified)", "6", "Korean", "7",
+                        "Dutch", "8", "Portuguese", "9", "Russian", "10",
+                        "Chinese (traditional)", "11"),
+                "3ds game language console language", true));
+        system.add(shared("region", "Game region", values.settingValue("region"),
+                choices("Default (Auto)", "default", "Japan", "0", "USA", "1",
+                        "Europe", "2", "Australia", "3", "China", "4",
+                        "Korea", "5", "Taiwan", "6"),
+                "3ds game region console region", true));
+        system.add(new Action("edit-console-name", "Console name",
+                values.settingValue("name").isEmpty()
+                        ? Copy.get("name.empty")
+                        : "Current name: " + values.settingValue("name"),
+                "3ds console owner name system", true));
+        system.add(new Action("edit-play-coins", "Play Coins",
+                PlayCoins.description(PlayCoins.parse(values.settingValue("play_coins"))),
+                "play coins gamecoin 3ds system", true));
+        system.add(new Action("add-console-keys", "Console keys",
+                values.consoleKeysStatus,
+                "aes_keys.txt console keys cia encrypted games", true));
+        system.add(new Subsection("system-multiplayer", "Multiplayer",
+                "Local wireless, Azahar rooms, and saved players.",
+                "multiplayer local wireless room players"));
+        String wireless = or(values.settingValue("local_wireless"), "false");
+        system.add(shared("local_wireless", "Local wireless",
+                "true".equalsIgnoreCase(wireless) ? "true" : "false",
+                choices("Off", "false", "On", "true"),
+                "local wireless multiplayer nearby play on off", true));
+        String peers = values.settingValue("wireless_peers");
+        system.add(new Action("edit-wireless-peers", "Addresses broadcasts miss",
+                peers.isEmpty() ? "None" : peers,
+                "wireless peers addresses broadcasts multiplayer", true));
+        system.add(new Action("edit-wireless-port", "Local play port",
+                or(values.settingValue("wireless_port"), "24880"),
+                "wireless port local play multiplayer", true));
+        String room = or(values.settingValue("room"), "off");
+        system.add(shared("room", "Azahar room", room,
+                choices("Off", "off", "Join", "join", "Host", "host"),
+                "azahar room host join multiplayer", true));
+        String roomAddress = values.settingValue("room_address");
+        system.add(new Action("edit-room-address", "Room address",
+                roomAddress.isEmpty() ? "None" : roomAddress,
+                "azahar room address multiplayer", true));
+        system.add(new Action("edit-room-password", "Room password",
+                "true".equalsIgnoreCase(values.settingValue("room_password")) ? "Set" : "None",
+                "azahar room password multiplayer", true));
+        system.add(new Action("manage-favorite-players", "Favorite players",
+                or(values.settingValue("favorites_summary"), "No favorite players."),
+                "favorite players multiplayer", true));
+        system.add(new Action("manage-blocked-players", "Blocked players",
+                or(values.settingValue("blocked_summary"), "No blocked players."),
+                "blocked players multiplayer", true));
+        sections.add(new Section("system", "3DS system", "console",
+                Copy.get("system.section_summary"), system));
         boolean hapticsOn = !"false".equalsIgnoreCase(values.settingValue("haptics"));
         boolean motionOn = !"false".equalsIgnoreCase(values.settingValue("motion"));
         boolean menuTones = "true".equalsIgnoreCase(values.settingValue("menu_tones"));
@@ -787,6 +965,102 @@ final class PageModels {
         return Collections.unmodifiableList(sections);
     }
 
+    static List<Choice> layoutChoices() {
+        return choices(
+                "Big top", "big-top",
+                "Swapped", "swapped",
+                "Top only", "top-only",
+                "Bottom only", "bottom-only",
+                "Side by side", "side-by-side",
+                "Big top, small beside", "big-beside",
+                "Original size", "original",
+                "Overlay", "overlay",
+                "Hybrid", "hybrid",
+                "Custom (experimental)", "custom");
+    }
+
+    static String layoutChoice(String layout, String swapped) {
+        boolean swap = "true".equalsIgnoreCase(swapped);
+        if ("BigTop".equals(layout) || layout == null || layout.isEmpty()) {
+            return swap ? "swapped" : "big-top";
+        }
+        if ("TopOnly".equals(layout)) return swap ? "bottom-only" : "top-only";
+        if ("SideBySide".equals(layout)) return "side-by-side";
+        if ("BigBeside".equals(layout)) return "big-beside";
+        if ("Original".equals(layout)) return "original";
+        if ("Overlay".equals(layout)) return "overlay";
+        if ("Hybrid".equals(layout)) return "hybrid";
+        if ("Custom".equals(layout)) return "custom";
+        return "big-top";
+    }
+
+    static List<Choice> resolutionChoices() {
+        List<Choice> choices = new ArrayList<>();
+        for (float scale : ResolutionScale.steps()) {
+            choices.add(new Choice(ResolutionScale.label(scale), ResolutionScale.value(scale)));
+        }
+        return Collections.unmodifiableList(choices);
+    }
+
+    static float resolutionMax() {
+        long kib = memTotalKib();
+        if (kib >= 6_815_744L) return 10.0f;
+        if (kib >= 3_145_728L) return 6.0f;
+        return 4.0f;
+    }
+
+    static long memTotalKib() {
+        try {
+            java.nio.file.Path path = java.nio.file.Paths.get("/proc/meminfo");
+            for (String line : java.nio.file.Files.readAllLines(path)) {
+                if (!line.startsWith("MemTotal:")) continue;
+                String[] parts = line.substring("MemTotal:".length()).trim().split("\\s+");
+                return Long.parseLong(parts[0]);
+            }
+        } catch (Exception ignored) {
+        }
+        return 0L;
+    }
+
+    static List<Choice> frameCapChoices() {
+        return choices(
+                "15 fps", "15", "20 fps", "20", "30 fps", "30",
+                "40 fps", "40", "45 fps", "45", "60 fps", "60",
+                "90 fps", "90", "120 fps", "120", "Unlimited", "1000");
+    }
+
+    /** Driver rows packed as name, tab, label, one driver a line. */
+    static List<Choice> filterChoices(String packed) {
+        List<Choice> choices = new ArrayList<>();
+        if (packed == null || packed.isEmpty()) {
+            choices.add(new Choice("Off", "off"));
+            choices.add(new Choice("LCD grid", "LCD grid"));
+            choices.add(new Choice("Scanlines", "Scanlines"));
+            return Collections.unmodifiableList(choices);
+        }
+        for (String line : packed.split("\n")) {
+            int tab = line.indexOf('\t');
+            if (tab <= 0) continue;
+            choices.add(new Choice(line.substring(0, tab), line.substring(tab + 1)));
+        }
+        if (choices.isEmpty()) choices.add(new Choice("Off", "off"));
+        return Collections.unmodifiableList(choices);
+    }
+
+    static List<Choice> driverChoices(String packed) {
+        List<Choice> choices = new ArrayList<>();
+        choices.add(new Choice("System", "system"));
+        if (packed == null || packed.isEmpty()) return Collections.unmodifiableList(choices);
+        for (String line : packed.split("\n")) {
+            int tab = line.indexOf('\t');
+            if (tab <= 0) continue;
+            String name = line.substring(0, tab);
+            if ("system".equals(name)) continue;
+            choices.add(new Choice(line.substring(tab + 1), name));
+        }
+        return Collections.unmodifiableList(choices);
+    }
+
     static List<Choice> choices(String... labelValuePairs) {
         if (labelValuePairs == null || labelValuePairs.length == 0
                 || labelValuePairs.length % 2 != 0) {
@@ -888,13 +1162,21 @@ final class PageModels {
         labels.put("new3ds", "New 3DS mode");
         labels.put("third_core", "New 3DS third core");
         labels.put("second_core", "3DS second core");
+        labels.put("unlock_frame_rate", "Unlock frame rate");
         return Collections.unmodifiableMap(labels);
     }
 
     private static Section advancedSection(DeviceValues values) {
         boolean override = "true".equalsIgnoreCase(values.settingValue("advanced_override"));
         List<Item> items = new ArrayList<>();
+        String group = "";
         for (String key : ADVANCED_SETTING_KEYS) {
+            String next = advancedGroup(key);
+            if (!next.equals(group)) {
+                group = next;
+                items.add(new Subsection("advanced-" + group.toLowerCase(Locale.ROOT).replace(' ', '-'),
+                        group, group + " options for every game.", "advanced " + group));
+            }
             String id = "advanced:" + key;
             String label = ADVANCED_LABELS.get(key);
             if (label == null) continue;
@@ -913,6 +1195,9 @@ final class PageModels {
             items.add(setting(id, label, Copy.advanced(key),
                     value, choices, "advanced " + key.replace('_', ' ') + " speed hack new 3ds", true));
         }
+        items.add(new Subsection("advanced-defaults", "Defaults",
+                "Clear Advanced overrides so every game follows these choices.",
+                "reset advanced defaults"));
         items.add(new Action("advanced-reset", "Reset advanced defaults",
                 override ? Copy.get("advanced.reset.on") : Copy.get("advanced.reset.off"),
                 "reset advanced defaults global speed hacks",

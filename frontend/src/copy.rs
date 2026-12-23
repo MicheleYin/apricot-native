@@ -14,7 +14,7 @@ const ENTRIES: &[(&str, &str)] = &[
     // Picture / display
     (
         "layout",
-        "Where the screens go. Swap with FN+L1 (or tap L2 in touch-cursor mode). FN+R1 toggles one big screen.",
+        "Where the screens go, including Overlay, Hybrid and Custom. Swap with FN+L1. FN+R1 toggles one big screen.",
     ),
     (
         "layout.dual",
@@ -29,6 +29,26 @@ const ENTRIES: &[(&str, &str)] = &[
         "Shape of the screens: original, integer, ratios, stretch to fill, or crop. Dual-screen uses keep-shape or stretch only.",
     ),
     (
+        "widescreen",
+        "Auto widens 3D on a panel wider than 5:3, including Thor. After five minutes with no 3D, Auto stays 5:3. Needs a restart.",
+    ),
+    (
+        "filter",
+        "LCD grid, Scanlines, or a filter file in the filters folder. Kept per game.",
+    ),
+    (
+        "small_corner",
+        "Where Overlay puts the small screen on the big one.",
+    ),
+    (
+        "small_size",
+        "How tall Overlay's small screen is, as a percent of the big one.",
+    ),
+    (
+        "small_solid",
+        "How solid Overlay's small screen is. Lower shows more of the big screen through it.",
+    ),
+    (
         "stretched",
         "With a screen on each display: letterbox to keep shape, or stretch one/both panels to fill (no bars, out of shape).",
     ),
@@ -39,6 +59,22 @@ const ENTRIES: &[(&str, &str)] = &[
     (
         "smooth",
         "Filters pixels when scaling to the panel. Off keeps sharp (sometimes uneven) pixels.",
+    ),
+    (
+        "renderer",
+        "OpenGL ES or Vulkan from the next start. Adreno 6xx to 8xx phones start Vulkan. A crash falls back to OpenGL ES.",
+    ),
+    (
+        "gpu_driver",
+        "The driver Vulkan draws with. System uses the device driver. Needs a restart.",
+    ),
+    (
+        "import-gpu-driver",
+        "Add a Vulkan driver from a zip or a 64-bit ARM library. It stays in the app's drivers folder.",
+    ),
+    (
+        "remove-gpu-driver",
+        "Remove a driver you added. The system driver and a built-in Turnip stay.",
     ),
     (
         "interpolate_to",
@@ -87,7 +123,27 @@ const ENTRIES: &[(&str, &str)] = &[
     // Performance / HUD
     (
         "frame_cap",
-        "The most pictures shown a second. Lower lasts longer and runs cooler.",
+        "The most pictures shown a second. 90, 120 and Unlimited need a display that refreshes that fast.",
+    ),
+    (
+        "fast_forward",
+        "How many times as fast the game runs while fast forward is on.",
+    ),
+    (
+        "fast_forward_shortcut",
+        "The combo that turns fast forward on and off. Off leaves the existing Thor shortcuts alone.",
+    ),
+    (
+        "save_states",
+        "Experimental. A state loads only for the same game and this app version. Extra cores, wireless play, or a keyboard block it. Loading does not roll back the in-game save.",
+    ),
+    (
+        "local_wireless",
+        "Local play with nearby Apricot Native or Pocket Native 0.7.1 devices. Off until you turn it on. Both need the same processor.",
+    ),
+    (
+        "room",
+        "Experimental Azahar room in place of the LAN. Apricot Native and Pocket Native 0.7.1 can share a room.",
     ),
     (
         "power",
@@ -344,6 +400,10 @@ const ENTRIES: &[(&str, &str)] = &[
         "second_core",
         "Second 3DS core on its own thread. Often even; try On for a slow title.",
     ),
+    (
+        "unlock_frame_rate",
+        "Lets the game draw up to the frame cap. Games that count frames run faster.",
+    ),
     // Generics / fallbacks
     (
         "option",
@@ -421,7 +481,27 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "system.section_summary",
-        "Game language, region, console name, and aes_keys for .cia",
+        "Game language, region, console name, Play Coins, multiplayer, and aes_keys for .cia",
+    ),
+    (
+        "wireless_peers",
+        "Addresses of players that Wi-Fi broadcasts do not reach. Separate them with commas.",
+    ),
+    (
+        "room_address",
+        "Address of the Azahar room to join.",
+    ),
+    (
+        "room_password",
+        "Password for the Azahar room. Leave it empty for a room with no password.",
+    ),
+    (
+        "wireless_port",
+        "The first port local play listens on. The usual port is 24880.",
+    ),
+    (
+        "play_coins",
+        "Play Coins for every game, 0 to 300. A 3DS that has never walked starts at 42. Some games need a restart.",
     ),
     (
         "app.section_summary",
@@ -732,6 +812,7 @@ const ADVANCED_KEYS: &[&str] = &[
     "new3ds",
     "third_core",
     "second_core",
+    "unlock_frame_rate",
 ];
 
 fn lookup(id: &str) -> Option<&'static str> {
@@ -758,6 +839,8 @@ pub fn for_id(id: &str) -> &'static str {
     let key = match key {
         "touch-controls" => "touch_controls",
         "layout" => "layout.main",
+        "widescreen" | "filter" | "small_corner" | "small_size" | "small_solid"
+        | "fast_forward" => key,
         other => other,
     };
     lookup(key).unwrap_or_else(|| lookup("setting.fallback").unwrap())

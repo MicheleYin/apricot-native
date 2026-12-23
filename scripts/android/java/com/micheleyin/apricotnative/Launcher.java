@@ -99,6 +99,11 @@ public final class Launcher extends Activity {
     private static final int SAVE_IMPORT = 6;
     private static final int PICK_STORAGE_FOLDER = 7;
     private static final int SAVE_REPORT = 9;
+    private static final int IMPORT_MOD = 20;
+    private static final int IMPORT_CHEATS = 21;
+    private static final int IMPORT_TEXTURES = 22;
+    private static final int IMPORT_GPU_DRIVER = 23;
+    private static final int IMPORT_FILTERS = 24;
     private static final String[] DEVICE_SECTIONS = {
         "Library & storage", "Screen & display", "Performance", "Advanced", "Controls",
         "3DS system", "App", "Help", "About"
@@ -908,6 +913,12 @@ public final class Launcher extends Activity {
             } catch (IOException ignored) {
             }
         }
+        File packs = configuredGameRoot();
+        if (packs != null) {
+            File play = new File(packs, "download-play");
+            play.mkdirs();
+            games.add(play);
+        }
         locations.apply();
         Collections.sort(games, (a, b) -> name(a).compareToIgnoreCase(name(b)));
         if (originalsRoot != null && originalsRoot.isDirectory()) {
@@ -1135,6 +1146,7 @@ public final class Launcher extends Activity {
                     + readyTotal + " ready · " + buildNeededTotal + " need a build"
                     + (showBuilding ? " · building" : "");
         }
+        count = count + " · " + PlayCoins.label(currentPlayCoins());
         File root = configuredGameRoot();
         File originals = FolderLocations.originalsRoot(prefs());
         String emptyMessage;
@@ -1194,6 +1206,9 @@ public final class Launcher extends Activity {
             }
         }
         syncScreensOffUi();
+        if (gamesPage != null && gamesPage.getVisibility() == View.VISIBLE && libraryPage != null) {
+            showLibraryChrome();
+        }
         updateLauncherSecondDisplay();
     }
 
@@ -1492,7 +1507,9 @@ public final class Launcher extends Activity {
             if (GamePage.AREA_BUILD.equals(activeGameSettingsArea)
                     || GamePage.AREA_FILES.equals(activeGameSettingsArea)
                     || GamePage.AREA_HELP.equals(activeGameSettingsArea)
-                    || GamePage.AREA_SAVES.equals(activeGameSettingsArea)) {
+                    || GamePage.AREA_SAVES.equals(activeGameSettingsArea)
+                    || GameAreas3ds.contentArea(activeGameSettingsArea)
+                    || GamePage.AREA_MULTIPLAYER.equals(activeGameSettingsArea)) {
                 if (gamePlayFocused) {
                     boolean readyForPlay = LibraryReadiness.ready(folder,
                             codeFor(folder.getName()));
@@ -1673,7 +1690,7 @@ public final class Launcher extends Activity {
             } else if (displayedGames.isEmpty()) {
                 subtitle = "No matches for this search";
             } else {
-                subtitle = "Apricot Native " + version();
+                subtitle = "Apricot Native " + version() + " · " + PlayCoins.label(currentPlayCoins());
             }
             return LauncherSecondDisplay.State.logo(subtitle, true, dimmed);
         }
@@ -1710,6 +1727,7 @@ public final class Launcher extends Activity {
     /** the game's name: its profile's, or the one its banner gives. */
     private String name(File folder) {
         String id = folder.getName();
+        if ("download-play".equals(id)) return "Download Play";
         File profile = new File(new File(new File(getFilesDir(), "titles"), id), "profile.toml");
         try {
             for (String line : new String(readAll(profile), StandardCharsets.UTF_8).split("\n")) {
@@ -2106,6 +2124,10 @@ public final class Launcher extends Activity {
                 BuildTrace.mark(this, "Could not read game area summaries for " + id, error);
             }
         }
+        summaries.put(GamePage.AREA_CONTENT, ContentFiles.modsSummary(folder)
+                + " · " + ContentFiles.cheatsSummary(folder)
+                + " · " + ContentFiles.texturesSummary(folder));
+        summaries.put(GamePage.AREA_MULTIPLAYER, multiplayerSummary());
         gameAreaSummaryCache = Collections.unmodifiableMap(summaries);
         return gameAreaSummaryCache;
     }
@@ -2281,6 +2303,10 @@ public final class Launcher extends Activity {
     private void routeGameArea(File folder, String areaId) {
         if (GamePage.AREA_SAVES.equals(areaId)) {
             showGameSavesPage(folder);
+        } else if (GameAreas3ds.contentArea(areaId)) {
+            showGameContentPage(folder);
+        } else if (GamePage.AREA_MULTIPLAYER.equals(areaId)) {
+            showGameMultiplayerPage(folder);
         } else if (GamePage.AREA_BUILD.equals(areaId)) {
             showGameBuildPage(folder);
         } else if (GamePage.AREA_FILES.equals(areaId)) {
@@ -2404,11 +2430,20 @@ public final class Launcher extends Activity {
                     choiceLabels.add(choiceLabel);
                 }
                 if (choices.isEmpty()) continue;
+                String group = row.optString("group", "").trim();
+                if (!group.isEmpty()) {
+                    List<PageModels.Item> sectionItems = grouped.get(sectionTitle);
+                    String headingId = sectionId + "-" + group.toLowerCase(Locale.ROOT).replace(' ', '-');
+                    if (PageModels.needsGroupHeading(sectionItems, headingId)) {
+                        sectionItems.add(new PageModels.Subsection(
+                                headingId, group, group + ".", group));
+                    }
+                }
                 String help = row.optString("help", "").trim();
                 String description = !help.isEmpty()
                         ? help
                         : ("Default follows the global setting, this game's profile, or built-in defaults."
-                                + (choiceLabels.isEmpty() ? ""
+                                + (choiceLabels.isEmpty() || ResolutionScale.isResolutionId(id) ? ""
                                         : " Choices: " + String.join(" · ", choiceLabels) + "."));
                 grouped.get(sectionTitle).add(new PageModels.Setting(id, label,
                         description, id + " " + label, value, choices, true, followsDefault));
@@ -2836,6 +2871,8 @@ public final class Launcher extends Activity {
         search.setSingleLine(true);
         search.setHint("Search by name or Amiibo ID");
         search.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        PocketUi.halfScreenKeyboard(search);
         page.addView(search, PocketUi.gapTop(this, PocketUi.SPACE_2));
 
         ArrayAdapter<Amiibo3dsDb.Amiibo> adapter =
@@ -3767,9 +3804,38 @@ public final class Launcher extends Activity {
                         PageModels.Setting setting = (PageModels.Setting) item;
                         selected = selectedGameSettingChoice(
                                 values, setting.value, setting.followsDefault);
+                        current = setting.value;
+                        follows = setting.followsDefault;
                         break;
                     }
                 }
+            }
+            if (ResolutionScale.isResolutionId(id)) {
+                final String sliderValue = current;
+                final boolean sliderFollows = follows;
+                gameSettingsChoiceDialog = ResolutionSlider.show(this, label, sliderValue,
+                        sliderFollows, true, value -> {
+                            if (titleIsRunning(folder)) {
+                                Popups.warning(this, "Close this game before changing its settings",
+                                        "close-game-settings");
+                                return;
+                            }
+                            if (!GameSettingsBridge.set(folder.getAbsolutePath(),
+                                    getFilesDir().getAbsolutePath(), id, value)) {
+                                Popups.warning(this, "Could not save this game's setting",
+                                        "save-game-setting");
+                                return;
+                            }
+                            gameSettingsFocusId = id;
+                            refreshGameSettingsRowsInPlace(folder);
+                            updateLauncherSecondDisplay();
+                        });
+                gameSettingsChoiceDialog.setOnKeyListener((dialog, keyCode, event) ->
+                        handleSettingsControllerKey(gameSettingsChoiceDialog, keyCode, event));
+                gameSettingsChoiceDialog.setOnDismissListener(dialog -> {
+                    if (gameSettingsChoiceDialog == dialog) gameSettingsChoiceDialog = null;
+                });
+                return;
             }
             gameSettingsChoiceDialog = PocketUi.dialog(this)
                     .setTitle(label)
@@ -3932,7 +3998,9 @@ public final class Launcher extends Activity {
             JSONObject row = rows.getJSONObject(i);
             String id = row.getString("id");
             boolean categorySetting = GamePage.AREA_GRAPHICS.equals(areaId)
-                    ? ("layout".equals(id) || "frame_cap".equals(id))
+                    ? (("Picture".equals(row.optString("section", ""))
+                            || "Speed".equals(row.optString("section", "")))
+                            && !id.startsWith("global:"))
                     : GamePage.AREA_PROFILE_OPTIONS.equals(areaId)
                             ? ("language".equals(id) || "region".equals(id)
                                     || id.startsWith("option:"))
@@ -4667,12 +4735,619 @@ public final class Launcher extends Activity {
         }
         page.addView(folderCard, PocketUi.gapTop(this, PocketUi.SECTION_GAP));
 
+        boolean states = "true".equals(serializedSetting("save_states", "false"));
+        page.addView(PocketUi.section(this, "Save states"), PocketUi.gapTop(this, PocketUi.SECTION_GAP));
+        page.addView(PocketUi.small(this,
+                "Experimental. A state loads only for the same game and this app version. Extra cores, wireless play, or a keyboard block it. Loading does not roll back the in-game save."));
+        LinearLayout stateCard = PocketUi.listCard(this);
+        stateCard.addView(PocketUi.setting(this, "saves", "Save states", v ->
+                choosePageSetting("Save states", new String[] {"Off", "On"},
+                        new String[] {"false", "true"}, states ? "true" : "false", value -> {
+                            applyDeviceSetting("save_states", value);
+                            showGameSavesPage(folder);
+                        })).chevron(this).value(states ? "On" : "Off").view);
+        for (int slot = 1; slot <= 3; slot++) {
+            final int chosen = slot;
+            File state = new File(save, "state-" + slot + ".bin");
+            stateCard.addView(PocketUi.setting(this, "delete", "Slot " + slot, v -> {
+                if (!state.isFile()) return;
+                if (state.delete()) showGameSavesPage(folder);
+                else Popups.warning(this, "Could not delete slot " + chosen, null);
+            }).value(state.isFile() ? "Saved · tap to delete" : "Empty").view,
+                    PocketUi.gapTop(this, PocketUi.SPACE_1));
+        }
+        page.addView(stateCard, PocketUi.gapTop(this, PocketUi.SPACE_2));
+
         showGameAreaPage(folder, GamePage.AREA_SAVES, page);
     }
 
     /** Legacy dialog entry; prefer {@link #showGameSavesPage}. */
     private void manageSave(File folder) {
         showGameSavesPage(folder);
+    }
+
+    private File contentPack;
+    private int contentImport;
+
+    private boolean contentAllowed(File folder) {
+        if (folder == null) return false;
+        if (titleIsRunning(folder)) {
+            Popups.warning(this, "Close this game before changing its mods, cheats, or textures", null);
+            return false;
+        }
+        if (isLibraryGameBuilding(folder.getName())) {
+            Popups.warning(this, "Wait for this game's build to finish", null);
+            return false;
+        }
+        return true;
+    }
+
+    private void showGameContentPage(File folder) {
+        if (!contentAllowed(folder)) return;
+        gameAreaSummaryId = "";
+        LinearLayout page = PocketUi.page(this);
+        page.addView(PocketUi.section(this, "Mods"));
+        page.addView(PocketUi.small(this,
+                "Mods stay in this game's pack. A folder with no title ID is matched by name. Code mods need a rebuild."),
+                PocketUi.gapTop(this, PocketUi.SPACE_1));
+        LinearLayout modsList = PocketUi.listCard(this);
+        List<ContentFiles.Mod> mods = ContentFiles.mods(folder);
+        if (mods.isEmpty()) {
+            page.addView(PocketUi.small(this, "No mods yet."), PocketUi.gapTop(this, PocketUi.SPACE_2));
+        }
+        for (ContentFiles.Mod mod : mods) {
+            String value = (mod.on ? "On" : "Off") + (mod.code ? " · code mod, rebuild to apply" : "");
+            if (ContentFiles.matchedByName(mod.folder, folder.getName())) {
+                value += " · matched by name";
+            }
+            PocketUi.Setting row = PocketUi.setting(this, "build", mod.name, v ->
+                    choosePageSetting(mod.name, new String[] {"Off", "On"},
+                            new String[] {"false", "true"}, mod.on ? "true" : "false", chosen -> {
+                                boolean on = "true".equals(chosen);
+                                if (on == mod.on) return;
+                                toggleMod(folder, mod);
+                            })).chevron(this).value(value);
+            modsList.addView(row.view);
+            PocketUi.Setting remove = PocketUi.setting(this, "delete", "Remove " + mod.name, v -> {
+                Launcher.deleteAll(mod.folder);
+                showGameContentPage(folder);
+            });
+            modsList.addView(remove.view, PocketUi.gapTop(this, PocketUi.SPACE_1));
+        }
+        if (!mods.isEmpty()) page.addView(modsList, PocketUi.gapTop(this, PocketUi.SPACE_2));
+        page.addView(PocketUi.button(this, "Import mod", PocketUi.Kind.PRIMARY, v -> startContentImport(folder, IMPORT_MOD)),
+                PocketUi.gapTop(this, PocketUi.SPACE_2));
+
+        page.addView(PocketUi.section(this, "Cheats"), PocketUi.gapTop(this, PocketUi.SECTION_GAP));
+        page.addView(PocketUi.small(this,
+                "Citra or Azahar cheat file. Code cheats need a rebuild after you turn them on."),
+                PocketUi.gapTop(this, PocketUi.SPACE_1));
+        try {
+            List<ContentFiles.Cheat> cheats = ContentFiles.cheats(folder);
+            if (cheats.isEmpty()) {
+                page.addView(PocketUi.small(this, "No cheats yet."), PocketUi.gapTop(this, PocketUi.SPACE_2));
+            } else {
+                LinearLayout list = PocketUi.listCard(this);
+                for (int i = 0; i < cheats.size(); i++) {
+                    final int index = i;
+                    ContentFiles.Cheat cheat = cheats.get(i);
+                    list.addView(PocketUi.setting(this, "game", cheat.name, v ->
+                            choosePageSetting(cheat.name, new String[] {"Off", "On"},
+                                    new String[] {"false", "true"}, cheat.on ? "true" : "false",
+                                    chosen -> {
+                                        boolean on = "true".equals(chosen);
+                                        if (on == cheat.on) return;
+                                        try {
+                                            ContentFiles.setCheatOn(folder, index, on);
+                                            showGameContentPage(folder);
+                                        } catch (IOException error) {
+                                            Popups.warning(this, "Could not switch " + cheat.name, null);
+                                        }
+                                    })).chevron(this).value(cheat.on ? "On" : "Off").view);
+                }
+                page.addView(list, PocketUi.gapTop(this, PocketUi.SPACE_2));
+            }
+        } catch (IOException error) {
+            Popups.warning(this, "Could not read cheats: " + error.getMessage(), null);
+        }
+        page.addView(PocketUi.button(this, "Import cheats", PocketUi.Kind.PRIMARY, v -> startContentImport(folder, IMPORT_CHEATS)),
+                PocketUi.gapTop(this, PocketUi.SPACE_2));
+        page.addView(PocketUi.button(this, "Add cheats", PocketUi.Kind.TONAL, v -> addCheats(folder)),
+                PocketUi.gapTop(this, PocketUi.SPACE_1));
+
+        page.addView(PocketUi.section(this, "Textures"), PocketUi.gapTop(this, PocketUi.SECTION_GAP));
+        boolean present = ContentFiles.texturePackPresent(folder);
+        page.addView(PocketUi.small(this, present
+                ? "A new pack replaces the one this game has. Only PNG pictures load."
+                : "A Citra or Azahar texture pack folder. Only PNG pictures load, not DDS or KTX."),
+                PocketUi.gapTop(this, PocketUi.SPACE_1));
+        if (present && ContentFiles.hasUnreadTextures(ContentFiles.texturesDir(folder))) {
+            page.addView(PocketUi.small(this, "This pack has DDS or KTX pictures. Only PNG loads."),
+                    PocketUi.gapTop(this, PocketUi.SPACE_1));
+        }
+        page.addView(PocketUi.button(this, present ? "Replace texture pack" : "Import texture pack",
+                PocketUi.Kind.PRIMARY, v -> startContentImport(folder, IMPORT_TEXTURES)),
+                PocketUi.gapTop(this, PocketUi.SPACE_2));
+        if (present) {
+            page.addView(PocketUi.button(this, "Remove texture pack", PocketUi.Kind.DANGER, v -> {
+                Launcher.deleteAll(ContentFiles.texturesDir(folder));
+                showGameContentPage(folder);
+            }), PocketUi.gapTop(this, PocketUi.SPACE_1));
+        }
+        showGameAreaPage(folder, GamePage.AREA_CONTENT, page);
+    }
+
+    private void toggleMod(File folder, ContentFiles.Mod mod) {
+        try {
+            ContentFiles.setModOn(mod, !mod.on);
+            showGameContentPage(folder);
+        } catch (IOException error) {
+            Popups.warning(this, "Could not switch " + mod.name + ": " + error.getMessage(), null);
+        }
+    }
+
+    private void addCheats(File folder) {
+        EditText codes = new EditText(this);
+        codes.setHint("Cheat name, then Gateway codes");
+        codes.setMinLines(4);
+        codes.setGravity(Gravity.TOP | Gravity.START);
+        PocketUi.halfScreenKeyboard(codes);
+        PocketUi.dialog(this).setTitle("Add cheats")
+                .setView(paddedDialogField(codes))
+                .setPositiveButton("Add", (dialog, which) -> {
+                    try {
+                        List<ContentFiles.Cheat> typed = ContentFiles.parse(codes.getText().toString());
+                        if (typed.isEmpty()) {
+                            String[] lines = codes.getText().toString().split("\n");
+                            List<String> only = new ArrayList<>();
+                            for (String line : lines) {
+                                String[] words = line.trim().split("\\s+");
+                                if (words.length == 2 && words[0].length() == 8 && words[1].length() == 8) {
+                                    only.add(words[0].toUpperCase(java.util.Locale.ROOT) + " "
+                                            + words[1].toUpperCase(java.util.Locale.ROOT));
+                                }
+                            }
+                            if (only.isEmpty()) {
+                                Popups.warning(this, "No Gateway codes in that text", null);
+                                return;
+                            }
+                            typed.add(new ContentFiles.Cheat("Cheat " + (ContentFiles.cheats(folder).size() + 1),
+                                    false, new ArrayList<>(), only));
+                        }
+                        List<ContentFiles.Cheat> have = ContentFiles.cheats(folder);
+                        int added = ContentFiles.merge(have, typed);
+                        ContentFiles.save(folder, have);
+                        Popups.success(this, added == 0 ? "Those cheats are already here" : added + " added", null);
+                        showGameContentPage(folder);
+                    } catch (IOException error) {
+                        Popups.warning(this, "Could not add cheats: " + error.getMessage(), null);
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private String multiplayerSummary() {
+        return "true".equals(serializedSetting("local_wireless", "false"))
+                ? "Local wireless on" : "Local wireless off";
+    }
+
+    private void showGameMultiplayerPage(File folder) {
+        if (folder == null) return;
+        if (titleIsRunning(folder)) {
+            Popups.warning(this, "Close this game before changing multiplayer", null);
+            return;
+        }
+        JSONObject play = playSettings();
+        LinearLayout page = PocketUi.page(this);
+        page.addView(PocketUi.small(this,
+                "Local wireless starts off. Nearby play works with Apricot Native and Pocket Native 0.7.1 on the same processor. Azahar rooms are experimental. A save state will not load during wireless play."));
+        LinearLayout list = PocketUi.listCard(this);
+        boolean wireless = play.optBoolean("local_wireless", false)
+                || "true".equals(play.optString("local_wireless"));
+        list.addView(PocketUi.setting(this, "game", "Local wireless", v ->
+                choosePageSetting("Local wireless", new String[] {"Off", "On"},
+                        new String[] {"false", "true"}, wireless ? "true" : "false", value -> {
+                            applyDeviceSetting("local_wireless", value);
+                            showGameMultiplayerPage(folder);
+                        })).chevron(this).value(wireless ? "On" : "Off").view);
+        list.addView(PocketUi.setting(this, "settings", "Console name", v -> editPlayText(
+                folder, "Console name", play.optString("name", "Player"), "name")).chevron(this)
+                .value(play.optString("name", "Player")).view, PocketUi.gapTop(this, PocketUi.SPACE_1));
+        list.addView(PocketUi.setting(this, "settings", "Addresses broadcasts miss", v -> editPlayText(
+                folder, "Addresses", play.optString("wireless_peers", ""), "wireless_peers")).chevron(this)
+                .value(play.optString("wireless_peers", "").isEmpty() ? "None" : play.optString("wireless_peers")).view,
+                PocketUi.gapTop(this, PocketUi.SPACE_1));
+        String room = play.optString("room", "off");
+        list.addView(PocketUi.setting(this, "game", "Azahar room", v ->
+                choosePageSetting("Azahar room", new String[] {"Off", "Join", "Host"},
+                        new String[] {"off", "join", "host"}, room, value -> {
+                            applyDeviceSetting("room", value);
+                            showGameMultiplayerPage(folder);
+                        })).chevron(this)
+                .value("host".equals(room) ? "Host" : "join".equals(room) ? "Join" : "Off").view,
+                PocketUi.gapTop(this, PocketUi.SPACE_1));
+        list.addView(PocketUi.setting(this, "settings", "Room address", v -> editPlayText(
+                folder, "Room address", play.optString("room_address", ""), "room_address")).chevron(this)
+                .value(play.optString("room_address", "").isEmpty() ? "None" : play.optString("room_address")).view,
+                PocketUi.gapTop(this, PocketUi.SPACE_1));
+        list.addView(PocketUi.setting(this, "settings", "Room password", v -> editPlayText(
+                folder, "Room password", "", "room_password")).chevron(this)
+                .value(play.optBoolean("room_password") ? "Set" : "None").view,
+                PocketUi.gapTop(this, PocketUi.SPACE_1));
+        page.addView(list, PocketUi.gapTop(this, PocketUi.SPACE_2));
+        addPlayerList(page, folder, "Favorites", play.optJSONArray("favorites"), false);
+        addPlayerList(page, folder, "Blocked", play.optJSONArray("blocked"), true);
+        showGameAreaPage(folder, GamePage.AREA_MULTIPLAYER, page);
+    }
+
+    private JSONObject playSettings() {
+        try {
+            Builder.ensureNative();
+            String encoded = GameSettingsBridge.globalSettingsSnapshot(getFilesDir().getAbsolutePath());
+            if (encoded != null && !encoded.isEmpty()) return new JSONObject(encoded);
+        } catch (LinkageError | RuntimeException | org.json.JSONException ignored) {
+        }
+        return new JSONObject();
+    }
+
+    private void editPlayText(File folder, String title, String current, String id) {
+        EditText field = new EditText(this);
+        field.setSingleLine(!"wireless_peers".equals(id));
+        if ("wireless_peers".equals(id)) {
+            field.setMinLines(3);
+            field.setGravity(Gravity.TOP | Gravity.START);
+        }
+        PocketUi.halfScreenKeyboard(field);
+        field.setText(current);
+        field.setSelection(field.length());
+        PocketUi.dialog(this).setTitle(title).setView(paddedDialogField(field))
+                .setPositiveButton("Save", (dialog, which) -> {
+                    applyDeviceSetting(id, field.getText().toString());
+                    showGameMultiplayerPage(folder);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    /** Same inset field box as the console-name dialog. */
+    private LinearLayout paddedDialogField(EditText field) {
+        field.setTextColor(PocketUi.textColor(this));
+        field.setHintTextColor(PocketUi.mutedColor(this));
+        PocketUi.padField(field);
+        field.setMinHeight(dp(PocketUi.CONTROL_MIN));
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(PocketUi.SPACE_6), dp(PocketUi.SPACE_2), dp(PocketUi.SPACE_6),
+                dp(PocketUi.SPACE_2));
+        box.addView(field, PocketUi.fill());
+        return box;
+    }
+
+    /** Choice dialog used by game-page settings, matching device and per-game settings. */
+    private void choosePageSetting(String title, String[] labels, String[] values, String current,
+            Consumer<String> pick) {
+        int selected = indexOf(values, current);
+        PocketUi.dialog(this)
+                .setTitle(title)
+                .setSingleChoiceItems(labels, selected, (dialog, which) -> {
+                    if (which >= 0 && which < values.length && pick != null) {
+                        pick.accept(values[which]);
+                    }
+                    dialog.dismiss();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void addPlayerList(LinearLayout page, File folder, String title, JSONArray players, boolean blocked) {
+        page.addView(PocketUi.section(this, title), PocketUi.gapTop(this, PocketUi.SECTION_GAP));
+        if (players == null || players.length() == 0) {
+            page.addView(PocketUi.small(this, blocked ? "No blocked players." : "No favorites yet."));
+            return;
+        }
+        LinearLayout list = PocketUi.listCard(this);
+        for (int i = 0; i < players.length(); i++) {
+            JSONObject player = players.optJSONObject(i);
+            if (player == null) continue;
+            String id = player.optString("id");
+            String name = player.optString("name", id);
+            list.addView(PocketUi.setting(this, "close", name, v -> {
+                applyDeviceSetting("player_forget", id + "\t" + name + "\t");
+                showGameMultiplayerPage(folder);
+            }).value("Remove").view);
+        }
+        page.addView(list, PocketUi.gapTop(this, PocketUi.SPACE_2));
+    }
+
+    private File gpuDriversDir() {
+        return new File(getFilesDir(), "drivers");
+    }
+
+    private boolean builtInTurnip() {
+        if (new File(gpuDriversDir(), GpuDrivers.BUILT_IN + "/meta.json").isFile()) return true;
+        try {
+            getAssets().open("drivers/turnip/meta.json").close();
+            return true;
+        } catch (IOException ignored) {
+            return false;
+        }
+    }
+
+    private String gpuDriverChoices() {
+        StringBuilder packed = new StringBuilder();
+        for (String name : GpuDrivers.list(gpuDriversDir(), builtInTurnip())) {
+            if (packed.length() > 0) packed.append('\n');
+            packed.append(name).append('\t').append(GpuDrivers.label(gpuDriversDir(), name));
+        }
+        return packed.toString();
+    }
+
+    private boolean adrenoVulkanDefault() {
+        if (!builtInTurnip()) return false;
+        File note = new File(new File(getFilesDir(), "config"), "vulkan.crashed");
+        if (note.isFile() || new File(new File(getFilesDir(), "config"), "vulkan.starting").isFile()) return false;
+        try {
+            String gpu = new String(readAll(new File(new File(getFilesDir(), "config"), "gpu.txt")), StandardCharsets.UTF_8).trim();
+            if (gpu.isEmpty()) return true;
+            int at = gpu.indexOf("Adreno");
+            if (at < 0) return false;
+            String rest = gpu.substring(at + "Adreno".length()).trim();
+            if (rest.startsWith("(TM)")) rest = rest.substring(4).trim();
+            int digits = 0;
+            while (digits < rest.length() && Character.isDigit(rest.charAt(digits))) digits++;
+            return digits == 3 && rest.charAt(0) >= '6' && rest.charAt(0) <= '8';
+        } catch (IOException ignored) {
+            return true;
+        }
+    }
+
+    private String filterChoices() {
+        StringBuilder packed = new StringBuilder("Off\toff\nLCD grid\tLCD grid\nScanlines\tScanlines");
+        File root = new File(new File(getFilesDir(), "config"), "filters");
+        collectFilters(root, "", packed);
+        return packed.toString();
+    }
+
+    private void collectFilters(File dir, String prefix, StringBuilder packed) {
+        File[] files = dir.listFiles();
+        if (files == null) return;
+        java.util.Arrays.sort(files, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
+        for (File file : files) {
+            if (file.getName().startsWith(".")) continue;
+            String path = prefix.isEmpty() ? file.getName() : prefix + "/" + file.getName();
+            if (file.isDirectory()) {
+                collectFilters(file, path, packed);
+                continue;
+            }
+            String lower = file.getName().toLowerCase(java.util.Locale.ROOT);
+            if (!(lower.endsWith(".glsl") || lower.endsWith(".slang") || lower.endsWith(".glslp") || lower.endsWith(".slangp"))) continue;
+            String label = file.getName();
+            int dot = label.lastIndexOf('.');
+            if (dot > 0) label = label.substring(0, dot);
+            packed.append('\n').append(label).append('\t').append(path);
+        }
+    }
+
+    private void startFilterImport() {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivityForResult(pick, IMPORT_FILTERS);
+        } catch (ActivityNotFoundException error) {
+            Popups.warning(this, "Could not open the picker: " + error.getMessage(), null);
+        }
+    }
+
+    private void finishFilterImport(Intent data) {
+        File root = new File(new File(getFilesDir(), "config"), "filters");
+        if (!root.isDirectory() && !root.mkdirs()) {
+            Popups.warning(this, "Could not keep the filters", "filters");
+            return;
+        }
+        java.util.ArrayList<Uri> picked = new java.util.ArrayList<>();
+        if (data.getClipData() != null) {
+            for (int i = 0; i < data.getClipData().getItemCount(); i++) {
+                picked.add(data.getClipData().getItemAt(i).getUri());
+            }
+        } else if (data.getData() != null) {
+            picked.add(data.getData());
+        }
+        int kept = 0;
+        for (Uri uri : picked) {
+            String name = displayName(uri);
+            if (name == null) continue;
+            String lower = name.toLowerCase(java.util.Locale.ROOT);
+            if (!(lower.endsWith(".glsl") || lower.endsWith(".slang") || lower.endsWith(".glslp") || lower.endsWith(".slangp"))) continue;
+            try (java.io.InputStream in = getContentResolver().openInputStream(uri);
+                    FileOutputStream out = new FileOutputStream(new File(root, new File(name).getName()))) {
+                if (in == null) continue;
+                byte[] buffer = new byte[8192];
+                int read;
+                while ((read = in.read(buffer)) >= 0) out.write(buffer, 0, read);
+                kept++;
+            } catch (IOException ignored) {
+            }
+        }
+        if (kept == 0) Popups.warning(this, "No filter files were imported", "filters");
+        else showDevice(true);
+    }
+
+    private void startGpuDriverImport() {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivityForResult(pick, IMPORT_GPU_DRIVER);
+        } catch (ActivityNotFoundException error) {
+            Popups.warning(this, "Could not open the picker: " + error.getMessage(), null);
+        }
+    }
+
+    private void finishGpuDriverImport(Uri uri) {
+        try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+            if (in == null) throw new IOException("could not open it");
+            String name = GpuDrivers.install(gpuDriversDir(), in, displayName(uri));
+            applyDeviceSetting("gpu_driver", name);
+            showDevice(true);
+        } catch (IOException | RuntimeException error) {
+            Popups.warning(this, "Could not add that driver: " + error.getMessage(), "gpu-driver");
+        }
+    }
+
+    private String displayName(Uri uri) {
+        try (android.database.Cursor cursor = getContentResolver().query(uri,
+                new String[] {android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                return new File(cursor.getString(0)).getName();
+            }
+        } catch (RuntimeException ignored) {
+        }
+        return null;
+    }
+
+    private void removeGpuDriver() {
+        List<String> added = new ArrayList<>();
+        for (String name : GpuDrivers.list(gpuDriversDir(), builtInTurnip())) {
+            if (!"system".equals(name) && !GpuDrivers.BUILT_IN.equals(name)) added.add(name);
+        }
+        if (added.isEmpty()) {
+            Popups.info(this, "No added GPU driver to remove", null);
+            return;
+        }
+        String[] labels = new String[added.size()];
+        for (int i = 0; i < added.size(); i++) labels[i] = GpuDrivers.label(gpuDriversDir(), added.get(i));
+        PocketUi.dialog(this).setTitle("Remove added GPU driver")
+                .setItems(labels, (dialog, which) -> {
+                    if (which < 0 || which >= added.size()) return;
+                    String name = added.get(which);
+                    try {
+                        GpuDrivers.delete(gpuDriversDir(), name, settingsFile());
+                        if (name.equals(serializedSetting("gpu_driver", "system"))) {
+                            applyDeviceSetting("gpu_driver", "system");
+                        }
+                        showDevice(true);
+                    } catch (IOException error) {
+                        Popups.warning(this, "Could not remove that driver", "gpu-driver");
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void startContentImport(File folder, int request) {
+        if (!contentAllowed(folder)) return;
+        contentPack = folder;
+        contentImport = request;
+        Intent pick = request == IMPORT_CHEATS
+                ? new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                : new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivityForResult(pick, request);
+        } catch (android.content.ActivityNotFoundException error) {
+            contentPack = null;
+            Popups.warning(this, "Could not open the picker: " + error.getMessage(), null);
+        }
+    }
+
+    private void finishContentImport(int request, Uri uri) {
+        File folder = contentPack;
+        contentPack = null;
+        if (folder == null || uri == null || !contentAllowed(folder)) return;
+        try {
+            if (request == IMPORT_CHEATS) {
+                byte[] bytes;
+                try (InputStream input = getContentResolver().openInputStream(uri)) {
+                    if (input == null) throw new IOException("could not open the cheat file");
+                    ByteArrayOutputStream output = new ByteArrayOutputStream();
+                    byte[] chunk = new byte[8192];
+                    for (int count; (count = input.read(chunk)) != -1; ) {
+                        if (output.size() + count > 8 * 1024 * 1024) {
+                            throw new IOException("cheat file is too large");
+                        }
+                        output.write(chunk, 0, count);
+                    }
+                    bytes = output.toByteArray();
+                }
+                List<ContentFiles.Cheat> have = ContentFiles.cheats(folder);
+                int added = ContentFiles.merge(have, ContentFiles.parse(new String(bytes, StandardCharsets.UTF_8)));
+                ContentFiles.save(folder, have);
+                Popups.success(this, added == 0 ? "No new cheats" : added + " cheats added", null);
+                showGameContentPage(folder);
+            } else {
+                File source = FolderSelection.fromTree(this, uri);
+                if (request == IMPORT_MOD) {
+                    importMods(folder, source);
+                    showGameContentPage(folder);
+                } else {
+                    File target = ContentFiles.texturesDir(folder);
+                    Launcher.deleteAll(target);
+                    copyTree(source, target);
+                    if (ContentFiles.hasUnreadTextures(target)) {
+                        Popups.warning(this, "Texture pack imported. Only PNG loads, not DDS or KTX", null);
+                    } else {
+                        Popups.success(this, "Texture pack imported", null);
+                    }
+                    showGameContentPage(folder);
+                }
+            }
+        } catch (IOException error) {
+            Popups.warning(this, "Could not import: " + error.getMessage(), null);
+        }
+    }
+
+    private void importMods(File pack, File source) throws IOException {
+        File mods = ContentFiles.modsDir(pack);
+        if (!mods.isDirectory() && !mods.mkdirs()) throw new IOException("could not create the mods folder");
+        if (ContentFiles.looksLikeMod(source)) {
+            copyTree(source, new File(mods, source.getName()));
+            if (ContentFiles.matchedByName(source, pack.getName())) {
+                Popups.warning(this, "Imported " + source.getName()
+                        + ". It has no title ID for this game, so it is matched by folder name", null);
+            } else {
+                Popups.success(this, "Imported " + source.getName(), null);
+            }
+            return;
+        }
+        File[] children = source.listFiles();
+        int added = 0;
+        if (children != null) {
+            for (File child : children) {
+                if (child.isDirectory() && ContentFiles.looksLikeMod(child)) {
+                    copyTree(child, new File(mods, child.getName()));
+                    added++;
+                }
+            }
+        }
+        if (added == 0) throw new IOException("that folder has no romfs folder, code.ips, or code.bps");
+        int unnamed = 0;
+        for (ContentFiles.Mod mod : ContentFiles.mods(pack)) {
+            if (ContentFiles.matchedByName(mod.folder, pack.getName())) unnamed++;
+        }
+        if (unnamed > 0) {
+            Popups.warning(this, added + " mods imported. " + unnamed
+                    + " have no title ID for this game and are matched by folder name", null);
+        } else {
+            Popups.success(this, added + " mods imported", null);
+        }
+    }
+
+    private static void copyTree(File from, File to) throws IOException {
+        if (from.isDirectory()) {
+            if (!to.isDirectory() && !to.mkdirs()) throw new IOException("could not create " + to.getName());
+            File[] children = from.listFiles();
+            if (children == null) return;
+            for (File child : children) copyTree(child, new File(to, child.getName()));
+        } else {
+            File parent = to.getParentFile();
+            if (parent != null) parent.mkdirs();
+            try (InputStream input = new FileInputStream(from)) {
+                copyFile(input, to);
+            }
+        }
     }
 
     private boolean saveAllowed() {
@@ -4957,11 +5632,11 @@ public final class Launcher extends Activity {
             Popups.warning(this, "Wait for the game storage copy to finish", "wait-storage-copy");
             return;
         }
-        if (!isCanonicalLocation(folder)) {
+        if (!"download-play".equals(folder.getName()) && !isCanonicalLocation(folder)) {
             Popups.warning(this, "This is an older copy. Make the game's remembered folder available before playing it.", null);
             return;
         }
-        if (!new File(folder, "game.3ds").isFile()) {
+        if (!"download-play".equals(folder.getName()) && !new File(folder, "game.3ds").isFile()) {
             Popups.warning(this, "Game files are unavailable. Check All files access and mount the selected storage.", null);
             return;
         }
@@ -6314,6 +6989,24 @@ public final class Launcher extends Activity {
             }
             return;
         }
+        if (request == IMPORT_GPU_DRIVER) {
+            if (result != RESULT_OK || data == null || data.getData() == null) return;
+            finishGpuDriverImport(data.getData());
+            return;
+        }
+        if (request == IMPORT_FILTERS) {
+            if (result != RESULT_OK || data == null) return;
+            finishFilterImport(data);
+            return;
+        }
+        if (request == IMPORT_MOD || request == IMPORT_CHEATS || request == IMPORT_TEXTURES) {
+            if (result != RESULT_OK || data == null || data.getData() == null) {
+                contentPack = null;
+                return;
+            }
+            finishContentImport(request, data.getData());
+            return;
+        }
         if (request == SAVE_EXPORT || request == SAVE_IMPORT) {
             if (result != RESULT_OK || data == null || data.getData() == null) {
                 cancelSaveFlow();
@@ -6720,7 +7413,8 @@ public final class Launcher extends Activity {
         brand.setScaleType(ImageView.ScaleType.FIT_CENTER);
         brand.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         brand.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(44)));
-        setToolbarChrome(brand, "Apricot Native", version(), true,
+        setToolbarChrome(brand, "Apricot Native",
+                version() + " · " + PlayCoins.label(currentPlayCoins()), true,
                 libraryPage == null ? null : libraryPage.headerTools());
         if (libraryPage != null) libraryPage.setScrollingHeader(toolbarHost);
     }
@@ -6878,8 +7572,31 @@ public final class Launcher extends Activity {
                     shareReport(null);
                 } else if ("edit-console-name".equals(actionId)) {
                     editConsoleName();
+                } else if ("edit-wireless-peers".equals(actionId)) {
+                    editSystemText("Addresses broadcasts miss", "wireless_peers",
+                            multiplayerSetting("wireless_peers", ""), false);
+                } else if ("edit-wireless-port".equals(actionId)) {
+                    editSystemText("Local play port", "wireless_port",
+                            multiplayerSetting("wireless_port", "24880"), true);
+                } else if ("edit-room-address".equals(actionId)) {
+                    editSystemText("Room address", "room_address",
+                            multiplayerSetting("room_address", ""), true);
+                } else if ("edit-room-password".equals(actionId)) {
+                    editSystemText("Room password", "room_password", "", true);
+                } else if ("manage-favorite-players".equals(actionId)) {
+                    showSystemPlayers(false);
+                } else if ("manage-blocked-players".equals(actionId)) {
+                    showSystemPlayers(true);
+                } else if ("edit-play-coins".equals(actionId)) {
+                    editPlayCoins();
                 } else if ("add-console-keys".equals(actionId)) {
                     startActivityForResult(openable(), PICK_KEYS);
+                } else if ("import-gpu-driver".equals(actionId)) {
+                    startGpuDriverImport();
+                } else if ("import-filters".equals(actionId)) {
+                    startFilterImport();
+                } else if ("remove-gpu-driver".equals(actionId)) {
+                    removeGpuDriver();
                 } else if ("check-app-update".equals(actionId)) {
                     update();
                 } else if ("about-github".equals(actionId)) {
@@ -7044,6 +7761,27 @@ public final class Launcher extends Activity {
             if (choice.value.equals(live.value)) selected = i;
         }
         final PageModels.Setting chosen = live;
+        if (ResolutionScale.isResolutionId(chosen.id)) {
+            deviceSettingChoiceDialog = ResolutionSlider.show(this, chosen.title, chosen.value,
+                    false, false, value -> {
+                        deviceSection = deviceSectionIndex(sectionId);
+                        deviceNavFocused = false;
+                        deviceFocusSectionId = sectionId;
+                        deviceFocusItemId = chosen.id;
+                        deviceSettingFocusLabel = chosen.title;
+                        applyDeviceSetting(chosen.id, value);
+                        if (deviceSettingsPage != null) {
+                            deviceSettingsPage.applySettingValue(sectionId, chosen.id, value, false);
+                        }
+                        updateLauncherSecondDisplay();
+                    });
+            deviceSettingChoiceDialog.setOnKeyListener((dialog, keyCode, event) ->
+                    handleSettingsControllerKey(deviceSettingChoiceDialog, keyCode, event));
+            deviceSettingChoiceDialog.setOnDismissListener(dialog -> {
+                if (deviceSettingChoiceDialog == dialog) deviceSettingChoiceDialog = null;
+            });
+            return;
+        }
         deviceSettingChoiceDialog = PocketUi.dialog(this)
                 .setTitle(chosen.title)
                 .setSingleChoiceItems(labels, selected, (dialog, which) -> {
@@ -7158,7 +7896,24 @@ public final class Launcher extends Activity {
         Map<String, String> values = new LinkedHashMap<>();
         boolean strong = strongSettingsDefaults();
         values.put("resolution", serializedSetting("resolution", strong ? "2.0" : "1.0"));
+        values.put("layout", serializedSetting("layout", "\"BigTop\""));
+        values.put("swapped", serializedSetting("swapped", "false"));
+        values.put("widescreen", serializedSetting("widescreen", "\"Auto\""));
+        values.put("filter", serializedSetting("filter", "\"\""));
+        values.put("small_corner", serializedSetting("small_corner", "\"BottomRight\""));
+        values.put("small_size", serializedSetting("small_size", "35"));
+        values.put("small_solid", serializedSetting("small_solid", "75"));
         values.put("frame_cap", serializedSetting("frame_cap", strong ? "60" : "30"));
+        values.put("fast_forward", serializedSetting("fast_forward", "2"));
+        values.put("save_states", serializedSetting("save_states", "false"));
+        values.put("fast_forward_shortcut", serializedSetting("fast_forward_shortcut", "off"));
+        values.put("shortcut_menu", serializedSetting("shortcut_menu", "L3+R2"));
+        values.put("shortcut_quit", serializedSetting("shortcut_quit", "FN+Start"));
+        values.put("shortcut_swap", serializedSetting("shortcut_swap", "FN+L1"));
+        values.put("shortcut_one_screen", serializedSetting("shortcut_one_screen", "FN+R1"));
+        values.put("shortcut_dpad", serializedSetting("shortcut_dpad", "FN+Select"));
+        values.put("shortcut_right_stick", serializedSetting("shortcut_right_stick", "R3"));
+        values.put("local_wireless", serializedSetting("local_wireless", "false"));
         values.put("power", serializedSetting("power", "\"Performance\""));
         values.put("interpolate_to", serializedSetting("interpolate_to", "0"));
         values.put("show_fps", serializedSetting("show_fps", "false"));
@@ -7181,6 +7936,7 @@ public final class Launcher extends Activity {
         values.put("gyro_sensitivity", serializedSetting("gyro_sensitivity", "100"));
         values.put("language", serializedSetting("language", "\"default\""));
         values.put("region", serializedSetting("region", "\"default\""));
+        values.put("play_coins", Integer.toString(currentPlayCoins()));
         values.put("name", serializedSetting("name", "\"\""));
         values.put("haptics", Haptics.hapticsOff(this) ? "false" : "true");
         values.put("motion", Motion.motionReduced(this) ? "false" : "true");
@@ -7189,6 +7945,15 @@ public final class Launcher extends Activity {
         values.put("smooth_start_log", serializedSetting("smooth_start_log", "true"));
         values.put("smooth_warm", serializedSetting("smooth_warm", "true"));
         values.put("smooth_skip", serializedSetting("smooth_skip", "true"));
+        boolean vulkanDefault = adrenoVulkanDefault();
+        values.put("renderer", serializedSetting("renderer", vulkanDefault ? "vulkan" : "gles"));
+        values.put("gpu_driver", serializedSetting("gpu_driver", vulkanDefault ? "turnip" : "system"));
+        values.put("filter_choices", filterChoices());
+        values.put("gpu_drivers", gpuDriverChoices());
+        File config = new File(getFilesDir(), "config");
+        if (new File(config, "vulkan.starting").exists() || new File(config, "vulkan.crashed").exists()) {
+            values.put("renderer_note", "Vulkan crashed last time, using OpenGL ES.");
+        }
         values.put("launcher_theme", Themes.current(this));
         values.put("popups_on", Popups.enabled(this) ? "true" : "false");
         values.put("popups_place", PopupQueue.PLACES[Popups.placeIndex(this)]);
@@ -7213,6 +7978,14 @@ public final class Launcher extends Activity {
             values.put("advanced_override", json.optBoolean("override", false) ? "true" : "false");
             values.put("language", json.optString("language", "default"));
             values.put("region", json.optString("region", "default"));
+            values.put("local_wireless", json.optString("local_wireless", "false"));
+            values.put("room", json.optString("room", "off"));
+            values.put("room_address", json.optString("room_address", ""));
+            values.put("room_password", json.optBoolean("room_password", false) ? "true" : "false");
+            values.put("wireless_peers", json.optString("wireless_peers", ""));
+            values.put("wireless_port", json.optString("wireless_port", "24880"));
+            values.put("favorites_summary", playerSummary(json.optJSONArray("favorites"), false));
+            values.put("blocked_summary", playerSummary(json.optJSONArray("blocked"), true));
             for (String key : PageModels.ADVANCED_SETTING_KEYS) {
                 String id = "advanced:" + key;
                 if (json.has(id)) values.put(id, json.optString(id, ""));
@@ -7302,6 +8075,28 @@ public final class Launcher extends Activity {
             prefs().edit().putBoolean("build_precache", "true".equals(value)).apply();
         } else if ("aspect".equals(id)) {
             putSetting("aspect", "\"" + value + "\"");
+        } else if ("widescreen".equals(id) || "layout".equals(id)
+                || "filter".equals(id) || "small_corner".equals(id)
+                || "small_size".equals(id) || "small_solid".equals(id)
+                || "fast_forward".equals(id) || "save_states".equals(id)
+                || "fast_forward_shortcut".equals(id) || "local_wireless".equals(id)
+                || "shortcut_menu".equals(id) || "shortcut_quit".equals(id)
+                || "shortcut_swap".equals(id) || "shortcut_one_screen".equals(id)
+                || "shortcut_dpad".equals(id) || "shortcut_right_stick".equals(id)
+                || "renderer".equals(id) || "gpu_driver".equals(id)
+                || "room".equals(id) || "room_address".equals(id) || "room_password".equals(id)
+                || "wireless_peers".equals(id) || "wireless_port".equals(id) || "name".equals(id)
+                || "player_favorite".equals(id) || "player_block".equals(id)
+                || "player_forget".equals(id)) {
+            try {
+                Builder.ensureNative();
+                if (!GameSettingsBridge.set(getFilesDir().getAbsolutePath(),
+                        getFilesDir().getAbsolutePath(), "global:" + id, value)) {
+                    Popups.warning(this, "Could not save display setting", "save-display");
+                }
+            } catch (LinkageError | RuntimeException error) {
+                Popups.warning(this, "Could not save display setting", "save-display");
+            }
         } else if ("smooth".equals(id) || "resolution".equals(id)
                 || "frame_cap".equals(id) || "interpolate_to".equals(id)
                 || "show_fps".equals(id) || "show_performance".equals(id)
@@ -7399,6 +8194,43 @@ public final class Launcher extends Activity {
         }
     }
 
+    /** Play Coins kept in settings.toml, or 42 before any game or edit. */
+    private int currentPlayCoins() {
+        return PlayCoins.parse(setting("play_coins", Integer.toString(PlayCoins.FIRST)));
+    }
+
+    private void editPlayCoins() {
+        EditText coins = new EditText(this);
+        coins.setSingleLine(true);
+        coins.setHint("0 to 300");
+        coins.setContentDescription("Play Coins");
+        coins.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        PocketUi.halfScreenKeyboard(coins);
+        coins.setTextColor(PocketUi.textColor(this));
+        coins.setHintTextColor(PocketUi.mutedColor(this));
+        coins.setText(Integer.toString(currentPlayCoins()));
+        coins.setSelection(coins.length());
+        LinearLayout box = new LinearLayout(this);
+        box.setPadding(dp(PocketUi.SPACE_6), dp(PocketUi.SPACE_2), dp(PocketUi.SPACE_6), 0);
+        box.addView(coins, PocketUi.fill());
+        PocketUi.dialog(this)
+                .setTitle("Play Coins")
+                .setMessage(Copy.get("play_coins"))
+                .setView(box)
+                .setPositiveButton("Save", (dialog, which) -> {
+                    int next = PlayCoins.parse(coins.getText().toString());
+                    putSetting("play_coins", Integer.toString(next));
+                    deviceSection = deviceSectionIndex("system");
+                    deviceNavFocused = false;
+                    deviceFocusSectionId = "system";
+                    deviceFocusItemId = "edit-play-coins";
+                    deviceSettingFocusLabel = "Play Coins";
+                    showDevice(true);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
     private void editConsoleName() {
         EditText name = new EditText(this);
         name.setSingleLine(true);
@@ -7406,6 +8238,7 @@ public final class Launcher extends Activity {
         name.setContentDescription("Console name");
         name.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        PocketUi.halfScreenKeyboard(name);
         name.setTextColor(PocketUi.textColor(this));
         name.setHintTextColor(PocketUi.mutedColor(this));
         name.setText(serializedSetting("name", "\"\""));
@@ -7427,6 +8260,95 @@ public final class Launcher extends Activity {
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
+    }
+
+    private String multiplayerSetting(String key, String fallback) {
+        JSONObject play = playSettings();
+        if (!play.has(key)) return serializedSetting(key, fallback);
+        String value = play.optString(key, fallback);
+        return value == null || value.isEmpty() ? fallback : value;
+    }
+
+    private void editSystemText(String title, String id, String current, boolean singleLine) {
+        EditText field = new EditText(this);
+        field.setSingleLine(singleLine);
+        if (!singleLine) {
+            field.setMinLines(3);
+            field.setGravity(Gravity.TOP | Gravity.START);
+        }
+        if ("wireless_port".equals(id)) {
+            field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        }
+        PocketUi.halfScreenKeyboard(field);
+        field.setText(current == null ? "" : current);
+        field.setSelection(field.length());
+        PocketUi.dialog(this).setTitle(title).setView(paddedDialogField(field))
+                .setPositiveButton("Save", (dialog, which) -> {
+                    applyDeviceSetting(id, field.getText().toString());
+                    deviceSection = deviceSectionIndex("system");
+                    deviceNavFocused = false;
+                    deviceFocusSectionId = "system";
+                    deviceFocusItemId = systemActionFor(id);
+                    deviceSettingFocusLabel = title;
+                    showDevice(true);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private static String systemActionFor(String id) {
+        if ("wireless_peers".equals(id)) return "edit-wireless-peers";
+        if ("wireless_port".equals(id)) return "edit-wireless-port";
+        if ("room_address".equals(id)) return "edit-room-address";
+        if ("room_password".equals(id)) return "edit-room-password";
+        return id;
+    }
+
+    private void showSystemPlayers(boolean blocked) {
+        JSONObject play = playSettings();
+        JSONArray players = play.optJSONArray(blocked ? "blocked" : "favorites");
+        LinearLayout page = PocketUi.page(this);
+        AlertDialog[] open = new AlertDialog[1];
+        if (players == null || players.length() == 0) {
+            page.addView(PocketUi.small(this, blocked ? "No blocked players." : "No favorite players."));
+        } else {
+            LinearLayout list = PocketUi.listCard(this);
+            for (int i = 0; i < players.length(); i++) {
+                JSONObject player = players.optJSONObject(i);
+                if (player == null) continue;
+                String id = player.optString("id");
+                String name = player.optString("name", id);
+                list.addView(PocketUi.setting(this, "close", name, v -> {
+                    applyDeviceSetting("player_forget", id + "\t" + name + "\t");
+                    deviceSection = deviceSectionIndex("system");
+                    deviceNavFocused = false;
+                    deviceFocusSectionId = "system";
+                    deviceFocusItemId = blocked ? "manage-blocked-players" : "manage-favorite-players";
+                    deviceSettingFocusLabel = blocked ? "Blocked players" : "Favorite players";
+                    if (open[0] != null) open[0].dismiss();
+                    showDevice(true);
+                    showSystemPlayers(blocked);
+                }).value("Remove").view);
+            }
+            page.addView(list);
+        }
+        open[0] = PocketUi.dialog(this)
+                .setTitle(blocked ? "Blocked players" : "Favorite players")
+                .setView(page)
+                .setPositiveButton("Done", null)
+                .show();
+    }
+
+    private static String playerSummary(JSONArray players, boolean blocked) {
+        if (players == null || players.length() == 0) {
+            return blocked ? "No blocked players." : "No favorite players.";
+        }
+        if (players.length() == 1) {
+            JSONObject player = players.optJSONObject(0);
+            String name = player == null ? "" : player.optString("name", player.optString("id"));
+            return name.isEmpty() ? "1 player" : name;
+        }
+        return players.length() + " players";
     }
 
     /** Legacy settings implementation retained for its existing focus and search helpers. */
@@ -7453,7 +8375,8 @@ public final class Launcher extends Activity {
         settingsSearch.setContentDescription("Search settings");
         settingsSearch.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        settingsSearch.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        settingsSearch.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        PocketUi.halfScreenKeyboard(settingsSearch);
         PocketUi.padField(settingsSearch);
         settingsSearch.setBackground(PocketUi.round(this, PocketUi.background(this),
                 PocketUi.RADIUS_CONTROL, PocketUi.outlineColor(this), 1));
@@ -7533,17 +8456,50 @@ public final class Launcher extends Activity {
                 indexOf(aspects, setting("aspect", "\"Original\"").replace("\"", "")), true,
                 which -> putSetting("aspect", "\"" + aspects[which] + "\"")),
                 "aspect ratio screen shape original integer 4:3 16:10 16:9 stretch");
-        String[] resolutions = {"Native", "1.25x", "1.5x", "1.75x", "2x", "2.25x", "2.5x",
-                "2.75x", "3x", "3.25x", "3.5x", "3.75x", "4x"};
+        java.util.List<PageModels.Choice> resolutionChoices = PageModels.resolutionChoices();
+        String[] resolutions = new String[resolutionChoices.size()];
+        String[] resolutionValues = new String[resolutionChoices.size()];
+        for (int i = 0; i < resolutionChoices.size(); i++) {
+            resolutions[i] = resolutionChoices.get(i).label;
+            resolutionValues[i] = resolutionChoices.get(i).value;
+        }
         int resolution = 0;
-        try {
-            resolution = (int) Math.round((Double.parseDouble(setting("resolution", "1.0")) - 1.0) * 4.0);
-        } catch (NumberFormatException ignored) {
+        String currentResolution = setting("resolution", "1.0");
+        for (int i = 0; i < resolutionValues.length; i++) {
+            if (resolutionValues[i].equals(currentResolution)
+                    || ("1.0".equals(resolutionValues[i]) && "1".equals(currentResolution))) {
+                resolution = i;
+                break;
+            }
         }
         addSearchable(displayGroup, choice("Resolution", "How sharp the 3D is drawn, times the 3DS's own. Higher takes more of the GPU.",
                 resolutions, Math.max(0, Math.min(resolution, resolutions.length - 1)), true,
-                which -> putSetting("resolution", String.valueOf(1.0 + which * 0.25))),
+                which -> putSetting("resolution", resolutionValues[which])),
                 "resolution sharp 3d gpu native scale");
+        addSearchable(displayGroup, choice("Widescreen", Copy.get("widescreen"),
+                new String[] {"Auto", "On", "Off"},
+                indexOf(new String[] {"Auto", "On", "Off"},
+                        setting("widescreen", "\"Auto\"").replace("\"", "")), true,
+                which -> applyDeviceSetting("widescreen",
+                        new String[] {"Auto", "On", "Off"}[which])),
+                "widescreen 16:9 thor auto 5:3");
+        java.util.List<PageModels.Choice> filters = PageModels.filterChoices(filterChoices());
+        String[] filterLabels = new String[filters.size()];
+        String[] filterValues = new String[filters.size()];
+        String currentFilter = setting("filter", "\"\"").replace("\"", "");
+        if (currentFilter.isEmpty()) currentFilter = "off";
+        int filterAt = 0;
+        for (int i = 0; i < filters.size(); i++) {
+            filterLabels[i] = filters.get(i).label;
+            filterValues[i] = filters.get(i).value;
+            if (filterValues[i].equals(currentFilter)) filterAt = i;
+        }
+        addSearchable(displayGroup, choice("Filter", Copy.get("filter"),
+                filterLabels, filterAt, true,
+                which -> applyDeviceSetting("filter", filterValues[which])),
+                "filter lcd grid scanlines import");
+        addSearchable(displayGroup, button("Import filters", v -> startFilterImport()),
+                "import filters shader");
         addSearchable(displayGroup, choice("Smooth scaling", "Blends the pixels as the screens are scaled to fit. Off is sharper, with uneven pixels.",
                 new String[] {"On", "Off"}, "false".equals(setting("smooth", "true")) ? 1 : 0, true,
                 which -> putSetting("smooth", which == 0 ? "true" : "false")),
