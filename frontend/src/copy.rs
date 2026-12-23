@@ -139,11 +139,11 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "local_wireless",
-        "Local play with nearby devices. Off until you turn it on. Everyone needs the same app version.",
+        "Local play with nearby Apricot Native or Pocket Native 0.7.1 devices. Off until you turn it on. Both need the same processor.",
     ),
     (
         "room",
-        "Experimental Azahar room in place of the LAN. Everyone in the room needs the same app version.",
+        "Experimental Azahar room in place of the LAN. Apricot Native and Pocket Native 0.7.1 can share a room.",
     ),
     (
         "power",

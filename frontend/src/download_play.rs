@@ -18,9 +18,22 @@ const TEMPORARY: &str = ".temporary";
 /// the most a copy may be, MK7's is 117 MB.
 const MAX: u64 = 1 << 30;
 
-/// what this build is: a copy runs only on the same.
+/// Pocket Native 0.7.1 uses this same Download Play protocol and child ABI.
+/// This build sends Pocket Native's version, which a Pocket Native host accepts.
+const POCKET_NATIVE: &str = "0.7.1";
+
+/// what this build says it is on the wire: Pocket Native 0.7.1 for this processor.
 fn kind() -> String {
+    format!("{POCKET_NATIVE} {}", std::env::consts::ARCH)
+}
+
+/// an earlier Apricot build still names its own version.
+fn apricot_kind() -> String {
     format!("{} {}", env!("CARGO_PKG_VERSION"), std::env::consts::ARCH)
+}
+
+fn compatible(theirs: &str) -> bool {
+    theirs == kind() || theirs == apricot_kind()
 }
 
 /// a child's files: its pack folder, the ROM in that folder, and its code.
@@ -122,7 +135,7 @@ fn answer(stream: TcpStream, nearby: bool, id: u64, child: &Child) -> std::io::R
     let total: u64 = files.iter().map(|(_, path)| path.metadata().map_or(0, |meta| meta.len())).sum();
     if !nearby {
         return writeln!(out, "NO refused");
-    } else if theirs != kind() {
+    } else if !compatible(&theirs) {
         return writeln!(out, "NO version");
     } else if !files.iter().any(|(name, _)| name == "title.so") || !files.iter().any(|(name, _)| name == "game.3ds") {
         return writeln!(out, "NO missing");
@@ -448,5 +461,59 @@ mod tests {
     fn a_copy_holds_only_its_own_names() {
         assert!(fits("title.so") && fits("vertex/vertex.txt") && fits("sysdata/shared_font.bin"));
         assert!(!fits("../title.so") && !fits("vertex/../x") && !fits("data/save.bin") && !fits("vertex/.x") && !fits("/etc/passwd"));
+    }
+
+    #[test]
+    fn pocket_native_071_can_ask_for_a_child() {
+        assert_eq!(kind(), format!("0.7.1 {}", std::env::consts::ARCH));
+        assert!(compatible(&kind()));
+        assert!(compatible(&apricot_kind()));
+        assert!(!compatible(&format!("0.7.0 {}", std::env::consts::ARCH)));
+        assert!(!compatible("0.7.1 other"));
+
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target").join(format!("dlp-pocket-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let pack = dir.join("0004000000030800");
+        std::fs::create_dir_all(pack.join("data")).unwrap();
+        std::env::set_var("ZAKURO_DATA", pack.join("data"));
+        let id = 0x0004_0001_0003_0800;
+        let child = Child::of(&(), &pack.join("title.so"), id);
+        std::fs::create_dir_all(&child.dir).unwrap();
+        std::fs::write(&child.code, elf()).unwrap();
+        std::fs::write(&child.rom, b"game").unwrap();
+        let allowed = Arc::new(Mutex::new(vec![[127, 0, 0, 1].into()]));
+        let port = serve(0, id, child, allowed).unwrap();
+        let at: SocketAddr = ([127, 0, 0, 1], port).into();
+
+        let ask_as = |identity: &str| {
+            let mut stream = TcpStream::connect(at).unwrap();
+            writeln!(stream, "PNDLP 1 INFO {id:016X} {identity}").unwrap();
+            let mut line = String::new();
+            BufReader::new(stream).read_line(&mut line).unwrap();
+            line.trim().to_owned()
+        };
+        assert!(ask_as(&kind()).starts_with("OK "));
+        assert!(ask_as(&apricot_kind()).starts_with("OK "));
+        assert_eq!(ask_as(&format!("0.6.6 {}", std::env::consts::ARCH)), "NO version");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn joining_sends_the_pocket_native_version() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let at = listener.local_addr().unwrap();
+        let seen = Arc::new(Mutex::new(String::new()));
+        let heard = seen.clone();
+        std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            *heard.lock().unwrap() = line.split_whitespace().skip(4).collect::<Vec<_>>().join(" ");
+            let mut out = stream;
+            writeln!(out, "OK 12").unwrap();
+        });
+        assert_eq!(size(at, 0x0004_0001_0003_0800), Ok(12));
+        assert_eq!(*seen.lock().unwrap(), kind());
     }
 }

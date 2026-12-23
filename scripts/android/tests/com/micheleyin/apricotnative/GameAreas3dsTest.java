@@ -29,8 +29,8 @@ public final class GameAreas3dsTest {
         check(GameHelp.area(GameAreas3ds.CONTENT).contains("rebuild")
                         && GameHelp.area(GameAreas3ds.CONTENT).contains("PNG"),
                 "content help covers mods that need a rebuild and PNG texture packs");
-        check(GameHelp.area(GameAreas3ds.MULTIPLAYER).contains("same app version"),
-                "Multiplayer help says everyone needs the same app version");
+        check(GameHelp.area(GameAreas3ds.MULTIPLAYER).contains("Pocket Native 0.7.1"),
+                "Multiplayer help says nearby play works with Pocket Native 0.7.1");
         for (String action : new String[] {
                 "build", "rebuild", "update", "clear-build", "folders", "move", "pin",
                 "remove", "save-report", "share-report", "save-export", "save-import",
