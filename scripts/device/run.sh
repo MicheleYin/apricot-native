@@ -4,8 +4,18 @@
 # ROM it was given. EmulationStation waits, stopped, while the game runs, and
 # the game starts again when its menu's Reset asks for it.
 dir="$(cd "$(dirname "$0")" && pwd)"
-game="$dir/games/$1"
-rom="${2:-$game/game.3ds}"
+if [ -d "$dir/games/download-play/$1" ]; then
+    game="$dir/games/download-play/$1"
+elif [ "$1" = download-play ]; then
+    game="$dir/games/download-play"
+else
+    game="$dir/games/$1"
+fi
+if [ "$1" = download-play ]; then
+    rom="${2:-$game}"
+else
+    rom="${2:-$game/game.3ds}"
+fi
 data="$game/data"
 mkdir -p "$data" "$dir/config"
 
@@ -40,6 +50,10 @@ cd "$game"
 while true; do
     "$dir/apricot-native" "$rom" > "$data/log.txt" 2>&1
     status=$?
+    if [ $status -eq 4 ]; then
+        next=$(tr -d '\n' < "$dir/games/download-play/next")
+        exec "$dir/run.sh" "$next"
+    fi
     [ $status -eq 3 ] || break
 done
 if [ $status -ne 0 ]; then

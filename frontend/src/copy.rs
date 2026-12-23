@@ -62,7 +62,7 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "renderer",
-        "OpenGL ES or Vulkan from the next start. OpenGL ES stays the default. A Vulkan crash falls back to it.",
+        "OpenGL ES or Vulkan from the next start. Adreno 6xx to 8xx phones start Vulkan. A crash falls back to OpenGL ES.",
     ),
     (
         "gpu_driver",

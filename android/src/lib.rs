@@ -610,6 +610,7 @@ fn android_main(app: AndroidApp) {
     pocket_native::set_stats_ui_handler(android_stats_ui);
     pocket_native::set_pause_ui_handler(android_pause_ui);
     let _ = pocket_native::BEFORE_EXIT.set(finish);
+    let _ = pocket_native::WIRELESS.set(wireless);
     MOTION_ENABLED.store(true, Ordering::Relaxed);
     MOTION_STOP.store(false, Ordering::Relaxed);
     let motion = {
@@ -619,7 +620,11 @@ fn android_main(app: AndroidApp) {
     if let Err(error) = &motion {
         log::error!("could not start the Android motion sensor thread: {error}");
     }
-    let rom = folder.join("game.3ds").to_string_lossy().into_owned();
+    let rom = if folder.file_name().is_some_and(|name| name == "download-play") {
+        folder.to_string_lossy().into_owned()
+    } else {
+        folder.join("game.3ds").to_string_lossy().into_owned()
+    };
     let game = std::thread::Builder::new()
         .name(if editing { "touch-editor".into() } else { "game".into() })
         .spawn(move || {
@@ -802,23 +807,26 @@ fn set_up(
 
 /// a driver the next game chose, and the Turnip or hooks the app carries.
 /// libadrenotools loads its hooks from the native library directory.
-/// OpenGL ES stays the default, so nothing unpacks until a game may draw
-/// with a driver of its own.
+/// Turnip unpacks when the APK carries it and the player has not forced
+/// OpenGL ES, so an Adreno phone can start Vulkan on the first run.
 fn unpack_drivers(app: &AndroidApp, own: &Path) {
-    let (Some(folder), drivers) = pocket_native::vulkan_driver() else {
-        return;
-    };
+    let (folder, drivers) = pocket_native::vulkan_driver();
     let mut notes = Vec::new();
+    let carry_turnip = std::ffi::CString::new("drivers/turnip/meta.json").ok().and_then(|path| app.asset_manager().open(&path)).is_some();
+    if folder.is_none() && !carry_turnip {
+        return;
+    }
     match adrenotools_hooks(app, own) {
         Ok(hooks) => std::env::set_var("ZAKURO_ADRENOTOOLS_HOOKS", hooks),
         Err(error) => notes.push(format!("libadrenotools' hooks did not unpack, {error}")),
     }
-    if folder == drivers.join("turnip") {
+    let turnip = drivers.join("turnip");
+    if carry_turnip || folder.as_ref() == Some(&turnip) {
         if let Err(error) = unpack(
             app,
             "drivers/turnip",
             &["meta.json", "libvulkan_freedreno.so"],
-            &folder,
+            &turnip,
         ) {
             notes.push(format!("the Turnip in the app did not unpack, {error}"));
         }
@@ -1137,6 +1145,25 @@ static SECOND: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
 /// the activity and its VM, for finishing it from the game's thread.
 static ACTIVITY: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
 static VM: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
+
+/// Game's lock that lets Wi-Fi broadcasts in, held while local wireless is on.
+fn wireless(on: bool) {
+    let (vm, activity) = (VM.load(Ordering::Relaxed), ACTIVITY.load(Ordering::Relaxed));
+    if vm.is_null() || activity.is_null() {
+        return;
+    }
+    // SAFETY: the VM and activity android_main was given, which live as long
+    // as the app
+    let Ok(vm) = (unsafe { JavaVM::from_raw(vm.cast()) }) else { return };
+    let Ok(mut env) = vm.attach_current_thread_permanently() else { return };
+    let activity = unsafe { JObject::from_raw(activity.cast()) };
+    if env.call_method(&activity, "wireless", "(Z)V", &[JValue::Bool(on.into())]).is_err()
+        || env.exception_check().unwrap_or(false)
+    {
+        let _ = env.exception_clear();
+        log::warn!("wireless: no lock for broadcasts");
+    }
+}
 
 /// finishes the activity with the game's exit code: 3 has the launcher start
 /// the game again.

@@ -22,6 +22,7 @@ mod font;
 mod hint;
 pub mod input;
 mod keyboard;
+mod download_play;
 mod filters;
 mod layout;
 pub mod mods;
@@ -66,7 +67,7 @@ pub fn validate_amiibo_file(bytes: &[u8]) -> bool {
 }
 
 use crate::font::{Canvas, Font};
-use crate::input::{Pad, B, FN, L1, L2, L3, R1, R2, R3, SELECT, START};
+use crate::input::{Pad, B, FN, L1, L2, L3, R1, R2, SELECT, START};
 use crate::menu::{Action, Menu, Status};
 use crate::performance::FrameHistory;
 use crate::profile::Profile;
@@ -77,6 +78,9 @@ use crate::settings::{
 
 /// the exit code that asks the launcher to start the game again.
 const RESET: i32 = 3;
+/// the exit code that starts the Download Play child named in `next`.
+const NEXT: i32 = 4;
+pub static DOWNLOAD_PLAY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 const PANEL: (u32, u32) = (640, 480);
 
 pub type TextInputHandler = fn(
@@ -100,6 +104,8 @@ pub type PauseUiHandler = fn() -> Result<String, String>;
 static TEXT_INPUT_HANDLER: OnceLock<TextInputHandler> = OnceLock::new();
 static STATS_UI_HANDLER: OnceLock<StatsUiHandler> = OnceLock::new();
 static PAUSE_UI_HANDLER: OnceLock<PauseUiHandler> = OnceLock::new();
+/// Android holds a Wi-Fi multicast lock while local wireless is on.
+pub static WIRELESS: OnceLock<fn(bool)> = OnceLock::new();
 
 pub fn set_text_input_handler(handler: TextInputHandler) {
     if TEXT_INPUT_HANDLER.set(handler).is_err() {
@@ -510,6 +516,10 @@ pub fn run_with_media(
         std::process::exit(2);
     };
     let data = PathBuf::from(std::env::var_os("ZAKURO_DATA").unwrap_or_else(|| ".".into()));
+    let download_play = std::path::Path::new(&path).is_dir();
+    let rebooted: Option<[u8; 16]> = std::fs::read(data.join("wireless-reboot")).ok().and_then(|info| info.try_into().ok());
+    let _ = std::fs::remove_file(data.join("wireless-reboot"));
+    DOWNLOAD_PLAY.store(download_play || rebooted.is_some(), std::sync::atomic::Ordering::Relaxed);
     let game_path = data.join("settings.toml");
     let mut game: GameSettings = settings::load(&game_path);
     layout::set_flat(game.flat == Some(true));
@@ -541,6 +551,7 @@ pub fn run_with_media(
         settings::crashed() != settings::Crashed::No,
     );
     zakuro_gpu::choose_vulkan(move |gpu| {
+        settings::remember_gpu(gpu);
         let vulkan = chosen.vulkan(gpu, crashed);
         if vulkan.is_some() && std::env::var_os("ZAKURO_VULKAN").is_none() {
             settings::starting_in(&marks);
@@ -549,7 +560,7 @@ pub fn run_with_media(
     });
     let mut global_settings = settings.clone();
     // a game made only for Europe or Australia starts on a console of its own region
-    let default_region = if game.region.is_none()
+    let default_region = if !download_play && game.region.is_none()
         && settings.region.is_none()
         && loader::region_lockout(&path).is_some_and(|regions| regions & 2 == 0 && regions & 0xC != 0)
     {
@@ -635,13 +646,20 @@ pub fn run_with_media(
     if let Some(coins) = settings.play_coins {
         zakuro_core::services::fs::set_play_coins(&data, coins.min(300));
     }
-    let mut system = match loader::load(&path, config) {
-        Ok(system) => system,
-        Err(error) => {
-            eprintln!("failed to load {path}: {error}");
-            std::process::exit(1);
+    let mut system = if download_play {
+        loader::empty(config)
+    } else {
+        match loader::load(&path, config) {
+            Ok(system) => system,
+            Err(error) => {
+                eprintln!("failed to load {path}: {error}");
+                std::process::exit(1);
+            }
         }
     };
+    if let Some(info) = rebooted {
+        system.services.apt.wireless_reboot = info;
+    }
     system.camera = if game.camera_enabled.unwrap_or(settings.camera_enabled) {
         camera
     } else {
@@ -672,7 +690,7 @@ pub fn run_with_media(
     }
 
     let title_id = if title_id == 0 { title_guess } else { title_id };
-    let title = if profile.name.is_empty() { format!("{title_id:016X}") } else { profile.name.clone() };
+    let title = if download_play { "Download Play".into() } else if profile.name.is_empty() { format!("{title_id:016X}") } else { profile.name.clone() };
     log::info!("Apricot Native {}, {title}, {} options", env!("CARGO_PKG_VERSION"), profile.options.len());
     let base_drops = std::env::var("ZAKURO_DROP_DRAWS").unwrap_or_default();
     apply_options(&mut system, &game, &profile, &base_drops, &settings);
@@ -745,6 +763,17 @@ pub fn run_with_media(
 
     let font = Font::load();
     let mut menu = Menu::default();
+    let mut joined: Option<zakuro_core::services::dlp::Session> = None;
+    let mut fetching: Option<(zakuro_core::services::dlp::Session, std::net::SocketAddr, std::sync::mpsc::Receiver<download_play::Fetched>)> = None;
+    let mut fetch = menu::Fetch::None;
+    let mut hosting = download_play::Host::default();
+    let recompiled = PathBuf::from(std::env::var_os("ZAKURO_RECOMPILED").unwrap_or_default());
+    let child_of = |id: u64| download_play::Child::of(&(), &recompiled, id);
+    if download_play {
+        download_play::sweep(&(), &recompiled);
+        zakuro_core::services::dlp::search(&mut system);
+        menu.download_play();
+    }
     let mut overlay: Option<Arc<Overlay>> = None;
     let mut performance_overlay: Option<Arc<Overlay>> = None;
     let mut frame_history = FrameHistory::default();
@@ -939,7 +968,7 @@ pub fn run_with_media(
         let controls_overlay = on_screen.as_ref().map(|held| controls.overlay(&font, held));
         tick += 1;
         let pressed = |key: u16| keys.contains(&key) && !held.contains(&key);
-        let [fn_pressed, start, select, l1, l2, r1] = [FN, START, SELECT, L1, L2, R1].map(pressed);
+        let [fn_pressed, start, _select, _l1, l2, _r1] = [FN, START, SELECT, L1, L2, R1].map(pressed);
         // FN pressed and let go on its own opens and closes the menu
         if fn_pressed {
             fn_alone = true;
@@ -950,7 +979,8 @@ pub fn run_with_media(
         let tapped = fn_alone && held.contains(&FN) && !keys.contains(&FN);
         fn_alone &= !tapped;
         // L3 and R2 together do the same, for handhelds with no FN
-        let tapped = tapped || [L3, R2].iter().all(|key| keys.contains(key)) && ![L3, R2].iter().all(|key| held.contains(key));
+        let menu_combo = play::shortcut_or(&settings.shortcut_menu, "L3+R2");
+        let tapped = tapped || play::shortcut_fired(&keys, &held, menu_combo);
 
         if let Some(open) = typing.as_mut() {
             // a finger in the keyboard's pixels, over the bottom screen
@@ -997,12 +1027,16 @@ pub fn run_with_media(
             }
         }
 
-        if menu.open || tapped {
+        if menu.open || tapped || download_play {
             // Android: PocketUi pause sheet (same chrome as launcher Settings).
             // Linux handhelds keep the Rust GPU overlay. FN/Back while the sheet
             // is open is handled in Game.java (PauseMenu.cancelOpen).
+            // Download Play has no game, so its page stays the Rust overlay.
             let mut opened_overlay = false;
-            if !menu.open && tapped {
+            if download_play && !menu.open {
+                menu.download_play();
+            }
+            if !download_play && !menu.open && tapped {
                 if let Some(handler) = PAUSE_UI_HANDLER.get().copied() {
                     let mut reopen = true;
                     let mut leave_game = false;
@@ -1147,7 +1181,10 @@ pub fn run_with_media(
             // FN / Android Back (mapped to FN) and L3+R2: one step back while the
             // menu is open — subpage → Main → resume — matching B (peanuts).
             // Opening the overlay on this same tap uses Redraw (not step_back).
-            let action = if !menu.open {
+            let action = if download_play && tapped {
+                menu.download_play();
+                Action::Redraw
+            } else if !menu.open {
                 menu.show();
                 Action::Redraw
             } else if tapped && !opened_overlay {
@@ -1217,6 +1254,85 @@ pub fn run_with_media(
                     continue;
                 }
                 Action::Quit => break,
+                Action::Join(host) => {
+                    joined = zakuro_core::services::dlp::sessions(&system).into_iter().find(|session| session.host == host);
+                    zakuro_core::services::dlp::join(&mut system, host);
+                    menu_drawn = false;
+                }
+                Action::Download(host) => {
+                    let session = zakuro_core::services::dlp::sessions(&system).into_iter().find(|session| session.host == host);
+                    let address = zakuro_core::services::uds::found(&system).into_iter().find(|found| found.mac == host).map(|found| found.address);
+                    if let (Some(session), Some(address)) = (session, address) {
+                        let receiver = download_play::fetch(address, session.child, child_of(session.child), false);
+                        (fetching, fetch) = (Some((session, address, receiver)), menu::Fetch::Asking);
+                    } else {
+                        menu.say("Can't reach the host");
+                    }
+                    menu_drawn = false;
+                }
+                Action::Accept => {
+                    if let (Some((session, address, receiver)), menu::Fetch::Offer(size)) = (&mut fetching, fetch) {
+                        (*receiver, fetch) = (download_play::fetch(*address, session.child, child_of(session.child), true), menu::Fetch::Getting(0, size));
+                    }
+                    menu_drawn = false;
+                }
+                Action::Leave => {
+                    joined = None;
+                    (fetching, fetch) = (None, menu::Fetch::None);
+                    download_play::sweep(&(), &recompiled);
+                    zakuro_core::services::dlp::search(&mut system);
+                    menu_drawn = false;
+                }
+            }
+            if download_play {
+                use zakuro_core::services::dlp::{self, Download};
+                system.run_frame();
+                let state = dlp::download(&system);
+                if let (Download::Begun(info), Some(session)) = (state, &joined) {
+                    let next = zakuro_core::folders::id(session.child);
+                    let child_data = download_play::folder().join(&next).join("data");
+                    match std::fs::create_dir_all(&child_data).and_then(|()| std::fs::write(child_data.join("wireless-reboot"), info)).and_then(|()| std::fs::write(std::path::Path::new(&path).join("next"), &next)) {
+                        Ok(()) => {
+                            log::info!("Download Play starts the child of {}", session.title);
+                            exit_code = NEXT;
+                            break;
+                        }
+                        Err(error) => log::warn!("Download Play can't start the child: {error}"),
+                    }
+                }
+                if state == Download::Lost {
+                    if let Some(session) = joined.take() {
+                        download_play::forget(&child_of(session.child));
+                    }
+                    dlp::search(&mut system);
+                }
+                let mut came = false;
+                for said in fetching.iter().flat_map(|(_, _, receiver)| receiver.try_iter()) {
+                    match said {
+                        download_play::Fetched::Size(size) => fetch = menu::Fetch::Offer(size),
+                        download_play::Fetched::Progress(done, size) => fetch = menu::Fetch::Getting(done, size),
+                        download_play::Fetched::Done => came = true,
+                        download_play::Fetched::Failed(why) => {
+                            menu.say(why);
+                            fetch = menu::Fetch::None;
+                        }
+                    }
+                }
+                if came || fetch == menu::Fetch::None {
+                    if let Some((session, _, _)) = fetching.take().filter(|_| came) {
+                        dlp::join(&mut system, session.host);
+                        joined = Some(session);
+                    }
+                    if came {
+                        fetch = menu::Fetch::None;
+                    }
+                }
+                let sessions = dlp::sessions(&system).into_iter().map(|session| {
+                    let built = child_of(session.child).built();
+                    (session, built)
+                });
+                let shown = joined.as_ref().or(fetching.as_ref().map(|(session, _, _)| session)).map_or("", |session| session.title.as_str());
+                menu_drawn &= !menu::set_download(state, sessions.collect(), shown, fetch);
             }
             if menu.open {
                 let drawn_controls = controls_overlay.as_ref().map(|overlay| Arc::as_ptr(overlay) as usize);
@@ -1238,7 +1354,8 @@ pub fn run_with_media(
 
         // L3 stands in for FN on handhelds with no FN
         let hotkey = keys.contains(&FN) || keys.contains(&L3);
-        if input::exit_combo(&keys, start, osh_pb) {
+        let quit = play::shortcut_or(&settings.shortcut_quit, "FN+Start");
+        if play::shortcut_fired(&keys, &held, quit) || (osh_pb && start && keys.contains(&SELECT)) {
             break;
         }
         if l2 {
@@ -1250,7 +1367,9 @@ pub fn run_with_media(
         let right_stick = game.right_stick.unwrap_or(settings.right_stick);
         let c_stick = right_stick == RightStick::CStick || on_screen.is_some();
         let reversed = |reverse: bool| if reverse { -1.0 } else { 1.0 };
-        let tilt = if keys.contains(&L2) && !c_stick {
+        let tilt = if let Some((across, down)) = on_screen.as_ref().and_then(|held| held.tilt) {
+            (across * reversed(settings.reverse_tilt_x), down * reversed(settings.reverse_tilt_y))
+        } else if keys.contains(&L2) && !c_stick {
             (
                 input::stick_with_calibration(axes[3], axes_calibrated)
                     * reversed(settings.reverse_tilt_x),
@@ -1263,13 +1382,16 @@ pub fn run_with_media(
         tilt_from.1 |= tilt != (0.0, 0.0);
         // L2 let go soon and without tilting swaps the screens
         let l2_tapped = !c_stick && held.contains(&L2) && !keys.contains(&L2) && !tilt_from.1 && tilt_from.0.elapsed() < Duration::from_millis(300);
-        if hotkey && l1 || l2_tapped {
+        let swap = play::shortcut_or(&settings.shortcut_swap, "FN+L1");
+        if play::shortcut_fired(&keys, &held, swap) || l2_tapped {
             settings.swapped = !settings.swapped;
         }
-        if hotkey && r1 {
+        let one = play::shortcut_or(&settings.shortcut_one_screen, "FN+R1");
+        if play::shortcut_fired(&keys, &held, one) {
             settings.layout = if settings.layout == Layout::TopOnly { Layout::BigTop } else { Layout::TopOnly };
         }
-        if hotkey && select {
+        let dpad = play::shortcut_or(&settings.shortcut_dpad, "FN+Select");
+        if play::shortcut_fired(&keys, &held, dpad) {
             let (dpad, said) = match settings.dpad {
                 Dpad::Dpad => (Dpad::CirclePad, crate::copy::get("overlay.note.dpad_circle").unwrap()),
                 Dpad::CirclePad => (Dpad::Touch, crate::copy::get("overlay.note.dpad_touch").unwrap()),
@@ -1294,7 +1416,8 @@ pub fn run_with_media(
             (note, next) = (Some((said, Instant::now())), Instant::now());
         }
         // R3 switches the right stick between the touch cursor and the C-stick
-        if !hotkey && keys.contains(&R3) && !held.contains(&R3) {
+        let stick = play::shortcut_or(&settings.shortcut_right_stick, "R3");
+        if play::shortcut_fired(&keys, &held, stick) {
             let (right_stick, said) = match right_stick {
                 RightStick::Cursor => (RightStick::CStick, crate::copy::get("overlay.note.cstick").unwrap()),
                 RightStick::CStick => (RightStick::Cursor, crate::copy::get("overlay.note.cursor").unwrap()),
@@ -1428,7 +1551,7 @@ pub fn run_with_media(
             } else {
                 None
             };
-            system.set_input(InputState { buttons, circle_x, circle_y, c_stick_x, c_stick_y, touch: touching.then_some((cursor.0 as u16, cursor.1 as u16)), tilt, motion, blow: false });
+            system.set_input(InputState { buttons, circle_x, circle_y, c_stick_x, c_stick_y, touch: touching.then_some((cursor.0 as u16, cursor.1 as u16)), tilt, motion, blow: input::blowing(&keys, &game.buttons) });
         } else {
             system.set_input(scripted_input(&script, frame_number));
         }
@@ -1473,6 +1596,7 @@ pub fn run_with_media(
             }
         }
 
+        hosting.update(&system, &());
         match system.run_frame() {
             FrameOutcome::Completed => {}
             outcome => {
@@ -1669,6 +1793,14 @@ pub fn run_with_media(
         }
     }
     read_ahead.save();
+    if exit_code != NEXT {
+        zakuro_core::services::uds::configure(&mut system, None);
+    }
+    if download_play && exit_code != NEXT {
+        download_play::sweep(&(), &recompiled);
+    } else if !download_play && exit_code != RESET {
+        download_play::ended(&(), title_id, &data, &recompiled);
+    }
     // a run that ends inside the profiled frames still stops the timer,
     // which left going holds up the exit, and writes what it sampled
     if profiler::running() {

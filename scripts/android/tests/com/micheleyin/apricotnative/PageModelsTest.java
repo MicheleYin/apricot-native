@@ -130,7 +130,9 @@ public final class PageModelsTest {
                 "buttons", "left_stick", "dpad", "right_stick",
                 "input", "reverse_tilt_x", "reverse_tilt_y", "camera_enabled",
                 "microphone_enabled", "motion_enabled", "gyro_sensitivity",
-                "in-game", "panel-pad", "quick-menu-button", "fast_forward_shortcut")),
+                "in-game", "panel-pad", "quick-menu-button", "fast_forward_shortcut",
+                "shortcut_menu", "shortcut_quit", "shortcut_swap", "shortcut_one_screen",
+                "shortcut_dpad", "shortcut_right_stick")),
                 "Controls links to controller and touch subpages before global input settings");
         check(item(sections, "controls", "input") instanceof PageModels.Subsection,
                 "Sensor and tilt settings share a dedicated Input subsection");
@@ -396,6 +398,8 @@ public final class PageModelsTest {
                 "Original", "Integer", "FourThree", "SixteenTen", "SixteenNine", "Stretch");
         setting(sections, "display", "widescreen", "Auto", "Auto", "On", "Off");
         setting(sections, "display", "filter", "off", "off", "LCD grid", "Scanlines");
+        check(item(sections, "display", "import-filters") instanceof PageModels.Action,
+                "Import filters is a Settings action");
         java.util.ArrayList<String> resolutionValues = new java.util.ArrayList<>();
         for (PageModels.Choice choice : PageModels.resolutionChoices()) {
             resolutionValues.add(choice.value);
@@ -415,10 +419,10 @@ public final class PageModelsTest {
         setting(sections, "display", "gpu_driver", "system", "system");
         check(item(sections, "display", "import-gpu-driver") instanceof PageModels.Action,
                 "custom GPU driver import is a Settings action");
-        check(SettingsDefaults.forItem(item(sections, "display", "renderer")).equals("OpenGL ES")
+        check(SettingsDefaults.forItem(item(sections, "display", "renderer")).contains("Vulkan")
                         && SettingsDefaults.forItem(item(sections, "display", "gpu_driver"))
-                                .equals("System"),
-                "graphics defaults stay on OpenGL ES and the system driver");
+                                .contains("Turnip"),
+                "graphics defaults name Vulkan and Turnip on Adreno phones");
         setting(sections, "display", "bottom-screen", "true", "true", "false");
         check("companion".equals(PageModels.valueIcon("display", "bottom-screen", "true"))
                 && "screens-android".equals(
@@ -445,6 +449,8 @@ public final class PageModelsTest {
         setting(sections, "performance", "save_states", "false", "false", "true");
         setting(sections, "controls", "fast_forward_shortcut", "off",
                 "off", "FN+R2", "Select+R2");
+        setting(sections, "controls", "shortcut_swap", "FN+L1",
+                "FN+L1", "L3+L1", "FN+L2");
         check(item(sections, "advanced", "advanced:unlock_frame_rate") instanceof PageModels.Setting,
                 "Advanced exposes unlock frame rate");
         setting(sections, "performance", "power", "Performance",

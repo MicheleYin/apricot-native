@@ -77,7 +77,7 @@ save interop, and docs:
 | Controllers | Upstream pads | Peanuts-like **Select+Start** hold and QuickButton timing; controller-backed UI navigation haptics with phone fallback; **unbuffered joystick** dispatch so sticks are not a frame late |
 | In-game pause | Rust GPU overlay menu | Android **PocketUi pause Settings sheet** (Orchard Mist cards, MenuFeel); Rust overlay kept for Linux / fallback; stick + D-pad nav; settings kept across Restart/Quit |
 | Performance HUD | Upstream overlay / second-display stats | One **Performance HUD** toggle: Peanuts-style dark **pill** (FPS, level bars, 1%L, temp, battery, clock) while playing |
-| GPU rendering | Android GLES host path | Uses OpenGL ES 3.1 by default; a display transfer copies from the drawing that covers the copied rows, so the bottom screen does not take a taller stale cache. Settings can switch to Vulkan and import a GPU driver. The Android builds carry libadrenotools so that driver can load. A Vulkan crash falls back to OpenGL ES — see [GPU rendering](docs/gpu-backends.md) and [GLES transfer findings](docs/gles-screen-transfer-findings.md) |
+| GPU rendering | Android GLES host path | An Adreno 6xx–8xx phone starts Vulkan with the bundled Turnip. Other devices use OpenGL ES 3.1. A display transfer copies from the drawing that covers the copied rows, so the bottom screen does not take a taller stale cache. Settings can switch the graphics API and import a GPU driver. The Android builds carry libadrenotools so that driver can load. A Vulkan crash falls back to OpenGL ES — see [GPU rendering](docs/gpu-backends.md) and [GLES transfer findings](docs/gles-screen-transfer-findings.md) |
 | Advanced defaults | Per-game / profile only | **Global Advanced defaults** that each game inherits until overridden |
 | Zakuro GPU sources | Single Android-oriented GPU crate | Upstream **`zakuro-gpu-standard`** (Vulkan / OpenGL / JIT) is vendored separately; the app renderer uses `zakuro-gpu` + GLES |
 | Build UX | Upstream builder | Live cover progress (no flash), Building-only pin, **Builds** Now/History page, keep screen on while building, FGS opens Builds |
@@ -110,9 +110,12 @@ Vulkan draw fix. Apricot keeps its own launcher, packs, and pause sheet.
 | Fast forward | 2×, 3×, 4×, or Unlimited, with an optional shortcut under Controls |
 | Frame cap and unlock frame rate | Caps include 90, 120, and Unlimited. **Unlock frame rate** is an Advanced row |
 | Screen layout | Overlay, Hybrid, and Custom, plus the earlier layouts |
-| Widescreen and filters | **Widescreen** Auto turns on above 5:3, including Thor. Filters include LCD grid and Scanlines |
+| Widescreen and filters | **Widescreen** Auto turns on above 5:3, including Thor. Filters include LCD grid and Scanlines. **Settings › Screen & display › Import filters** adds your own |
+| Download Play | The library has **Download Play**. A built game keeps its child, and a nearby host can send one |
+| Mic blow and tilt pad | Touch controls can add **Blow** and a **Tilt** pad. Tilting the device still works |
+| Shortcuts | **Settings › Controls** remaps the menu, quit, swap, one big screen, D-pad, right stick, and fast forward combos. A tap of FN still opens the menu |
 | Mods, cheats, texture packs | Game page **Mods**, **Cheats**, and **Textures**. Texture packs load PNG pictures |
-| Graphics API | OpenGL ES stays the default. Settings can switch to Vulkan and import a GPU driver; a game can keep that default or pick its own. The Android builds carry libadrenotools so that driver can load. A Vulkan crash falls back to OpenGL ES |
+| Graphics API | An Adreno 6xx–8xx phone starts Vulkan with the bundled Turnip. Other devices use OpenGL ES. Settings can switch the graphics API and import a GPU driver; a game can keep that default or pick its own. The Android builds carry libadrenotools so that driver can load. A Vulkan crash falls back to OpenGL ES |
 | Bluetooth audio | After a headset disconnects, the Android audio stream reopens when the route comes back |
 | Dual-screen picture | A display transfer copies from the drawing that covers the copied rows, so the bottom screen shows that picture |
 | Play Coins | Shared count on the library line and in **Settings › 3DS system**. A console that has not walked starts at 42 |

@@ -13,6 +13,9 @@ final class LibraryReadiness {
     }
 
     static boolean ready(File gameFolder, File codeFile) {
+        if (gameFolder != null && "download-play".equals(gameFolder.getName())) {
+            return gameFolder.isDirectory();
+        }
         return gameFolder != null
                 && codeFile != null
                 && new File(gameFolder, "game.3ds").isFile()

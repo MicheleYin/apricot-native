@@ -1,12 +1,14 @@
 # GPU rendering
 
 The app's Android and handheld renderer uses OpenGL ES 3.1 through
-`zakuro-gpu` by default. Settings › Screen & display can switch the graphics
-API to Vulkan and pick a GPU driver. A game's Graphics settings can leave
+`zakuro-gpu`, or Vulkan. Settings › Screen & display can switch the graphics
+API and pick a GPU driver. A game's Graphics settings can leave
 that choice on Default or pick its own API and driver. The choice applies
 from the next start.
-OpenGL ES stays the default on every device, including Adreno and the AYN
-Thor. Vulkan is opt-in until a Thor playtest says otherwise.
+An Adreno 6xx, 7xx, or 8xx phone starts Vulkan with the built-in Turnip
+when the player has not chosen and Vulkan has not crashed. Other devices,
+including a phone whose GPU is not one of those Adrenos, use OpenGL ES
+until the player switches.
 
 If Vulkan fails to start, the game draws with OpenGL ES and says so. If a
 start with Vulkan crashes before a picture is up, the next start uses
@@ -16,8 +18,9 @@ A custom driver is a zip or a 64-bit ARM library imported from Settings. It
 is kept in the app's `drivers` folder. The system driver stays available.
 The Android test and release builds carry libadrenotools and its hooks, so
 an imported driver can load. `ADRENOTOOLS` names the folder
-`kit/build-adrenotools.sh` writes. A build may also carry Turnip when
-`TURNIP_PACK` is set. Without libadrenotools, Vulkan uses the system driver.
+`kit/build-adrenotools.sh` writes. Those builds also carry Turnip from
+`kit/build-turnip.sh`, packed when `TURNIP_PACK` is set. Without
+libadrenotools, Vulkan uses the system driver.
 Android extracts the native libraries so those hooks sit in the app's
 native library directory.
 

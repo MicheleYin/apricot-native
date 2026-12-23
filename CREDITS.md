@@ -8,6 +8,10 @@ the original 3DS Android recompiler app that brought Zakuro and 3dsrecomp to
 handhelds. Engine work, pack building, and the Android host in this tree grew
 from that project.
 
+Multiplayer code, including Download Play, is from Pocket Native by
+**whovian** ([pocket-native](https://github.com/whovian64/pocket-native))
+under the GPL-3.0-or-later notice in [LICENSE](LICENSE).
+
 ## Peanuts Native
 
 The launcher UI — settings hub, game manage sheets, Free up space, and related

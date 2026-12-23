@@ -436,7 +436,21 @@ pub struct Settings {
     /// the combo that toggles fast forward. Empty leaves it off.
     #[serde(default)]
     pub fast_forward_shortcut: String,
-    /// what draws once chosen. Unset stays OpenGL ES, including on Adreno.
+    /// combos for the other shortcuts. Empty keeps the built-in combo.
+    #[serde(default)]
+    pub shortcut_menu: String,
+    #[serde(default)]
+    pub shortcut_quit: String,
+    #[serde(default)]
+    pub shortcut_swap: String,
+    #[serde(default)]
+    pub shortcut_one_screen: String,
+    #[serde(default)]
+    pub shortcut_dpad: String,
+    #[serde(default)]
+    pub shortcut_right_stick: String,
+    /// what draws once chosen. Unset uses the device default: Vulkan with
+    /// Turnip on an Adreno 6xx–8xx phone, OpenGL ES elsewhere.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub renderer: Option<Renderer>,
     /// the driver Vulkan draws with once chosen: "system", or a folder in
@@ -533,6 +547,12 @@ impl Default for Settings {
             play_coins: None,
             save_states: false,
             fast_forward_shortcut: String::new(),
+            shortcut_menu: String::new(),
+            shortcut_quit: String::new(),
+            shortcut_swap: String::new(),
+            shortcut_one_screen: String::new(),
+            shortcut_dpad: String::new(),
+            shortcut_right_stick: String::new(),
             renderer: None,
             gpu_driver: None,
         }
@@ -559,13 +579,14 @@ pub enum Crashed {
 }
 
 impl Settings {
-    /// OpenGL ES unless the player chose Vulkan, or a Linux Mali-G52 with a
-    /// carried PanVK draws better on Vulkan and Vulkan has not crashed.
+    /// OpenGL ES unless the player chose Vulkan, an Adreno phone starts
+    /// Vulkan with the built-in Turnip, or a Linux Mali-G52 with a carried
+    /// PanVK draws better on Vulkan and Vulkan has not crashed.
     pub fn renderer(&self, gpu: &str, crashed: bool) -> Renderer {
         if let Some(renderer) = self.renderer {
             return renderer;
         }
-        if linux_vulkan_default(gpu, crashed) {
+        if android_vulkan_default(gpu, crashed) || linux_vulkan_default(gpu, crashed) {
             Renderer::Vulkan
         } else {
             Renderer::Gles
@@ -577,7 +598,9 @@ impl Settings {
         if let Some(driver) = self.gpu_driver.as_deref() {
             return driver;
         }
-        if self.renderer.is_none() && linux_vulkan_default(gpu, crashed) {
+        if self.renderer.is_none() && android_vulkan_default(gpu, crashed) {
+            BUILT_IN
+        } else if self.renderer.is_none() && linux_vulkan_default(gpu, crashed) {
             PANVK
         } else {
             "system"
@@ -601,9 +624,39 @@ impl Settings {
     }
 }
 
+/// whether GL's name for the GPU is an Adreno of a generation Turnip draws
+/// on: the 6xx, 7xx and 8xx, three digits.
+pub fn turnip_draws_on(gpu: &str) -> bool {
+    let Some(at) = gpu.find("Adreno") else { return false };
+    let rest = gpu[at + "Adreno".len()..].trim_start();
+    let rest = rest.strip_prefix("(TM)").unwrap_or(rest).trim_start();
+    let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+    digits == 3 && matches!(rest.as_bytes()[0], b'6'..=b'8')
+}
+
+/// Vulkan with the built-in Turnip on an Android Adreno phone, when the
+/// player has not chosen and Vulkan has not crashed. An empty GPU name,
+/// before GL has named it, still unpacks Turnip when the app carries it.
+pub fn android_vulkan_default(gpu: &str, crashed: bool) -> bool {
+    cfg!(target_os = "android")
+        && !crashed
+        && (gpu.is_empty() || turnip_draws_on(gpu))
+        && drivers_dir().join(BUILT_IN).join("meta.json").is_file()
+}
+
+/// the GPU name GL last reported, kept so the launcher can show the device default.
+pub fn remember_gpu(gpu: &str) {
+    if !gpu.is_empty() {
+        let _ = std::fs::write(config_dir().join("gpu.txt"), gpu);
+    }
+}
+
+pub fn remembered_gpu() -> String {
+    std::fs::read_to_string(config_dir().join("gpu.txt")).unwrap_or_default()
+}
+
 /// Vulkan by default only on a Linux Mali-G52 under Panfrost, and only when
-/// the program carries PanVK. Android, including Adreno and Thor, stays on
-/// OpenGL ES until the player chooses Vulkan.
+/// the program carries PanVK.
 pub fn linux_vulkan_default(gpu: &str, crashed: bool) -> bool {
     !cfg!(target_os = "android")
         && !crashed
@@ -1283,7 +1336,7 @@ pub fn write_safely(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::{
-        crashed_in, drivers, linux_vulkan_default, starting_in, Advanced, Crashed, Renderer,
+        crashed_in, drivers, linux_vulkan_default, starting_in, turnip_draws_on, Advanced, Crashed, Renderer,
         Settings, Widescreen,
     };
 
@@ -1365,10 +1418,20 @@ mod tests {
     }
 
     #[test]
+    fn turnip_draws_on_adreno_6_to_8() {
+        assert!(turnip_draws_on("Adreno (TM) 740"));
+        assert!(turnip_draws_on("Adreno 618"));
+        assert!(!turnip_draws_on("Adreno (TM) 540"));
+        assert!(!turnip_draws_on("Mali-G710"));
+    }
+
+    #[test]
     fn vulkan_stays_off_until_chosen_and_a_crash_is_remembered() {
         let defaults = Settings::default();
-        assert_eq!(defaults.vulkan("Adreno (TM) 740", false), None);
         assert!(!linux_vulkan_default("Adreno (TM) 740", false));
+        if !cfg!(target_os = "android") {
+            assert_eq!(defaults.vulkan("Adreno (TM) 740", false), None);
+        }
         let mut chosen = Settings::default();
         chosen.renderer = Some(Renderer::Vulkan);
         chosen.gpu_driver = Some("system".into());
