@@ -5696,18 +5696,22 @@ public final class Launcher extends Activity {
      */
     private void start(File folder, boolean fresh) {
         final File save;
-        try {
-            save = saveDirectory(folder);
-        } catch (IOException error) {
-            Popups.warning(this, "Could not locate this game's save: " + error.getMessage(), null);
-            return;
+        if (GameStartPolicy.requiresSaveDirectory(folder)) {
+            try {
+                save = saveDirectory(folder);
+            } catch (IOException error) {
+                Popups.warning(this, "Could not locate this game's save: " + error.getMessage(), null);
+                return;
+            }
+        } else {
+            save = null;
         }
         Intent intent = new Intent(this, Game.class);
         intent.putExtra("game", folder.getAbsolutePath());
         intent.putExtra("panel_pad", ControllerPrefs.panelPad(this));
         intent.putExtra("quick_key", ControllerPrefs.quickKey(this));
         intent.putExtra("gyro_source", ControllerPrefs.gyroSource(this));
-        intent.putExtra("save", save.getPath());
+        if (save != null) intent.putExtra("save", save.getPath());
         File shaderData = shaderDataDirectory(folder);
         if (shaderData != null) {
             try {
