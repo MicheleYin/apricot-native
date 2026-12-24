@@ -43,7 +43,7 @@ final class Copy {
   "frame_cap": "The most pictures shown a second. 90, 120 and Unlimited need a display that refreshes that fast.",
   "fast_forward": "How many times as fast the game runs while fast forward is on.",
   "fast_forward_shortcut": "The combo that turns fast forward on and off. Off leaves the existing Thor shortcuts alone.",
-  "save_states": "Experimental. A state loads only for the same game and this app version. Extra cores, wireless play, or a keyboard block it. Loading does not roll back the in-game save.",
+  "save_states": "Experimental. A state loads only for the same game and this app version. Wireless play or a keyboard blocks it. Loading does not roll back the in-game save.",
   "local_wireless": "Local play with nearby Apricot Native or Pocket Native 0.7.1 devices. Off until you turn it on. Both need the same processor.",
   "room": "Experimental Azahar room in place of the LAN. Apricot Native and Pocket Native 0.7.1 can share a room.",
   "power": "How fast the CPU and GPU run. Performance is fastest and warmest; Saver lasts longest.",
@@ -241,7 +241,7 @@ final class Copy {
         map.put("frame_cap", "The most pictures shown a second. 90, 120 and Unlimited need a display that refreshes that fast.");
         map.put("fast_forward", "How many times as fast the game runs while fast forward is on.");
         map.put("fast_forward_shortcut", "The combo that turns fast forward on and off. Off leaves the existing Thor shortcuts alone.");
-        map.put("save_states", "Experimental. A state loads only for the same game and this app version. Extra cores, wireless play, or a keyboard block it. Loading does not roll back the in-game save.");
+        map.put("save_states", "Experimental. A state loads only for the same game and this app version. Wireless play or a keyboard blocks it. Loading does not roll back the in-game save.");
         map.put("local_wireless", "Local play with nearby Apricot Native or Pocket Native 0.7.1 devices. Off until you turn it on. Both need the same processor.");
         map.put("room", "Experimental Azahar room in place of the LAN. Apricot Native and Pocket Native 0.7.1 can share a room.");
         map.put("power", "How fast the CPU and GPU run. Performance is fastest and warmest; Saver lasts longest.");

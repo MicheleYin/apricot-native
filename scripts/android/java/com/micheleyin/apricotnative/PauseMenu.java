@@ -232,6 +232,11 @@ final class PauseMenu {
             finish(changed.get() ? ACTION_CHANGED : ACTION_RESUME, action, done);
         }).view;
         menuRows.addView(resumeRow);
+        String note = playSnapshot(activity).optString("note", "");
+        if (!note.isEmpty()) {
+            menuRows.addView(PocketUi.small(activity, note),
+                    PocketUi.gapTop(activity, PocketUi.SPACE_2));
+        }
         menuRows.addView(menuRow(activity, "game", "Amiibo", true, view -> {
             MenuFeel.select(view);
             showAmiiboOptions(activity, folder, changed, requestRestart, action, done,
@@ -418,7 +423,7 @@ final class PauseMenu {
         JSONObject play = playSnapshot(activity);
         LinearLayout page = PocketUi.page(activity);
         page.addView(PocketUi.small(activity,
-                "Same game and this app version. Extra cores, wireless play, or a keyboard block a state. Loading does not roll back the in-game save."));
+                "Same game and this app version. Wireless play or a keyboard blocks a state. Loading does not roll back the in-game save."));
         String note = play.optString("note", "");
         if (!note.isEmpty()) {
             page.addView(PocketUi.small(activity, note), PocketUi.gapTop(activity, PocketUi.SPACE_2));

@@ -4752,7 +4752,7 @@ public final class Launcher extends Activity {
         boolean states = "true".equals(serializedSetting("save_states", "false"));
         page.addView(PocketUi.section(this, "Save states"), PocketUi.gapTop(this, PocketUi.SECTION_GAP));
         page.addView(PocketUi.small(this,
-                "Experimental. A state loads only for the same game and this app version. Extra cores, wireless play, or a keyboard block it. Loading does not roll back the in-game save."));
+                "Experimental. A state loads only for the same game and this app version. Wireless play or a keyboard blocks it. Loading does not roll back the in-game save."));
         LinearLayout stateCard = PocketUi.listCard(this);
         stateCard.addView(PocketUi.setting(this, "saves", "Save states", v ->
                 choosePageSetting("Save states", new String[] {"Off", "On"},
