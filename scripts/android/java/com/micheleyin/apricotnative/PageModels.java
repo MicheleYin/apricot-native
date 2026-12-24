@@ -282,17 +282,29 @@ final class PageModels {
         /** Short line under the hub tile title. */
         final String summary;
         final List<Item> items;
+        /** Inline lists can keep a section without drawing its heading. */
+        final boolean showTitle;
 
         Section(String id, String title, List<Item> items) {
-            this(id, title, "settings", "", items);
+            this(id, title, "settings", "", items, true);
+        }
+
+        Section(String id, String title, List<Item> items, boolean showTitle) {
+            this(id, title, "settings", "", items, showTitle);
         }
 
         Section(String id, String title, String icon, String summary, List<Item> items) {
+            this(id, title, icon, summary, items, true);
+        }
+
+        Section(String id, String title, String icon, String summary, List<Item> items,
+                boolean showTitle) {
             this.id = required(id, "section id");
             this.title = required(title, "section title");
             this.icon = icon == null || icon.isEmpty() ? "settings" : icon;
             this.summary = summary == null ? "" : summary;
             this.items = immutable(items);
+            this.showTitle = showTitle;
         }
     }
 

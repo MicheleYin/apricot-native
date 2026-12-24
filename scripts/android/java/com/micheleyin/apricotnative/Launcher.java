@@ -1484,7 +1484,8 @@ public final class Launcher extends Activity {
             GameSettingInfo focused = gameSettingsNavFocused
                     ? null : gameSettingsRows.get(gameSettingsFocusId);
             String section = focused == null ? gameSettingsSectionName : focused.section;
-            String place = section.isEmpty() ? "Game settings" : section;
+            String place = gameSettingsSectionLabel(activeGameSettingsArea, section);
+            if (place.isEmpty()) place = "Game settings";
             if (focused != null) {
                 return LauncherSecondDisplay.State.explain(focused.label, place,
                         gameSettingDescription(focused), gameSettingValueLabel(focused),
@@ -1542,9 +1543,11 @@ public final class Launcher extends Activity {
                         "Back to game", true, dimmed);
             }
             String roster = gameSettingsSectionRoster(gameSettingsSectionName);
-            String sectionBody = gameSettingsSectionName.isEmpty()
+            String sectionName = gameSettingsSectionLabel(activeGameSettingsArea,
+                    gameSettingsSectionName);
+            String sectionBody = sectionName.isEmpty()
                     ? "Settings for this game only."
-                    : "Section: " + gameSettingsSectionName;
+                    : "Section: " + sectionName;
             if (!roster.isEmpty()) sectionBody += "\nOptions: " + roster;
             return LauncherSecondDisplay.State.explain(name(folder) + " settings", place,
                     sectionBody,
@@ -2469,8 +2472,11 @@ public final class Launcher extends Activity {
 
             List<PageModels.Section> sections = new ArrayList<>();
             for (Map.Entry<String, List<PageModels.Item>> entry : grouped.entrySet()) {
+                // Graphics already names the page; Picture rows keep their group headings.
+                boolean showTitle = !(GamePage.AREA_GRAPHICS.equals(areaId)
+                        && "Picture".equals(entry.getKey()));
                 sections.add(new PageModels.Section(generatedByTitle.get(entry.getKey()),
-                        entry.getKey(), entry.getValue()));
+                        entry.getKey(), entry.getValue(), showTitle));
             }
             if (sections.isEmpty()) {
                 String sectionId = "game-section-empty";
@@ -2953,6 +2959,14 @@ public final class Launcher extends Activity {
 
     private String gameSettingsDisplaySection(String areaId, String sourceSection, String id) {
         return sourceSection;
+    }
+
+    /** Graphics already names the page, so Picture is not shown as its own heading. */
+    private String gameSettingsSectionLabel(String areaId, String sectionName) {
+        if (GamePage.AREA_GRAPHICS.equals(areaId) && "Picture".equals(sectionName)) {
+            return "Graphics";
+        }
+        return sectionName == null ? "" : sectionName;
     }
 
     private String gameSettingsAreaTitle(String areaId) {

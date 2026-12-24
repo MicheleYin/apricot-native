@@ -26,6 +26,11 @@ public final class PageModelsTest {
         check(!PageModels.isBooleanToggle(PageModels.choices(
                         "Auto", "auto", "On", "true", "Off", "false")),
                 "Auto remains a selectable option instead of becoming a binary toggle");
+        check(new PageModels.Section("picture", "Picture", java.util.Collections.emptyList()).showTitle,
+                "section headings show by default");
+        check(!new PageModels.Section("picture", "Picture", java.util.Collections.emptyList(), false)
+                        .showTitle,
+                "a section can keep its rows without drawing the heading");
         check("Default · On".equals(PageModels.settingValueLabel(
                         "true", inheritedBooleanChoices, true)),
                 "inherited boolean rows show the effective value in list and focus labels");

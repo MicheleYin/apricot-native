@@ -256,7 +256,7 @@ final class SettingsPage {
             for (PageModels.Section section : model.sections) {
                 LinearLayout group = new LinearLayout(context);
                 group.setOrientation(LinearLayout.VERTICAL);
-                if (model.sections.size() > 1) {
+                if (model.sections.size() > 1 && section.showTitle) {
                     group.addView(PocketUi.section(context, section.title));
                 }
                 addSectionItems(group, section, model.sections.size() > 1);
