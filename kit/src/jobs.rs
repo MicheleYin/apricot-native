@@ -47,6 +47,9 @@ pub struct Job {
     pub expected: usize,
     /// the exit, Some(true) when it went through.
     pub finished: Option<bool>,
+    started: std::time::Instant,
+    /// how long it took, once it is done.
+    took: Option<std::time::Duration>,
 }
 
 /// the kit's folder: the one the program sits in, or above it, with the
@@ -93,17 +96,28 @@ fn unpack() -> std::io::Result<PathBuf> {
     Ok(kit)
 }
 
+/// what was there goes in .old, as scripts/update.sh does: a file gone since
+/// would stay in use
 fn unpack_into(mut pack: &[u8], kit: &Path) -> std::io::Result<()> {
     fn take<'a>(pack: &mut &'a [u8], n: usize) -> std::io::Result<&'a [u8]> {
         let (taken, rest) = pack.split_at_checked(n).ok_or_else(|| std::io::Error::other("the pack is cut short"))?;
         *pack = rest;
         Ok(taken)
     }
+    let old = kit.join(".old");
+    let _ = std::fs::remove_dir_all(&old);
+    std::fs::create_dir_all(&old)?;
+    let mut tops = std::collections::HashSet::new();
     while !pack.is_empty() {
         let len = u32::from_le_bytes(take(&mut pack, 4)?.try_into().unwrap()) as usize;
         let name = String::from_utf8_lossy(take(&mut pack, len)?).into_owned();
         let mode = u32::from_le_bytes(take(&mut pack, 4)?.try_into().unwrap());
         let size = u64::from_le_bytes(take(&mut pack, 8)?.try_into().unwrap()) as usize;
+        let top = name.split('/').next().unwrap_or_default().to_owned();
+        if !tops.contains(&top) {
+            let _ = std::fs::rename(kit.join(&top), old.join(&top));
+            tops.insert(top);
+        }
         let path = name.split('/').fold(kit.to_path_buf(), |path, part| path.join(part));
         std::fs::create_dir_all(path.parent().unwrap_or(kit))?;
         std::fs::write(&path, take(&mut pack, size)?)?;
@@ -152,12 +166,11 @@ fn command(kit: &Path, kind: Kind, out: &Path, keys: Option<&Path>, precache: bo
     if kind == Kind::Build {
         command.args(roms);
     }
-    for (variable, on) in [("PN_PRECACHE", precache), ("PN_GAME_ONLY", game_only)] {
-        if on {
-            command.env(variable, "1");
-        } else {
-            command.env_remove(variable);
-        }
+    command.env("PN_PRECACHE", if precache { "1" } else { "0" });
+    if game_only {
+        command.env("PN_GAME_ONLY", "1");
+    } else {
+        command.env_remove("PN_GAME_ONLY");
     }
     command.current_dir(kit).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     command
@@ -196,7 +209,14 @@ impl Job {
             games: Vec::new(),
             expected: if kind == Kind::Build { roms.len() } else { 0 },
             finished: None,
+            started: std::time::Instant::now(),
+            took: None,
         })
+    }
+
+    /// how long it is at it, or took: "45 s", "12 min", "1 h 5 min".
+    pub fn time(&self) -> String {
+        time_text(self.took.unwrap_or_else(|| self.started.elapsed()).as_secs())
     }
 
     /// takes in what the script said since, true when something changed.
@@ -216,6 +236,7 @@ impl Job {
         if self.finished.is_none() {
             if let Ok(Some(status)) = self.child.try_wait() {
                 self.finished = Some(status.success());
+                self.took = Some(self.started.elapsed());
                 if status.success() {
                     for game in &mut self.games {
                         game.stage = Stage::Done;
@@ -334,6 +355,23 @@ pub fn stage_text(stage: &Stage) -> String {
     }
 }
 
+/// what is said beside a bar that may stand still for minutes: the longest
+/// files are started first and are done last.
+pub fn stage_hint(stage: &Stage) -> &'static str {
+    match stage {
+        Stage::Recompiling(done, of) if done < of && done * 10 >= of * 9 => "The last files take longest.",
+        _ => "",
+    }
+}
+
+fn time_text(seconds: u64) -> String {
+    match (seconds / 3600, seconds / 60 % 60) {
+        (0, 0) => format!("{seconds} s"),
+        (0, minutes) => format!("{minutes} min"),
+        (hours, minutes) => format!("{hours} h {minutes} min"),
+    }
+}
+
 /// a command run quietly, with no console window of its own on Windows.
 fn quiet(program: &str) -> Command {
     let mut command = Command::new(program);
@@ -422,7 +460,7 @@ mod tests {
     fn job_reading(lines: &[&str]) -> Job {
         let child = Command::new("true").spawn().expect("true runs");
         let (_send, receiver) = channel();
-        let mut job = Job { kind: Kind::Build, child, lines: receiver, log: Vec::new(), games: Vec::new(), expected: 2, finished: None, file: None };
+        let mut job = Job { kind: Kind::Build, child, lines: receiver, log: Vec::new(), games: Vec::new(), expected: 2, finished: None, file: None, started: std::time::Instant::now(), took: None };
         for line in lines {
             job.read(line);
         }
@@ -456,12 +494,25 @@ mod tests {
             pack.extend(body);
         }
         let kit = std::env::temp_dir().join(format!("pn-kit-unpack-{}", std::process::id()));
+        std::fs::create_dir_all(kit.join("scripts")).unwrap();
+        std::fs::create_dir_all(kit.join("build")).unwrap();
+        for left in ["scripts/gone.sh", "kit.txt", "build/game"] {
+            std::fs::write(kit.join(left), "had").unwrap();
+        }
         unpack_into(&pack, &kit).unwrap();
+        assert!(!kit.join("scripts/gone.sh").exists() && kit.join(".old/scripts/gone.sh").exists());
+        assert!(kit.join("kit.txt").exists() && kit.join("build/game").exists());
         assert_eq!(std::fs::read(kit.join("scripts").join("build.sh")).unwrap(), b"#!/bin/bash\n");
         assert_eq!(std::fs::read(kit.join("README.md")).unwrap(), b"kit");
         #[cfg(unix)]
         assert_eq!(std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(kit.join("scripts").join("build.sh")).unwrap().permissions()) & 0o777, 0o755);
         assert!(unpack_into(&pack[..pack.len() - 1], &kit).is_err());
         std::fs::remove_dir_all(&kit).unwrap();
+    }
+
+    #[test]
+    fn a_long_build_shows_it_is_going_on() {
+        assert_eq!([45, 725, 3900].map(time_text), ["45 s", "12 min", "1 h 5 min"]);
+        assert_eq!([0, 100, 215, 218].map(|done| stage_hint(&Stage::Recompiling(done, 218)).is_empty()), [true, true, false, true]);
     }
 }

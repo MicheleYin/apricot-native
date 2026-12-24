@@ -6,6 +6,7 @@
 //! ```text
 //! <root>/engine/                      the program, run, migrate, power, 3ds, titles/, the licences
 //! <root>/games/<id>/                  a game's build: title.so, title.hints, vertex/, sysdata/, name.txt, icon.png, banner.*
+//! <root>/games/<id>/parts/            what title.so is linked from, for an update on the handheld
 //! <root>/games/download-play/<id>/    Download Play's children, built the same
 //! <root>/roms/<id>.3ds                the game decrypted and trimmed, a child's too
 //! <root>/saves/<id>/                  its saves, settings, log.txt, shaders.txt: never written by a build
@@ -33,6 +34,14 @@ pub const FILTERS: &str = "filters";
 pub const CONFIG: &str = "config";
 /// Download Play's folder among the games, its children built in it.
 pub const DOWNLOAD_PLAY: &str = "download-play";
+/// what the launcher of the screen that updates and removes games asks
+/// engine/run for in place of a game.
+pub const MANAGE: &str = "manage";
+/// the engine's folder of what an update is built with: 3dsrecomp, llvm and
+/// its include.
+pub const TOOLS: &str = "tools";
+/// where an update on the handheld works, gone after it.
+pub const WORK: &str = ".build";
 /// the folder the kit puts together in its output folder, the root.
 pub const FOLDER: &str = "Pocket Native";
 
@@ -41,11 +50,11 @@ pub fn is_child(id: &str) -> bool {
     id.starts_with("00040001")
 }
 
-/// a handheld's launcher for a game, or for Download Play: the engine
-/// beside it, or in the Pocket Native folder beside it where only the
-/// launchers were moved up, as ArkOS lists them.
+/// a handheld's launcher for a game: the engine beside it, or in the Pocket
+/// Native folder there. through bash, as a copy over USB leaves nothing
+/// executable (ROCKNIX).
 pub fn launcher(id: &str) -> String {
-    format!("#!/bin/bash\nd=\"$(dirname \"$0\")\"; [ -f \"$d/{ENGINE}/run\" ] || d=\"$d/{FOLDER}\"\nexec \"$d/{ENGINE}/run\" {id}\n")
+    format!("#!/bin/bash\nd=\"$(dirname \"$0\")\"; [ -f \"$d/{ENGINE}/run\" ] || d=\"$d/{FOLDER}\"\nexec bash \"$d/{ENGINE}/run\" {id}\n")
 }
 
 fn has_entries(path: &Path) -> bool {
@@ -217,7 +226,7 @@ mod tests {
         assert_eq!(at(folders.config()), "/card/Pocket Native/config");
         assert_eq!(id(0x0004_0000_0003_0800), "0004000000030800");
         assert!(is_child("0004000100030800") && !is_child("0004000000030800"));
-        assert_eq!(launcher("0004000000030800"), "#!/bin/bash\nd=\"$(dirname \"$0\")\"; [ -f \"$d/engine/run\" ] || d=\"$d/Pocket Native\"\nexec \"$d/engine/run\" 0004000000030800\n");
+        assert_eq!(launcher("0004000000030800"), "#!/bin/bash\nd=\"$(dirname \"$0\")\"; [ -f \"$d/engine/run\" ] || d=\"$d/Pocket Native\"\nexec bash \"$d/engine/run\" 0004000000030800\n");
     }
 
     #[test]

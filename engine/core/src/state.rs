@@ -152,10 +152,11 @@ impl System {
             return Err(refused.into());
         }
         dual::quiesce(self);
+        services::fs::finish(self);
         self.wait_gpu();
         services::dsp::collect(self);
         self.gpu_work(&[], |gpu, _, guest| gpu.write_back_all(guest));
-        self.wait_gpu_idle();
+        self.wait_gpu_idle(None);
         let cores = dual::snapshot(self);
 
         let mut out = MAGIC.to_vec();
@@ -303,7 +304,7 @@ impl System {
         gpu.take_host(&mut self.gpu);
         (self.cpu, self.kernel, self.services, self.cro, self.gpu) = (cpu, kernel, services, cro, gpu);
         self.gpu_work(&[], |gpu, _, guest| gpu.forget_memory(guest));
-        self.wait_gpu_idle();
+        self.wait_gpu_idle(None);
 
         self.frames = clock.frames;
         self.boot_clock = clock.boot_clock;

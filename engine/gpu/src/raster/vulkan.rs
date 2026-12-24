@@ -11,9 +11,11 @@ pub(crate) struct Caps {
     pub(crate) dynamic_state: bool,
     pub(crate) dynamic_state2: bool,
     pub(crate) dynamic_state3: bool,
+    /// pipelines linked from halves the driver compiles once each
     pub(crate) pipeline_library: bool,
     pub(crate) fragment_stores: bool,
     pub(crate) logic_op: bool,
+    pub(crate) etc2: bool,
     pub(crate) clip_control: bool,
     /// vertices' whole numbers read as floats, which a driver need not do
     pub(crate) scaled: bool,
@@ -24,8 +26,12 @@ pub(crate) struct Caps {
     /// images in Android's hardware buffers, and semaphores whose signals
     /// go out and come in as sync files, which GL takes and gives through EGL
     pub(crate) buffers: bool,
+    /// semaphores whose signals go out as sync files, which say when
+    pub(crate) sync_files: bool,
     /// how much memory the driver would give this process
     pub(crate) budget: bool,
+    /// VK_KHR_load_store_op_none or VK_EXT_load_store_op_none
+    pub(crate) store_op_none: bool,
 }
 
 pub(crate) struct Device {
@@ -35,6 +41,9 @@ pub(crate) struct Device {
     pub(crate) family: u32,
     pub(crate) device: ash::Device,
     pub(crate) queue: vk::Queue,
+    /// where a draw finds the shaders a thread compiled ahead, none when the
+    /// driver has its own place for them
+    pub(crate) cache: vk::PipelineCache,
     pub(crate) memory: vk::PhysicalDeviceMemoryProperties,
     pub(crate) caps: Caps,
     pub(crate) name: String,
@@ -58,6 +67,8 @@ pub(crate) struct Device {
     pub(crate) dynamic: Option<ash::ext::extended_dynamic_state::Device>,
     pub(crate) memory_fd: Option<ash::khr::external_memory_fd::Device>,
     pub(crate) semaphore_fd: Option<ash::khr::external_semaphore_fd::Device>,
+    /// the parts of linked pipelines, which those still point into
+    parts: std::sync::Mutex<std::collections::HashMap<vk::Pipeline, Vec<vk::Pipeline>>>,
     /// our PanVK's, a draw's lowest and highest index, so it reads none of
     /// them back
     pub(crate) index_range: Option<unsafe extern "system" fn(vk::CommandBuffer, u32, u32)>,
@@ -94,6 +105,7 @@ pub(crate) struct Image {
     pub(crate) layout: vk::ImageLayout,
     pub(crate) levels: u32,
     pub(crate) layers: u32,
+    pub(crate) has_storage: bool,
 }
 
 impl Device {
@@ -101,7 +113,8 @@ impl Device {
         let (entry, custom) = entry()?;
         let app = vk::ApplicationInfo::default().application_name(c"pocket-native").api_version(vk::API_VERSION_1_1);
         let instance = unsafe { entry.create_instance(&vk::InstanceCreateInfo::default().application_info(&app), None) }.map_err(vk_error("create an instance"))?;
-        match Self::on(entry, instance.clone()) {
+        // a handle kept here, the library loaded till a failed start's instance is gone
+        match Self::on(entry.clone(), instance.clone()) {
             Ok(device) => {
                 // adrenotools loads the system's driver when its hook fails
                 let drawing = library_of(device.device.fp_v1_0().cmd_draw as *const std::ffi::c_void);
@@ -154,28 +167,37 @@ impl Device {
         let mut clip_features = vk::PhysicalDeviceDepthClipControlFeaturesEXT::default();
         let mut features2 = vk::PhysicalDeviceFeatures2::default().push_next(&mut dynamic_features).push_next(&mut clip_features);
         unsafe { instance.get_physical_device_features2(physical, &mut features2) };
+        let sync = if has(ash::khr::external_semaphore_fd::NAME) {
+            let mut sync = vk::ExternalSemaphoreProperties::default();
+            let info = vk::PhysicalDeviceExternalSemaphoreInfo::default().handle_type(vk::ExternalSemaphoreHandleTypeFlags::SYNC_FD);
+            unsafe { instance.get_physical_device_external_semaphore_properties(physical, &info, &mut sync) };
+            sync.external_semaphore_features
+        } else {
+            vk::ExternalSemaphoreFeatureFlags::empty()
+        };
         let mut caps = Caps {
             d24s8,
             push_descriptor: has(ash::khr::push_descriptor::NAME),
             dynamic_state: has(ash::ext::extended_dynamic_state::NAME) && dynamic_features.extended_dynamic_state == vk::TRUE,
             dynamic_state2: has(ash::ext::extended_dynamic_state2::NAME),
             dynamic_state3: has(ash::ext::extended_dynamic_state3::NAME),
-            pipeline_library: has(ash::ext::graphics_pipeline_library::NAME),
+            pipeline_library: has(ash::ext::graphics_pipeline_library::NAME) && has(ash::khr::pipeline_library::NAME),
             fragment_stores: features.fragment_stores_and_atomics == vk::TRUE,
             logic_op: features.logic_op == vk::TRUE,
+            etc2: features.texture_compression_etc2 == vk::TRUE,
             scaled: std::env::var_os("ZAKURO_VK_UNSCALED").is_none()
                 && SCALED_FORMATS.into_iter().flatten().all(|format| unsafe { instance.get_physical_device_format_properties(physical, format) }.buffer_features.contains(vk::FormatFeatureFlags::VERTEX_BUFFER)),
             clip_control: has(ash::ext::depth_clip_control::NAME) && clip_features.depth_clip_control == vk::TRUE,
             share: has(ash::khr::external_memory_fd::NAME) && has(ash::khr::external_semaphore_fd::NAME),
             planes: has(ash::khr::external_memory_fd::NAME) && has(ash::ext::external_memory_dma_buf::NAME),
-            buffers: cfg!(target_os = "android") && has(ash::android::external_memory_android_hardware_buffer::NAME) && has(ash::khr::external_semaphore_fd::NAME) && {
-                let mut sync = vk::ExternalSemaphoreProperties::default();
-                let info = vk::PhysicalDeviceExternalSemaphoreInfo::default().handle_type(vk::ExternalSemaphoreHandleTypeFlags::SYNC_FD);
-                unsafe { instance.get_physical_device_external_semaphore_properties(physical, &info, &mut sync) };
-                sync.external_semaphore_features.contains(vk::ExternalSemaphoreFeatureFlags::EXPORTABLE | vk::ExternalSemaphoreFeatureFlags::IMPORTABLE)
-            },
+            buffers: cfg!(target_os = "android") && has(ash::android::external_memory_android_hardware_buffer::NAME) && sync.contains(vk::ExternalSemaphoreFeatureFlags::EXPORTABLE | vk::ExternalSemaphoreFeatureFlags::IMPORTABLE),
+            sync_files: sync.contains(vk::ExternalSemaphoreFeatureFlags::EXPORTABLE),
             budget: has(ash::ext::memory_budget::NAME),
+            store_op_none: has(ash::khr::load_store_op_none::NAME) || has(ash::ext::load_store_op_none::NAME),
         };
+        if !caps.push_descriptor {
+            return Err("the driver has no push descriptors".to_owned());
+        }
         let limits = properties.limits;
         let pushes = limits.max_push_constants_size >= PUSHED;
         PUSHES.store(pushes, std::sync::atomic::Ordering::Relaxed);
@@ -193,6 +215,9 @@ impl Device {
             ((ids.device_uuid, ids.driver_uuid), if named { format!("{} {} (driver id {})", text(driver.driver_name_as_c_str()), text(driver.driver_info_as_c_str()), driver.driver_id.as_raw()) } else { String::new() })
         };
         caps.clip_control &= std::env::var_os("ZAKURO_VK_DEPTH").is_none();
+        // Adreno's: the others compile halves by themselves anyway, make
+        // slower ones of them or haven't been tried
+        caps.pipeline_library &= std::env::var("ZAKURO_VK_HALVES").map_or(driver.contains("(driver id 18)"), |on| on == "1");
         SCALED.store(caps.scaled, std::sync::atomic::Ordering::Relaxed);
         GL_DEPTH.store(caps.clip_control, std::sync::atomic::Ordering::Relaxed);
         let priorities = [1.0];
@@ -200,18 +225,23 @@ impl Device {
         let enabled = vk::PhysicalDeviceFeatures::default()
             .fragment_stores_and_atomics(caps.fragment_stores)
             .logic_op(caps.logic_op)
+            .texture_compression_etc2(caps.etc2)
             .depth_clamp(features.depth_clamp == vk::TRUE);
         let mut extensions = Vec::new();
         for (on, name) in [
             (caps.push_descriptor, ash::khr::push_descriptor::NAME),
             (caps.dynamic_state, ash::ext::extended_dynamic_state::NAME),
             (caps.clip_control, ash::ext::depth_clip_control::NAME),
+            (caps.pipeline_library, ash::khr::pipeline_library::NAME),
+            (caps.pipeline_library, ash::ext::graphics_pipeline_library::NAME),
             (caps.share || caps.planes, ash::khr::external_memory_fd::NAME),
             (caps.planes, ash::ext::external_memory_dma_buf::NAME),
-            (caps.share || caps.buffers, ash::khr::external_semaphore_fd::NAME),
+            (caps.share || caps.sync_files, ash::khr::external_semaphore_fd::NAME),
             (caps.buffers, ash::android::external_memory_android_hardware_buffer::NAME),
             (caps.buffers && has(ash::ext::queue_family_foreign::NAME), ash::ext::queue_family_foreign::NAME),
             (caps.budget, ash::ext::memory_budget::NAME),
+            (has(ash::khr::load_store_op_none::NAME), ash::khr::load_store_op_none::NAME),
+            (!has(ash::khr::load_store_op_none::NAME) && has(ash::ext::load_store_op_none::NAME), ash::ext::load_store_op_none::NAME),
         ] {
             if on {
                 extensions.push(name.as_ptr());
@@ -219,9 +249,13 @@ impl Device {
         }
         let mut dynamic_on = vk::PhysicalDeviceExtendedDynamicStateFeaturesEXT::default().extended_dynamic_state(true);
         let mut clip_on = vk::PhysicalDeviceDepthClipControlFeaturesEXT::default().depth_clip_control(true);
+        let mut library_on = vk::PhysicalDeviceGraphicsPipelineLibraryFeaturesEXT::default().graphics_pipeline_library(true);
         let mut info = vk::DeviceCreateInfo::default().queue_create_infos(&queues).enabled_extension_names(&extensions).enabled_features(&enabled);
         if caps.dynamic_state {
             info = info.push_next(&mut dynamic_on);
+        }
+        if caps.pipeline_library {
+            info = info.push_next(&mut library_on);
         }
         if caps.clip_control {
             info = info.push_next(&mut clip_on);
@@ -236,11 +270,14 @@ impl Device {
                 return Err(vk_error("create a command pool")(error));
             }
         };
+        // Mesa's drivers keep their shaders on disk, where a draw finds them
+        // as quickly and they take no memory
+        let cache = if driver.contains("Mesa") { vk::PipelineCache::null() } else { unsafe { device.create_pipeline_cache(&vk::PipelineCacheCreateInfo::default(), None) }.unwrap_or_default() };
         let name = properties.device_name_as_c_str().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let push = caps.push_descriptor.then(|| ash::khr::push_descriptor::Device::new(&instance, &device));
         let dynamic = caps.dynamic_state.then(|| ash::ext::extended_dynamic_state::Device::new(&instance, &device));
         let memory_fd = (caps.share || caps.planes).then(|| ash::khr::external_memory_fd::Device::new(&instance, &device));
-        let semaphore_fd = (caps.share || caps.buffers).then(|| ash::khr::external_semaphore_fd::Device::new(&instance, &device));
+        let semaphore_fd = (caps.share || caps.sync_files).then(|| ash::khr::external_semaphore_fd::Device::new(&instance, &device));
         // SAFETY: the driver gives it with this signature
         let index_range = unsafe { (instance.fp_v1_0().get_device_proc_addr)(device.handle(), c"vkCmdSetIndexRangePN".as_ptr()) }
             .map(|set| unsafe { std::mem::transmute::<unsafe extern "system" fn(), unsafe extern "system" fn(vk::CommandBuffer, u32, u32)>(set) });
@@ -255,6 +292,7 @@ impl Device {
             family,
             device,
             queue,
+            cache,
             memory,
             caps,
             name,
@@ -269,6 +307,7 @@ impl Device {
             dynamic,
             memory_fd,
             semaphore_fd,
+            parts: Default::default(),
             index_range,
             #[cfg(target_os = "android")]
             hardware_buffers,
@@ -412,7 +451,7 @@ impl Device {
                     return Err(vk_error("create an image view")(error));
                 }
             };
-            Ok(Image { image, memory, view, sampled, stencil, atomic, framebuffer: vk::Framebuffer::null(), format, extent: (width, height), layout: vk::ImageLayout::UNDEFINED, levels, layers })
+            Ok(Image { image, memory, view, sampled, stencil, atomic, framebuffer: vk::Framebuffer::null(), format, extent: (width, height), layout: vk::ImageLayout::UNDEFINED, levels, layers, has_storage: usage.contains(vk::ImageUsageFlags::STORAGE) })
         }
     }
 
@@ -451,12 +490,23 @@ impl Device {
             let fence = self.device.create_fence(&vk::FenceCreateInfo::default(), None).map_err(vk_error("create a fence"))?;
             let commands = [command];
             let submit = [vk::SubmitInfo::default().command_buffers(&commands)];
-            let waited = self.device.queue_submit(self.queue, &submit, fence).and_then(|_| self.device.wait_for_fences(&[fence], true, u64::MAX));
+            let waited = self.device.queue_submit(self.queue, &submit, fence).and_then(|_| self.finish(fence));
             self.device.destroy_fence(fence, None);
             self.device.free_command_buffers(self.pool, &commands);
             waited.map_err(vk_error("run commands"))?;
             Ok(result)
         }
+    }
+
+    /// waits until the GPU is done with what has the fence.
+    pub(crate) fn finish(&self, fence: vk::Fence) -> Result<(), vk::Result> {
+        let mut result = Ok(());
+        crate::wait_for_gpu(|most| {
+            // SAFETY: the fence is the caller's, submitted before
+            result = unsafe { self.device.wait_for_fences(&[fence], true, most) };
+            result != Err(vk::Result::TIMEOUT)
+        });
+        result
     }
 
     /// a colour image for GL, its memory made by `allocate` for the image:
@@ -493,7 +543,7 @@ impl Device {
                 self.device.create_image_view(&info, None).map_err(vk_error("create a shared image's view"))
             });
             match view {
-                Ok(view) => Ok(Image { image, memory, view, sampled: view, stencil: view, atomic: vk::ImageView::null(), framebuffer: vk::Framebuffer::null(), format, extent: (width, height), layout: vk::ImageLayout::UNDEFINED, levels: 1, layers: 1 }),
+                Ok(view) => Ok(Image { image, memory, view, sampled: view, stencil: view, atomic: vk::ImageView::null(), framebuffer: vk::Framebuffer::null(), format, extent: (width, height), layout: vk::ImageLayout::UNDEFINED, levels: 1, layers: 1, has_storage: false }),
                 Err(error) => {
                     self.device.destroy_image(image, None);
                     self.device.free_memory(memory, None);
@@ -555,9 +605,8 @@ impl Device {
     }
 
     /// a colour image in a new hardware buffer, which GL takes in through an
-    /// EGL image. Turnip reads the layout from the buffer's handle, and takes
-    /// one it doesn't know, as Samsung's on Android 17, for compressed tiles:
-    /// there the memory goes under an image of ours in plain rows as long.
+    /// EGL image. Turnip doesn't know the layout of Samsung's on Android 17,
+    /// there the memory goes under an image of ours in plain rows.
     #[cfg(target_os = "android")]
     pub(crate) fn buffer_image(&self, (width, height): (u32, u32)) -> Result<(Image, HardwareBuffer), String> {
         let loader = self.hardware_buffers.as_ref().ok_or("no hardware buffers")?;
@@ -594,7 +643,6 @@ impl Device {
 
     /// a semaphore whose signal goes out as a sync file, or which waits for
     /// one.
-    #[cfg(target_os = "android")]
     pub(crate) fn sync_semaphore(&self) -> Result<vk::Semaphore, String> {
         let mut export = vk::ExportSemaphoreCreateInfo::default().handle_types(vk::ExternalSemaphoreHandleTypeFlags::SYNC_FD);
         unsafe { self.device.create_semaphore(&vk::SemaphoreCreateInfo::default().push_next(&mut export), None) }.map_err(vk_error("create a semaphore"))
@@ -602,7 +650,6 @@ impl Device {
 
     /// the sync file of a signal submitted on the semaphore, -1 for one
     /// already signalled.
-    #[cfg(target_os = "android")]
     pub(crate) fn sync_file(&self, semaphore: vk::Semaphore) -> Result<i32, String> {
         let semaphore_fd = self.semaphore_fd.as_ref().ok_or("no external semaphores")?;
         let info = vk::SemaphoreGetFdInfoKHR::default().semaphore(semaphore).handle_type(vk::ExternalSemaphoreHandleTypeFlags::SYNC_FD);
@@ -681,6 +728,11 @@ impl Device {
     /// the bytes each takes back.
     pub(crate) fn record_read(&self, command: vk::CommandBuffer, image: &mut Image, aspects: &[(vk::ImageAspectFlags, u32)], staging: &Buffer) -> Vec<u64> {
         let (width, height) = image.extent;
+        self.record_read_rect(command, image, (0, 0, width, height), aspects, staging)
+    }
+
+    /// copies of a rectangle of each aspect, one after another, recorded into command.
+    pub(crate) fn record_read_rect(&self, command: vk::CommandBuffer, image: &mut Image, (x, y, width, height): (u32, u32, u32, u32), aspects: &[(vk::ImageAspectFlags, u32)], staging: &Buffer) -> Vec<u64> {
         let sizes: Vec<u64> = aspects.iter().map(|&(_, bytes_per_pixel)| (width * height * bytes_per_pixel).next_multiple_of(4) as u64).collect();
         if image.layout == vk::ImageLayout::GENERAL {
             self.barrier(command);
@@ -695,6 +747,7 @@ impl Device {
                 let region = vk::BufferImageCopy::default()
                     .buffer_offset(offset)
                     .image_subresource(vk::ImageSubresourceLayers::default().aspect_mask(aspect).layer_count(1))
+                    .image_offset(vk::Offset3D { x: x as i32, y: y as i32, z: 0 })
                     .image_extent(vk::Extent3D { width, height, depth: 1 });
                 offset += size;
                 region
@@ -908,24 +961,28 @@ impl Device {
     }
 
     pub(crate) fn pass_loading(&self, color: Option<vk::Format>, depth: Option<vk::Format>, loads: [vk::AttachmentLoadOp; 2]) -> Result<vk::RenderPass, String> {
+        self.pass_with_ops(color, depth, loads, [vk::AttachmentStoreOp::STORE; 2])
+    }
+
+    pub(crate) fn pass_with_ops(&self, color: Option<vk::Format>, depth: Option<vk::Format>, loads: [vk::AttachmentLoadOp; 2], stores: [vk::AttachmentStoreOp; 2]) -> Result<vk::RenderPass, String> {
         let layout = vk::ImageLayout::GENERAL;
-        let attachment = |format, layout, load| {
+        let attachment = |format, layout, load, store| {
             vk::AttachmentDescription::default()
                 .format(format)
                 .samples(vk::SampleCountFlags::TYPE_1)
                 .load_op(load)
-                .store_op(vk::AttachmentStoreOp::STORE)
+                .store_op(store)
                 .stencil_load_op(load)
-                .stencil_store_op(vk::AttachmentStoreOp::STORE)
+                .stencil_store_op(store)
                 .initial_layout(layout)
                 .final_layout(layout)
         };
-        let mut attachments: Vec<_> = color.map(|color| attachment(color, layout, loads[0])).into_iter().collect();
+        let mut attachments: Vec<_> = color.map(|color| attachment(color, layout, loads[0], stores[0])).into_iter().collect();
         let colors = [vk::AttachmentReference::default().attachment(0).layout(layout)];
         let depth_reference = vk::AttachmentReference::default().attachment(attachments.len() as u32).layout(layout);
         let mut subpass = vk::SubpassDescription::default().pipeline_bind_point(vk::PipelineBindPoint::GRAPHICS).color_attachments(&colors[..attachments.len()]);
         if let Some(depth) = depth {
-            attachments.push(attachment(depth, layout, loads[1]));
+            attachments.push(attachment(depth, layout, loads[1], stores[1]));
             subpass = subpass.depth_stencil_attachment(&depth_reference);
         }
         let subpasses = [subpass];
@@ -952,7 +1009,9 @@ impl Device {
         }
         let kinds: Vec<u8> = inputs.2.iter().flat_map(|&kind| u32::from(kind).to_le_bytes()).collect();
         let entries: Vec<_> = (0..16).map(|slot| vk::SpecializationMapEntry::default().constant_id(slot).offset(slot * 4).size(4)).collect();
-        let special = vk::SpecializationInfo::default().map_entries(if self.caps.scaled { &[] } else { &entries }).data(&kinds);
+        // none of it where the shaders read none: drivers go by it when they
+        // look for a shader compiled before
+        let special = if self.caps.scaled { vk::SpecializationInfo::default() } else { vk::SpecializationInfo::default().map_entries(&entries).data(&kinds) };
         let stages = [
             vk::PipelineShaderStageCreateInfo::default().stage(vk::ShaderStageFlags::VERTEX).module(vertex).name(c"main").specialization_info(&special),
             vk::PipelineShaderStageCreateInfo::default().stage(vk::ShaderStageFlags::FRAGMENT).module(fragment).name(c"main"),
@@ -999,6 +1058,9 @@ impl Device {
             vk::DynamicState::VERTEX_INPUT_BINDING_STRIDE_EXT,
         ];
         let dynamic = vk::PipelineDynamicStateCreateInfo::default().dynamic_states(&states);
+        if self.caps.pipeline_library {
+            return self.linked(cache, layout, pass, &stages, (&input, &assembly, &viewport, &raster, &multisample, &depth, &blend, &dynamic));
+        }
         let info = vk::GraphicsPipelineCreateInfo::default()
             .stages(&stages)
             .vertex_input_state(&input)
@@ -1012,6 +1074,41 @@ impl Device {
             .layout(layout.pipeline)
             .render_pass(pass);
         unsafe { self.device.create_graphics_pipelines(cache, &[info], None) }.map(|pipelines| pipelines[0]).map_err(|(_, error)| vk_error("create a pipeline")(error))
+    }
+
+    /// the same out of its two shaders each compiled by itself, which the
+    /// driver keeps for every other pipeline with one of them
+    #[allow(clippy::type_complexity)]
+    fn linked(&self, cache: vk::PipelineCache, layout: &Layout, pass: vk::RenderPass, stages: &[vk::PipelineShaderStageCreateInfo; 2], (input, assembly, viewport, raster, multisample, depth, blend, dynamic): (&vk::PipelineVertexInputStateCreateInfo, &vk::PipelineInputAssemblyStateCreateInfo, &vk::PipelineViewportStateCreateInfo, &vk::PipelineRasterizationStateCreateInfo, &vk::PipelineMultisampleStateCreateInfo, &vk::PipelineDepthStencilStateCreateInfo, &vk::PipelineColorBlendStateCreateInfo, &vk::PipelineDynamicStateCreateInfo)) -> Result<vk::Pipeline, String> {
+        use vk::GraphicsPipelineLibraryFlagsEXT as Part;
+        let make = |info: vk::GraphicsPipelineCreateInfo| unsafe { self.device.create_graphics_pipelines(cache, &[info.layout(layout.pipeline)], None) }.map(|pipelines| pipelines[0]).map_err(|(_, error)| vk_error("create a pipeline")(error));
+        let part = |flags: Part, info: vk::GraphicsPipelineCreateInfo| {
+            let mut kind = vk::GraphicsPipelineLibraryCreateInfoEXT::default().flags(flags);
+            make(vk::GraphicsPipelineCreateInfo { flags: vk::PipelineCreateFlags::LIBRARY_KHR, p_next: std::ptr::from_mut(&mut kind).cast(), render_pass: pass, p_dynamic_state: dynamic, ..info })
+        };
+        let parts = [
+            part(Part::VERTEX_INPUT_INTERFACE | Part::PRE_RASTERIZATION_SHADERS, vk::GraphicsPipelineCreateInfo::default().stages(&stages[..1]).vertex_input_state(input).input_assembly_state(assembly).viewport_state(viewport).rasterization_state(raster)),
+            part(Part::FRAGMENT_SHADER, vk::GraphicsPipelineCreateInfo::default().stages(&stages[1..]).depth_stencil_state(depth).multisample_state(multisample)),
+            part(Part::FRAGMENT_OUTPUT_INTERFACE, vk::GraphicsPipelineCreateInfo::default().color_blend_state(blend).multisample_state(multisample)),
+        ];
+        let made: Vec<vk::Pipeline> = parts.iter().flatten().copied().collect();
+        let whole = parts.into_iter().collect::<Result<Vec<_>, _>>().and_then(|parts| {
+            let mut libraries = vk::PipelineLibraryCreateInfoKHR::default().libraries(&parts);
+            make(vk::GraphicsPipelineCreateInfo::default().push_next(&mut libraries))
+        });
+        match whole {
+            Ok(whole) => _ = self.parts.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).insert(whole, made),
+            Err(_) => made.into_iter().for_each(|part| unsafe { self.device.destroy_pipeline(part, None) }),
+        }
+        whole
+    }
+
+    /// lets go of a pipeline that no draw uses any more, its parts with it
+    pub(crate) fn destroy_pipeline(&self, pipeline: vk::Pipeline) {
+        let parts = self.parts.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).remove(&pipeline);
+        for pipeline in std::iter::once(pipeline).chain(parts.into_iter().flatten()) {
+            unsafe { self.device.destroy_pipeline(pipeline, None) };
+        }
     }
 }
 
@@ -1428,6 +1525,7 @@ impl Drop for Device {
     fn drop(&mut self) {
         unsafe {
             let _ = self.device.device_wait_idle();
+            self.device.destroy_pipeline_cache(self.cache, None);
             self.device.destroy_command_pool(self.pool, None);
             self.device.destroy_device(None);
             self.instance.destroy_instance(None);

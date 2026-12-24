@@ -43,15 +43,12 @@ impl Hints {
         self.interpreting = false;
     }
 
-    /// the interpreter ran an instruction at pc, missing when the library
-    /// has no code for it. where that follows the library's code, missing
-    /// code starts, what it goes on to call the next build finds from there.
-    /// past a block it stepped into for want of budget nothing is missing,
-    /// and a hint there would only split the block in the next build.
-    /// true when the place is new.
-    pub fn interpreted(&mut self, pc: u32, thumb: bool, missing: bool) -> bool {
+    /// the interpreter ran an instruction at pc, missing when the library has
+    /// no code for it. where that follows the library's code, missing code
+    /// starts, for the next build. true when the place is new.
+    pub fn interpreted(&mut self, pc: u32, thumb: bool, missing: impl FnOnce() -> bool) -> bool {
         let at = pc & !1;
-        let new = missing && !self.interpreting && self.text.contains(&at) && self.seen.insert(at | thumb as u32);
+        let new = !self.interpreting && self.text.contains(&at) && missing() && self.seen.insert(at | thumb as u32);
         self.interpreting = true;
         new
     }

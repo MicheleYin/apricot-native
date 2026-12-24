@@ -28,6 +28,17 @@ pub fn region_lockout(path: impl AsRef<std::path::Path>) -> Option<u32> {
     Some(u32::from_le_bytes(title.exefs_file("icon")?.get(0x2018..0x201C)?.try_into().ok()?))
 }
 
+/// the game's name in its SMDH, the English one, else the Japanese one.
+pub fn name(path: impl AsRef<std::path::Path>) -> Option<String> {
+    let title = Title::load(path).ok()?;
+    let smdh = title.exefs_file("icon")?;
+    [1, 0].into_iter().find_map(|language| {
+        let short = smdh.get(8 + language * 0x200..)?.get(..0x80)?;
+        let units: Vec<u16> = short.as_chunks::<2>().0.iter().map(|&unit| u16::from_le_bytes(unit)).take_while(|&unit| unit != 0).collect();
+        Some(String::from_utf16_lossy(&units).split_whitespace().collect::<Vec<_>>().join(" ")).filter(|name| !name.is_empty())
+    })
+}
+
 pub fn load(path: impl AsRef<std::path::Path>, mut config: Config) -> Result<System, LoadError> {
     let path = path.as_ref();
     let mut title = Title::load(path)?;
@@ -190,7 +201,7 @@ pub fn load(path: impl AsRef<std::path::Path>, mut config: Config) -> Result<Sys
         }
     } else if system.config.hardware_renderer {
         match system.gpu.enable_hardware_renderer(system.config.resolution) {
-            Ok(name) => log::info!("drawing on {name} through OpenGL ES"),
+            Ok(name) => log::info!("drawing on {name}"),
             Err(error) => log::warn!("{error}, drawing in software"),
         }
     }

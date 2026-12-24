@@ -125,8 +125,12 @@ final class SettingsDefaults {
             case "generic_lighting":
             case "realtime_gpu":
             case "exact_events":
+            case "shared_shaders":
             case "separable_shaders":
+            case "aa_cap":
                 return "Off";
+            case "dynamic_resolution":
+                return "On";
             default:
                 return "";
         }

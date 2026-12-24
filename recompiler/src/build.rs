@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use crate::discover::{self, Analysis, Mode, Program, Source};
 use crate::overrides::{self, Override};
+use crate::parts::{self, Parts};
 use crate::rom::Title;
 use crate::{abi, codegen, compile};
 
@@ -35,6 +36,8 @@ pub struct Options<'a> {
     /// the folder of the games, whose code mods and code cheats on for
     /// the title go into the code.
     pub mods: Option<&'a abi::folders::Folders>,
+    /// the kit's titles, whose tested patches go into the code too.
+    pub titles: Option<&'a Path>,
     /// set from elsewhere to stop it.
     pub cancel: Option<&'a AtomicBool>,
     /// the game's update, decrypted, whose code it builds.
@@ -47,6 +50,14 @@ pub struct Generated {
     pub dir: PathBuf,
     /// the files to compile, names inside dir.
     pub sources: Vec<String>,
+    /// what each function and file in them was made from.
+    pub parts: Parts,
+    /// how many functions are in the files, and the share of the whole
+    /// compile they and the files take.
+    pub changed: (usize, f64),
+    /// the most branches in one of them the C compiler gets, whose memory
+    /// goes by their square.
+    pub branches: usize,
 }
 
 /// writes the title at rom as C in the dir pick chooses, the overrides with
@@ -56,7 +67,24 @@ pub fn generate(
     pick: impl FnOnce(&Title) -> PathBuf,
     overrides: Option<&Path>,
     mods: Option<&abi::folders::Folders>,
+    titles: Option<&Path>,
     update: Option<&Path>,
+    events: &(dyn Fn(Event) + Sync),
+) -> Result<Generated, String> {
+    generate_since(rom, pick, overrides, mods, titles, update, None, events)
+}
+
+/// generate, with only what isn't in the parts of a library built before,
+/// for its objects to be linked with.
+#[allow(clippy::too_many_arguments)]
+pub fn generate_since(
+    rom: &Path,
+    pick: impl FnOnce(&Title) -> PathBuf,
+    overrides: Option<&Path>,
+    mods: Option<&abi::folders::Folders>,
+    titles: Option<&Path>,
+    update: Option<&Path>,
+    since: Option<&Parts>,
     events: &(dyn Fn(Event) + Sync),
 ) -> Result<Generated, String> {
     let mut title = Title::load(rom).map_err(|error| format!("could not load {}, {error}", rom.display()))?;
@@ -64,7 +92,7 @@ pub fn generate(
         title.with_update(update).map_err(|error| format!("could not take the update {}, {error}", update.display()))?;
     }
     let patch = match mods {
-        Some(folders) => code_mods(&mut title, folders, events)?,
+        Some(folders) => code_mods(&mut title, folders, titles, events)?,
         None => None,
     };
     let mut programs = crate::programs(&title).map_err(|error| format!("could not read the code, {error}"))?;
@@ -111,7 +139,28 @@ pub fn generate(
         .enumerate()
         .map(|(i, ((name, program), analysis))| codegen::Unit { module: (i > 0).then_some(name.as_str()), program, analysis })
         .collect();
-    let mut generated = codegen::generate(&units, &replaced);
+    let flags = compile::flags();
+    let (header, assembly) = (parts::Header::new(&format!("{flags};\n{}\n{}", abi::HEADER, codegen::around())), parts::hash(format!("{flags}{}", codegen::a64::around()).as_bytes()));
+    let mut made = Parts::default();
+    // assembling takes a twentieth of the time a byte that compiling does
+    let (mut functions, mut cost, mut whole_cost, mut branches) = (0, 0, 0, 0);
+    let mut keep = |name: &str, text: &str| {
+        let assembled = codegen::a64::named(name);
+        let hash = if assembled { parts::hash(text.as_bytes()) ^ assembly } else { header.hash(text) };
+        let changed = since.is_none_or(|parts| parts.functions.get(name) != Some(&hash));
+        made.functions.insert(name.to_owned(), hash);
+        let took = if assembled { text.len() / 20 } else { text.len() };
+        whole_cost += took;
+        if changed {
+            functions += 1;
+            cost += took;
+            if !assembled {
+                branches = branches.max(text.matches("goto ").count());
+            }
+        }
+        changed
+    };
+    let mut generated = codegen::generate_some(&units, &replaced, codegen::a64_wanted(), &mut keep);
     // an engine from before code mods would run the code on the game's own
     if patch.is_some() {
         for (_, source) in generated.iter_mut() {
@@ -159,17 +208,35 @@ pub fn generate(
     }
     let bytes = generated.iter().map(|(_, contents)| contents.len()).sum();
     events(Event::Generated { files: generated.len(), bytes, overrides: replaced.len() });
-    Ok(Generated { title, dir, sources })
+    // the files compiled whole, an override with overrides.h where it calls
+    // what it replaces
+    let given = generated.iter().find(|(name, _)| name == "overrides.h").map_or("", |(_, contents)| contents.as_str());
+    for source in sources.iter().filter(|source| parts::whole(source)) {
+        let text = std::fs::read_to_string(dir.join(source)).map_err(|error| format!("could not read {source}, {error}"))?;
+        let calls = source.starts_with("hand/") && (text.contains("ORIGINAL") || text.contains("original_"));
+        made.files.insert(source.clone(), header.hash(&if calls { text + given } else { text }));
+    }
+    if let Some(since) = since {
+        sources.retain(|source| !parts::whole(source) || since.files.get(source) != made.files.get(source));
+        // and the code files nothing went into
+        if functions == 0 {
+            sources.retain(|source| parts::whole(source));
+        }
+    }
+    made.write_made(&dir)?;
+    Ok(Generated { title, dir, sources, parts: made, changed: (functions, cost as f64 / whole_cost.max(1) as f64), branches })
 }
 
 /// puts the game's code mods and code cheats on into the title's code,
 /// giving their stamp and the patch of what they changed, none when there
 /// are none.
-pub fn code_mods(title: &mut Title, folders: &abi::folders::Folders, events: &(dyn Fn(Event) + Sync)) -> Result<Option<(u64, Vec<u8>)>, String> {
+pub fn code_mods(title: &mut Title, folders: &abi::folders::Folders, titles: Option<&Path>, events: &(dyn Fn(Event) + Sync)) -> Result<Option<(u64, Vec<u8>)>, String> {
     let text = title.exheader.text;
     let text = text.address..text.address + text.num_pages * 0x1000;
     let original = title.code().map_err(|error| format!("could not read the code, {error}"))?;
-    let mut mods = abi::mods::CodeMods::find(folders, title.program_id(), &text, &original)?;
+    let mut tested = titles.map_or_else(Vec::new, abi::found::shipped);
+    tested.retain(|(_, patch)| abi::found::tested(patch, &original));
+    let mut mods = abi::mods::CodeMods::find(folders, title.program_id(), &text, &original, &tested)?;
     for name in &mods.lost {
         events(Event::Note(format!("{name} doesn't fit this version of the game, it is built without it")));
     }
@@ -209,7 +276,7 @@ pub fn build(rom: &Path, options: &Options, events: &(dyn Fn(Event) + Sync)) -> 
     compile::check()?;
     let stopped = || options.cancel.is_some_and(|cancel| cancel.load(Ordering::Relaxed));
     let pick = |title: &Title| options.dir.map(Path::to_owned).unwrap_or_else(|| cache_dir(title.program_id()));
-    let generated = generate(rom, pick, options.overrides, options.mods, options.update, events)?;
+    let generated = generate(rom, pick, options.overrides, options.mods, options.titles, options.update, events)?;
     if stopped() {
         return Err("stopped".to_owned());
     }
@@ -398,7 +465,7 @@ mod tests {
         std::fs::write(folder.mods("0004000000055D00").join("one").join("code.ips"), b"PATCH\x00\x00\x00\x00\x04\x07\x00\xA0\xE3EOF").unwrap();
         std::fs::write(folder.cheats("0004000000055D00"), "[Code]\n*citra_enabled\n00100004 E3A01009\n00100008 E12FFF1E\n").unwrap();
         let events = |_| {};
-        let generated = generate(&rom, |_| dir.join("c"), None, Some(&folder), None, &events).unwrap();
+        let generated = generate(&rom, |_| dir.join("c"), None, Some(&folder), None, None, &events).unwrap();
         assert!(generated.sources.contains(&"mods.c".to_owned()));
         let code = generated.title.code().unwrap();
         assert_eq!(code[..12], [0x07, 0x00, 0xA0, 0xE3, 0x09, 0x10, 0xA0, 0xE3, 0x1E, 0xFF, 0x2F, 0xE1]);
@@ -406,12 +473,23 @@ mod tests {
         assert!(c.contains("E3A00007") && c.contains("E3A01009"), "{c}");
         let mods = std::fs::read_to_string(dir.join("c").join("mods.c")).unwrap();
         let text = 0x0010_0000..0x0010_1000;
-        let stamp = abi::mods::CodeMods::find(&folder, 0x0004_0000_0005_5D00, &text, &[]).unwrap().stamp();
+        let stamp = abi::mods::CodeMods::find(&folder, 0x0004_0000_0005_5D00, &text, &[], &[]).unwrap().stamp();
         assert!(mods.contains(&format!("0x{stamp:016X}ull")));
+        // a patch tested on the game goes in too, until the player's
+        // file has a word on it
+        let titles = dir.join("titles");
+        std::fs::create_dir_all(&titles).unwrap();
+        let anchor = 0xE3A0_0000u64;
+        std::fs::write(titles.join("patches.txt"), format!("Tested = 1:{anchor:x} +0:E3A00000:E3A00005 on:1:{anchor:x}\nOther = 1:{anchor:x} +0:E3A00000:E3A00006\n")).unwrap();
+        std::fs::write(folder.mods("0004000000055D00").join("one").join("off"), b"").unwrap();
+        let first = |titles: Option<&Path>| generate(&rom, |_| dir.join("c"), None, Some(&folder), titles, None, &events).unwrap().title.code().unwrap()[0];
+        assert_eq!((first(Some(&titles)), first(None)), (5, 0));
+        std::fs::write(folder.cheats("0004000000055D00"), "[Tested]\n00100000 E3A00005\n").unwrap();
+        assert_eq!(first(Some(&titles)), 0);
         // and with none on, none
         std::fs::write(folder.mods("0004000000055D00").join("one").join("off"), b"").unwrap();
         std::fs::remove_file(folder.cheats("0004000000055D00")).unwrap();
-        let generated = generate(&rom, |_| dir.join("c"), None, Some(&folder), None, &events).unwrap();
+        let generated = generate(&rom, |_| dir.join("c"), None, Some(&folder), None, None, &events).unwrap();
         assert!(!generated.sources.contains(&"mods.c".to_owned()) && !dir.join("c").join("mods.c").exists());
         assert_eq!(generated.title.code().unwrap()[..4], [0x00, 0x00, 0xA0, 0xE3]);
         std::fs::remove_dir_all(dir).unwrap();

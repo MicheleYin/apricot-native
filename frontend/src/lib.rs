@@ -73,7 +73,6 @@ use crate::performance::FrameHistory;
 use crate::profile::Profile;
 use crate::settings::{
     Advanced, Cursor, Dpad, GameSettings, Layout, Power, RightStick, Rotation, Settings, Stick,
-    Widescreen,
 };
 
 /// the exit code that asks the launcher to start the game again.
@@ -570,6 +569,7 @@ pub fn run_with_media(
         zakuro_core::services::cfg::REGION_USA
     };
     let profile = profile::find(&profile::titles_dir(), title_id_of(&path)).unwrap_or_default();
+    zakuro_gpu::title_lists(profile::titles_dir(), format!("{:016X}", title_id_of(&path)));
     if !game.amiibo_enabled.unwrap_or(settings.amiibo_enabled) {
         nfc = None;
     }
@@ -581,9 +581,6 @@ pub fn run_with_media(
     }
     // Apply this game's overrides over the global settings snapshot.
     apply_game_settings(&mut settings, &game);
-    if settings.widescreen != Widescreen::Off {
-        zakuro_gpu::may_widen();
-    }
     // Azahar-style secondary display: when dual is on and this game has no
     // explicit swap, Top/Bottom pick which 3DS screen sits on the companion.
     if game.swapped.is_none() {
@@ -699,7 +696,7 @@ pub fn run_with_media(
         apply_power(settings.power);
     }
 
-    let read_ahead = readahead::ReadAhead::start(&path, &data, advanced.read_ahead);
+    let mut read_ahead = readahead::ReadAhead::start(&path, &data, advanced.read_ahead);
     // the buttons from a program around the frontend, an Android activity's
     // events, or else from evdev
     let pad = match input::shared() {
@@ -714,6 +711,7 @@ pub fn run_with_media(
                 for (device, bottom) in input::touchscreens() {
                     input::read_touch(device, bottom, pad.clone());
                 }
+                input::read_motion(pad.clone());
             }
             pad
         }
@@ -732,7 +730,7 @@ pub fn run_with_media(
         .collect();
     if !shipped.is_empty() || cheats.list.iter().any(|cheat| zakuro_core::found::patch_of(cheat).is_some()) {
         if let Some(Ok(code)) = system.title.as_ref().map(|title| title.code()) {
-            cheats.found(&shipped, &[], &code, 60);
+            cheats.found(&shipped, &code, 60);
         }
     }
     cheats.live = system.code_changes();
@@ -831,6 +829,7 @@ pub fn run_with_media(
     let mut most_skipped = fixed_skip.unwrap_or(advanced.frame_skip);
     let mut shown_only = advanced.shown_only;
     let mut unlock = advanced.unlock_frame_rate;
+    let mut dynamic = advanced.dynamic_resolution;
     let mut to_cap_speed = pacing::ToCap::default();
     let mut pinned_speed: Option<f64> = None;
     // a probe timing as a player plays leaves out the unshown frames too
@@ -838,6 +837,12 @@ pub fn run_with_media(
     let mut skipped = 0;
     // interpolation waits for a second without skipping, it has no time then
     let mut last_skip = 0u64;
+    let waits = || zakuro_core::GPU_WAITED.load(std::sync::atomic::Ordering::Relaxed) + zakuro_core::PRESENT_WAITED.load(std::sync::atomic::Ordering::Relaxed);
+    let mut gpu_share = 1.0;
+    let (mut waited_before, mut waited_at) = (waits(), Instant::now());
+    let (mut smaller_at, mut bigger_at, mut smaller_for, mut counts_from) = (None::<u64>, 0u64, pacing::SMALLER_FRAMES, 300u64);
+    let (mut sized, played) = (pacing::Smaller::default(), Instant::now());
+    zakuro_gpu::smaller(0);
     // sound mixes beside the title, as on the console's DSP
     if std::env::var_os("ZAKURO_SYNC_SOUND").is_none() {
         system.enable_async_sound();
@@ -879,6 +884,7 @@ pub fn run_with_media(
     // ZAKURO_SLOW_FRAMES=ms logs every frame that took longer to run
     let slow: Option<f64> = std::env::var("ZAKURO_SLOW_FRAMES").ok().and_then(|ms| ms.parse().ok());
     prepare_shaders(&mut system, &font, &settings, &pad);
+    zakuro_gpu::start_playing();
     let hint = if probe.is_none() { hint::Hint::new(frame) } else { None };
     loop {
         let began = Instant::now();
@@ -1143,6 +1149,10 @@ pub fn run_with_media(
                                     advanced.shown_only,
                                     advanced.unlock_frame_rate,
                                 );
+                                if std::mem::replace(&mut dynamic, advanced.dynamic_resolution) && !dynamic {
+                                    (sized, smaller_at) = (pacing::Smaller::default(), None);
+                                    zakuro_gpu::smaller(0);
+                                }
                                 filters::apply(&settings.filter);
                                 layout::set_flat(game.flat == Some(true));
                                 apply_power(settings.power);
@@ -1213,6 +1223,10 @@ pub fn run_with_media(
                     apply_options(&mut system, &game, &profile, &base_drops, &settings);
                     let advanced = Advanced::of(&game, &profile, &settings.advanced);
                     (most_skipped, shown_only) = (fixed_skip.unwrap_or(advanced.frame_skip), advanced.shown_only);
+                    if std::mem::replace(&mut dynamic, advanced.dynamic_resolution) && !dynamic {
+                        (sized, smaller_at) = (pacing::Smaller::default(), None);
+                        zakuro_gpu::smaller(0);
+                    }
                     apply_power(settings.power);
                     menu_drawn = false;
                 }
@@ -1453,8 +1467,40 @@ pub fn run_with_media(
         };
         let skip = behind && skipped < most_skipped;
         skipped = if skip { skipped + 1 } else { 0 };
+        let waited = waits();
+        let took = waited_at.elapsed().as_micros() as u64;
+        gpu_share += (waited.saturating_sub(waited_before) as f64 / took.max(1) as f64 - gpu_share) / 30.0;
+        (waited_before, waited_at) = (waited, Instant::now());
+        if zakuro_gpu::compiling() > 0 || zakuro_gpu::preparing().1 > 0 {
+            counts_from = counts_from.max(frame_number + 120);
+        }
         if skip {
+            // two skips in two seconds waiting on the GPU: a quarter step smaller,
+            // for longer each time going back up brings it straight back
+            if smaller_at.is_none() && zakuro_gpu::gpu_busy() == 0 && dynamic && probe.is_none() && frame_number >= counts_from && last_skip >= counts_from && frame_number < last_skip + 120 && gpu_share >= 0.2 {
+                smaller_for = if frame_number < bigger_at + 600 { (smaller_for * 2).min(pacing::SMALLER_FRAMES * 8) } else { pacing::SMALLER_FRAMES };
+                zakuro_gpu::smaller(1);
+                (smaller_at, counts_from) = (Some(frame_number), frame_number + 180);
+            }
             last_skip = frame_number;
+        }
+        if smaller_at.is_some_and(|at| frame_number >= at + smaller_for) {
+            zakuro_gpu::smaller(0);
+            (smaller_at, bigger_at, counts_from) = (None, frame_number, frame_number + 180);
+        }
+        let worked = zakuro_gpu::gpu_busy();
+        if worked > 0 && dynamic && probe.is_none() && zakuro_gpu::quarters() > 0 {
+            if frame_number < counts_from || fast.is_some() {
+                sized.forget();
+            } else {
+                let steps = sized.steps;
+                sized.realtime = system.realtime_gpu;
+                sized.frame(played.elapsed().as_secs_f64(), behind, worked, gpu_share, zakuro_gpu::quarters());
+                if sized.steps != steps {
+                    zakuro_gpu::smaller(sized.steps);
+                    counts_from = frame_number + 30;
+                }
+            }
         }
         let shown_rate = fixed_cap.unwrap_or_else(|| {
             pacing::shown(settings.frame_cap, zakuro_gpu::refresh_rate())
@@ -1555,6 +1601,7 @@ pub fn run_with_media(
         } else {
             system.set_input(scripted_input(&script, frame_number));
         }
+        input::MOTION.store(system.services.hid.accelerometer_users + system.services.hid.gyroscope_users > 0, std::sync::atomic::Ordering::Relaxed);
         if let Some((from, frames)) = host_profile {
             if frame_number == from {
                 profiler::start();

@@ -7,9 +7,7 @@ use super::*;
 pub(super) const FRAGMENT_SOURCE: &str = include_str!("../../../shaders/raster.frag");
 
 /// the alpha test's compare as raster.frag has it, and as Adreno's compiler
-/// takes it: it fails to link the switch where it folds to a constant
-/// function with a discard after it. Only Adreno gets the second, so other
-/// GPUs keep the programs they have cached.
+/// takes it, which fails to link the switch where it folds to a constant.
 pub(super) const SWITCH_COMPARE: &str = "    switch (function) {
         case 0u: return false;
         case 1u: return true;
@@ -77,6 +75,7 @@ uniform int input_format;
 uniform int output_format;
 uniform int source_row;
 uniform int source_column;
+uniform int target_column;
 uniform int target_row;
 uniform int source_height;
 
@@ -119,7 +118,7 @@ void main() {
     }
     uint count = uint(scale.x * scale.y);
     uvec4 pixel = quantize((sum + count / 2u) / count, output_format);
-    imageStore(target, ivec2(at.x, output_height - 1 - (target_row + at.y)), vec4(pixel) / 255.0);
+    imageStore(target, ivec2(target_column + at.x, output_height - 1 - (target_row + at.y)), vec4(pixel) / 255.0);
 }
 "#;
 
@@ -141,6 +140,7 @@ uniform int input_format;
 uniform int output_format;
 uniform int source_row;
 uniform int source_column;
+uniform int target_column;
 uniform int target_row;
 uniform int source_height;
 
@@ -171,7 +171,7 @@ void main() {
     int y = flip != 0 ? input_height - 1 - at.y : at.y;
     vec4 texel = imageLoad(source, ivec2(source_column + at.x, source_height - 1 - (source_row + y)));
     uvec4 pixel = quantize(quantize(uvec4(round(texel * 255.0)), input_format), output_format);
-    imageStore(target, ivec2(at.x, output_height - 1 - (target_row + at.y)), vec4(pixel) / 255.0);
+    imageStore(target, ivec2(target_column + at.x, output_height - 1 - (target_row + at.y)), vec4(pixel) / 255.0);
 }
 "#;
 
@@ -354,6 +354,23 @@ void main() {
 }
 "#;
 
+/// has a translated vertex program read every input it declares, for a
+/// condition never true that the compiler can't tell is, a word always zero.
+pub(super) fn keep_inputs(source: &mut String) {
+    let inputs: Vec<&str> = source.lines().filter_map(|line| line.split_once(" in vec4 ")?.1.strip_suffix(';')).collect();
+    let (sum, Some(end)) = (inputs.join(" + "), source.rfind('}')) else { return };
+    if !sum.is_empty() {
+        source.insert_str(end, &format!("    if (shading_misc.w != 0u) {{\n        gl_Position += {sum};\n    }}\n"));
+    }
+}
+
+/// has translated vertex programs that work a position out the same way
+/// come to the same one, whatever else each does.
+pub(super) fn hold_position(source: &mut String) {
+    const LAST: &str = "layout(location = 6) out float out_w;\n";
+    *source = source.replacen(LAST, &format!("{LAST}invariant gl_Position;\ninvariant out_depth_w;\ninvariant out_w;\n"), 1);
+}
+
 pub(super) const SHADING_BLOCK: &str = "layout(std140, binding = 6) uniform Shading {
     vec4 floats[96];
     ivec4 integers[4];
@@ -430,6 +447,9 @@ pub(super) fn key_registers() -> impl Iterator<Item = usize> {
 /// those reading a drawing in place, how its depth goes, and its lighting
 /// as the uniform block packs it.
 pub(super) fn fragment_constants(r: &[u32], enabled: u32, split: u32, sources: [bool; 3], depth_flags: u32, writes_depth: bool, lighting: Option<&[u32]>) -> ([u32; FRAGMENT_CONSTANTS], Vec<u32>) {
+    // lists from before the units nothing reads were left out have them on
+    let units = crate::tev::TexEnv::read(r).units(r);
+    let (enabled, split, sources) = (enabled & units, split & units, std::array::from_fn::<_, 3, _>(|unit| sources[unit] && units >> unit & 1 != 0));
     let mut constants = [0u32; FRAGMENT_CONSTANTS];
     for (i, base) in STAGE_REGISTERS.into_iter().enumerate() {
         constants[i] = r[base] & 0x0FFF_0FFF;
@@ -606,20 +626,15 @@ pub(super) fn lighting_source(shape: &[u32]) -> String {
     out
 }
 
-/// a vertex program multiplying as the host does rather than working out the
-/// PICA's 0 times infinity = 0 for every product, a third of what the Mali
-/// spent on a battle. what makes infinities, reciprocals, roots, logarithms
-/// and powers, is held at the largest finite float instead, so 0 times one
-/// of them still comes to 0.
+/// a vertex program multiplying as the host does, not working out the PICA's 0
+/// times infinity = 0 each time, a third of the Mali's work in a battle. capped
+/// holds what could be infinite short of it.
 pub(super) fn plain_multiplies(source: &str) -> String {
-    const LARGEST: &str = "-3.4028235e38, 3.4028235e38";
     source
         .replace("    return mix(product, mix(mix(0.0, product, isnan(b)), product, isnan(a)), isnan(product));", "    return product;")
         .replace("    return mix(product, mix(mix(vec4(0.0), product, isnan(b)), product, isnan(a)), isnan(product));", "    return product;")
-        .replace("vec4(1.0 / a.x);", &format!("vec4(clamp(1.0 / a.x, {LARGEST}));"))
-        .replace("vec4(1.0 / sqrt(a.x));", &format!("vec4(clamp(1.0 / sqrt(a.x), {LARGEST}));"))
-        .replace("vec4(log2(a.x));", &format!("vec4(clamp(log2(a.x), {LARGEST}));"))
-        .replace("vec4(exp2(a.x));", &format!("vec4(clamp(exp2(a.x), {LARGEST}));"))
+        .replace("    return value;\n", "    return clamp(value, vec4(-4.2535296e37), vec4(4.2535296e37));\n")
+        .replace("    return false;\n", "    return abs(value) > 1.8446744e19;\n")
 }
 
 /// the six combiner stages of one combination as straight code, each
@@ -744,35 +759,71 @@ pub(super) fn fragment_source(constants: &[u32; FRAGMENT_CONSTANTS], writes_dept
     ] {
         out += &format!("#define WITH_{name} {}\n", on as u32);
     }
-    let mut skipping = false;
-    for line in FRAGMENT_SOURCE.lines().skip(1) {
-        if !lighting.is_empty() && line.starts_with("void shade(") {
-            out += &lighting_source(lighting);
-            skipping = true;
-            continue;
-        }
-        if skipping {
-            if line.starts_with("#endif") {
-                skipping = false;
-            } else {
-                continue;
+    let mut out = touched_up(out);
+    for piece in fragment_pieces() {
+        match piece {
+            Piece::Shade(_) if !lighting.is_empty() => out += &touched_up(lighting_source(lighting)),
+            Piece::Stage(first, _) if !dynamic => {
+                if *first {
+                    out += &touched_up(combiner_source(constants));
+                }
             }
-        }
-        if let Some(rest) = line.strip_prefix("layout(constant_id = ") {
-            let (id, rest) = rest.split_once(')').unwrap_or_default();
-            let name = rest.trim().trim_start_matches("const uint ").split(' ').next().unwrap_or_default();
-            out += &format!("const uint {name} = {}u;\n", constants[id.parse::<usize>().unwrap_or(0)]);
-        } else if line.contains("noperspective in float in_depth") {
-            out += "layout(location = 3) in float in_depth_w;\nlayout(location = 6) in float in_w;\n#define in_depth (in_depth_w / in_w)\n";
-        } else if line.trim_start().starts_with("combine_stage(") && constants[29] == 0 {
-            if line.trim_start().starts_with("combine_stage(0u") {
-                out += &combiner_source(constants);
-            }
-        } else {
-            out += &line.replace("set = 0, ", "").replace("precise ", "");
-            out.push('\n');
+            Piece::Text(text) | Piece::Shade(text) | Piece::Stage(_, text) => out += text,
+            Piece::Constant(id, name) => out += &format!("const uint {name} = {}u;\n", constants[*id]),
         }
     }
+    out
+}
+
+/// raster.frag cut where the fragment stages differ, going over it line by line
+/// held up new scenes
+enum Piece {
+    Text(String),
+    Constant(usize, &'static str),
+    /// the lights worked out from the registers, for a stage without its own
+    Shade(String),
+    /// a combiner stage's call, where the first is a stage's own go instead
+    Stage(bool, String),
+}
+
+fn fragment_pieces() -> &'static [Piece] {
+    // Adreno's own compare apart, the rest is settled for the run
+    static PIECES: [std::sync::OnceLock<Vec<Piece>>; 2] = [const { std::sync::OnceLock::new() }; 2];
+    PIECES[ADRENO.load(std::sync::atomic::Ordering::Relaxed) as usize].get_or_init(|| {
+        let (mut pieces, mut text, mut shade) = (Vec::new(), String::new(), false);
+        let whole = |text: &mut String| Piece::Text(touched_up(std::mem::take(text)));
+        for line in FRAGMENT_SOURCE.lines().skip(1) {
+            if line.starts_with("void shade(") {
+                pieces.push(whole(&mut text));
+                shade = true;
+            } else if shade && line.starts_with("#endif") {
+                pieces.push(Piece::Shade(touched_up(std::mem::take(&mut text))));
+                shade = false;
+            }
+            if let Some(rest) = line.strip_prefix("layout(constant_id = ") {
+                let (id, rest) = rest.split_once(')').unwrap_or_default();
+                let name = rest.trim().trim_start_matches("const uint ").split(' ').next().unwrap_or_default();
+                pieces.push(whole(&mut text));
+                pieces.push(Piece::Constant(id.parse().unwrap_or(0), name));
+            } else if line.contains("noperspective in float in_depth") {
+                text += "layout(location = 3) in float in_depth_w;\nlayout(location = 6) in float in_w;\n#define in_depth (in_depth_w / in_w)\n";
+            } else {
+                let kept = line.replace("set = 0, ", "").replace("precise ", "") + "\n";
+                if line.trim_start().starts_with("combine_stage(") {
+                    pieces.push(whole(&mut text));
+                    pieces.push(Piece::Stage(line.trim_start().starts_with("combine_stage(0u"), touched_up(kept)));
+                } else {
+                    text += &kept;
+                }
+            }
+        }
+        pieces.push(whole(&mut text));
+        pieces
+    })
+}
+
+/// what fast mode and the driver have different in a fragment stage's text
+fn touched_up(mut out: String) -> String {
     if crate::fast_with(crate::speedup::HALF) {
         // in fast mode the colors at half precision, which the GPU works
         // twice as fast as full, what places texels, depth and lights kept
@@ -806,6 +857,35 @@ pub(super) fn fragment_source(constants: &[u32; FRAGMENT_CONSTANTS], writes_dept
     out
 }
 
+
+/// Vertex shader for direct hardware-bilinear upscaling of a full screen texture.
+pub(super) const FAST_PRESENT_VERTEX_SOURCE: &str = r#"#version 310 es
+uniform highp sampler2D source;
+uniform ivec4 screen;
+uniform int upright;
+out highp vec2 v_uv;
+void main() {
+    vec2 corner = vec2(float((gl_VertexID & 1) * 4 - 1), float((gl_VertexID & 2) * 2 - 1));
+    vec2 p = corner * 0.5 + 0.5;
+    // screen as PRESENT_SOURCE has it: the width, the height, the buffer's
+    // length and where in it the screen starts
+    vec2 at = vec2(p.x, 1.0 - p.y) * vec2(screen.xy);
+    vec2 texel = upright != 0 ? at : vec2(float(screen.y) - at.y, float(screen.z - screen.w) - at.x);
+    v_uv = texel / vec2(textureSize(source, 0));
+    gl_Position = vec4(corner, 0.0, 1.0);
+}
+"#;
+
+/// Single-tap mediump bilinear present shader for upscaled full-screen panels.
+pub(super) const FAST_PRESENT_FRAGMENT_SOURCE: &str = r#"#version 310 es
+precision mediump float;
+uniform highp sampler2D source;
+in highp vec2 v_uv;
+layout(location = 0) out vec4 color;
+void main() {
+    color = vec4(texture(source, v_uv).rgb, 1.0);
+}
+"#;
 
 pub(super) const PRESENT_SOURCE: &str = r#"#version 310 es
 precision highp float;

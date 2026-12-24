@@ -18,11 +18,11 @@ const TEMPORARY: &str = ".temporary";
 /// the most a copy may be, MK7's is 117 MB.
 const MAX: u64 = 1 << 30;
 
-/// Pocket Native 0.7.1 uses this same Download Play protocol and child ABI.
+/// Pocket Native 0.7.2 uses this same Download Play protocol and child ABI.
 /// This build sends Pocket Native's version, which a Pocket Native host accepts.
-const POCKET_NATIVE: &str = "0.7.1";
+const POCKET_NATIVE: &str = "0.7.2";
 
-/// what this build says it is on the wire: Pocket Native 0.7.1 for this processor.
+/// what this build says it is on the wire: Pocket Native 0.7.2 for this processor.
 fn kind() -> String {
     format!("{POCKET_NATIVE} {}", std::env::consts::ARCH)
 }
@@ -464,12 +464,12 @@ mod tests {
     }
 
     #[test]
-    fn pocket_native_071_can_ask_for_a_child() {
-        assert_eq!(kind(), format!("0.7.1 {}", std::env::consts::ARCH));
+    fn pocket_native_072_can_ask_for_a_child() {
+        assert_eq!(kind(), format!("0.7.2 {}", std::env::consts::ARCH));
         assert!(compatible(&kind()));
         assert!(compatible(&apricot_kind()));
-        assert!(!compatible(&format!("0.7.0 {}", std::env::consts::ARCH)));
-        assert!(!compatible("0.7.1 other"));
+        assert!(!compatible(&format!("0.7.1 {}", std::env::consts::ARCH)));
+        assert!(!compatible("0.7.2 other"));
 
         let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target").join(format!("dlp-pocket-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);

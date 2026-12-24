@@ -5,11 +5,12 @@ use serde::{Deserialize, Serialize};
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, TryRecvError};
 
 use zakuro_common::result::{errors, ResultCode};
 
 use crate::kernel::ipc::{CommandBuffer, Header};
-use crate::kernel::thread::nanos_to_ticks;
+use crate::kernel::thread::{nanos_to_ticks, ThreadId};
 use crate::services::host_archive::{self, DirectoryEntry, FormatInfo, HostArchive};
 use crate::kernel::object::{ClientSession, KObject};
 use crate::services::Target;
@@ -144,11 +145,11 @@ impl FileBacking {
 }
 
 impl RomSource {
-    fn image<'a>(&self, system: &'a System) -> Option<&'a [u8]> {
+    fn image<'a>(&self, system: &'a System) -> Option<&'a zakuro_fs::RomImage> {
         match self {
-            RomSource::Base => Some(system.title.as_ref()?.image().data()),
-            RomSource::Update => Some(system.title_update.as_ref()?.image().data()),
-            RomSource::Dlc(index) => Some(system.dlc.get(*index)?.image().data()),
+            RomSource::Base => Some(system.title.as_ref()?.image()),
+            RomSource::Update => Some(system.title_update.as_ref()?.image()),
+            RomSource::Dlc(index) => Some(system.dlc.get(*index)?.image()),
         }
     }
 }
@@ -177,6 +178,14 @@ pub struct OpenDirectory {
     cursor: usize,
 }
 
+/// a read the card is still busy with, its thread asleep till it lands.
+pub struct LateRead {
+    thread: ThreadId,
+    dest: u32,
+    due: u64,
+    data: Receiver<Vec<u8>>,
+}
+
 #[derive(Serialize, Deserialize)]
 pub struct FsState {
     /// where the writable archives live on the host.
@@ -195,6 +204,8 @@ pub struct FsState {
     /// the game's RomFS with the mods over it, when there are mods.
     #[serde(skip)]
     pub mods: Option<std::sync::Arc<zakuro_fs::overlay::Overlay>>,
+    #[serde(skip)]
+    pub late: Vec<LateRead>,
 }
 
 impl Default for FsState {
@@ -209,6 +220,7 @@ impl Default for FsState {
             next_directory: 0,
             busy_until: [0; 2],
             mods: None,
+            late: Vec::new(),
             priority: 0,
         }
     }
@@ -329,9 +341,7 @@ fn open_host_archive(system: &System, archive_id: u32, path: &[u8]) -> Result<Ho
 const PLAY_COINS: u32 = 0xF000_000B;
 
 /// the Mii database with the console's Mii, when there is none: Mario Kart 7
-/// stops at "There are currently no Mii characters" without one. one with no
-/// Mii in any of its hundred places is the title's own, from versions that
-/// had none to give it.
+/// stops without one.
 fn make_mii_database(archive: &HostArchive, name: &str) -> Result<(), ResultCode> {
     let file = archive.resolve("CFL_DB.dat")?;
     let empty = match std::fs::read(&file) {
@@ -850,7 +860,7 @@ fn file_command(
             let dest = buffer.get(&mut system.memory, 5);
             log::trace!("fs: file {file_id} read offset 0x{offset:X} size 0x{size:X}");
 
-            let read = read_file(system, file_id, offset, size, dest);
+            let (read, late) = read_file(system, file_id, offset, size, dest);
             buffer.set(&mut system.memory, 0, Header::new(command, 2, 2).0);
             buffer.set(&mut system.memory, 1, 0);
             buffer.set(&mut system.memory, 2, read);
@@ -865,8 +875,13 @@ fn file_command(
             let tick = system.cpu.cycles;
             let busy = &mut system.services.fs.busy_until[medium];
             *busy = (*busy).max(tick) + nanos_to_ticks(read_delay(read));
-            let wait = *busy - tick;
-            system.kernel.sleep_current(wait, tick);
+            let due = *busy;
+            if let Some((data, thread)) = late.zip(system.kernel.current().map(|thread| thread.id)) {
+                system.services.fs.late.push(LateRead { thread, dest, due, data });
+                system.kernel.sleep_current(u64::MAX, tick);
+            } else {
+                system.kernel.sleep_current(due - tick, tick);
+            }
             true
         }
         // write(offset u64, size, flags, <mapped buffer>)
@@ -1320,9 +1335,101 @@ fn note_rom_blocks(start: usize, count: usize) {
     }
 }
 
-fn read_file(system: &mut System, file_id: u32, offset: u64, size: u32, dest: u32) -> u32 {
+/// how long a thread waits on the card before its read goes on beside the game.
+const CARD_WAIT: std::time::Duration = std::time::Duration::from_millis(6);
+
+/// has every read end where it was asked for, for runs to compare.
+pub static READS_IN_PLACE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// the host page, from the auxiliary vector the kernel leaves for this process.
+#[cfg(any(target_os = "linux", target_os = "android"))]
+fn page_size() -> usize {
+    let Ok(bytes) = std::fs::read("/proc/self/auxv") else {
+        return 4096;
+    };
+    let word = std::mem::size_of::<usize>();
+    let number = |bytes: &[u8]| match bytes.len() {
+        8 => Some(u64::from_ne_bytes(bytes.try_into().ok()?) as usize),
+        4 => Some(u32::from_ne_bytes(bytes.try_into().ok()?) as usize),
+        _ => None,
+    };
+    bytes.chunks_exact(word * 2).find_map(|pair| {
+        let key = number(&pair[..word])?;
+        let value = number(&pair[word..])?;
+        (key == 6 && value.is_power_of_two()).then_some(value)
+    }).unwrap_or(4096)
+}
+
+/// whether the system holds all of a mapped file's slice in memory, or
+/// doesn't say.
+fn resident(slice: &[u8]) -> bool {
+    if slice.is_empty() {
+        return true;
+    }
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    {
+        use std::io::{Read, Seek, SeekFrom};
+        let page = page_size();
+        let start = slice.as_ptr() as usize & !(page - 1);
+        let end = slice.as_ptr() as usize + slice.len();
+        let first = start / page;
+        let count = (end - start).div_ceil(page);
+        let Ok(mut file) = std::fs::File::open("/proc/self/pagemap") else {
+            return true;
+        };
+        if file.seek(SeekFrom::Start((first * 8) as u64)).is_err() {
+            return true;
+        }
+        let mut entries = vec![0u8; count * 8];
+        if file.read_exact(&mut entries).is_err() {
+            return true;
+        }
+        entries.chunks_exact(8).all(|entry| entry[7] & 0x80 != 0)
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "android")))]
+    {
+        true
+    }
+}
+
+/// a copy of count bytes of the image, the time it took noted.
+fn copy_rom(slice: &[u8]) -> Vec<u8> {
+    let started = std::time::Instant::now();
+    let data = slice.to_vec();
+    ROM_READS[0].fetch_add(started.elapsed().as_micros() as u64, std::sync::atomic::Ordering::Relaxed);
+    ROM_READS[1].fetch_add(slice.len() as u64, std::sync::atomic::Ordering::Relaxed);
+    data
+}
+
+/// the reads the card has done since, each given to its thread, which goes
+/// on once the console would have.
+pub fn tick(system: &mut System) {
+    for read in std::mem::take(&mut system.services.fs.late) {
+        match read.data.try_recv() {
+            Err(TryRecvError::Empty) => system.services.fs.late.push(read),
+            data => land(system, &read, &data.unwrap_or_default()),
+        }
+    }
+}
+
+/// waits for every read the card is still busy with, before a save state.
+pub fn finish(system: &mut System) {
+    for read in std::mem::take(&mut system.services.fs.late) {
+        let data = read.data.recv().unwrap_or_default();
+        land(system, &read, &data);
+    }
+}
+
+fn land(system: &mut System, read: &LateRead, data: &[u8]) {
+    system.memory.write_bytes(read.dest, data);
+    system.kernel.wake_early(read.thread, read.due.max(system.cpu.cycles));
+}
+
+/// reads into dest, giving how much, and where the data comes from when the
+/// card takes longer than CARD_WAIT.
+fn read_file(system: &mut System, file_id: u32, offset: u64, size: u32, dest: u32) -> (u32, Option<Receiver<Vec<u8>>>) {
     let Some(file) = system.services.fs.files.get(&file_id).cloned() else {
-        return 0;
+        return (0, None);
     };
 
     let update = matches!(file.backing, FileBacking::UpdateImage { .. });
@@ -1333,32 +1440,41 @@ fn read_file(system: &mut System, file_id: u32, offset: u64, size: u32, dest: u3
             source,
         } => {
             if offset >= total {
-                return 0;
+                return (0, None);
             }
             let count = (size as u64).min(total - offset) as usize;
             let Some(image) = source.image(system) else {
-                return 0;
+                return (0, None);
             };
             let start = (base + offset) as usize;
-            let Some(slice) = image.get(start..start + count) else {
+            let Some(slice) = image.data().get(start..start + count) else {
                 log::warn!("fs: read past the end of the ROM image");
-                return 0;
+                return (0, None);
             };
             // copying through a temporary keeps the borrow of title from
             // overlapping the mutable borrow of memory.
             if !update {
                 note_rom_blocks(start, count);
             }
-            let started = std::time::Instant::now();
-            let data = slice.to_vec();
-            ROM_READS[0].fetch_add(started.elapsed().as_micros() as u64, std::sync::atomic::Ordering::Relaxed);
-            ROM_READS[1].fetch_add(count as u64, std::sync::atomic::Ordering::Relaxed);
+            let data = if READS_IN_PLACE.load(std::sync::atomic::Ordering::Relaxed) || resident(slice) {
+                copy_rom(slice)
+            } else {
+                let (done, late) = std::sync::mpsc::channel();
+                let image = image.share();
+                std::thread::spawn(move || {
+                    let _ = done.send(copy_rom(&image[start..start + count]));
+                });
+                match late.recv_timeout(CARD_WAIT) {
+                    Ok(data) => data,
+                    Err(_) => return (count as u32, Some(late)),
+                }
+            };
             system.memory.write_bytes(dest, &data);
-            count as u32
+            (count as u32, None)
         }
         FileBacking::Mods { .. } => {
             let (Some(mods), Some(title)) = (system.services.fs.mods.clone(), system.title.as_ref()) else {
-                return 0;
+                return (0, None);
             };
             let image = title.image().data();
             let mut data = vec![0u8; size as usize];
@@ -1370,39 +1486,39 @@ fn read_file(system: &mut System, file_id: u32, offset: u64, size: u32, dest: u3
                 None => log::warn!("fs: read past the end of the ROM image"),
             });
             system.memory.write_bytes(dest, &data[..count]);
-            count as u32
+            (count as u32, None)
         }
         FileBacking::Host(path) => {
             let mut data = vec![0u8; size as usize];
             let count = host_archive::read_at(&path, offset, &mut data);
             system.memory.write_bytes(dest, &data[..count]);
-            count as u32
+            (count as u32, None)
         }
         FileBacking::UpdateImage { offset: base, size: total } => {
             if offset >= total {
-                return 0;
+                return (0, None);
             }
             let count = (size as u64).min(total - offset) as usize;
             let Some(image) = system.title.as_ref().and_then(|title| title.update_image()) else {
-                return 0;
+                return (0, None);
             };
             let start = (base + offset) as usize;
             let Some(slice) = image.data().get(start..start + count) else {
                 log::warn!("fs: read past the end of the update image");
-                return 0;
+                return (0, None);
             };
             let data = slice.to_vec();
             system.memory.write_bytes(dest, &data);
-            count as u32
+            (count as u32, None)
         }
         FileBacking::Memory(data) => {
             if offset >= data.len() as u64 {
-                return 0;
+                return (0, None);
             }
             let start = offset as usize;
             let count = (size as usize).min(data.len() - start);
             system.memory.write_bytes(dest, &data[start..start + count]);
-            count as u32
+            (count as u32, None)
         }
     }
 }
@@ -1435,6 +1551,34 @@ mod tests {
     use super::*;
     use crate::services::tests::system_with_thread;
     use crate::services::{handle_request, Target};
+
+    /// a read the card is slow with leaves its thread asleep, past when the
+    /// console would have had it, till the data is there.
+    #[test]
+    fn a_late_read_wakes_its_thread_with_the_data() {
+        let (mut system, _) = system_with_thread();
+        let thread = system.kernel.current().unwrap().id;
+        let dest = system.kernel.thread(thread).tls + 0x100;
+        let (done, data) = std::sync::mpsc::channel();
+        system.services.fs.late.push(LateRead { thread, dest, due: 5000, data });
+        system.kernel.sleep_current(u64::MAX, 0);
+        system.cpu.cycles = 9000;
+        tick(&mut system);
+        assert_eq!(system.kernel.thread(thread).wakeup_at, Some(u64::MAX));
+        done.send(vec![7; 16]).unwrap();
+        tick(&mut system);
+        assert_eq!(system.kernel.thread(thread).wakeup_at, Some(9000));
+        let mut read = [0u8; 16];
+        system.memory.read_bytes(dest, &mut read);
+        assert_eq!(read, [7; 16]);
+        assert!(system.services.fs.late.is_empty());
+    }
+
+    #[test]
+    fn what_was_just_written_is_resident() {
+        let data = vec![1u8; 100_000];
+        assert!(resident(&data[4097..70_000]) && resident(&data[..0]));
+    }
 
     /// Smash asks for its save's secure value and sets one: no value comes
     /// back, as a game card's, with nothing left unimplemented.

@@ -64,6 +64,16 @@ impl Emitters {
             triangles: std::array::from_fn(|_| Vec::new()),
         }
     }
+
+    /// as new, for the next primitives, but for the triangles' memory.
+    pub(super) fn clear(&mut self, program: &Program) {
+        self.slot = [0; LANES];
+        self.completes = [false; LANES];
+        self.triangles.iter_mut().for_each(Vec::clear);
+        for register in (0..OUTPUT_REGISTERS).filter(|register| program.outputs & (1 << register) != 0) {
+            self.slots.iter_mut().flatten().for_each(|vertex| vertex[register] = [0.0; 4]);
+        }
+    }
 }
 
 /// shades up to LANES vertices, writing their output registers.
@@ -157,10 +167,9 @@ fn emit(batch: &Batch, program: &Program, active: u8, emitters: &mut Emitters) {
     }
 }
 
-/// runs the program over the batch from pc on, for the lanes in active,
-/// which all go the same way. at a branch they part at, the ones going the
-/// other way carry on in a copy of the batch, whose outputs go in forks.
-/// the lanes still here at the end come back.
+/// runs the program over the batch from pc on, for the lanes in active. at a
+/// branch they part at, the ones going the other way carry on in a copy of the
+/// batch, whose outputs go in forks.
 #[allow(clippy::too_many_arguments)]
 fn execute(
     unit: &ShaderUnit,

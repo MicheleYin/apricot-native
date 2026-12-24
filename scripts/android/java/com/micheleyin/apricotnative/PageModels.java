@@ -139,9 +139,9 @@ final class PageModels {
             "trust_meshes", "trust_textures", "small_cache", "cull", "unlock_frame_rate",
             "gpu_drawing", "gpu_vertices", "gpu_transfers", "gpu_texture_copies", "in_place",
             "past_drawing", "etc1", "etc1a4", "generic_shaders", "generic_lighting",
-            "draw_ranges", "gpu_thread", "background_shaders", "stand_ins", "separable_shaders",
+            "draw_ranges", "gpu_thread", "background_shaders", "stand_ins", "shared_shaders", "separable_shaders",
             "new3ds", "recompiled", "realtime_gpu", "third_core", "second_core",
-            "exact_events", "prewarm", "read_ahead"));
+            "exact_events", "prewarm", "read_ahead", "aa_cap", "dynamic_resolution"));
 
     /** Pocket Native Advanced pages, used as headings on the Android lists. */
     static String advancedGroup(String key) {
@@ -161,8 +161,11 @@ final class PageModels {
             case "gpu_thread":
             case "background_shaders":
             case "stand_ins":
+            case "shared_shaders":
             case "separable_shaders":
             case "new3ds":
+            case "aa_cap":
+            case "dynamic_resolution":
                 return "Graphics";
             case "recompiled":
             case "realtime_gpu":
@@ -1170,11 +1173,14 @@ final class PageModels {
         labels.put("read_ahead", "ROM read-ahead");
         labels.put("background_shaders", "Background shader compiling");
         labels.put("stand_ins", "Shader stand-ins");
+        labels.put("shared_shaders", "Shared shaders");
         labels.put("separable_shaders", "Separable shaders");
         labels.put("new3ds", "New 3DS mode");
         labels.put("third_core", "New 3DS third core");
         labels.put("second_core", "3DS second core");
         labels.put("unlock_frame_rate", "Unlock frame rate");
+        labels.put("aa_cap", "Cap AA upscaling");
+        labels.put("dynamic_resolution", "Dynamic resolution");
         return Collections.unmodifiableMap(labels);
     }
 

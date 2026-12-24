@@ -462,7 +462,7 @@ impl Library {
         self.taken.read().unwrap_or_else(PoisonError::into_inner).codes.contains(&(code as usize))
     }
 
-    /// every slot of found empty, an address no code starts at in each.
+    /// every slot of found empty, an address no code has and no code in each.
     fn nothing_found() -> Box<[Found]> {
         (0..FOUND).map(|_| Cell::new((u32::MAX, None))).collect()
     }
@@ -530,10 +530,7 @@ impl Library {
 
     /// runs recompiled code from the cpu's pc for about budget instructions,
     /// returning how many ran, why it stopped and the tick of the event its
-    /// budget last stopped at. the code runs the svcs it can in place, going
-    /// on after them, and deadline and event are what the step had, for
-    /// those. the library has to be out of the system, which the code has
-    /// to itself.
+    /// budget last stopped at. the library has to be out of the system.
     pub fn run(&self, system: &mut System, budget: u64, deadline: Option<u64>, event: Option<u64>) -> (u64, Stop, Option<u64>) {
         let budget = budget.min(i32::MAX as u64) as i32;
         let cycles = system.cpu.cycles;

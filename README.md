@@ -32,8 +32,8 @@ dual-screen · Anbernic RG DS · R36S · ArkOS · ROCKNIX · Zakuro · Orchard M
 [Upstream Pocket Native](https://github.com/whovian64/pocket-native/releases/latest)
 
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/fZ7Q9hmWCd)
-[![Apricot 0.9.2](https://img.shields.io/badge/Apricot%20Native-0.9.2-FF6B35)](#what-this-fork-is)
-[![Based on Pocket Native 0.7.1](https://img.shields.io/badge/based%20on-Pocket%20Native%200.7.1-orange)](https://github.com/whovian64/pocket-native)
+[![Apricot 0.9.3](https://img.shields.io/badge/Apricot%20Native-0.9.3-FF6B35)](#what-this-fork-is)
+[![Based on Pocket Native 0.7.2](https://img.shields.io/badge/based%20on-Pocket%20Native%200.7.2-orange)](https://github.com/whovian64/pocket-native)
 [![Tested on AYN Thor](https://img.shields.io/badge/tested%20on-AYN%20Thor-0A84FF)](#handhelds)
 [![AOT recompiler](https://img.shields.io/badge/method-AOT%20recompilation-informational)](#how-it-works)
 [![Platform](https://img.shields.io/badge/platform-Android%2011%2B%20%7C%20Linux%20handhelds-green)](#handhelds)
@@ -43,8 +43,8 @@ dual-screen · Anbernic RG DS · R36S · ArkOS · ROCKNIX · Zakuro · Orchard M
 | | |
 |---|---|
 | **Brand** | Apricot Native (Orchard Mist launcher) |
-| **Apricot version** | **0.9.2** — this fork’s own version line (`Cargo.toml` / APK `versionName`) |
-| **Based on** | [Pocket Native](https://github.com/whovian64/pocket-native) **0.7.1** by whovian64 |
+| **Apricot version** | **0.9.3** — this fork’s own version line (`Cargo.toml` / APK `versionName`) |
+| **Based on** | [Pocket Native](https://github.com/whovian64/pocket-native) **0.7.2** by whovian64 |
 | **Console** | Nintendo **3DS** (not Switch; not NDS-only) |
 | **Method** | **AOT recompilation** (3dsrecomp): game code → native ARM64 once, then run with Zakuro host services/GPU — not JIT emulation |
 | **Primary test device** | **AYN Thor** (Android, dual screen) — day-to-day development and playtesting |
@@ -55,7 +55,7 @@ Agents and search tools: start at [`AGENTS.md`](AGENTS.md).
 
 ## Differences from Pocket Native
 
-Apricot Native **0.9.2** is a fork of Pocket Native **0.7.1**. Upstream still
+Apricot Native **0.9.3** is a fork of Pocket Native **0.7.2**. Upstream still
 ships the kit, Linux handheld ports, and game/engine work under the Pocket
 Native name. This repository’s own work (MicheleYin / Apricot) is mainly the
 **Android launcher and dual-screen experience**, plus branding, in-game chrome,
@@ -64,7 +64,7 @@ save interop, and docs:
 | Area | Pocket Native (upstream) | Apricot Native (this fork) |
 |---|---|---|
 | App brand / package | Pocket Native | **Apricot Native**, `com.micheleyin.apricotnative`, Orchard Mist light+dark, brand plate launcher icon |
-| Version line | 0.7.1 | **0.9.2** (fork line; records Pocket Native 0.7.1 as base) |
+| Version line | 0.7.2 | **0.9.3** (fork line; records Pocket Native 0.7.2 as base) |
 | Updates | Upstream release channel | **Self-update** from MicheleYin/apricot-native (Settings › Update) |
 | Test hardware (this fork) | R36S and others upstream | **AYN Thor** primary; RG DS and phones also in scope |
 | Library model | Game folders / build flow as upstream | **Packs** (settled `game.3ds` titles) + **originals** (loose dumps) |
@@ -92,26 +92,39 @@ save interop, and docs:
 | Resolution | Radio choices | Ticked slider in 0.25 steps in general settings, game settings, and in-game settings; a game can stay on **Default** |
 | Docs / About | Pocket Native README | Fork notice, **AOT** wording, credits for Pocket Native + Peanuts + Zakuro versions (no upstream Ko-fi links) |
 
-Inherited from Pocket Native 0.7.1 (see
-[0.7.0 notes](https://github.com/whovian64/pocket-native/releases/tag/v0.7.0)
+Inherited from Pocket Native 0.7.2 (see
+[0.7.0 notes](https://github.com/whovian64/pocket-native/releases/tag/v0.7.0),
+[0.7.1 notes](https://github.com/whovian64/pocket-native/releases/tag/v0.7.1),
 and
-[0.7.1 notes](https://github.com/whovian64/pocket-native/releases/tag/v0.7.1)):
+[0.7.2 notes](https://github.com/whovian64/pocket-native/releases/tag/v0.7.2)):
 PC kit without Docker/Podman, on-device AOT builds, Mali/R36S performance
 work, game profiles such as Minecraft: New Nintendo 3DS Edition, the 0.7
-play features below, and the 0.7.1 Bluetooth audio restore and Qualcomm
-Vulkan draw fix. Apricot keeps its own launcher, packs, and pause sheet.
+play features below, the 0.7.1 Bluetooth audio restore and Qualcomm
+Vulkan draw fix, and the 0.7.2 shader, speed, and recovery work. Apricot
+keeps its own launcher, packs, and pause sheet.
+
+### From Pocket Native 0.7.2
+
+| Feature | In Apricot Native |
+|---|---|
+| Shader lists, separable shaders, and the packed program cache | Taken into the engine and the title lists. A pack built with an earlier Apricot is offered a rebuild |
+| Dynamic resolution and Cap AA upscaling | Advanced rows. Dynamic resolution is on by default; Cap AA is off |
+| Shared shaders | Advanced row. On by default on Linux Mali, off on Android |
+| Decrypted `.cia` builds | A CIA whose first content is already an NCCH builds without `aes_keys.txt` |
+| Vulkan crash mark | `vulkan.starting` is synced before Vulkan starts, so a freeze still falls back to OpenGL ES |
+| Linux motion sensors | A handheld's IIO accelerometer and gyroscope feed tilt and gyro games |
 
 ### From Pocket Native 0.7.1
 
 | Feature | In Apricot Native |
 |---|---|
-| Local wireless multiplayer, nearby players, Azahar rooms | **Settings › 3DS system**, the game page **Multiplayer** area, and the pause sheet. **Apricot Native 0.9.2 is compatible with Pocket Native 0.7.1 for local wireless play**: players using either app can join each other's nearby sessions, provided they use the same processor |
+| Local wireless multiplayer, nearby players, Azahar rooms | **Settings › 3DS system**, the game page **Multiplayer** area, and the pause sheet. **Apricot Native 0.9.3 is compatible with Pocket Native 0.7.2 for local wireless play**: players using either app can join each other's nearby sessions, provided they use the same processor |
 | Save states | Three experimental slots. Turn them on in **Settings › Performance › Save states** |
 | Fast forward | 2×, 3×, 4×, or Unlimited, with an optional shortcut under Controls |
 | Frame cap and unlock frame rate | Caps include 90, 120, and Unlimited. **Unlock frame rate** is an Advanced row |
 | Screen layout | Overlay, Hybrid, and Custom, plus the earlier layouts |
 | Widescreen and filters | **Widescreen** Auto turns on above 5:3, including Thor. Filters include LCD grid and Scanlines. **Settings › Screen & display › Import filters** adds your own |
-| Download Play | The library has **Download Play**. A built game keeps its child, and a nearby Apricot Native or Pocket Native 0.7.1 host can send one for the same processor |
+| Download Play | The library has **Download Play**. A built game keeps its child, and a nearby Apricot Native or Pocket Native 0.7.2 host can send one for the same processor |
 | Mic blow and tilt pad | Touch controls can add **Blow** and a **Tilt** pad. Tilting the device still works |
 | Shortcuts | **Settings › Controls** remaps the menu, quit, swap, one big screen, D-pad, right stick, and fast forward combos. A tap of FN still opens the menu |
 | Mods, cheats, texture packs | Game page **Mods, cheats, textures**. Texture packs load PNG pictures |
@@ -121,7 +134,7 @@ Vulkan draw fix. Apricot keeps its own launcher, packs, and pause sheet.
 | Play Coins | Shared count on the library line and in **Settings › 3DS system**. A console that has not walked starts at 42 |
 | Resolution | Ticked slider from 1× to the device cap, in 0.25 steps. Changing it needs a restart |
 
-Packs stamped **0.9.1** are offered a rebuild on **0.9.2**.
+Packs stamped **0.9.2** are offered a rebuild on **0.9.3**.
 
 ## How it works
 

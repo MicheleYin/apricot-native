@@ -4955,7 +4955,7 @@ public final class Launcher extends Activity {
         JSONObject play = playSettings();
         LinearLayout page = PocketUi.page(this);
         page.addView(PocketUi.small(this,
-                "Local wireless starts off. Nearby play works with Apricot Native and Pocket Native 0.7.1 on the same processor. Azahar rooms are experimental. A save state will not load during wireless play."));
+                "Local wireless starts off. Nearby play works with Apricot Native and Pocket Native 0.7.2 on the same processor. Azahar rooms are experimental. A save state will not load during wireless play."));
         LinearLayout list = PocketUi.listCard(this);
         boolean wireless = play.optBoolean("local_wireless", false)
                 || "true".equals(play.optString("local_wireless"));
@@ -5908,7 +5908,8 @@ public final class Launcher extends Activity {
                 names.add(entry.getName());
                 keys.add(dumpBuildKey(entry));
                 shaderDirs.add("");
-                cia += entry.getName().toLowerCase(Locale.ROOT).matches(".*\\.z?cia$") ? 1 : 0;
+                String lower = entry.getName().toLowerCase(Locale.ROOT);
+                if (lower.endsWith(".zcia") || (lower.endsWith(".cia") && encrypted(entry))) cia++;
             }
         }
         if (uris.isEmpty()) {
@@ -5919,8 +5920,8 @@ public final class Launcher extends Activity {
         if (cia > 0 && !keysFile().isFile()) {
             BuildTrace.mark(this, "startBuilds abort: cia without keys");
             PocketUi.dialog(this).setTitle("Console keys needed")
-                    .setMessage(cia + (cia == 1 ? " of these is a .cia" : " of these are .cia files")
-                            + ", which can't be built without your console's keys. Add them under Settings > 3DS system > Console keys.")
+                    .setMessage(cia + (cia == 1 ? " of these is an encrypted .cia" : " of these are encrypted .cia files")
+                            + ", which can't be built without your console's keys. Add them under Settings > 3DS system > Console keys. A decrypted .cia builds without them.")
                     .setPositiveButton("OK", null).show();
             return;
         }
@@ -6501,6 +6502,26 @@ public final class Launcher extends Activity {
             }
         }
         return false;
+    }
+
+    /**
+     * whether a .cia needs the console's keys: its first content isn't a plain
+     * NCCH. A damaged file is left for the build to name.
+     */
+    private boolean encrypted(File cia) {
+        try (java.io.RandomAccessFile in = new java.io.RandomAccessFile(cia, "r")) {
+            int at = 0;
+            for (int part : new int[] {0, 2, 3, 4}) {
+                in.seek(part * 4L);
+                int size = Integer.reverseBytes(in.readInt());
+                at = at + size + 63 & ~63;
+            }
+            if (at < 32 || at > 1 << 20) return false;
+            in.seek(at + 0x100L);
+            return in.readInt() != 0x4E434348;
+        } catch (IOException error) {
+            return true;
+        }
     }
 
     private File keysFile() {

@@ -140,11 +140,9 @@ impl Pack {
         Some(Pack { hashing: config.hashing, materials })
     }
 
-    /// the picture replacing a texture of these bytes, format and size,
-    /// with rows where the texture is laid out for the hash when the pack
-    /// hashes them as Citra did. the hash pack.json does not ask for is
-    /// tried too, as packs carry Citra's pack.json made for the other one,
-    /// or pictures of both.
+    /// the picture replacing a texture of these bytes, format and size, with
+    /// rows where the pack hashes them as Citra did. the other hash is tried
+    /// too, packs mix them up.
     pub fn find(&self, data: &[u8], format: TextureFormat, width: u32, height: u32, rows: &mut Vec<u8>) -> Option<Arc<Material>> {
         let other = match self.hashing {
             Hashing::Bytes => Hashing::Rows,
@@ -435,10 +433,9 @@ fn expand4(value: u8) -> u8 {
     (value & 15) * 17
 }
 
-/// lays a texture out as Citra uploaded it, in rows from the bottom, the
-/// first five formats in their own bytes and the rest decoded to RGBA8 as
-/// Citra decoded them. that differs from texture.rs for HILO8 and for ETC1
-/// colors past the ends of their range, so it is a decoder of its own.
+/// lays a texture out as Citra uploaded it, in rows from the bottom, the first
+/// five formats in their own bytes and the rest as RGBA8. HILO8 and some ETC1
+/// colors differ from texture.rs.
 fn citra_rows(data: &[u8], format: TextureFormat, width: u32, height: u32, out: &mut Vec<u8>) -> Option<()> {
     let (width, height) = (width as usize, height as usize);
     let size = width * height * format.bits_per_pixel() as usize / 8;
@@ -571,7 +568,7 @@ fn etc1_colors(block: u64) -> [[[u8; 3]; 4]; 2] {
 
 /// a PNG as RGBA8 rows from the top, turned over when stored from the
 /// bottom, halved down to kept, with its smaller sizes after it.
-pub(crate) fn read_png(path: &Path, flipped: bool, kept: u32) -> Result<Picture, String> {
+pub fn read_png(path: &Path, flipped: bool, kept: u32) -> Result<Picture, String> {
     let file = std::fs::File::open(path).map_err(|error| error.to_string())?;
     let mut decoder = png::Decoder::new_with_limits(std::io::BufReader::new(file), png::Limits { bytes: 1 << 30 });
     decoder.set_transformations(png::Transformations::normalize_to_color8());
@@ -658,10 +655,8 @@ fn halve(texels: &mut Vec<u8>, above: Level) -> Level {
 }
 
 /// ZAKURO_TEXTURE_HASHES=<file> writes each texture's hashes there as it is
-/// first seen, its size and format, then by its bytes and as Citra uploaded
-/// it, to check them against a pack's names. ZAKURO_DUMP_TEXTURES=<folder>
-/// saves each one there as Citra names a picture without a pack.json, at
-/// ZAKURO_DUMP_SCALE times its size, as a start for a pack.
+/// first seen. ZAKURO_DUMP_TEXTURES=<folder> saves each one as Citra names it,
+/// at ZAKURO_DUMP_SCALE times its size, as a start for a pack.
 pub(crate) fn record(data: &[u8], texels: &[[u8; 4]], format: TextureFormat, width: u32, height: u32) {
     /// the file, the folder, the scale, and the textures already seen.
     type Record = Mutex<(Option<std::fs::File>, Option<PathBuf>, u32, std::collections::HashSet<u64>)>;
