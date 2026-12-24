@@ -97,7 +97,9 @@ mod tests {
 
     #[test]
     fn a_game_s_list_takes_what_newer_lists_have() {
-        let dir = std::env::temp_dir().join(format!("pn-lists-{}", std::process::id()));
+        let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        while !root.join("Cargo.lock").is_file() && root.pop() {}
+        let dir = root.join("target").join(format!("pn-lists-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         for (n, word) in [7u32, 9].into_iter().enumerate() {
             let mut words = vec![0u32; super::super::PROGRAM_SIZE + 128];

@@ -790,6 +790,7 @@ pub(super) fn trim_heap() {
 
 thread_local! {
     pub(super) static SHADERS: std::cell::RefCell<rustc_hash::FxHashMap<(u32, u64), glow::Shader>> = std::cell::RefCell::new(Default::default());
+    static LET_GO: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 pub(super) fn compiled_shader(stage: u32, source: &str) -> Option<glow::Shader> {
@@ -807,6 +808,12 @@ pub(super) fn keep_shader(gl: &glow::Context, stage: u32, source: &str, shader: 
     // SAFETY: the context is current on this thread, a shader only goes
     // once detached from the program just linked
     unsafe {
+        if LET_GO.with(|flag| flag.replace(false)) {
+            SHADERS.with(|shaders| shaders.borrow_mut().drain().for_each(|(_, old)| gl.delete_shader(old)));
+            #[cfg(all(target_os = "linux", target_env = "gnu"))]
+            libc::malloc_trim(0);
+            return;
+        }
         if !gl.get_shader_compile_status(shader) || std::env::var_os("ZAKURO_NO_SHADER_REUSE").is_some() {
             gl.delete_shader(shader);
             return;
@@ -830,13 +837,13 @@ pub(super) fn keep_shader(gl: &glow::Context, stage: u32, source: &str, shader: 
 fn let_go_of_shaders(gl: &glow::Context, all: bool) {
     let kept = SHADERS.with(|shaders| shaders.borrow().len());
     if kept > 64 || all && kept > 0 {
-        // SAFETY: the context is current on this thread, none of them is
-        // attached to a program
-        SHADERS.with(|shaders| shaders.borrow_mut().drain().for_each(|(_, shader)| unsafe { gl.delete_shader(shader) }));
-        #[cfg(all(target_os = "linux", target_env = "gnu"))]
-        // SAFETY: only lets go of free pages, from any thread
-        unsafe {
-            libc::malloc_trim(0);
+        // deletion stays in keep_shader, where the context is already current
+        LET_GO.with(|flag| flag.set(true));
+        let first = SHADERS.with(|shaders| shaders.borrow().iter().next().map(|(&(stage, _), &shader)| (stage, shader)));
+        if let Some((stage, shader)) = first {
+            keep_shader(gl, stage, "", shader);
+        } else {
+            LET_GO.with(|flag| flag.set(false));
         }
     }
 }

@@ -442,7 +442,9 @@ mod tests {
     /// file is named, and one still encrypted asks for them.
     #[test]
     fn a_decrypted_cia_needs_no_keys() {
-        let dir = std::env::temp_dir().join(format!("pn-cia-{}", std::process::id()));
+        let mut root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        while !root.join("Cargo.lock").is_file() && root.pop() {}
+        let dir = root.join("target").join(format!("pn-cia-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let (ticket, tmd, content) = (0x2040, 0x2040 + 0x380, 0x2040 + 0x380 + 0xB40);
         let mut cia = vec![0u8; content + 0x400];

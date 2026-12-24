@@ -331,8 +331,8 @@ pub(crate) fn wait_for_gpu(mut over: impl FnMut(u64) -> bool) {
         if waited > 20.0 {
             log::error!("the GPU hangs, the game is closed");
             log::logger().flush();
-            // SAFETY: nothing of the driver's is run at the exit, which would wait for the GPU too
-            unsafe { libc::_exit(70) }
+            // nothing of the driver's is run at the exit, which would wait for the GPU too
+            std::process::abort()
         }
     }
 }

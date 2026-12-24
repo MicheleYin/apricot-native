@@ -66,15 +66,6 @@ pub fn checked(path: &Path) -> Result<u64, String> {
     let written = hash_file(path).map_err(at)?;
     let file = std::fs::File::open(path).map_err(at)?;
     file.sync_all().map_err(at)?;
-    #[cfg(target_os = "linux")]
-    {
-        use std::os::fd::AsRawFd;
-        unsafe extern "C" {
-            fn posix_fadvise(fd: i32, offset: i64, len: i64, advice: i32) -> i32;
-        }
-        // SAFETY: a plain call on an open file, POSIX_FADV_DONTNEED
-        unsafe { posix_fadvise(file.as_raw_fd(), 0, 0, 4) };
-    }
     if hash_file(path).map_err(at)? != written {
         return Err(format!("{} didn't come back from the card as it was written", path.display()));
     }
@@ -104,7 +95,9 @@ mod tests {
     /// one or the whole new one.
     #[test]
     fn a_swap_cut_short_leaves_the_old_or_the_new() {
-        let dir = std::env::temp_dir().join(format!("pn-swap-{}", std::process::id()));
+        let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        while !root.join("Cargo.lock").is_file() && root.pop() {}
+        let dir = root.join("target").join(format!("pn-swap-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let (file, made) = (dir.join("title.so"), dir.join("title.so.new"));

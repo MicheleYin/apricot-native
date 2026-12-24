@@ -10,6 +10,15 @@ use crate::build::{self, Event};
 use crate::parts::{self, Parts};
 use crate::{compile, kit, swap};
 
+/// this program, so a shader pass can start again after the build.
+fn program_path() -> Option<std::ffi::OsString> {
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    if let Ok(path) = std::fs::read_link("/proc/self/exe") {
+        return Some(path.into_os_string());
+    }
+    std::env::args_os().next()
+}
+
 /// the share of a whole build from which all of it is built anew, as what is
 /// replaced stays in the library.
 const MOST: f64 = 0.7;
@@ -27,14 +36,12 @@ fn most_branches(available_kib: Option<usize>) -> usize {
 /// would work in the same folder.
 #[cfg(unix)]
 fn alone(root: &Path) -> Result<std::fs::File, String> {
-    use std::os::fd::AsRawFd;
-    unsafe extern "C" {
-        fn flock(fd: i32, operation: i32) -> i32;
-    }
     let folder = std::fs::File::open(root).map_err(|e| format!("{}, {e}", root.display()))?;
-    // SAFETY: a plain call on an open file, LOCK_EX | LOCK_NB
-    let taken = unsafe { flock(folder.as_raw_fd(), 2 | 4) } != 0 && std::io::Error::last_os_error().kind() == std::io::ErrorKind::WouldBlock;
-    if taken { Err("another update is still running".to_owned()) } else { Ok(folder) }
+    match folder.try_lock() {
+        Ok(()) => Ok(folder),
+        Err(std::fs::TryLockError::WouldBlock) => Err("another update is still running".to_owned()),
+        Err(std::fs::TryLockError::Error(error)) => Err(format!("{}, {error}", root.display())),
+    }
 }
 
 #[cfg(not(unix))]
@@ -163,7 +170,9 @@ fn built(folders: &Folders, id: &str, titles: &Path, events: &(dyn Fn(Event) + S
 
     // a program of its own: one game's files took a gigabyte, and killed for
     // it the list there stays, with the new library
-    let shaders = std::env::current_exe().and_then(|own| Command::new(own).arg("update-shaders").arg(folders.root()).arg(id).arg("--titles").arg(titles).status());
+    let shaders = program_path()
+        .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "program"))
+        .and_then(|own| Command::new(own).arg("update-shaders").arg(folders.root()).arg(id).arg("--titles").arg(titles).status());
     if !shaders.is_ok_and(|status| status.success()) {
         say("the shader list stays as it was".to_owned());
     }
@@ -203,7 +212,9 @@ mod tests {
 
     #[test]
     fn the_compiler_unpacks_once_and_whole() {
-        let dir = std::env::temp_dir().join(format!("pn-tools-{}", std::process::id()));
+        let mut root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        while !root.join("Cargo.lock").is_file() && root.pop() {}
+        let dir = root.join("target").join(format!("pn-tools-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let program: Vec<u8> = (0..300_000u32).flat_map(|i| (i / 7).to_le_bytes()).collect();
         let packed = ruzstd::encoding::compress_to_vec(&program[..], ruzstd::encoding::CompressionLevel::Fastest);
@@ -225,7 +236,9 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn two_never_build_at_once() {
-        let dir = std::env::temp_dir().join(format!("pn-alone-{}", std::process::id()));
+        let mut root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        while !root.join("Cargo.lock").is_file() && root.pop() {}
+        let dir = root.join("target").join(format!("pn-alone-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let first = alone(&dir).unwrap();
         assert!(alone(&dir).is_err());

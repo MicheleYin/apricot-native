@@ -1341,17 +1341,55 @@ const CARD_WAIT: std::time::Duration = std::time::Duration::from_millis(6);
 /// has every read end where it was asked for, for runs to compare.
 pub static READS_IN_PLACE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// the host page, from the auxiliary vector the kernel leaves for this process.
+#[cfg(any(target_os = "linux", target_os = "android"))]
+fn page_size() -> usize {
+    let Ok(bytes) = std::fs::read("/proc/self/auxv") else {
+        return 4096;
+    };
+    let word = std::mem::size_of::<usize>();
+    let number = |bytes: &[u8]| match bytes.len() {
+        8 => Some(u64::from_ne_bytes(bytes.try_into().ok()?) as usize),
+        4 => Some(u32::from_ne_bytes(bytes.try_into().ok()?) as usize),
+        _ => None,
+    };
+    bytes.chunks_exact(word * 2).find_map(|pair| {
+        let key = number(&pair[..word])?;
+        let value = number(&pair[word..])?;
+        (key == 6 && value.is_power_of_two()).then_some(value)
+    }).unwrap_or(4096)
+}
+
 /// whether the system holds all of a mapped file's slice in memory, or
 /// doesn't say.
 fn resident(slice: &[u8]) -> bool {
-    // SAFETY: a plain question
-    let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) }.max(4096) as usize;
-    let start = slice.as_ptr() as usize & !(page - 1);
-    let length = slice.as_ptr() as usize + slice.len() - start;
-    let mut pages = vec![0u8; length.div_ceil(page)];
-    // SAFETY: the pages are the slice's own, pages has a byte for each
-    let asked = unsafe { libc::mincore(start as *mut _, length, pages.as_mut_ptr().cast()) };
-    asked != 0 || pages.iter().all(|page| page & 1 != 0)
+    if slice.is_empty() {
+        return true;
+    }
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    {
+        use std::io::{Read, Seek, SeekFrom};
+        let page = page_size();
+        let start = slice.as_ptr() as usize & !(page - 1);
+        let end = slice.as_ptr() as usize + slice.len();
+        let first = start / page;
+        let count = (end - start).div_ceil(page);
+        let Ok(mut file) = std::fs::File::open("/proc/self/pagemap") else {
+            return true;
+        };
+        if file.seek(SeekFrom::Start((first * 8) as u64)).is_err() {
+            return true;
+        }
+        let mut entries = vec![0u8; count * 8];
+        if file.read_exact(&mut entries).is_err() {
+            return true;
+        }
+        entries.chunks_exact(8).all(|entry| entry[7] & 0x80 != 0)
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "android")))]
+    {
+        true
+    }
 }
 
 /// a copy of count bytes of the image, the time it took noted.

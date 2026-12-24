@@ -408,7 +408,9 @@ mod tests {
 
     #[test]
     fn a_list_and_its_packs_come_back() {
-        let dir = std::env::temp_dir().join(format!("pn-parts-{}", std::process::id()));
+        let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        while !root.join("Cargo.lock").is_file() && root.pop() {}
+        let dir = root.join("target").join(format!("pn-parts-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let (made, kept) = (dir.join("made"), dir.join("parts"));
         std::fs::create_dir_all(made.join("hand")).unwrap();
