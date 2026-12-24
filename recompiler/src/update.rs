@@ -12,11 +12,7 @@ use crate::{compile, kit, swap};
 
 /// this program, so a shader pass can start again after the build.
 fn program_path() -> Option<std::ffi::OsString> {
-    #[cfg(any(target_os = "linux", target_os = "android"))]
-    if let Ok(path) = std::fs::read_link("/proc/self/exe") {
-        return Some(path.into_os_string());
-    }
-    std::env::args_os().next()
+    std::fs::read_link("/proc/self/exe").ok().map(|path| path.into_os_string())
 }
 
 /// the share of a whole build from which all of it is built anew, as what is
