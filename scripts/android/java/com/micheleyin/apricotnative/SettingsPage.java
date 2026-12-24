@@ -256,10 +256,12 @@ final class SettingsPage {
             for (PageModels.Section section : model.sections) {
                 LinearLayout group = new LinearLayout(context);
                 group.setOrientation(LinearLayout.VERTICAL);
-                if (model.sections.size() > 1 && section.showTitle) {
+                boolean headingShown = model.sections.size() > 1 && section.showTitle;
+                if (headingShown) {
                     group.addView(PocketUi.section(context, section.title));
                 }
-                addSectionItems(group, section, model.sections.size() > 1);
+                // Untitled groups start at the same offset as the other game pages.
+                addSectionItems(group, section, headingShown, !headingShown);
                 sectionViews.put(section.id, group);
                 if (model.sections.size() > 1) {
                     content.addView(group, PocketUi.gapBottom(context, PocketUi.SECTION_GAP));
@@ -275,7 +277,7 @@ final class SettingsPage {
                 if (shell == SettingsShell.Mode.HUB || shell == SettingsShell.Mode.NONE) {
                     group.addView(PocketUi.section(context, section.title));
                 }
-                addSectionItems(group, section, true);
+                addSectionItems(group, section, true, false);
                 sectionViews.put(section.id, group);
                 content.addView(group, PocketUi.gapBottom(context, PocketUi.SECTION_GAP));
             }
@@ -407,18 +409,14 @@ final class SettingsPage {
     }
 
     private void addSectionItems(LinearLayout group, PageModels.Section section,
-            boolean addTopGap) {
+            boolean addTopGap, boolean tightLead) {
         List<SectionBlock> blocks = new ArrayList<>();
         LinearLayout card = null;
         SectionBlock current = null;
         for (PageModels.Item item : section.items) {
             if (item instanceof PageModels.Subsection) {
                 if (current != null && current.container == card && !current.items.isEmpty()) {
-                    group.addView(card, addTopGap
-                            ? PocketUi.gapTop(context, PocketUi.SPACE_2)
-                            : new LinearLayout.LayoutParams(
-                                    ViewGroup.LayoutParams.MATCH_PARENT,
-                                    ViewGroup.LayoutParams.WRAP_CONTENT));
+                    group.addView(card, leadCardParams(group, addTopGap, tightLead));
                 }
                 LinearLayout subsection = new LinearLayout(context);
                 subsection.setOrientation(LinearLayout.VERTICAL);
@@ -426,7 +424,9 @@ final class SettingsPage {
                 card = PocketUi.listCard(context);
                 subsection.addView(heading);
                 subsection.addView(card, PocketUi.gapTop(context, PocketUi.SPACE_2));
-                group.addView(subsection, PocketUi.gapTop(context, PocketUi.SECTION_GAP));
+                group.addView(subsection, tightLead && group.getChildCount() == 0
+                        ? wrapContent()
+                        : PocketUi.gapTop(context, PocketUi.SECTION_GAP));
                 current = new SectionBlock(subsection);
                 current.items.add(item);
                 blocks.add(current);
@@ -444,13 +444,22 @@ final class SettingsPage {
             current.items.add(item);
         }
         if (current != null && current.container == card && !current.items.isEmpty()) {
-            group.addView(card, addTopGap
-                    ? PocketUi.gapTop(context, PocketUi.SPACE_2)
-                    : new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT));
+            group.addView(card, leadCardParams(group, addTopGap, tightLead));
         }
         sectionBlocks.put(section.id, blocks);
+    }
+
+    private LinearLayout.LayoutParams leadCardParams(LinearLayout group, boolean addTopGap,
+            boolean tightLead) {
+        if (addTopGap && !(tightLead && group.getChildCount() == 0)) {
+            return PocketUi.gapTop(context, PocketUi.SPACE_2);
+        }
+        return wrapContent();
+    }
+
+    private static LinearLayout.LayoutParams wrapContent() {
+        return new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     }
 
     static SettingsPage bind(Context context, Model model, Callbacks callbacks) {
