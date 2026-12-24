@@ -12,6 +12,7 @@ use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
+use serde::{Deserialize, Serialize};
 use zakuro_cpu::Cpu;
 
 use crate::kernel::thread::ThreadId;
@@ -339,6 +340,130 @@ pub fn report() {
                 ms(&WAITS[core][AHEAD])
             );
         }
+    }
+}
+
+/// one extra core as a save state keeps it, while core 0 holds the system.
+#[derive(Clone, Default, Serialize, Deserialize)]
+pub struct ParkedCore {
+    pub started: bool,
+    pub cpu: Option<Box<Cpu>>,
+    pub current_thread: Option<ThreadId>,
+    pub reschedule_pending: bool,
+    pub all_blocked: bool,
+    pub core: u8,
+    pub clock_floor: u64,
+    pub next_preempt: u64,
+    pub base: u64,
+}
+
+/// the second and third cores, for a save state.
+#[derive(Clone, Default, Serialize, Deserialize)]
+pub struct Snapshot {
+    pub cores: [ParkedCore; 2],
+}
+
+/// waits until the other cores have finished their windows and core 0 holds the system.
+pub fn quiesce(system: &mut System) {
+    if !any_active() {
+        return;
+    }
+    for core in [1, 2] {
+        if active(core) {
+            wait_for(system, core, FRAME_END);
+        }
+    }
+    if OWNER.load(Ordering::Relaxed) != 0 {
+        put_in(system, 0);
+    }
+}
+
+/// the other cores' parts, taken while they are parked.
+pub fn snapshot(system: &mut System) -> Snapshot {
+    quiesce(system);
+    let mut cores = [ParkedCore::default(), ParkedCore::default()];
+    for core in [1u8, 2] {
+        if !active(core) {
+            continue;
+        }
+        let parked = PARKED[core as usize].lock().unwrap();
+        let own = parked.as_ref().expect("a started core keeps its part parked while core 0 runs");
+        cores[(core - 1) as usize] = ParkedCore {
+            started: true,
+            cpu: Some(own.cpu.clone()),
+            current_thread: own.current_thread,
+            reschedule_pending: own.reschedule_pending,
+            all_blocked: own.all_blocked,
+            core: own.core,
+            clock_floor: own.clock_floor,
+            next_preempt: own.next_preempt,
+            base: base(core),
+        };
+    }
+    Snapshot { cores }
+}
+
+/// puts the other cores back as a save state had them.
+pub fn restore(system: &mut System, saved: &Snapshot) {
+    quiesce(system);
+    for core in [1u8, 2] {
+        WINDOWS[core as usize].lock().unwrap().clear();
+        PENDING[core as usize].store(0, Ordering::SeqCst);
+        KICK[core as usize].store(false, Ordering::Relaxed);
+    }
+    KICK[0].store(false, Ordering::Relaxed);
+    for core in [1u8, 2] {
+        let parked = &saved.cores[(core - 1) as usize];
+        if active(core) {
+            if parked.started {
+                install(core, parked);
+            } else {
+                reset_parked(system, core);
+            }
+        } else if parked.started {
+            if enabled(core) {
+                start(system, core);
+                install(core, parked);
+            } else {
+                fold(system, parked);
+            }
+        }
+    }
+}
+
+fn install(core: u8, parked: &ParkedCore) {
+    let Some(cpu) = parked.cpu.clone() else { return };
+    *PARKED[core as usize].lock().unwrap() = Some(Own {
+        cpu,
+        current_thread: parked.current_thread,
+        reschedule_pending: parked.reschedule_pending,
+        all_blocked: parked.all_blocked,
+        core: parked.core,
+        clock_floor: parked.clock_floor,
+        next_preempt: parked.next_preempt,
+    });
+    BASE[core as usize].store(parked.base, Ordering::Release);
+}
+
+fn reset_parked(system: &mut System, core: u8) {
+    *PARKED[core as usize].lock().unwrap() = Some(Own {
+        cpu: system.cpu.clone(),
+        current_thread: None,
+        reschedule_pending: true,
+        all_blocked: false,
+        core,
+        clock_floor: 0,
+        next_preempt: system.cpu.cycles + crate::PREEMPT_INTERVAL,
+    });
+    BASE[core as usize].store(system.cpu.cycles, Ordering::Relaxed);
+}
+
+/// a state taken with the extra cores on, loaded with them off: the running
+/// thread's registers go back into that thread, and the one core schedules it.
+fn fold(system: &mut System, parked: &ParkedCore) {
+    let (Some(id), Some(cpu)) = (parked.current_thread, parked.cpu.as_ref()) else { return };
+    if let Some(thread) = system.kernel.threads.get_mut(id as usize) {
+        thread.context.save_from(cpu);
     }
 }
 

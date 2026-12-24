@@ -135,7 +135,7 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "save_states",
-        "Experimental. A state loads only for the same game and this app version. Extra cores, wireless play, or a keyboard block it. Loading does not roll back the in-game save.",
+        "Experimental. A state loads only for the same game and this app version. Wireless play or a keyboard blocks it. Loading does not roll back the in-game save.",
     ),
     (
         "local_wireless",

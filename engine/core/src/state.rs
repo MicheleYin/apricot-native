@@ -21,7 +21,7 @@ use crate::{dual, System};
 use bits::Bits;
 
 const MAGIC: &[u8; 8] = b"PNSTATE\n";
-const FORMAT: u32 = 1;
+const FORMAT: u32 = 2;
 const PAGE: usize = zakuro_common::memory_map::PAGE_SIZE as usize;
 /// the most pages compressed together, so that every core has some.
 const BLOCK_PAGES: usize = 256;
@@ -52,6 +52,7 @@ struct Saving<'a> {
     services: &'a ServiceState,
     cro: &'a CroManager,
     gpu: &'a Gpu,
+    cores: dual::Snapshot,
 }
 
 #[derive(Deserialize)]
@@ -63,6 +64,8 @@ struct Loading {
     services: ServiceState,
     cro: CroManager,
     gpu: Gpu,
+    #[serde(default)]
+    cores: dual::Snapshot,
 }
 
 /// the version and a hash of the program or library this is in, which
@@ -132,9 +135,6 @@ const DAMAGED: &str = "The state is damaged";
 impl System {
     /// why a state can't be saved or loaded now, none when it can.
     pub fn state_refused(&self) -> Option<&'static str> {
-        if dual::enabled(1) || dual::enabled(2) {
-            return Some("Not with the second or third core on");
-        }
         if !matches!(services::uds::activity(self), Activity::Off | Activity::Idle) || services::dlp::busy(self) {
             return Some("Not during wireless play");
         }
@@ -151,10 +151,12 @@ impl System {
         if let Some(refused) = self.state_refused() {
             return Err(refused.into());
         }
+        dual::quiesce(self);
         self.wait_gpu();
         services::dsp::collect(self);
         self.gpu_work(&[], |gpu, _, guest| gpu.write_back_all(guest));
         self.wait_gpu_idle();
+        let cores = dual::snapshot(self);
 
         let mut out = MAGIC.to_vec();
         out.extend(FORMAT.to_le_bytes());
@@ -178,7 +180,7 @@ impl System {
             screen_buffers: self.screen_buffers.clone(),
             flushed: self.flushed.clone(),
         };
-        let saving = Saving { clock, cpu: &self.cpu, memory: self.memory.layout(), kernel: &self.kernel, services: &self.services, cro: &self.cro, gpu: &self.gpu };
+        let saving = Saving { clock, cpu: &self.cpu, memory: self.memory.layout(), kernel: &self.kernel, services: &self.services, cro: &self.cro, gpu: &self.gpu, cores };
         let length = out.len();
         out.extend(0u64.to_le_bytes());
         saving.serialize(Bits(&mut serde_json::Serializer::new(&mut out))).map_err(|error| format!("The state could not be made, {error}"))?;
@@ -225,11 +227,13 @@ impl System {
         if let Some(refused) = self.state_refused() {
             return Err(refused.into());
         }
+        dual::quiesce(self);
         let mut reader = Reader(state);
         if reader.take(MAGIC.len()).ok() != Some(MAGIC.as_slice()) {
             return Err("Not a save state".into());
         }
-        if reader.u32()? != FORMAT {
+        let format = reader.u32()?;
+        if format != 1 && format != FORMAT {
             return Err("A state from another version of Pocket Native".into());
         }
         let len = reader.u32()? as usize;
@@ -275,7 +279,7 @@ impl System {
         // nothing in flight past here, the GPU's work and the sound's done
         self.wait_gpu();
         services::dsp::collect(self);
-        let Loading { clock, cpu, memory, kernel, mut services, cro, mut gpu } = loading;
+        let Loading { clock, cpu, memory, kernel, mut services, cro, mut gpu, cores } = loading;
         self.memory.set_layout(memory)?;
         let ranges: Vec<(u32, u32)> = self.memory.phys.stores().into_iter().map(|(paddr, store)| (paddr, store.len() as u32)).collect();
         for (paddr, len) in ranges {
@@ -314,6 +318,7 @@ impl System {
         self.screen_buffers = clock.screen_buffers;
         self.flushed = clock.flushed;
         (self.showing, self.panel) = ([None, None], (None, 0));
+        dual::restore(self, &cores);
         Ok(())
     }
 }

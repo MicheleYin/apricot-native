@@ -49,7 +49,13 @@ pub fn saved_slots(data: &Path) -> [bool; STATE_SLOTS] {
 pub fn save_state(system: &mut System, path: &Path) -> Result<(), String> {
     use std::io::Write;
     let began = Instant::now();
-    let state = system.save_state()?;
+    let state = match system.save_state() {
+        Ok(state) => state,
+        Err(error) => {
+            log::warn!("state: {error}");
+            return Err(error);
+        }
+    };
     let written = path.with_extension("bin.new");
     let wrote = std::fs::File::create(&written)
         .and_then(|mut file| file.write_all(&state).and_then(|()| file.sync_all()))
@@ -71,7 +77,10 @@ pub fn save_state(system: &mut System, path: &Path) -> Result<(), String> {
 pub fn load_state(system: &mut System, path: &Path) -> Result<(), String> {
     let began = Instant::now();
     let state = std::fs::read(path).map_err(|_| "No saved state".to_owned())?;
-    system.load_state(&state)?;
+    if let Err(error) = system.load_state(&state) {
+        log::warn!("state: {error}");
+        return Err(error);
+    }
     log::info!(
         "state: loaded frame {}, {} KiB, {} ms",
         system.frames,
