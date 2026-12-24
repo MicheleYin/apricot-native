@@ -462,15 +462,21 @@ impl System {
         if self.kernel.core == 0 && self.kernel.current_thread.is_none() && self.gpu_busy() {
             if !self.realtime_gpu {
                 let start = std::time::Instant::now();
-                if dual::any_active() {
+                let until = self.real_time(self.cpu.cycles).map(|now| now + GPU_LATE).filter(|_| !self.gpu_stalled());
+                let dual = dual::any_active();
+                if dual {
                     dual::release(self);
-                    self.wait_gpu_idle();
+                }
+                let done = self.wait_gpu_idle(until);
+                if dual {
                     dual::acquire(self);
                 }
-                self.wait_gpu();
                 GPU_IDLE_WAITED.fetch_add(start.elapsed().as_micros() as u64, Ordering::Relaxed);
-                self.kernel.reschedule_pending = true;
-                return StepOutcome::Ran;
+                if done {
+                    self.gpu_interrupts();
+                    self.kernel.reschedule_pending = true;
+                    return StepOutcome::Ran;
+                }
             }
             if self.gpu_interrupts() {
                 self.kernel.reschedule_pending = true;
@@ -510,6 +516,14 @@ impl System {
             return StepOutcome::Ran;
         }
         self.execute(deadline)
+    }
+
+    /// writes down where code the library lacks ran, which a program that
+    /// ends without dropping the system does itself.
+    pub fn save_hints(&mut self) {
+        if let Some(hints) = &mut self.hints {
+            hints.save();
+        }
     }
 
     /// runs the current thread on from where it is, a step's worth.
@@ -578,7 +592,7 @@ impl System {
                 let (pc, thumb) = (self.cpu.regs[15], self.cpu.cpsr.thumb);
                 interpreted_at(pc | thumb as u32);
                 if let (Some(hints), Some(library)) = (&mut self.hints, &self.recompiled) {
-                    let missing = !library.has_code(pc | thumb as u32) && !library.taken_out(pc | thumb as u32);
+                    let missing = || !library.has_code(pc | thumb as u32) && !library.taken_out(pc | thumb as u32);
                     if hints.interpreted(pc, thumb, missing) && self.hints_logged < 300 {
                         self.hints_logged += 1;
                         let before = self.history[(self.history_index + HISTORY_LENGTH - 2) % HISTORY_LENGTH];
@@ -718,11 +732,8 @@ impl System {
     }
 
     /// runs an svc that recompiled code made, from inside the code, and lets
-    /// the code go on after it for the budget returned, when the next step
-    /// would only run that code on. it does what the rest of this step and
-    /// the start of the next would, in the same order, and gives none where
-    /// they would do more, end a frame or switch threads say, which the code
-    /// stops for, leaving the rest to the steps.
+    /// the code go on for the budget returned. none where the code has to stop,
+    /// to end a frame or switch threads.
     pub(crate) fn svc_in_place(
         &mut self,
         number: u32,
@@ -801,9 +812,8 @@ impl System {
         }
     }
 
-    /// a core's threads run from where it got to up to the first core's
-    /// time now, on its thread or the first's: the second core for the
-    /// share of it the title gave it, as run_core1 does, a New 3DS's third
+    /// a core's threads run from where it got to up to the first core's time
+    /// now: the second core for the share the title gave it, a New 3DS's third
     /// core the whole of it.
     pub(crate) fn core_window(&mut self, core: u8, now: u64) {
         let base = dual::base(core);
@@ -974,9 +984,7 @@ impl System {
             }
         }
         if self.frames.is_multiple_of(hints::SAVE_EVERY) {
-            if let Some(hints) = &mut self.hints {
-                hints.save();
-            }
+            self.save_hints();
         }
 
         // refresh the kernel's shared page so the guest's clock advances.
@@ -1021,6 +1029,7 @@ impl System {
         services::mic::tick(self);
         services::uds::tick(self);
         services::soc::tick(self);
+        services::fs::tick(self);
         services::frd::tick(self);
         services::dlp::tick(self);
     }
@@ -1075,7 +1084,7 @@ impl System {
             log::warn!("no GPU thread, drawing on the CPU's, {error}");
             return;
         }
-        self.gpu_queue = Some(GpuQueue { jobs, pending: Arc::default(), done: Arc::default(), finished: Arc::default(), presents: Arc::default(), waiter: Arc::default() });
+        self.gpu_queue = Some(GpuQueue { jobs, pending: Arc::default(), done: Arc::default(), finished: Arc::default(), worked: Arc::default(), seen: (0, std::time::Instant::now()), presents: Arc::default(), waiter: Arc::default() });
     }
 
     /// does GPU work, on the GPU thread when there is one, then raises its
@@ -1092,7 +1101,7 @@ impl System {
         };
         let parts = Shared((&mut self.gpu as *mut Gpu, self.renderer.as_mut() as *mut dyn Renderer, &mut self.memory as *mut Memory));
         let interrupts = interrupts.to_vec();
-        let (pending, done, finished, waiter) = (queue.pending.clone(), queue.done.clone(), queue.finished.clone(), queue.waiter.clone());
+        let (pending, done, finished, worked, waiter) = (queue.pending.clone(), queue.done.clone(), queue.finished.clone(), queue.worked.clone(), queue.waiter.clone());
         pending.fetch_add(1, Ordering::AcqRel);
         let work = Shared(work);
         let job = move || {
@@ -1105,6 +1114,7 @@ impl System {
                 let mut guest = GuestMemory { linear_base, memory: &mut *memory };
                 (work.0)(&mut *gpu, &mut *renderer, &mut guest);
             }
+            worked.fetch_add(1, Ordering::Relaxed);
             if !interrupts.is_empty() {
                 done.lock().unwrap().extend(interrupts);
                 finished.fetch_add(1, Ordering::AcqRel);
@@ -1126,23 +1136,27 @@ impl System {
     /// waits for the GPU thread to finish everything given to it, so the
     /// GPU's state can be looked at, and raises what it finished.
     pub fn wait_gpu(&mut self) {
-        self.wait_gpu_idle();
+        self.wait_gpu_idle(None);
         self.gpu_interrupts();
     }
 
-    /// waits for GPU work with an interrupt to finish while the console's
-    /// time is ahead of real time, counted from when the frame was due, so a
-    /// game running late catches up instead: done by then, time goes on from
-    /// where it was, else it skips to target as before. none when there is no
-    /// work or real time has caught up.
+    /// when the console's time is due in real time, counted from when the
+    /// frame was, none when nothing holds it to real time.
+    fn real_time(&self, cycles: u64) -> Option<std::time::Instant> {
+        let ahead = (cycles - self.frame_began) as u128 * 1_000_000_000 / kernel::thread::CPU_CLOCK_HZ as u128;
+        Some(self.frame_due? + std::time::Duration::from_nanos(ahead as u64))
+    }
+
+    /// waits for GPU work with an interrupt while the console's time is ahead
+    /// of real time, so a game running late catches up instead. none when there
+    /// is no work or real time has caught up.
     fn wait_gpu_until(&mut self, target: u64) -> Option<u64> {
         let queue = self.gpu_queue.as_ref()?;
         if queue.pending.load(Ordering::Acquire) == 0 {
             return None;
         }
-        let (due, cycles) = (self.frame_due?, self.cpu.cycles);
-        let ahead = (cycles - self.frame_began) as u128 * 1_000_000_000 / kernel::thread::CPU_CLOCK_HZ as u128;
-        let until = due + std::time::Duration::from_nanos(ahead as u64);
+        let cycles = self.cpu.cycles;
+        let until = self.real_time(cycles)?;
         if std::time::Instant::now() >= until {
             return None;
         }
@@ -1159,13 +1173,28 @@ impl System {
         Some(if done() { cycles } else { target })
     }
 
-    fn wait_gpu_idle(&self) {
-        let Some(queue) = &self.gpu_queue else { return };
-        if queue.pending.load(Ordering::Acquire) > 0 {
+    /// waits for the GPU thread to be out of work, until then at the most:
+    /// whether it is.
+    fn wait_gpu_idle(&self, until: Option<std::time::Instant>) -> bool {
+        let Some(queue) = &self.gpu_queue else { return true };
+        let done = || queue.pending.load(Ordering::SeqCst) == 0;
+        if !done() {
             let start = std::time::Instant::now();
-            queue.waiter.wait(|| queue.pending.load(Ordering::SeqCst) == 0);
+            queue.waiter.wait_until(done, until);
             GPU_WAITED.fetch_add(start.elapsed().as_micros() as u64, Ordering::Relaxed);
         }
+        done()
+    }
+
+    /// whether the GPU thread has been at one piece of work for long, a shader
+    /// or a card read.
+    fn gpu_stalled(&mut self) -> bool {
+        let Some(queue) = &mut self.gpu_queue else { return false };
+        let worked = queue.worked.load(Ordering::Relaxed);
+        if worked != queue.seen.0 {
+            queue.seen = (worked, std::time::Instant::now());
+        }
+        queue.seen.1.elapsed() > GPU_STALL
     }
 
     /// raises the interrupts of the GPU work that finished.
@@ -1343,10 +1372,8 @@ impl System {
         output_dimensions: u32,
         flags: u32,
     ) {
-        // a picture for a screen is done as far as the title can tell once
-        // the GPU has it: Smash sends the top screen's only when it hears the
-        // bottom screen's went, which from the GPU thread comes once the
-        // frame before is drawn, too late for it
+        // a picture for a screen is done once the GPU has it: Smash sends the
+        // top screen's only when it hears the bottom screen's went
         let to_screen = self.gpu_queue.is_some() && {
             let output = services::gsp::physical_to_virtual(self, output);
             self.screen_buffers.iter().any(|&buffer| output.abs_diff(buffer) < 0x1000)
@@ -1392,9 +1419,8 @@ impl System {
     }
 
     /// a screen as RGBA at the resolution the host's GPU draws at, and its
-    /// width and height. a picture the GPU did not draw, or the CPU changed
-    /// since, is the console's own grown to it, so the size stays the same
-    /// from frame to frame.
+    /// width and height. a picture the GPU did not draw is the console's own
+    /// grown to it.
     pub fn read_screen_scaled(&mut self, screen: zakuro_common::Screen) -> Screen {
         self.wait_gpu();
         let (width, height) = (screen.width(), screen.height());
@@ -1435,13 +1461,9 @@ impl System {
         screen_ref(&mut self.gpu, &mut guest, screen, self.lcd_force_black)
     }
 
-    /// shows the screens on the panel the host GPU drives itself, each in
-    /// its area, left, top, width and height in the panel's pixels, none
-    /// for a screen left off, the overlays over them and the top screen
-    /// filtered when smooth, and blended between its last two when
-    /// interpolated, as far as the present's time says. the GPU thread shows
-    /// them once it drew them, the title going on with the next frame
-    /// meanwhile.
+    /// shows the screens on the panel the host GPU drives itself, each in its
+    /// area, left, top, width and height in pixels, none for one left off, with
+    /// the overlays over them.
     pub fn present_panel(&mut self, areas: [Option<[i32; 4]>; 2], cursor: Option<(i32, i32)>, overlays: Vec<std::sync::Arc<zakuro_gpu::Overlay>>, smooth: bool, interpolate: Option<zakuro_gpu::Timing>) {
         let black = self.lcd_force_black;
         // the screens go up again when a picture reached one, the buffers
@@ -1603,9 +1625,7 @@ impl Drop for System {
             }
         }
         self.wait_gpu();
-        if let Some(hints) = &mut self.hints {
-            hints.save();
-        }
+        self.save_hints();
     }
 }
 
@@ -1707,10 +1727,8 @@ fn screen_pixels(gpu: &mut Gpu, guest: &mut GuestMemory, screen: zakuro_common::
     out
 }
 
-/// the title's thread waiting on the GPU thread, as the console's CPU waits
-/// for the GPU's interrupt: it gives way a few times, most waits are short,
-/// then sleeps until the GPU thread wakes it as it finishes, rather than
-/// waking to look every so often and keeping a core busy, and hot.
+/// the title's thread waiting on the GPU thread: it gives way a few times, most
+/// waits are short, then sleeps until the GPU thread wakes it.
 #[derive(Default)]
 struct Waiter {
     thread: std::sync::Mutex<Option<std::thread::Thread>>,
@@ -1759,6 +1777,14 @@ type GpuJob = Box<dyn FnOnce() + Send>;
 pub static GPU_WAITED: AtomicU64 = AtomicU64::new(0);
 /// the part of it with no thread of the title's able to run.
 pub static GPU_IDLE_WAITED: AtomicU64 = AtomicU64::new(0);
+
+/// how far behind real time a game still waits for the GPU. past that its time
+/// goes on, with fewer pictures.
+const GPU_LATE: std::time::Duration = std::time::Duration::from_millis(50);
+
+/// how long at one piece of the GPU's work is a stall, which the game waits
+/// out rather than playing on unseen.
+const GPU_STALL: std::time::Duration = std::time::Duration::from_millis(250);
 /// microseconds the CPU's thread waited for the last picture to go up.
 pub static PRESENT_WAITED: AtomicU64 = AtomicU64::new(0);
 
@@ -1789,6 +1815,9 @@ struct GpuQueue {
     pending: Arc<AtomicUsize>,
     done: Arc<std::sync::Mutex<Vec<services::gsp::InterruptId>>>,
     finished: Arc<AtomicUsize>,
+    /// how much it did, and since when it has been at the same.
+    worked: Arc<AtomicUsize>,
+    seen: (usize, std::time::Instant),
     presents: Arc<AtomicUsize>,
     waiter: Arc<Waiter>,
 }
@@ -1857,6 +1886,45 @@ mod tests {
         assert_eq!(system.kernel.current_thread, Some(waiter), "{}", system.kernel.describe_wait(waiter));
         assert!(matches!(system.kernel.thread(waiter).wait_result, Some(WaitResult::Signaled(0))));
         assert_eq!(mutex_state(system, handle), (Some(waiter), 1));
+    }
+
+    /// what the console's time did while every thread waits and the GPU
+    /// works for so many milliseconds, the frame due so many ago.
+    fn waited(work: u64, late: Option<u64>) -> (u64, bool) {
+        let mut system = System::new(Config::default());
+        system.enable_async_gpu();
+        // before that, a piece of work done
+        system.gpu_work(&[], |_, _, _| {});
+        system.wait_gpu();
+        assert!(!system.gpu_stalled());
+        system.gpu_work(&[], move |_, _, _| std::thread::sleep(std::time::Duration::from_millis(work)));
+        system.frame_due = late.map(|late| std::time::Instant::now() - std::time::Duration::from_millis(late));
+        let before = system.cpu.cycles;
+        let deadline = before + system.frame_cycles;
+        while system.cpu.cycles == before && system.gpu_busy() {
+            system.step(Some(deadline));
+        }
+        let went = system.cpu.cycles - before;
+        let busy = system.gpu_busy();
+        system.wait_gpu();
+        (went, busy)
+    }
+
+    /// time stands still for the GPU's work, but goes on for a game far
+    /// behind real time, unless the GPU stalled.
+    #[test]
+    fn a_game_far_behind_goes_on_while_the_gpu_works() {
+        assert_eq!(waited(30, None), (0, false));
+        assert_eq!(waited(30, Some(0)), (0, false));
+        let (went, busy) = waited(100, Some(200));
+        assert!(went > 0 && busy);
+        // on time still, and then not
+        let (went, busy) = waited(200, Some(0));
+        assert!(went > 0 && busy);
+        let mut system = System::new(Config::default());
+        system.enable_async_gpu();
+        system.gpu_queue.as_mut().unwrap().seen.1 = std::time::Instant::now() - GPU_STALL * 2;
+        assert!(system.gpu_stalled());
     }
 
     #[test]
@@ -1950,10 +2018,8 @@ mod tests {
         assert_eq!(system.cpu.regs[0], 0, "the wait's result, not the handle");
     }
 
-    /// a request to a service has the thread wait for the reply, and a
-    /// thread below it runs meanwhile, as on the console. Star Fox 64 3D
-    /// marks a save job running once the more urgent thread doing it is
-    /// made, which has to be waiting on its first request by then.
+    /// a request to a service has the thread wait for the reply, and a thread
+    /// below it runs meanwhile, as Star Fox 64 3D's save job needs.
     #[test]
     fn a_request_lets_the_threads_below_run_until_the_reply() {
         let mut system = System::new(Config::default());
@@ -2117,11 +2183,9 @@ mod tests {
         system
     }
 
-    /// code that runs its svcs in place leaves the machine just as code
-    /// that leaves for the step at each does, through ticks, scheduling
-    /// passes, yields, sleeps, preemption and frames, only stopping far
-    /// less. the threads, their loops, sleeps and priorities vary, so that
-    /// the svcs fall on every kind of stop.
+    /// code that runs its svcs in place leaves the machine just as code that
+    /// leaves for the step at each does. the threads vary, so that the svcs
+    /// fall on every kind of stop.
     #[test]
     fn svcs_run_in_place_leave_the_machine_as_steps_would() {
         if !recompiled::svcs_in_place() {

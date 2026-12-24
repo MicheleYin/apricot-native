@@ -92,9 +92,10 @@ pub(crate) struct Book {
     immediate: crate::Immediate,
     pending_jump: Option<(u32, u32)>,
     framebuffers: [crate::FramebufferConfig; 2],
-    screen_buffers: Vec<(usize, u32)>,
+    screen_buffers: Vec<(usize, u32, u32)>,
     stale: [Vec<u32>; 2],
     fresh: [Option<u32>; 2],
+    spoiled: [bool; 2],
     top_pictures: u64,
     list_stats: Option<Box<crate::ListStats>>,
     command_lists: u64,
@@ -136,8 +137,10 @@ pub(crate) struct Book {
     stereo: bool,
     left_eye: Option<u32>,
     right_eye_candidate: bool,
-    right_eye_seen: u8,
+    right_eye_seen: u32,
+    right_eye_wait: u32,
     right_eye_short: u8,
+    right_eye_missed: u8,
     period_target: u32,
     skipped_bottom: bool,
     bottom_from: Option<(u32, u32)>,
@@ -162,6 +165,7 @@ impl crate::Gpu {
             screen_buffers: self.screen_buffers.clone(),
             stale: self.stale.clone(),
             fresh: self.fresh.clone(),
+            spoiled: self.spoiled,
             top_pictures: self.top_pictures.clone(),
             list_stats: self.list_stats.clone(),
             command_lists: self.command_lists.clone(),
@@ -204,7 +208,9 @@ impl crate::Gpu {
             left_eye: self.left_eye.clone(),
             right_eye_candidate: self.right_eye_candidate.clone(),
             right_eye_seen: self.right_eye_seen.clone(),
+            right_eye_wait: self.right_eye_wait.clone(),
             right_eye_short: self.right_eye_short.clone(),
+            right_eye_missed: self.right_eye_missed.clone(),
             period_target: self.period_target.clone(),
             skipped_bottom: self.skipped_bottom.clone(),
             bottom_from: self.bottom_from.clone(),
@@ -228,6 +234,7 @@ impl crate::Gpu {
         self.screen_buffers.clone_from(&book.screen_buffers);
         self.stale.clone_from(&book.stale);
         self.fresh.clone_from(&book.fresh);
+        self.spoiled = book.spoiled;
         self.top_pictures.clone_from(&book.top_pictures);
         self.list_stats.clone_from(&book.list_stats);
         self.command_lists.clone_from(&book.command_lists);
@@ -270,7 +277,9 @@ impl crate::Gpu {
         self.left_eye.clone_from(&book.left_eye);
         self.right_eye_candidate.clone_from(&book.right_eye_candidate);
         self.right_eye_seen.clone_from(&book.right_eye_seen);
+        self.right_eye_wait.clone_from(&book.right_eye_wait);
         self.right_eye_short.clone_from(&book.right_eye_short);
+        self.right_eye_missed.clone_from(&book.right_eye_missed);
         self.period_target.clone_from(&book.period_target);
         self.skipped_bottom.clone_from(&book.skipped_bottom);
         self.bottom_from.clone_from(&book.bottom_from);

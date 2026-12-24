@@ -103,7 +103,7 @@ const ON_OFF: [&str; 2] = ["Off", "On"];
 
 /// Advanced toggles: catalog key (see `settings_help`), label, setter, Off/On labels.
 #[allow(clippy::type_complexity)]
-const TOGGLES: [(&str, &str, fn(&mut Advanced) -> &mut bool, [&str; 2]); 37] = [
+const TOGGLES: [(&str, &str, fn(&mut Advanced) -> &mut bool, [&str; 2]); 40] = [
     ("skip_bottom", "Bottom screen skipping", |a| &mut a.skip_bottom, ON_OFF),
     ("fast", "Speed hacks", |a| &mut a.fast, ON_OFF),
     ("quick_checks", "Quick surface checks", |a| &mut a.quick_checks, ON_OFF),
@@ -141,6 +141,9 @@ const TOGGLES: [(&str, &str, fn(&mut Advanced) -> &mut bool, [&str; 2]); 37] = [
     ("third_core", "New 3DS third core", |a| &mut a.third_core, ON_OFF),
     ("second_core", "3DS second core", |a| &mut a.second_core, ON_OFF),
     ("unlock_frame_rate", "Unlock frame rate", |a| &mut a.unlock_frame_rate, ON_OFF),
+    ("aa_cap", "Cap AA upscaling", |a| &mut a.aa_cap, ON_OFF),
+    ("dynamic_resolution", "Dynamic resolution", |a| &mut a.dynamic_resolution, ON_OFF),
+    ("shared_shaders", "Shared shaders", |a| &mut a.shared_shaders, ON_OFF),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -317,7 +320,7 @@ fn sections(page: Page, profile: &Profile) -> Vec<(&'static str, Vec<Field>)> {
         Page::Advanced => vec![
             ("Applies at once", vec![Field::Toggle(0), Field::Toggle(29), Field::Toggle(30), Field::FrameSkip]),
             ("Speed hacks - requires restart", toggles(1..=11)),
-            ("Graphics - requires restart", [toggles(12..=18), vec![Field::Toggle(31)], toggles(19..=22), vec![Field::Toggle(28), Field::Toggle(33)]].concat()),
+            ("Graphics - requires restart", [toggles(12..=18), vec![Field::Toggle(31)], toggles(19..=22), vec![Field::Toggle(28), Field::Toggle(33), Field::Toggle(37), Field::Toggle(38), Field::Toggle(39)]].concat()),
             ("CPU - requires restart", [toggles(23..=24), toggles(34..=36)].concat()),
             ("Loading - requires restart", toggles(25..=27)),
             ("System - requires restart", vec![Field::Language, Field::Region, Field::Name, Field::Toggle(32)]),

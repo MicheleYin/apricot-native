@@ -40,6 +40,19 @@ fn float_uniform(staged: &[u32], wide: bool) -> Vec4 {
 /// a four-component vector, which is the only data type the shader has.
 pub type Vec4 = [f32; 4];
 
+/// words hashed in four lanes the CPU works on side by side, titles switch
+/// programs often enough for one chain through every word to show.
+fn mixed<'a>(words: impl Iterator<Item = &'a [u32; 4]>, start: u64) -> u64 {
+    let mix = |hash: u64, word: u64| (hash.rotate_left(5) ^ word).wrapping_mul(0x517C_C1B7_2722_0A95);
+    let mut lanes = [0u64; 4];
+    for chunk in words {
+        for (lane, &word) in lanes.iter_mut().zip(chunk) {
+            *lane = mix(*lane, word as u64);
+        }
+    }
+    lanes.into_iter().fold(start, mix)
+}
+
 /// how many decoded programs a unit keeps before starting over.
 const DECODED_KEPT: usize = 64;
 
@@ -77,7 +90,7 @@ pub struct ShaderUnit {
     /// the program decoded, none since it or its descriptors changed.
     #[serde(skip)]
     decoded: Option<Arc<Program>>,
-    /// programs decoded before, by fingerprint. titles upload the program
+    /// programs decoded before, by words_hash. titles upload the program
     /// again each time they switch shaders, often the same few.
     #[serde(skip)]
     decoded_before: HashMap<u64, Arc<Program>>,
@@ -153,31 +166,33 @@ impl ShaderUnit {
         if self.decoded.is_some() {
             return;
         }
-        let fingerprint = self.fingerprint();
-        let program = match self.decoded_before.get(&fingerprint) {
+        let words = self.words_hash();
+        let program = match self.decoded_before.get(&words) {
             Some(program) => program.clone(),
             None => {
                 let program = Arc::new(Program::decode(self));
                 if self.decoded_before.len() >= DECODED_KEPT {
                     self.decoded_before.clear();
                 }
-                self.decoded_before.insert(fingerprint, program.clone());
+                self.decoded_before.insert(words, program.clone());
                 program
             }
         };
         self.decoded = Some(program);
     }
 
-    /// the input registers the program reads, one bit each, all of them
-    /// until it is prepared.
+    /// the input registers the program reads from its entry point on, one
+    /// bit each, all of them until it is prepared.
+    #[cfg(feature = "gles")]
     pub fn inputs_read(&self) -> u16 {
-        self.decoded.as_ref().map_or(u16::MAX, |program| program.inputs)
+        self.decoded.as_ref().map_or(u16::MAX, |program| program.reads(self.entry_point).0)
     }
 
-    /// the on/off uniforms the program's flow reads, one bit each, none
+    /// the on/off uniforms its flow reads from there, one bit each, none
     /// until it is prepared.
+    #[cfg(feature = "gles")]
     pub fn switches_read(&self) -> u16 {
-        self.decoded.as_ref().map_or(0, |program| program.switches)
+        self.decoded.as_ref().map_or(0, |program| program.reads(self.entry_point).1)
     }
 
     /// a hash of the program and its descriptors, the same for the same
@@ -186,17 +201,15 @@ impl ShaderUnit {
         if let Some(program) = &self.decoded {
             return program.fingerprint;
         }
-        // four lanes the CPU works on side by side, titles switch programs
-        // often enough for one chain through every word to show
-        let mix = |hash: u64, word: u64| (hash.rotate_left(5) ^ word).wrapping_mul(0x517C_C1B7_2722_0A95);
-        let mut lanes = [0u64; 4];
-        let words = self.program.as_chunks::<4>().0.iter().chain(self.descriptors.as_chunks::<4>().0);
-        for chunk in words {
-            for (lane, &word) in lanes.iter_mut().zip(chunk) {
-                *lane = mix(*lane, word as u64);
-            }
-        }
-        lanes.into_iter().fold(0, mix)
+        mixed(self.program.as_chunks().0.iter().chain(self.descriptors.as_chunks().0), 0)
+    }
+
+    /// a hash of the program and its descriptors up to the last word that isn't
+    /// zero, quicker than the fingerprint.
+    fn words_hash(&self) -> u64 {
+        let program = self.program.as_chunks::<16>().0;
+        let used = program.iter().rposition(|words| words.iter().fold(0, |any, word| any | word) != 0).map_or(0, |last| last + 1);
+        mixed(program[..used].as_flattened().as_chunks().0.iter().chain(self.descriptors.as_chunks().0), used as u64)
     }
 
     /// starts a float uniform upload at the register the raw value names.
@@ -423,6 +436,20 @@ impl Op {
     }
 }
 
+impl Op {
+    /// the input registers and the on/off uniform it reads, one bit each.
+    fn reads(&self) -> (u16, u16) {
+        let sources = match self.opcode {
+            OpCode::CallU | OpCode::IfU | OpCode::JmpU => return (0, 1 << self.instruction.bool_index()),
+            OpCode::Mad | OpCode::MadI => 3,
+            OpCode::Mova | OpCode::Cmp => 2,
+            opcode if opcode.writes() => 2,
+            _ => 0,
+        };
+        (self.sources[..sources].iter().filter(|source| source.register < 0x10).fold(0, |inputs, source| inputs | 1 << source.register), 0)
+    }
+}
+
 /// a shader unit's program, decoded once to be run on every vertex.
 pub struct Program {
     ops: Ops,
@@ -433,7 +460,10 @@ pub struct Program {
     /// a hash of the words it came from, which the GPU keeps programs by.
     fingerprint: u64,
     /// the on/off uniforms its flow instructions read, one bit each.
-    pub(crate) switches: u16,
+    switches: u16,
+    /// the inputs and on/off uniforms read from each entry point drawn from.
+    #[cfg(feature = "gles")]
+    reads: std::sync::Mutex<Vec<(u32, (u16, u16))>>,
     /// the key of the shader binary the title uploaded, as a title's shader
     /// list knows it: FNV-1a over the program and descriptors it sent.
     pub(crate) key: Option<u64>,
@@ -446,20 +476,9 @@ impl Program {
         let ops = Ops { ops: unit.program[..used].iter().map(decode).collect(), zero: decode(&0) };
         let (mut inputs, mut outputs, mut switches) = (0u16, 0u16, 0u16);
         for op in ops.ops.iter().chain((used < PROGRAM_SIZE).then_some(&ops.zero)) {
-            if matches!(op.opcode, OpCode::CallU | OpCode::IfU | OpCode::JmpU) {
-                switches |= 1 << op.instruction.bool_index();
-            }
-            let sources = match op.opcode {
-                OpCode::Mad | OpCode::MadI => 3,
-                OpCode::Mova | OpCode::Cmp => 2,
-                opcode if opcode.writes() => 2,
-                _ => continue,
-            };
-            for source in &op.sources[..sources] {
-                if source.register < 0x10 {
-                    inputs |= 1 << source.register;
-                }
-            }
+            let reads = op.reads();
+            inputs |= reads.0;
+            switches |= reads.1;
             if op.opcode.writes() && op.destination < 0x10 {
                 outputs |= 1 << op.destination;
             }
@@ -468,7 +487,31 @@ impl Program {
             let words = unit.program[..unit.program_write_offset].iter().chain(&unit.descriptors[..unit.descriptor_write_offset]);
             words.flat_map(|word| word.to_le_bytes()).fold(0xCBF2_9CE4_8422_2325, |hash, byte| (hash ^ byte as u64).wrapping_mul(0x100_0000_01B3))
         });
-        Program { ops, inputs, outputs, fingerprint: unit.fingerprint(), switches, key }
+        Program {
+            ops,
+            inputs,
+            outputs,
+            fingerprint: unit.fingerprint(),
+            switches,
+            #[cfg(feature = "gles")]
+            reads: Default::default(),
+            key,
+        }
+    }
+
+    /// the inputs and on/off uniforms read from an entry point on, earlier
+    /// programs' leftovers not counted.
+    #[cfg(feature = "gles")]
+    fn reads(&self, entry: u32) -> (u16, u16) {
+        let mut known = self.reads.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(&(_, reads)) = known.iter().find(|(from, _)| *from == entry) {
+            return reads;
+        }
+        let reads = glsl::reachable_ops(&self.ops, entry).map_or((self.inputs, self.switches), |ops| {
+            ops.iter().map(|&at| self.ops[at as usize].reads()).fold((0, 0), |all, op| (all.0 | op.0, all.1 | op.1))
+        });
+        known.push((entry, reads));
+        reads
     }
 }
 
@@ -497,9 +540,20 @@ impl std::ops::Index<usize> for Ops {
     }
 }
 
+/// the most vertices or primitives that go one by one, a batch works for all
+/// its lanes
+const FEW: usize = 4;
+
 /// runs the vertex shader over many vertices, a batch of them at a time,
 /// giving what running it on each would give.
 pub fn run_vertices(unit: &ShaderUnit, inputs: &[[Vec4; INPUT_REGISTERS]]) -> Vec<[Vec4; OUTPUT_REGISTERS]> {
+    let mut outputs = vec![[ZERO; OUTPUT_REGISTERS]; inputs.len()];
+    run_vertices_into(unit, inputs, &mut outputs);
+    outputs
+}
+
+/// run_vertices into outputs that are zero, one for each input.
+pub fn run_vertices_into(unit: &ShaderUnit, inputs: &[[Vec4; INPUT_REGISTERS]], outputs: &mut [[Vec4; OUTPUT_REGISTERS]]) {
     let decoded;
     let program = match &unit.decoded {
         Some(program) => program.as_ref(),
@@ -510,11 +564,10 @@ pub fn run_vertices(unit: &ShaderUnit, inputs: &[[Vec4; INPUT_REGISTERS]]) -> Ve
     };
     // tracing NaNs is the interpreter's
     let trace_nan = log::log_enabled!(target: "zakuro_gpu::shader::nan", log::Level::Trace);
-    let mut outputs = vec![[ZERO; OUTPUT_REGISTERS]; inputs.len()];
     let (mut blocks, mut forks) = (Vec::with_capacity(16), Vec::new());
     let mut state = ShaderState::new();
     for (inputs, outputs) in inputs.chunks(batch::LANES).zip(outputs.chunks_mut(batch::LANES)) {
-        if !trace_nan {
+        if !trace_nan && inputs.len() > FEW {
             batch::run(unit, program, inputs, outputs, &mut blocks, &mut forks);
             continue;
         }
@@ -524,7 +577,6 @@ pub fn run_vertices(unit: &ShaderUnit, inputs: &[[Vec4; INPUT_REGISTERS]]) -> Ve
             *output = state.output;
         }
     }
-    outputs
 }
 
 /// runs the shader over one vertex.
@@ -535,10 +587,9 @@ pub fn run(unit: &ShaderUnit, state: &mut ShaderState) {
     }
 }
 
-/// runs a geometry shader over many primitives' inputs, a batch of them
-/// at a time, giving each one's triangles in order, what running it on
-/// each would give.
-pub fn run_geometry_many(unit: &ShaderUnit, inputs: &[[Vec4; INPUT_REGISTERS]]) -> Vec<Vec<batch::Triangle>> {
+/// runs a geometry shader over many primitives' inputs a batch at a time, the
+/// triangles in order.
+pub fn run_geometry_many(unit: &ShaderUnit, inputs: &[[Vec4; INPUT_REGISTERS]], mut take: impl FnMut(&batch::Triangle)) {
     let decoded;
     let program = match &unit.decoded {
         Some(program) => program.as_ref(),
@@ -548,24 +599,28 @@ pub fn run_geometry_many(unit: &ShaderUnit, inputs: &[[Vec4; INPUT_REGISTERS]]) 
         }
     };
     let trace_nan = log::log_enabled!(target: "zakuro_gpu::shader::nan", log::Level::Trace);
-    let mut triangles = Vec::with_capacity(inputs.len());
     let (mut blocks, mut forks) = (Vec::with_capacity(16), Vec::new());
+    let (mut state, mut emitters) = (ShaderState::new(), None);
     for inputs in inputs.chunks(batch::LANES) {
-        if trace_nan {
+        if trace_nan || inputs.len() <= FEW {
             for input in inputs {
-                let mut state = ShaderState::new();
                 state.input = *input;
                 let mut emitter = Emitter::default();
                 execute(unit, program, &mut state, Some(&mut emitter));
-                triangles.push(emitter.triangles);
+                emitter.triangles.iter().for_each(&mut take);
             }
             continue;
         }
-        let mut emitters = batch::Emitters::new();
-        batch::run_geometry(unit, program, inputs, &mut emitters, &mut blocks, &mut forks);
-        triangles.extend(emitters.triangles.into_iter().take(inputs.len()));
+        let emitters = match &mut emitters {
+            Some(emitters) => {
+                batch::Emitters::clear(emitters, program);
+                emitters
+            }
+            none => none.insert(batch::Emitters::new()),
+        };
+        batch::run_geometry(unit, program, inputs, emitters, &mut blocks, &mut forks);
+        emitters.triangles.iter().take(inputs.len()).flatten().for_each(&mut take);
     }
-    triangles
 }
 
 /// runs a geometry shader over one primitive's worth of input, collecting
@@ -764,7 +819,7 @@ fn source_value(unit: &ShaderUnit, state: &ShaderState, register: u32) -> Vec4 {
 }
 
 /// a source's value, swizzled and negated as its descriptor says.
-#[inline]
+#[inline(always)]
 fn operand(unit: &ShaderUnit, state: &ShaderState, operand: &Operand) -> Vec4 {
     let register = indexed(state, operand.register, operand.index);
     let value = source_value(unit, state, register);
@@ -1458,6 +1513,18 @@ mod tests {
         state.input[1] = [10.0, 0.0, 0.0, 0.0];
         let mut emitter = Emitter::default();
         run_geometry(&unit, &mut state, &mut emitter);
+
+        // many at once give each one's, in order
+        let inputs: Vec<_> = (0..21).map(|i| { let mut input = state.input; input[0][0] = i as f32; input }).collect();
+        let (mut together, mut apart) = (Vec::new(), Vec::new());
+        run_geometry_many(&unit, &inputs, |triangle| together.push(*triangle));
+        for input in &inputs {
+            let mut emitter = Emitter::default();
+            state.input = *input;
+            run_geometry(&unit, &mut state, &mut emitter);
+            apart.extend(emitter.triangles);
+        }
+        assert_eq!(together, apart);
 
         assert_eq!(emitter.triangles.len(), 1);
         let [a, b, c] = emitter.triangles[0];

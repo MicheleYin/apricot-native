@@ -684,7 +684,7 @@ pub fn crashed_in(dir: &Path) -> Crashed {
 
 /// vulkan.starting, as Vulkan starts.
 pub fn starting_in(dir: &Path) {
-    if let Err(error) = std::fs::create_dir_all(dir).and_then(|()| std::fs::write(dir.join("vulkan.starting"), b"")) {
+    if let Err(error) = std::fs::create_dir_all(dir).and_then(|()| std::fs::File::create(dir.join("vulkan.starting"))?.sync_all()) {
         log::warn!("could not mark Vulkan starting, {error}");
     }
 }
@@ -1112,6 +1112,10 @@ pub struct Advanced {
     /// while its own program builds, rather than left out: no pop-in, the
     /// frame slower for it, which a faster GPU than the R36S's can take.
     pub stand_ins: bool,
+    /// each shader's two halves built once and paired when drawn, where the
+    /// driver gains from it: Mali's. off on Android, a phone slowed down with
+    /// it.
+    pub shared_shaders: bool,
     /// each shader's two halves built on their own and put together when
     /// drawn, a vertex half once whatever it meets: an experiment, OpenGL ES
     /// drivers may not take it.
@@ -1126,6 +1130,10 @@ pub struct Advanced {
     pub second_core: bool,
     /// the vblanks coming as fast as the frame cap shows the game's pictures.
     pub unlock_frame_rate: bool,
+    /// a game's own anti-aliasing not scaled up again past the resolution.
+    pub aa_cap: bool,
+    /// drawn smaller than the resolution while the GPU can't keep up.
+    pub dynamic_resolution: bool,
 }
 
 impl Default for Advanced {
@@ -1168,11 +1176,14 @@ impl Default for Advanced {
             read_ahead: true,
             background_shaders: true,
             stand_ins: !small,
+            shared_shaders: cfg!(not(target_os = "android")),
             separable_shaders: false,
             new3ds: true,
             third_core: true,
             second_core: true,
             unlock_frame_rate: false,
+            aa_cap: false,
+            dynamic_resolution: true,
         }
     }
 }
@@ -1214,7 +1225,8 @@ impl Advanced {
             gpu_transfers, gpu_texture_copies, in_place, past_drawing, etc1, etc1a4,
             generic_shaders, generic_lighting, draw_ranges, gpu_thread, realtime_gpu,
             recompiled, exact_events, prewarm, read_ahead, background_shaders, stand_ins,
-            separable_shaders, new3ds, third_core, second_core, unlock_frame_rate
+            shared_shaders, separable_shaders, new3ds, third_core, second_core, unlock_frame_rate,
+            aa_cap, dynamic_resolution
         );
         false
     }
@@ -1278,8 +1290,23 @@ impl Advanced {
             ("ZAKURO_SYNC_SHADERS", !self.background_shaders),
             ("ZAKURO_STAND_INS", self.stand_ins),
             ("ZAKURO_SEPARABLE_SHADERS", self.separable_shaders),
+        ] {
+            if on {
+                std::env::set_var(variable, "1");
+            } else {
+                std::env::remove_var(variable);
+            }
+        }
+        if !self.shared_shaders && !self.separable_shaders {
+            if Advanced::default().shared_shaders {
+                log::info!("switch: shared shaders off");
+            }
+            std::env::set_var("ZAKURO_SEPARABLE_SHADERS", "0");
+        }
+        for (variable, on) in [
             ("ZAKURO_THIRD_CORE", self.third_core),
             ("ZAKURO_SECOND_CORE", self.second_core),
+            ("ZAKURO_AA_CAP", self.aa_cap),
         ] {
             if on {
                 std::env::set_var(variable, "1");

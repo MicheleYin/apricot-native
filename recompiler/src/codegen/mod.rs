@@ -10,7 +10,7 @@ mod arm;
 mod thumb;
 mod vfp;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt::Write;
 
 use crate::discover::{Analysis, Function, Mode, Program};
@@ -90,14 +90,24 @@ fn jump(out: &mut String, scope: &Scope, target: u32, thumb: bool) -> bool {
 
 /// where a source file says which of its functions stay apart.
 const APART: &str = "/* apart */\n";
+/// what a file of functions begins with.
+const BEGINS: &str = "#include \"recomp.h\"\n#ifdef RECOMP_FASTMEM\n#undef RECOMP_VIEW\n#define RECOMP_VIEW(ctx) view\n#endif\n";
+
+fn declared(name: &str) -> String {
+    format!("RECOMP_APART void {name}(Context *ctx);\n")
+}
+
+/// all there is around the functions in a file of C, which each goes by.
+pub fn around() -> String {
+    format!("{BEGINS}{}", declared("function"))
+}
 
 /// instructions per source file, so the files compile in parallel.
 const FILE_SIZE: usize = 20_000;
 
-/// the most instructions a function becomes C with: Star Fox 64 3D's European
-/// release had discovery run one to about 400,000, two million lines no C
-/// compiler got through, where the biggest in the tested games is about 22,000.
-/// a bigger one is left to the interpreter.
+/// the most instructions a function becomes C with, the biggest in the tested
+/// games is about 22,000. a bigger one is left to the interpreter, as one of
+/// 400,000 in the European Star Fox 64 3D.
 const MOST_INSTRUCTIONS: usize = 100_000;
 
 /// whether a function becomes C, which it does unless its entry turned
@@ -164,49 +174,29 @@ pub struct Unit<'a> {
 /// contents. the overrides take the place of the functions they replace,
 /// which overrides.h lets them still call.
 pub fn generate(units: &[Unit], overrides: &[Override]) -> Vec<(String, String)> {
-    generate_with(units, overrides, std::env::var_os("RECOMP_A64").is_some_and(|value| value == "1"))
+    generate_with(units, overrides, a64_wanted())
+}
+
+/// whether RECOMP_A64 asks for the assembly.
+pub fn a64_wanted() -> bool {
+    std::env::var_os("RECOMP_A64").is_some_and(|value| value == "1")
 }
 
 /// generate, with the executable's ARM functions also written as AArch64
 /// assembly where a64 is set, see a64.rs.
 pub fn generate_with(units: &[Unit], overrides: &[Override], a64: bool) -> Vec<(String, String)> {
-    let mut files = Vec::new();
-    generate_with_to(units, overrides, a64, |name, contents| {
-        files.push((name.to_owned(), contents));
-        Ok(())
-    })
-    .expect("writing generated files to memory cannot fail");
-    files.sort_by_key(|(name, _)| {
-        if name == "recomp.h" {
-            0
-        } else if name.ends_with("functions.h") {
-            1
-        } else if name == "entries.c" {
-            2
-        } else if name == "overrides.h" {
-            3
-        } else if name.starts_with("code") {
-            4
-        } else {
-            5
-        }
-    });
-    files
+    generate_some(units, overrides, a64, &mut |_, _| true)
 }
 
-/// generate files as they are ready, without retaining every generated source
-/// in memory at once. Returns the C and assembly source names to compile.
+/// generate files as they are ready. Returns the C and assembly source names
+/// to compile. The 0.7.2 generator builds every file first; the write still
+/// happens one file at a time so a caller need not keep the sources.
 pub fn generate_to(
     units: &[Unit],
     overrides: &[Override],
     write_file: impl FnMut(&str, String) -> Result<(), String>,
 ) -> Result<Vec<String>, String> {
-    generate_with_to(
-        units,
-        overrides,
-        std::env::var_os("RECOMP_A64").is_some_and(|value| value == "1"),
-        write_file,
-    )
+    generate_with_to(units, overrides, a64_wanted(), write_file)
 }
 
 pub fn generate_with_to(
@@ -215,19 +205,44 @@ pub fn generate_with_to(
     a64: bool,
     mut write_file: impl FnMut(&str, String) -> Result<(), String>,
 ) -> Result<Vec<String>, String> {
-    write_file("recomp.h", HEADER.to_owned())?;
-    let mut assembly: Option<(usize, String)> = None;
-    // the first assembly file stays until the translated entries are known,
-    // so the way out of a taken-out function can still be written into it.
-    let mut first_assembly: Option<(usize, String)> = None;
-    let mut next_assembly = 0;
+    let mut sources = Vec::new();
+    for (name, contents) in generate_some(units, overrides, a64, &mut |_, _| true) {
+        if name.ends_with(".c") || name.ends_with(".S") {
+            sources.push(name.clone());
+        }
+        write_file(&name, contents)?;
+    }
+    Ok(sources)
+}
+
+/// what f makes of each item, worked out on every core, in their order.
+fn each<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let take = || {
+        let at = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        items.get(at).map(|item| (at, f(item)))
+    };
+    let work = || std::iter::from_fn(take).collect::<Vec<_>>();
+    let mut made = std::thread::scope(|scope| {
+        let others: Vec<_> = (1..std::thread::available_parallelism().map_or(1, |cores| cores.get())).map(|_| scope.spawn(work)).collect();
+        let mut made = work();
+        made.extend(others.into_iter().flat_map(|other| other.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))));
+        made
+    });
+    made.sort_unstable_by_key(|(at, _)| *at);
+    made.into_iter().map(|(_, made)| made).collect()
+}
+
+/// generate_with, with only the functions keep takes, by name and text: an
+/// update's. a module's C goes in whole.
+pub fn generate_some(units: &[Unit], overrides: &[Override], a64: bool, keep: &mut dyn FnMut(&str, &str) -> bool) -> Vec<(String, String)> {
+    let mut files = vec![("recomp.h".to_owned(), HEADER.to_owned())];
+    let mut assembly: Vec<String> = Vec::new();
     let mut assembled = None;
     // the executable's translated functions, for calls through a register
     // to find their way in
     let mut inner: Vec<u32> = Vec::new();
     let mut sources: Vec<String> = Vec::new();
-    let mut assembly_sources: Vec<String> = Vec::new();
-    let mut next_source = 0;
     let mut source = String::new();
     // the executable's functions in it, told apart before anything calls them
     let mut apart = String::new();
@@ -267,6 +282,8 @@ pub fn generate_with_to(
         // generated ones through a function that enters them where they
         // replace them
         let replaced: Vec<&Override> = overrides.iter().filter(|o| o.module.as_deref() == unit.module).collect();
+        // whose C the replaced code is in, and is called in
+        let kept: BTreeSet<u32> = replaced.iter().map(|item| item.address & !1).map(|address| containers.get(&address).copied().unwrap_or(address)).collect();
         for &item in &replaced {
             let Some(original) = names.insert(item.address, item.name.clone()) else { continue };
             let address = item.address & !1;
@@ -287,30 +304,29 @@ pub fn generate_with_to(
         // once to see what goes to the interpreter, the code can stop after
         // any of those, and the host comes back in right after
         let relative = unit.module.is_some();
-        let mut resumed: BTreeMap<u32, Function> = BTreeMap::new();
-        for (&entry, function) in &functions {
+        let ordered: Vec<(u32, &Function)> = functions.iter().map(|(&entry, &function)| (entry, function)).collect();
+        let resumed = each(&ordered, |&(entry, function)| {
             let interpreted = std::cell::RefCell::new(Vec::new());
             let scope = Scope { labels: &function.labels, functions: &names, prefix: &prefix, relative, interpreted: &interpreted };
             write_function(&mut String::new(), unit.program, &scope, entry, function);
-            let mut resumable = (*function).clone();
+            let mut resumable = function.clone();
             for address in interpreted.take() {
                 let at = function.instructions.iter().position(|&a| a == address);
                 if let Some(&next) = at.and_then(|i| function.instructions.get(i + 1)) {
                     resumable.labels.insert(next);
                 }
             }
-            resumed.insert(entry, resumable);
-        }
+            (entry, resumable)
+        });
+        let resumed: BTreeMap<u32, Function> = resumed.into_iter().collect();
 
         // the executable's functions worth writing as assembly, which calls
         // and their entries go to from then on
         let translated: BTreeSet<u32> = if a64 {
-            functions
-                .keys()
-                .copied()
-                .filter(|&entry| names.get(&entry) == Some(&name(&prefix, entry, false)))
-                .filter(|entry| a64::worth(unit.program, *entry, &resumed[entry], &resumed[entry].labels, &names, &prefix))
-                .collect()
+            let worth = each(&ordered, |(entry, _)| {
+                names.get(entry) == Some(&name(&prefix, *entry, false)) && a64::worth(unit.program, *entry, &resumed[entry], &resumed[entry].labels, &names, &prefix)
+            });
+            ordered.iter().zip(worth).filter(|(_, worth)| *worth).map(|((entry, _), _)| *entry).collect()
         } else {
             BTreeSet::new()
         };
@@ -334,7 +350,7 @@ pub fn generate_with_to(
         for &entry in &translated {
             emit!(prototypes, "void {}(Context *ctx);", a64::name(&prefix, entry));
         }
-        write_file(&header, prototypes)?;
+        files.push((header.clone(), prototypes));
 
         let include = format!("#include \"{header}\"\n\n");
         let mut written = 0;
@@ -355,65 +371,78 @@ pub fn generate_with_to(
             }
         }
         let mut starts: BTreeMap<u32, BTreeSet<u32>> = BTreeMap::new();
-        for (&entry, function) in &functions {
-            if source.is_empty() {
-                source.push_str("#include \"recomp.h\"\n#ifdef RECOMP_FASTMEM\n#undef RECOMP_VIEW\n#define RECOMP_VIEW(ctx) view\n#endif\n");
-                source.push_str(APART);
-            }
-            if included.insert(index) {
-                source.push_str(&include);
-            }
-            let interpreted = std::cell::RefCell::new(Vec::new());
-            let resumable = &resumed[&entry];
-            let scope = Scope { labels: &resumable.labels, functions: &names, prefix: &prefix, relative, interpreted: &interpreted };
-            let c_name = name(&prefix, entry, false);
-            let mut c = true;
-            if translated.contains(&entry) {
-                // a file for each unit: its local labels go by address
-                if assembly.is_none() || written >= FILE_SIZE || assembled != Some(index) {
-                    if let Some((file_index, contents)) = assembly.take() {
-                        if file_index == 0 {
-                            first_assembly = Some((file_index, contents));
-                        } else {
-                            let file = format!("a64_{file_index:03}.S");
-                            write_file(&file, contents)?;
-                            assembly_sources.push(file);
-                        }
+        // where the module's C begins, for none of it to go in
+        let begins = unit.module.is_some().then(|| (sources.len(), source.clone(), apart.clone(), included.clone(), size));
+        let mut kept_module = false;
+        let called: HashSet<&str> = names.values().map(String::as_str).collect();
+        // some at a time, for the memory their text takes
+        for some in ordered.chunks(1 << 10) {
+            let texts = each(some, |&(entry, _)| {
+                let resumable = &resumed[&entry];
+                let assembled = translated.contains(&entry).then(|| {
+                    let (mut text, c_name) = (String::new(), name(&prefix, entry, false));
+                    let (taken, needs_c) = a64::write(&mut text, unit.program, entry, resumable, &resumable.labels, &names, &c_name, &prefix);
+                    let taken: BTreeSet<u32> = taken.into_iter().collect();
+                    // every block taken, the C would only hand on what isn't
+                    // its own: none of it, unless something calls it by name
+                    let c = needs_c || taken != resumable.labels || called.contains(c_name.as_str()) || kept.contains(&entry);
+                    if !c {
+                        text = text.replace(&format!("\tb {c_name}\n"), "\tb recomp_out\n").replace(&format!("\t.long {c_name} - .\n"), "\t.long 0\n");
                     }
-                    assembly = Some((next_assembly, a64::prelude(relative)));
-                    next_assembly += 1;
-                    assembled = Some(index);
-                    written = 0;
+                    (text, taken, c)
+                });
+                let c = assembled.as_ref().is_none_or(|(_, _, c)| *c).then(|| {
+                    let interpreted = std::cell::RefCell::new(Vec::new());
+                    let scope = Scope { labels: &resumable.labels, functions: &names, prefix: &prefix, relative, interpreted: &interpreted };
+                    let mut text = String::new();
+                    write_function(&mut text, unit.program, &scope, entry, resumable);
+                    text
+                });
+                (assembled, c)
+            });
+            for (&(entry, function), (assembled_text, c)) in some.iter().zip(texts) {
+                if source.is_empty() {
+                    source.push_str(BEGINS);
+                    source.push_str(APART);
                 }
-                let mut text = String::new();
-                let (taken, needs_c) = a64::write(&mut text, unit.program, entry, resumable, &resumable.labels, &names, &c_name, &prefix);
-                let taken: BTreeSet<u32> = taken.into_iter().collect();
-                // every block taken, the C would only hand on what isn't
-                // its own: none of it, unless something calls it by name
-                if !needs_c && taken == resumable.labels && !names.values().any(|name| *name == c_name) && !replaced.iter().any(|item| item.address == entry) {
-                    text = text.replace(&format!("\tb {c_name}\n"), "\tb recomp_out\n").replace(&format!("\t.long {c_name} - .\n"), "\t.long 0\n");
-                    c = false;
+                if included.insert(index) {
+                    source.push_str(&include);
                 }
-                assembly.as_mut().expect("a file to write into").1.push_str(&text);
-                starts.insert(entry, taken);
-                written += function.instructions.len();
-            }
-            if c {
-                if unit.module.is_none() {
-                    emit!(apart, "RECOMP_APART void {}(Context *ctx);", name(&prefix, entry, function.mode == Mode::Thumb));
+                if let Some((text, taken, _)) = assembled_text {
+                    starts.insert(entry, taken);
+                    if keep(&a64::name(&prefix, entry), &text) {
+                        // a file for each unit: its local labels go by address
+                        if assembly.last().is_none_or(|_| written >= FILE_SIZE) || assembled != Some(index) {
+                            assembly.push(a64::prelude(relative));
+                            assembled = Some(index);
+                            written = 0;
+                        }
+                        assembly.last_mut().expect("a file to write into").push_str(&text);
+                        written += function.instructions.len();
+                    }
                 }
-                write_function(&mut source, unit.program, &scope, entry, resumable);
-                size += function.instructions.len();
+                if let Some(text) = c {
+                    let c_name = name(&prefix, entry, function.mode == Mode::Thumb);
+                    let taken = keep(&c_name, &text);
+                    kept_module |= taken;
+                    if taken || unit.module.is_some() {
+                        if unit.module.is_none() {
+                            apart.push_str(&declared(&c_name));
+                        }
+                        source.push_str(&text);
+                        size += function.instructions.len();
+                    }
+                }
+                if size >= FILE_SIZE {
+                    sources.push(std::mem::take(&mut source).replacen(APART, &std::mem::take(&mut apart), 1));
+                    included.clear();
+                    size = 0;
+                }
             }
-            if size >= FILE_SIZE {
-                let file = format!("code{next_source:03}.c");
-                next_source += 1;
-                let body = std::mem::take(&mut source).replacen(APART, &std::mem::take(&mut apart), 1);
-                write_file(&file, body)?;
-                sources.push(file);
-                included.clear();
-                size = 0;
-            }
+        }
+        if let Some((files, text, declared, headers, before)) = begins.filter(|_| !kept_module) {
+            sources.truncate(files);
+            (source, apart, included, size) = (text, declared, headers, before);
         }
 
         // every label the host can resume at, preferring the function that
@@ -459,24 +488,18 @@ pub fn generate_with_to(
         emit!(tables, "}};\n");
     }
     if !source.is_empty() {
-        let file = format!("code{next_source:03}.c");
-        let body = source.replacen(APART, &apart, 1);
-        write_file(&file, body)?;
-        sources.push(file);
+        sources.push(source.replacen(APART, &apart, 1));
     }
+
     if !replacing.is_empty() {
         emit!(tables, "#ifdef __ELF__\nRECOMP_EXPORT const Replaced recomp_replaced[] = {{\n{replacing}    {{0, 0, 0}},\n}};\n#endif");
     }
-    write_file("ranges.c", recomp_abi::live::source(&ranges))?;
+    files.push(("ranges.c".to_owned(), recomp_abi::live::source(&ranges)));
 
     if a64 {
         // the way out of a translated function the host took out
-        if !inner.is_empty() {
-            if let Some((_, first)) = first_assembly.as_mut() {
-                first.push_str(a64::TAKEN_OUT);
-            } else if let Some((_, first)) = assembly.as_mut() {
-                first.push_str(a64::TAKEN_OUT);
-            }
+        if let Some(first) = assembly.first_mut().filter(|_| !inner.is_empty()) {
+            first.push_str(a64::TAKEN_OUT);
         }
         // what the assembly of a function the C isn't written for hands on
         emit!(tables, "void recomp_out(Context *ctx) {{\n    CALL(recomp_call);\n}}\n");
@@ -526,28 +549,18 @@ pub fn generate_with_to(
     emit!(tables, "#ifdef RECOMP_FASTMEM\nRECOMP_EXPORT const uint32_t recomp_fastmem = 1;\nRECOMP_EXPORT uint8_t recomp_shared = 1;\n#endif");
     emit!(tables, "RECOMP_EXPORT const uint32_t recomp_module_count = {};", units.len() - 1);
     emit!(tables, "RECOMP_EXPORT const Module recomp_modules[] = {{\n{modules}}};");
-    write_file("entries.c", tables)?;
-    sources.push("entries.c".to_owned());
+    files.push(("entries.c".to_owned(), tables));
     if !overrides.is_empty() {
         let mut header = String::from("/* what overrides include, see docs/overrides.md. */\n\n#include \"recomp.h\"\n");
         for included in &original_headers {
             emit!(header, "#include \"{included}\"");
         }
         emit!(header, "\n/* the generated functions the overrides replace. */\n\n{originals}");
-        write_file("overrides.h", header)?;
+        files.push(("overrides.h".to_owned(), header));
     }
-    if let Some((file_index, contents)) = first_assembly {
-        let file = format!("a64_{file_index:03}.S");
-        write_file(&file, contents)?;
-        assembly_sources.insert(0, file);
-    }
-    if let Some((file_index, contents)) = assembly {
-        let file = format!("a64_{file_index:03}.S");
-        write_file(&file, contents)?;
-        assembly_sources.push(file);
-    }
-    sources.extend(assembly_sources);
-    Ok(sources)
+    files.extend(sources.into_iter().enumerate().map(|(i, source)| (format!("code{i:03}.c"), source)));
+    files.extend(assembly.into_iter().enumerate().map(|(i, text)| (format!("a64_{i:03}.S"), text)));
+    files
 }
 
 fn write_function(out: &mut String, program: &Program, scope: &Scope, entry: u32, function: &Function) {
@@ -572,10 +585,8 @@ fn write_function(out: &mut String, program: &Program, scope: &Scope, entry: u32
 }
 
 /// a function's body with the flags named by the F_ macros, which built with
-/// RECOMP_FLAG_LOCALS are locals the compiler keeps in registers and drops
-/// when nothing reads them before they are set again, stored to the context
-/// only where code outside the function can see them. None when the function
-/// never touches them.
+/// RECOMP_FLAG_LOCALS are locals the compiler keeps in registers. None when the
+/// function never touches them.
 fn flags_in_locals(body: &str) -> Option<String> {
     const CONDITIONS: [&str; 14] = ["C_EQ", "C_NE", "C_CS", "C_CC", "C_MI", "C_PL", "C_VS", "C_VC", "C_HI", "C_LS", "C_GE", "C_LT", "C_GT", "C_LE"];
     let mut out = String::with_capacity(body.len() + body.len() / 8);
@@ -677,28 +688,6 @@ mod tests {
     }
 
     #[test]
-    fn streaming_generation_matches_collected_files() {
-        let words = [0xEB00_0000u32, 0xE12F_FF1E, 0xE12F_FF1E];
-        let program = Program {
-            text: Segment { base: BASE, bytes: words.iter().flat_map(|w| w.to_le_bytes()).collect() },
-            seeds: vec![(BASE, Source::Entry)],
-            slots: None,
-        };
-        let analysis = discover::analyze(&program);
-        let units = [Unit { module: None, program: &program, analysis: &analysis }];
-        let expected: BTreeMap<String, String> = generate_with(&units, &[], false).into_iter().collect();
-        let mut streamed = BTreeMap::new();
-        let sources = generate_with_to(&units, &[], false, |name, contents| {
-            streamed.insert(name.to_owned(), contents);
-            Ok(())
-        })
-        .unwrap();
-        assert_eq!(streamed, expected);
-        assert!(sources.iter().any(|name| name == "code000.c"));
-        assert!(sources.iter().any(|name| name == "entries.c"));
-    }
-
-    #[test]
     fn a_function_too_big_to_compile_is_left_to_the_interpreter() {
         let function = |count: usize| Function {
             source: crate::discover::Source::Entry,
@@ -708,6 +697,27 @@ mod tests {
         };
         assert!(recompiles(0x100000, &function(MOST_INSTRUCTIONS)));
         assert!(!recompiles(0x100000, &function(MOST_INSTRUCTIONS + 1)));
+    }
+
+    /// a function that ends in a call that never returns runs on into the next
+    /// one, whose C is named here.
+    #[test]
+    fn a_function_replaced_inside_another_keeps_its_c() {
+        // cmp r0, #0; bl +16; mov r1, #1; mov r2, #2; bx lr; bx lr
+        let words = [0xE350_0000u32, 0xEB00_0002, 0xE3A0_1001, 0xE3A0_2002, 0xE12F_FF1E, 0xE12F_FF1E];
+        let program = Program {
+            text: Segment { base: BASE, bytes: words.iter().flat_map(|w| w.to_le_bytes()).collect() },
+            seeds: vec![(BASE + 8, Source::Override), (BASE, Source::Entry)],
+            slots: None,
+        };
+        let analysis = discover::analyze(&program);
+        let units = [Unit { module: None, program: &program, analysis: &analysis }];
+        let replaced = Override { module: None, address: BASE + 8, name: "override_0x00100008".to_owned(), original: "original_0x00100008".to_owned() };
+        let files: BTreeMap<String, String> = generate_with(&units, &[replaced], true).into_iter().collect();
+        if let Some(d) = std::env::var_os("OUT") { for (n, t) in &files { std::fs::write(std::path::Path::new(&d).join(n), t).unwrap(); } }
+        assert!(files["a64_000.S"].contains("a_00100000:"));
+        assert!(files["entries.c"].contains("f_00100000}"));
+        assert!(files["code000.c"].contains("void f_00100000(Context *ctx) {"));
     }
 
     #[test]

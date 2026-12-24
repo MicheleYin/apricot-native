@@ -10,7 +10,7 @@
 //! come in at, with shade.vert's block stack between them, so calls, ifs,
 //! loops, jumps and breaks behave exactly as interpreted, odd ones too.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write;
 use std::sync::Arc;
 
@@ -21,9 +21,8 @@ use super::{Op, Operand, Ops, Program, ShaderUnit, PROGRAM_SIZE};
 pub(crate) const SEMANTICS: usize = 24;
 
 /// executed instructions after which shade.vert gives up on a program. the
-/// translation counts a run's at its start, and stops a run that crosses
-/// the limit before it writes an output shade.vert would not have, what it
-/// ran past the limit until then only touching what no one reads after.
+/// translation stops a run that crosses it before it writes an output
+/// shade.vert would not have.
 const BUDGET: u32 = 0x10000;
 
 /// the address an end sends execution to, past any block's end.
@@ -57,10 +56,8 @@ impl ShaderUnit {
 }
 
 /// a program from an entry point as a GLSL vertex shader with shade.vert's
-/// interface, its outputs going where semantics says, the output register
-/// times four plus the component for each, or MISSING or ZERO as
-/// hardware.rs has them. with switches, the on/off uniforms are those
-/// values, and what they turn off is left out.
+/// interface, its outputs going where semantics says, as hardware.rs has them.
+/// with switches, what those on/off uniforms turn off is left out.
 pub(crate) fn translate(program: &Program, entry_point: u32, semantics: &[u32; SEMANTICS], switches: Option<u16>) -> Result<String, String> {
     let translator = Translator::new(program, entry_point, switches)?;
     let length: usize = translator.runs.values().map(|run| run.length() as usize).sum();
@@ -73,6 +70,11 @@ pub(crate) fn translate(program: &Program, entry_point: u32, semantics: &[u32; S
     // a dispatch loop runs far slower than structured code on a phone GPU
     log::info!("vertex program from {entry_point}: {length} instructions, {form}{}", if flows { "" } else { " (no flow)" });
     Ok(source)
+}
+
+/// whether a translated program is a dispatch loop.
+pub(crate) fn loops(source: &str) -> bool {
+    source.contains("switch (pc)")
 }
 
 /// a vertex shader in GLSL to SPIR-V, or why not, which tells the tests the
@@ -132,9 +134,52 @@ impl Run {
     }
 }
 
+/// what is known of a number a program works out: which one it is, 0 for any,
+/// and whether it can be as large as what dividing by zero gives.
+#[derive(Clone, Copy, PartialEq, Default)]
+struct Known {
+    id: u32,
+    high: bool,
+    low: bool,
+}
+
+impl Known {
+    const LARGE: Known = Known { id: 0, high: true, low: true };
+
+    fn large(self) -> bool {
+        self.high || self.low
+    }
+}
+
+/// the temporary registers' numbers.
+type Temps = [[Known; 4]; 16];
+
+/// what holds of the temporaries whichever of two ways was taken.
+fn either(a: &Temps, b: &Temps) -> Temps {
+    std::array::from_fn(|register| {
+        std::array::from_fn(|i| {
+            let (a, b) = (a[register][i], b[register][i]);
+            Known { id: if a.id == b.id { a.id } else { 0 }, high: a.high || b.high, low: a.low || b.low }
+        })
+    })
+}
+
 struct Translator<'a> {
     ops: &'a Ops,
-    /// the input registers stage_shading packs, those any word reads.
+    temps: Temps,
+    /// the numbers named so far.
+    names: u32,
+    /// the numbers a dot product adds up the squares of.
+    squares: HashMap<u32, Vec<u32>>,
+    /// the numbers no larger than one over this one, so their product is
+    /// small: a vector's by one over its length.
+    over: HashMap<u32, Vec<u32>>,
+    /// one over the root of an ordinary number, never 0.
+    roots: HashSet<u32>,
+    /// what the temporaries hold where each loop open here is left.
+    left: Vec<Temps>,
+    /// the input registers stage_shading packs, those read from the entry on
+    /// whatever the on/off uniforms.
     packed: u16,
     entry: u32,
     /// the runs execution can reach, by their first address.
@@ -147,20 +192,8 @@ struct Translator<'a> {
 impl<'a> Translator<'a> {
     fn new(program: &'a Program, entry: u32, switches: Option<u16>) -> Result<Translator<'a>, String> {
         let ops = &program.ops;
-        // split where any word could send execution, find what is reachable,
-        // then split again only where the reachable flow sends it, which
-        // words of earlier programs left in memory no longer cut up
-        let everywhere = starts(ops, entry, 0..ops.len() as u32);
-        let first = reachable(ops, &everywhere, entry, switches)?;
-        let flows: Vec<u32> = first
-            .values()
-            .filter_map(|run| match run.exit {
-                Exit::Flow(at) => Some(at),
-                _ => None,
-            })
-            .collect();
-        let runs = reachable(ops, &starts(ops, entry, flows), entry, switches)?;
-        Ok(Translator { ops, packed: program.inputs, entry, runs, read: 0, switches })
+        let runs = runs(ops, entry, switches)?;
+        Ok(Translator { ops, temps: Temps::default(), names: 512, squares: HashMap::new(), over: HashMap::new(), roots: HashSet::new(), left: Vec::new(), packed: program.reads(entry).0, entry, runs, read: 0, switches })
     }
 
     /// whether anything reachable is a flow instruction, which needs the
@@ -214,9 +247,7 @@ impl<'a> Translator<'a> {
             range.map(|which| component(which, missing)).collect::<Vec<_>>().join(", ")
         };
         let _ = writeln!(out, "    vec4 position = vec4({});", vector(0..4, "0.0"));
-        if WIDE.load(std::sync::atomic::Ordering::Relaxed) {
-            out.push_str("    if (depth_map.z != 0.0 && position.w != 1.0) {\n        position = vec4(position.xy * depth_map.zw, position.zw);\n    }\n");
-        }
+        out.push_str("    if (depth_map.z < 0.0 || depth_map.z != 0.0 && position.w != 1.0) {\n        position = vec4(position.xy * depth_map.zw, position.zw);\n    }\n");
         out.push_str(EPILOGUE);
         let _ = writeln!(out, "    out_color = vec4({});", vector(4..8, "1.0"));
         let _ = writeln!(out, "    out_texcoords01 = vec4({});", vector(8..12, "0.0"));
@@ -277,11 +308,18 @@ impl<'a> Translator<'a> {
         let base = "    ".repeat(indent);
         let mut cost = 0u64;
         let mut skips: Vec<(usize, u32)> = Vec::new();
+        let mut jumped: Vec<(u32, Temps)> = Vec::new();
         let mut open = String::new();
         let mut dead = false;
         let mut at = start;
         while at < end {
             skips.retain(|&(_, destination)| destination > at);
+            jumped.retain(|(destination, temps)| {
+                if *destination <= at {
+                    self.temps = either(&self.temps, temps);
+                }
+                *destination > at
+            });
             let guard = skips.iter().map(|(n, _)| format!("skip{n}")).collect::<Vec<_>>().join(" || ");
             if guard != open {
                 if !open.is_empty() {
@@ -367,7 +405,11 @@ impl<'a> Translator<'a> {
                         return None;
                     }
                     let _ = writeln!(out, "{pad}if ({}) {{", taken(&op));
+                    let before = self.temps;
                     cost += self.region(out, destination, destination + count, depth + 1, loops, inner + 1, counts)?;
+                    if op.opcode != Call {
+                        self.temps = either(&before, &self.temps);
+                    }
                     let _ = writeln!(out, "{pad}}}");
                     at = next;
                 }
@@ -377,9 +419,12 @@ impl<'a> Translator<'a> {
                         return None;
                     }
                     let _ = writeln!(out, "{pad}if ({}) {{", taken(&op));
+                    let before = self.temps;
                     let body = self.region(out, next, destination, depth + 1, loops, inner + 1, counts)?;
                     let _ = writeln!(out, "{pad}}} else {{");
+                    let then = std::mem::replace(&mut self.temps, before);
                     let otherwise = self.region(out, destination, after, depth + 1, loops, inner + 1, counts)?;
+                    self.temps = either(&then, &self.temps);
                     let _ = writeln!(out, "{pad}}}");
                     cost += body.max(otherwise);
                     at = after;
@@ -401,6 +446,7 @@ impl<'a> Translator<'a> {
                         let _ = writeln!(out, "{base}bool skip{n} = !({guard}) && {taken};");
                     }
                     skips.push((n, destination));
+                    jumped.push((destination, self.temps));
                     at = next;
                 }
                 Loop => {
@@ -413,7 +459,22 @@ impl<'a> Translator<'a> {
                     let _ = writeln!(out, "{pad}    ivec4 integer{loops} = integers[{integer}];");
                     let _ = writeln!(out, "{pad}    address.z = integer{loops}.y;");
                     let _ = writeln!(out, "{pad}    for (uint lap{loops} = 0u; lap{loops} <= uint(integer{loops}.x); lap{loops}++) {{");
+                    // gone over till what a lap leaves holds as it starts too
+                    loop {
+                        let (before, counted) = (self.temps, *counts);
+                        self.left.push(before);
+                        let lap = self.region(&mut String::new(), next, after, depth + 1, loops + 1, inner + 2, counts);
+                        self.left.pop();
+                        lap?;
+                        *counts = counted;
+                        self.temps = either(&before, &self.temps);
+                        if self.temps == before {
+                            break;
+                        }
+                    }
+                    self.left.push(self.temps);
                     let body = self.region(out, next, after, depth + 1, loops + 1, inner + 2, counts)?;
+                    self.temps = either(&self.left.pop().unwrap_or_default(), &self.temps);
                     let _ = writeln!(out, "{pad}        address.z += integer{loops}.z;");
                     let _ = writeln!(out, "{pad}    }}");
                     let _ = writeln!(out, "{pad}}}");
@@ -423,6 +484,9 @@ impl<'a> Translator<'a> {
                 Break | BreakC => {
                     if loops == 0 {
                         return None;
+                    }
+                    if let Some(left) = self.left.last_mut() {
+                        *left = either(left, &self.temps);
                     }
                     let _ = writeln!(out, "{pad}if ({}) {{", taken(&op));
                     let _ = writeln!(out, "{pad}    break;");
@@ -475,6 +539,8 @@ impl<'a> Translator<'a> {
                     out.push_str("                return;\n");
                     out.push_str("            }\n");
                 }
+                // from wherever it came
+                self.temps = [[Known::LARGE; 4]; 16];
                 self.instruction(out, address, "            ");
             }
             match exit {
@@ -582,24 +648,42 @@ impl<'a> Translator<'a> {
         if !effect {
             return;
         }
+        // one over what was held short of infinity is still nothing, its
+        // logarithm still as large
+        let vast = self.known(&op.sources[0])[0].large();
+        let (held, sum) = self.hold(&op, sources);
+        let result_of = |product: String, add: &str| match (held, sum) {
+            (true, _) => format!("capped(capped({product}){add})"),
+            (_, true) => format!("capped({product}{add})"),
+            _ => format!("{product}{add}"),
+        };
         let _ = writeln!(out, "{indent}{{");
         for (name, source) in ["a", "b", "c"].iter().zip(&op.sources[..sources]) {
             let value = self.operand(source);
             let _ = writeln!(out, "{indent}    vec4 {name} = {value};");
         }
         let result = match op.opcode {
-            Add => "a + b".to_owned(),
-            Dp3 => "vec4(dot3(a, b))".to_owned(),
-            Dp4 => "vec4(dot4(a, b))".to_owned(),
-            // the first source's w taken as one
-            Dph | DphI => "vec4(dot3(a, b) + b.w)".to_owned(),
+            Add => result_of("a".to_owned(), " + b"),
+            Dp3 | Dp4 | Dph | DphI => {
+                let count = if op.opcode == Dp4 { 4 } else { 3 };
+                // the first source's w taken as one
+                let add = if matches!(op.opcode, Dph | DphI) { " + b.w" } else { "" };
+                match (held, sum) {
+                    (true, _) => format!("capped(vec4(sum{count}(capped(multiply4(a, b))){add}))"),
+                    (_, true) => format!("capped(vec4(dot{count}(a, b){add}))"),
+                    _ => format!("vec4(dot{count}(a, b){add})"),
+                }
+            }
+            Dst | DstI if held => "vec4(1.0, capped(vec4(multiply(a.y, b.y))).x, a.z, b.w)".to_owned(),
             Dst | DstI => "vec4(1.0, multiply(a.y, b.y), a.z, b.w)".to_owned(),
-            Ex2 => "vec4(exp2(a.x))".to_owned(),
-            Lg2 => "vec4(log2(a.x))".to_owned(),
+            Ex2 => result_of("vec4(exp2(a.x))".to_owned(), ""),
+            Lg2 if vast => result_of("vec4(vast(a.x) ? a.x : log2(a.x))".to_owned(), ""),
+            Lg2 => result_of("vec4(log2(a.x))".to_owned(), ""),
             LitP => {
                 let _ = writeln!(out, "{indent}    condition = bvec2(a.x >= 0.0, a.w >= 0.0);");
                 "vec4(max(a.x, 0.0), clamp(a.y, -127.9961, 127.9961), 0.0, max(a.w, 0.0))".to_owned()
             }
+            Mul if held => "capped(multiply4(a, b))".to_owned(),
             Mul => "multiply4(a, b)".to_owned(),
             Sge | SgeI => "vec4(greaterThanEqual(a, b))".to_owned(),
             Slt | SltI => "vec4(lessThan(a, b))".to_owned(),
@@ -610,10 +694,12 @@ impl<'a> Translator<'a> {
                 .to_owned(),
             Min => "vec4(a.x < b.x ? a.x : b.x, a.y < b.y ? a.y : b.y, a.z < b.z ? a.z : b.z, a.w < b.w ? a.w : b.w)"
                 .to_owned(),
-            Rcp => "vec4(1.0 / a.x)".to_owned(),
-            Rsq => "vec4(1.0 / sqrt(a.x))".to_owned(),
+            Rcp | Rsq => {
+                let over = if op.opcode == Rcp { "1.0 / a.x" } else { "1.0 / sqrt(a.x)" };
+                result_of(if vast { format!("vec4(vast(a.x) ? 0.0 : {over})") } else { format!("vec4({over})") }, "")
+            }
             Mov => "a".to_owned(),
-            Mad | MadI => "multiply4(a, b) + c".to_owned(),
+            Mad | MadI => result_of("multiply4(a, b)".to_owned(), " + c"),
             Mova => {
                 if op.mask & 0b1000 != 0 {
                     let _ = writeln!(out, "{indent}    address.x = to_int(a.x);");
@@ -644,6 +730,128 @@ impl<'a> Translator<'a> {
             }
         }
         let _ = writeln!(out, "{indent}}}");
+    }
+
+    /// what a source is known to hold.
+    fn known(&self, operand: &Operand) -> [Known; 4] {
+        let register = operand.register;
+        operand.swizzle.map(|component| {
+            let i = component as usize & 3;
+            let named = |id: u32| Known { id, ..Known::default() };
+            let known = match register {
+                0x10..=0x1F => self.temps[register as usize - 0x10][i],
+                0..=0x0F => named(1 + register * 4 + i as u32),
+                _ if operand.index == 0 => named(1 + (register - 0x10) * 4 + i as u32),
+                _ => Known::default(),
+            };
+            if operand.negate { Known { high: known.low, low: known.high, ..known } } else { known }
+        })
+    }
+
+    /// notes what an instruction leaves in its temporary, and whether its
+    /// products or its result could go past the largest float and have to be
+    /// held short of it. only one over something, a logarithm or a power is
+    /// that large.
+    fn hold(&mut self, op: &Op, sources: usize) -> (bool, bool) {
+        use OpCode::*;
+        let none = [Known::default(); 4];
+        let mut from = [none; 3];
+        for (from, source) in from.iter_mut().zip(&op.sources[..sources]) {
+            *from = self.known(source);
+        }
+        let ([a, b, c], small) = (from, Known::default());
+        let fits = |x: Known, y: Known| {
+            let over = |x: Known, y: Known| x.id != 0 && self.over.get(&y.id).is_some_and(|under| under.contains(&x.id));
+            !x.large() && !y.large() || over(x, y) || over(y, x)
+        };
+        let product: [bool; 4] = std::array::from_fn(|i| !fits(a[i], b[i]));
+        let of = |large: bool| if large { Known::LARGE } else { small };
+        let writes = |i: usize| op.mask & (0b1000 >> i) != 0;
+        let any = |large: [bool; 4]| (0..4).any(|i| writes(i) && large[i]);
+        let mut same = true;
+        let (mut held, mut sum) = (false, false);
+        let mut result: [Known; 4] = match op.opcode {
+            Add => {
+                let large = std::array::from_fn(|i| a[i].large() || b[i].large());
+                (same, sum) = (false, any(large));
+                large.map(of)
+            }
+            Mul => {
+                (same, held) = (false, any(product));
+                product.map(of)
+            }
+            Mad | MadI => {
+                let large = std::array::from_fn(|i| product[i] || c[i].large());
+                (same, held, sum) = (false, any(product), any(large));
+                large.map(of)
+            }
+            Dst | DstI => {
+                (same, held) = (false, writes(1) && product[1]);
+                [small, of(product[1]), a[2], b[3]]
+            }
+            Dp3 | Dp4 | Dph | DphI => {
+                let count = if op.opcode == Dp4 { 4 } else { 3 };
+                held = product[..count].contains(&true);
+                sum = held || matches!(op.opcode, Dph | DphI) && b[3].large();
+                [of(sum); 4]
+            }
+            // back from one over the root to the root
+            Rcp if self.roots.contains(&a[0].id) => [small; 4],
+            Rcp | Rsq | Ex2 | Lg2 => {
+                sum = true;
+                [Known { id: 0, high: op.opcode != Lg2, low: matches!(op.opcode, Rcp | Lg2) }; 4]
+            }
+            Max | Min => {
+                same = false;
+                std::array::from_fn(|i| {
+                    let (a, b) = (a[i], b[i]);
+                    let (either, both) = ((a.high || b.high, a.low || b.low), (a.high && b.high, a.low && b.low));
+                    if op.opcode == Max { Known { id: 0, high: either.0, low: both.1 } } else { Known { id: 0, high: both.0, low: either.1 } }
+                })
+            }
+            LitP => {
+                same = false;
+                [Known { id: 0, low: false, ..a[0] }, small, small, Known { id: 0, low: false, ..a[3] }]
+            }
+            Flr => {
+                same = false;
+                a.map(|a| Known { id: 0, ..a })
+            }
+            Mov => a,
+            Sge | SgeI | Slt | SltI => none,
+            _ => return (false, false),
+        };
+        if !(0x10..0x20).contains(&op.destination) {
+            return (false, false);
+        }
+        if op.opcode != Mov {
+            for i in 0..4 {
+                self.names += u32::from(i == 0 || !same);
+                result[i].id = self.names;
+            }
+            let id = result[0].id;
+            match op.opcode {
+                Dp3 | Dp4 => {
+                    let ids: Vec<u32> = a[..if op.opcode == Dp4 { 4 } else { 3 }].iter().map(|a| a.id).collect();
+                    if !ids.contains(&0) && ids.iter().zip(&b).all(|(&a, b)| a == b.id) {
+                        self.squares.insert(id, ids);
+                    }
+                }
+                Rsq if a[0].id != 0 => {
+                    let mut under = self.squares.get(&a[0].id).cloned().unwrap_or_default();
+                    under.push(a[0].id);
+                    self.over.insert(id, under);
+                    if !a[0].large() {
+                        self.roots.insert(id);
+                    }
+                }
+                _ => {}
+            }
+        }
+        for i in (0..4).filter(|&i| writes(i)) {
+            self.temps[op.destination as usize - 0x10][i] = result[i];
+        }
+        (held, sum)
     }
 
     /// a source's value with its swizzle and negation, as shade.vert's
@@ -706,6 +914,39 @@ fn starts(ops: &Ops, entry: u32, flows: impl IntoIterator<Item = u32>) -> BTreeS
     starts
 }
 
+/// the runs execution can reach from an entry point.
+fn runs(ops: &Ops, entry: u32, switches: Option<u16>) -> Result<BTreeMap<u32, Run>, String> {
+    // split where any word could send execution, then again only where the
+    // reachable flow does, without earlier programs' leftovers
+    let everywhere = starts(ops, entry, 0..ops.len() as u32);
+    let first = reachable(ops, &everywhere, entry, switches)?;
+    let flows: Vec<u32> = first
+        .values()
+        .filter_map(|run| match run.exit {
+            Exit::Flow(at) => Some(at),
+            _ => None,
+        })
+        .collect();
+    reachable(ops, &starts(ops, entry, flows), entry, switches)
+}
+
+/// every instruction execution can reach from an entry point, by address,
+/// none where its flow goes too many ways to follow.
+pub(super) fn reachable_ops(ops: &Ops, entry: u32) -> Option<Vec<u32>> {
+    let runs = runs(ops, entry, None).ok()?;
+    Some(
+        runs.into_values()
+            .flat_map(|run| {
+                let flow = match run.exit {
+                    Exit::Flow(at) => Some(at),
+                    _ => None,
+                };
+                run.body.into_iter().chain(flow)
+            })
+            .collect(),
+    )
+}
+
 /// the run from start, up to the next start, an end or a flow instruction.
 fn scan(ops: &Ops, starts: &BTreeSet<u32>, start: u32) -> Run {
     let mut body = Vec::new();
@@ -745,10 +986,9 @@ struct Open {
     is_loop: bool,
 }
 
-/// the runs execution can reach from the entry, following it with the
-/// blocks it has open, the way shade.vert does, every way a condition or
-/// a loop's count could send it. a block's end is only an end with the
-/// block open, so the code a subroutine runs into at its end is not run.
+/// the runs execution can reach from the entry, following it with the blocks it
+/// has open, every way a condition or a loop's count could send it. a block's
+/// end is only an end with the block open.
 fn reachable(ops: &Ops, starts: &BTreeSet<u32>, entry: u32, switches: Option<u16>) -> Result<BTreeMap<u32, Run>, String> {
     let mut runs = BTreeMap::new();
     let mut seen = HashSet::new();
@@ -979,14 +1219,28 @@ vec4 multiply4(vec4 a, vec4 b) {
     return mix(product, mix(mix(vec4(0.0), product, isnan(b)), product, isnan(a)), isnan(product));
 }
 
+vec4 capped(vec4 value) {
+    return value;
+}
+
+bool vast(float value) {
+    return false;
+}
+
+float sum3(vec4 value) {
+    return value.x + value.y + value.z;
+}
+
+float sum4(vec4 value) {
+    return value.x + value.y + value.z + value.w;
+}
+
 float dot3(vec4 a, vec4 b) {
-    vec4 product = multiply4(a, b);
-    return product.x + product.y + product.z;
+    return sum3(multiply4(a, b));
 }
 
 float dot4(vec4 a, vec4 b) {
-    vec4 product = multiply4(a, b);
-    return product.x + product.y + product.z + product.w;
+    return sum4(multiply4(a, b));
 }
 
 vec4 uniform_at(int index) {
@@ -1038,8 +1292,6 @@ const BLOCK_ENDS: &str = r#"        while (blocks > 0) {
             }
         }
 "#;
-
-pub(crate) static WIDE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// shade.vert's main from the position on, the PICA placing vertices on a
 /// sixteenth of a pixel, halves to even as both round them, and clipping z
@@ -1141,6 +1393,39 @@ mod tests {
         unit.entry_point = entry;
         unit.prepare();
         unit
+    }
+
+    /// words an earlier program left past a program's end change nothing about
+    /// it.
+    #[test]
+    fn leftover_words_change_nothing() {
+        let mut clean = ShaderUnit::new();
+        // an if on switch 2 around a second move, out of inputs 1 and 3, a
+        // move's second operand input 0
+        clean.program[0] = 0x13 << 26 | 1 << 12;
+        clean.program[1] = 0x27 << 26 | 2 << 22 | 3 << 10;
+        clean.program[2] = 0x13 << 26 | 3 << 12;
+        clean.program[3] = 0x22 << 26;
+        clean.descriptors[0] = 0xF | 0x1B << 5;
+        let mut left = clean.clone();
+        left.program[4] = 0x27 << 26 | 9 << 22 | 6 << 10;
+        left.program[5] = 0x13 << 26 | 2 << 12;
+        left.program[6] = 0x22 << 26;
+        let semantics = std::array::from_fn(|i| if i < 4 { i as u32 } else { u32::MAX });
+        let [clean, left] = [clean, left].map(|mut unit| {
+            unit.prepare();
+            assert_eq!((unit.inputs_read(), unit.switches_read()), (0b1011, 0b100));
+            [None, Some(0), Some(4)].map(|switches| translate(&unit.prepared().unwrap(), 0, &semantics, switches).unwrap())
+        });
+        assert_eq!(clean, left);
+        // from the other's entry it is the other
+        let mut other = ShaderUnit::new();
+        other.program[4] = 0x27 << 26 | 9 << 22 | 6 << 10;
+        other.program[5] = 0x13 << 26 | 2 << 12;
+        other.program[6] = 0x22 << 26;
+        other.entry_point = 4;
+        other.prepare();
+        assert_eq!((other.inputs_read(), other.switches_read()), (0b101, 1 << 9));
     }
 
     /// semantics the way raster.rs makes them, some components on output

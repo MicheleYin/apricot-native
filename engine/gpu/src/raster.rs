@@ -406,10 +406,8 @@ fn assemble(topology: u32, count: usize) -> Vec<(usize, usize, usize)> {
     }
 }
 
-/// the vertices up to which a draw waits for its own program, as Azahar's
-/// Vulkan renderer has draws of six or fewer wait while larger ones go
-/// without: two triangles, a quad, are the screens' panels, fades and HUD
-/// pieces, missed at once when left out, and their programs build quickly.
+/// the vertices up to which a draw waits for its own program, as in Azahar: two
+/// triangles are the panels, fades and HUD, missed at once when left out.
 #[cfg(feature = "gles")]
 const SMALL_DRAW: usize = 6;
 
@@ -458,10 +456,16 @@ fn rasterize<M: GpuMemory>(registers: &[u32], memory: &mut M, resources: &mut Re
     // a draw of a quad or two waits for its program, never left out
     #[cfg(feature = "gles")]
     let small = vertex_count <= SMALL_DRAW && small_draws_wait();
+    // a taller buffer than the screen is shown from some rows in
+    #[cfg(feature = "gles")]
+    let target_bytes = {
+        let (width, height) = buffer_size(registers);
+        width * height * ColorFormat::from_color_buffer((registers[REG_COLOR_BUFFER_FORMAT] >> 16) & 7).bytes_per_pixel() as u32
+    };
     #[cfg(feature = "gles")]
     let skippable = !stand_ins()
         && !small
-        && (viewport_height == 400.0 && resources.shown_top.contains(&target_addr)
+        && (viewport_height == 400.0 && resources.shown_top.iter().any(|&shown| shown != 0 && (target_addr..target_addr.saturating_add(target_bytes)).contains(&shown))
             || viewport_height == 320.0 && resources.redrawn_bottom.is_some_and(|(start, end)| start < target_addr.saturating_add(240 * 320 * 4) && target_addr < end));
     // the format sits in bits 16-18 of the register, not the low bits, the low
     // half holds how many bytes a pixel takes.
@@ -476,7 +480,22 @@ fn rasterize<M: GpuMemory>(registers: &[u32], memory: &mut M, resources: &mut Re
     if flip.is_some() && first_time("a buffer drawn upside down") {
         log::info!("a buffer drawn upside down, its dimensions' bit 24 clear, at {:08X}", registers[REG_COLOR_BUFFER_ADDRESS] << 3);
     }
-    let (bottom, top) = ((viewport_y.round() as i32).max(0), viewport_top.min(buffer_height as i32));
+    let (mut left, mut right) = ((viewport_x.round() as i32).max(0), viewport_right.min(buffer_width as i32));
+    let (mut bottom, mut top) = ((viewport_y.round() as i32).max(0), viewport_top.min(buffer_height as i32));
+    // and inside the scissor box, both its corners in it, which scrolls the
+    // text of Fire Emblem Awakening's dialogue out of its window (#162)
+    match registers[REG_SCISSOR_MODE] & 3 {
+        3 => {
+            let corner = |register: usize| ((registers[register] & 0x3FF) as i32, (registers[register] >> 16 & 0x3FF) as i32);
+            let ((x1, y1), (x2, y2)) = (corner(REG_SCISSOR_START), corner(REG_SCISSOR_END));
+            (left, right, bottom, top) = (left.max(x1), right.min(x2 + 1), bottom.max(y1), top.min(y2 + 1));
+        }
+        1 if first_time("a scissor box to draw outside of") => log::warn!("a scissor box to draw outside of, not done yet"),
+        _ => {}
+    }
+    if registers[REG_CLIP_PLANE] & 1 != 0 && registers[REG_CLIP_PLANE + 1..=REG_CLIP_PLANE + 4].iter().any(|&c| c != 0) && first_time("a clip plane of the title's own") {
+        log::warn!("a clip plane of the title's own, not done yet");
+    }
     let (bottom, top) = match flip {
         Some(_) => (buffer_height as i32 - top, buffer_height as i32 - bottom),
         None => (bottom, top),
@@ -502,6 +521,8 @@ fn rasterize<M: GpuMemory>(registers: &[u32], memory: &mut M, resources: &mut Re
     // channel's bit in GPUREG_DEPTH_COLOR_MASK.
     let color_writable = registers[REG_COLOR_BUFFER_WRITE] != 0;
     let color_mask = registers[REG_DEPTH_COLOR_MASK] >> 8;
+    let tex_env = crate::tev::TexEnv::read(registers);
+    let units = tex_env.units(registers);
     // a texture can be a buffer the GPU drew into, guest memory has to have
     // it before it is read
     // one the GPU still holds it copies there
@@ -513,7 +534,7 @@ fn rasterize<M: GpuMemory>(registers: &[u32], memory: &mut M, resources: &mut Re
     let packs = false;
     #[cfg(feature = "gles")]
     if let Some(hardware) = resources.hardware.as_mut() {
-        for (unit, drawn) in drawn.iter_mut().enumerate() {
+        for (unit, drawn) in drawn.iter_mut().enumerate().filter(|&(unit, _)| units >> unit & 1 != 0) {
             // a cube map's faces are read from memory, the GPU's drawings there written back
             let cube = unit == 0 && registers[TEXTURE_UNIT_BASES[0] + 2] >> 28 & 7 == 1;
             *drawn = drawn_texture(registers, memory, unit).filter(|texture| !cube && hardware.holds(texture));
@@ -532,14 +553,13 @@ fn rasterize<M: GpuMemory>(registers: &[u32], memory: &mut M, resources: &mut Re
         }
     }
     let textures: [Option<BoundTexture>; 3] =
-        std::array::from_fn(|unit| bind_texture(registers, memory, &mut resources.textures, unit, drawn[unit], packs));
-    let tex_env = crate::tev::TexEnv::read(registers);
+        std::array::from_fn(|unit| if units >> unit & 1 != 0 { bind_texture(registers, memory, &mut resources.textures, unit, drawn[unit], packs) } else { None });
     let state = DrawState {
         target: ColorTarget {
             addr: target_addr,
-            left: (viewport_x.round() as i32).max(0),
+            left,
             bottom,
-            right: viewport_right.min(buffer_width as i32),
+            right,
             top,
             buffer_width,
             buffer_height,
@@ -626,6 +646,7 @@ fn rasterize<M: GpuMemory>(registers: &[u32], memory: &mut M, resources: &mut Re
             };
             let mut draw = state.hardware(registers, host::Geometry::Shaded(&shading));
             draw.small = small;
+            draw.skippable = skippable;
             match hardware.draw(memory, &draw) {
                 Ok(()) => return (indices.len() / 3) as u32,
                 Err(_) if fetched.is_some() => return NOT_FETCHED,
@@ -1117,7 +1138,23 @@ mod tests {
         }
     }
 
-    /// window y counts up from the bottom of the buffer, whose rows are
+    /// window y counts up from the bottom of the buffer, as the viewport's
+    /// does.
+    #[test]
+    fn a_scissor_box_keeps_the_drawing_inside_it() {
+        let mut registers = target_registers();
+        registers[REG_SCISSOR_MODE] = 3;
+        registers[REG_SCISSOR_START] = 2 | 1 << 16;
+        registers[REG_SCISSOR_END] = 4 | 2 << 16;
+        let mut memory = ConsoleMemory::default();
+        rasterize_shaded(&registers, &mut memory, &mut Resources::default(), &cover(-0.5, RED));
+        let drawn = pixels(&mut memory);
+        for (row, x) in (0..8).flat_map(|row| (0..8).map(move |x| (row, x))) {
+            let red = drawn[crate::format::morton_offset(x, row, 8, 1) as usize] == [255, 0, 0, 255];
+            assert_eq!(red, (2..=4).contains(&x) && (5..=6).contains(&row), "row {row}, column {x}");
+        }
+    }
+
     /// stored top first, a viewport over the upper half of an 8x8 buffer
     /// fills its first four rows in memory and leaves the rest alone.
     #[test]
@@ -1396,6 +1433,43 @@ mod tests {
         assert_eq!(kept, [0xAB; 16]);
         assert_eq!(beside, [0; 16]);
         assert_ne!(drawn, [0; 16]);
+    }
+
+    /// an opaque quad over all of its target, inside an older and bigger
+    /// drawing, leaves that one's rows before and after it.
+    #[cfg(feature = "gles")]
+    #[test]
+    fn a_quad_over_its_whole_target_leaves_the_rest_of_a_drawing_there() {
+        let Ok(hardware) = HostRenderer::new() else { return };
+        let mut resources = Resources { hardware: Some(hardware), ..Default::default() };
+        let corner = |[x, y]: [f32; 2], color| Vertex { clip: [x, y, -0.5, 1.0], color, texcoords: [[0.0; 2]; 3], quaternion: [0.0, 0.0, 0.0, 1.0], view: [0.0, 0.0, 0.0, 1.0] };
+        let quad = |color| [[-1.0, -1.0], [1.0, -1.0], [-1.0, 1.0], [-1.0, 1.0], [1.0, -1.0], [1.0, 1.0]].map(|at| corner(at, color));
+        let target = |addr: u32, (width, height): (u32, u32)| {
+            let mut registers = target_registers();
+            registers[REG_VIEWPORT_WIDTH] = float24(width as f32 / 2.0);
+            registers[REG_VIEWPORT_HEIGHT] = float24(height as f32 / 2.0);
+            registers[REG_COLOR_BUFFER_ADDRESS] = addr >> 3;
+            registers[REG_FRAMEBUFFER_DIMENSIONS] = width | ((height - 1) << 12) | 1 << 24;
+            registers
+        };
+        // in the middle, at its start and at its end, in rows alike, of
+        // another width and ending within a row of tiles
+        for (at, size) in [(0x800, (32, 16)), (0, (32, 24)), (0x1800, (32, 16)), (0x800, (16, 24)), (0x400, (64, 8))] {
+            let (mut software, mut gpu) = (ConsoleMemory::default(), ConsoleMemory::default());
+            for (registers, color) in [(target(COLOR, (32, 64)), RED), (target(COLOR + at, size), BLUE), (target(COLOR + at, size), GREEN)] {
+                rasterize_shaded(&registers, &mut software, &mut Resources::default(), &quad(color));
+                rasterize_shaded(&registers, &mut gpu, &mut resources, &quad(color));
+            }
+            resources.hardware.as_mut().unwrap().flush(&mut gpu).unwrap();
+            let read = |memory: &mut ConsoleMemory| {
+                let mut bytes = vec![0; 0x2000];
+                memory.read(COLOR, &mut bytes);
+                bytes
+            };
+            let (drawn, expected) = (read(&mut gpu), read(&mut software));
+            assert!(expected.chunks(4).any(|p| p != expected.chunks(4).next().unwrap()), "both are there");
+            assert!(drawn == expected, "{size:?} at {at:x}");
+        }
     }
 
     /// vertices the GPU shades come out as the CPU shades them, clipped and

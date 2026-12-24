@@ -641,6 +641,95 @@ pub fn parse_keys(spec: &str) -> Vec<(u64, HashSet<u16>)> {
         .collect()
 }
 
+/// whether the game has a motion sensor on, the device's own read only then.
+pub static MOTION: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// one of the device's motion sensors as Linux's IIO shows it, a file an axis.
+struct MotionSensor {
+    axes: [std::fs::File; 3],
+    offset: f32,
+    scale: f32,
+    /// how the chip sits in the device, a row an axis of the device's.
+    mount: [f32; 9],
+}
+
+impl MotionSensor {
+    /// the first one of the kind, accel or anglvel, among the devices in dir.
+    fn find(dir: &std::path::Path, kind: &str) -> Option<MotionSensor> {
+        let mut devices: Vec<_> = std::fs::read_dir(dir).ok()?.flatten().map(|entry| entry.path()).collect();
+        devices.sort();
+        devices.iter().find_map(|device| {
+            let axis = |axis| std::fs::File::open(device.join(format!("in_{kind}_{axis}_raw"))).ok();
+            let axes = [axis("x")?, axis("y")?, axis("z")?];
+            let read = |names: &[String]| names.iter().find_map(|name| std::fs::read_to_string(device.join(name)).ok());
+            let number = |what| read(&[format!("in_{kind}_{what}"), format!("in_{kind}_x_{what}")])?.trim().parse().ok();
+            let mount = read(&[format!("in_{kind}_mount_matrix"), "in_mount_matrix".into(), "mount_matrix".into()])
+                .and_then(|text| text.split([',', ';']).filter_map(|number| number.trim().parse().ok()).collect::<Vec<f32>>().try_into().ok())
+                .unwrap_or([1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]);
+            Some(MotionSensor { axes, offset: number("offset").unwrap_or(0.0), scale: number("scale").unwrap_or(1.0), mount })
+        })
+    }
+
+    /// what it measures now, on the 3DS's axes.
+    fn read(&self) -> Option<[f32; 3]> {
+        let mut chip = [0.0; 3];
+        for (value, file) in chip.iter_mut().zip(&self.axes) {
+            let mut text = [0u8; 16];
+            let length = std::os::unix::fs::FileExt::read_at(file, &mut text, 0).ok()?;
+            let raw: f32 = std::str::from_utf8(&text[..length]).ok()?.trim().parse().ok()?;
+            *value = (raw + self.offset) * self.scale;
+        }
+        let device = std::array::from_fn(|row| (0..3).map(|i| self.mount[row * 3 + i] * chip[i]).sum());
+        Some(to_3ds(device, 0, false))
+    }
+}
+
+/// what a gyroscope reads lying still, the mean of a second of steady
+/// rotations, taken off all that follow.
+#[derive(Default)]
+struct Rest {
+    rest: [f32; 3],
+    mean: [f32; 3],
+    count: u32,
+}
+
+impl Rest {
+    fn without(&mut self, rotation: [f32; 3]) -> [f32; 3] {
+        if (0..3).any(|i| (rotation[i] - self.mean[i]).abs() > 0.5 || rotation[i].abs() > 3.0) {
+            (self.mean, self.count) = (rotation, 0);
+        }
+        self.count += 1;
+        self.mean = std::array::from_fn(|i| self.mean[i] + (rotation[i] - self.mean[i]) / self.count as f32);
+        if self.count == 80 {
+            (self.rest, self.count) = (self.mean, 0);
+        }
+        std::array::from_fn(|i| rotation[i] - self.rest[i])
+    }
+}
+
+/// reads the handheld's accelerometer and gyroscope into the pad while the
+/// game has one on.
+pub fn read_motion(pad: Arc<Mutex<Pad>>) {
+    let dir = std::path::Path::new("/sys/bus/iio/devices");
+    let (accelerometer, gyroscope) = (MotionSensor::find(dir, "accel"), MotionSensor::find(dir, "anglvel"));
+    if accelerometer.is_none() && gyroscope.is_none() {
+        return;
+    }
+    log::info!("motion sensors: accelerometer {}, gyroscope {}", accelerometer.is_some(), gyroscope.is_some());
+    let mut still = Rest::default();
+    std::thread::spawn(move || loop {
+        if MOTION.load(std::sync::atomic::Ordering::Relaxed) {
+            // m/s² to g, the reaction to gravity the other way round
+            let acceleration = accelerometer.as_ref().and_then(MotionSensor::read).map_or([0.0, -1.0, 0.0], |axes| axes.map(|c| c / -9.80665));
+            let rotation = gyroscope.as_ref().and_then(MotionSensor::read).map_or([0.0; 3], |axes| still.without(axes.map(f32::to_degrees)));
+            pad.lock().unwrap().motion = Some((acceleration, rotation));
+            std::thread::sleep(std::time::Duration::from_millis(12));
+        } else {
+            std::thread::sleep(std::time::Duration::from_millis(250));
+        }
+    });
+}
+
 /// a vector from an Android device's sensors, on its axes in its natural
 /// orientation, on the 3DS's instead: the device turned by rotation quarter
 /// turns, as its display reports, and held across or upright, the way

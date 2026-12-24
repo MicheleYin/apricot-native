@@ -305,11 +305,14 @@ fn advanced_value(advanced: &Advanced, name: &str) -> Option<String> {
         "read_ahead" => advanced.read_ahead.to_string(),
         "background_shaders" => advanced.background_shaders.to_string(),
         "stand_ins" => advanced.stand_ins.to_string(),
+        "shared_shaders" => advanced.shared_shaders.to_string(),
         "separable_shaders" => advanced.separable_shaders.to_string(),
         "new3ds" => advanced.new3ds.to_string(),
         "third_core" => advanced.third_core.to_string(),
         "second_core" => advanced.second_core.to_string(),
         "unlock_frame_rate" => advanced.unlock_frame_rate.to_string(),
+        "aa_cap" => advanced.aa_cap.to_string(),
+        "dynamic_resolution" => advanced.dynamic_resolution.to_string(),
         _ => return None,
     })
 }
@@ -362,18 +365,21 @@ fn set_advanced(advanced: &mut Advanced, name: &str, value: &str) -> bool {
         "read_ahead" => &mut advanced.read_ahead,
         "background_shaders" => &mut advanced.background_shaders,
         "stand_ins" => &mut advanced.stand_ins,
+        "shared_shaders" => &mut advanced.shared_shaders,
         "separable_shaders" => &mut advanced.separable_shaders,
         "new3ds" => &mut advanced.new3ds,
         "third_core" => &mut advanced.third_core,
         "second_core" => &mut advanced.second_core,
         "unlock_frame_rate" => &mut advanced.unlock_frame_rate,
+        "aa_cap" => &mut advanced.aa_cap,
+        "dynamic_resolution" => &mut advanced.dynamic_resolution,
         _ => return false,
     };
     *target = parsed;
     true
 }
 
-pub const ADVANCED: [(&str, &str, bool); 39] = [
+pub const ADVANCED: [(&str, &str, bool); 42] = [
     ("skip_bottom", "Bottom screen skipping", true),
     ("skip_right_eye", "Skip the right eye", true),
     ("frame_skip", "Frame skip", false),
@@ -404,6 +410,7 @@ pub const ADVANCED: [(&str, &str, bool); 39] = [
     ("gpu_thread", "GPU thread", true),
     ("background_shaders", "Background shader compiling", true),
     ("stand_ins", "Shader stand-ins", true),
+    ("shared_shaders", "Shared shaders", true),
     ("separable_shaders", "Separable shaders", true),
     ("new3ds", "New 3DS mode", true),
     ("recompiled", "Recompiled CPU", true),
@@ -413,6 +420,8 @@ pub const ADVANCED: [(&str, &str, bool); 39] = [
     ("exact_events", "Exact event timing", true),
     ("prewarm", "Shader prewarm", true),
     ("read_ahead", "ROM read-ahead", true),
+    ("aa_cap", "Cap AA upscaling", true),
+    ("dynamic_resolution", "Dynamic resolution", true),
 ];
 
 /// Pocket Native's Advanced pages, used as headings on the Android lists.
@@ -421,7 +430,7 @@ fn advanced_group(key: &str) -> &'static str {
         "gpu_drawing" | "gpu_vertices" | "gpu_transfers" | "gpu_texture_copies" | "in_place"
         | "past_drawing" | "etc1" | "etc1a4" | "generic_shaders" | "generic_lighting"
         | "draw_ranges" | "gpu_thread" | "background_shaders" | "stand_ins"
-        | "separable_shaders" | "new3ds" => "Graphics",
+        | "shared_shaders" | "separable_shaders" | "new3ds" | "aa_cap" | "dynamic_resolution" => "Graphics",
         "recompiled" | "realtime_gpu" | "third_core" | "second_core" => "CPU",
         "exact_events" | "prewarm" | "read_ahead" => "Loading",
         _ => "Speed hacks",

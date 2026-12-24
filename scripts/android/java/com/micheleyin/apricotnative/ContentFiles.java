@@ -9,7 +9,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
-/** Pack-local mods, cheats, and texture packs the 0.7.1 engine can load. */
+/** Pack-local mods, cheats, and texture packs the 0.7.2 engine can load. */
 final class ContentFiles {
     static final class Mod {
         final String name;

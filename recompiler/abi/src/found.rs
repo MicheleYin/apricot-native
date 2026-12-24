@@ -7,11 +7,12 @@
 //! a new word written @n+distance is the game's own word that far from the
 //! patch's nth anchor, such as an address in another function's literals,
 //! and fps or ms the pictures a second the game is let make, or the
-//! milliseconds a picture, as a float.
-//! titles/patches.txt has those looked for in every game and
-//! titles/<title id>/patches.txt a game's own, a line each, "name =
-//! patch", and a cheat made from one keeps its patch in a note, so a build
-//! finds it again in the code it builds.
+//! milliseconds a picture, as a float. on:count:hash is a run of words of a
+//! game the patch was tested on, which has it on from its first start: a
+//! patch can fit other games made with the same engine, where it is off.
+//! titles/patches.txt has those looked for in every game, a line each,
+//! "name = patch", and a cheat made from one keeps its patch in a note, so
+//! a build finds it again in the code it builds.
 
 use crate::cheats::Cheat;
 
@@ -78,7 +79,7 @@ pub fn find(patch: &str, code: &[u8], base: u32, rate: u32) -> Option<Vec<(u32, 
             _ => None,
         }
     };
-    for part in patch.split_whitespace() {
+    for part in patch.split_whitespace().filter(|part| !part.starts_with("on:")) {
         if part.starts_with(['+', '-']) {
             let mut fields = part.split(':');
             let at = from(*anchors.last()?, fields.next()?)?;
@@ -117,6 +118,25 @@ pub fn parse(text: &str) -> Vec<(String, String)> {
         .map(|(name, patch)| (name.trim().to_owned(), patch.trim().to_owned()))
         .filter(|(name, patch)| !name.is_empty() && !patch.is_empty())
         .collect()
+}
+
+/// whether the code is of a game the patch was tested on.
+pub fn tested(patch: &str, code: &[u8]) -> bool {
+    let runs: Vec<(usize, u64)> = patch
+        .split_whitespace()
+        .filter_map(|part| part.strip_prefix("on:")?.split_once(':'))
+        .filter_map(|(count, hash)| Some((count.parse().ok()?, u64::from_str_radix(hash, 16).ok()?)))
+        .collect();
+    if runs.is_empty() {
+        return false;
+    }
+    let masks: Vec<u64> = code.as_chunks::<4>().0.iter().map(|word| masked(u32::from_le_bytes(*word))).collect();
+    runs.iter().any(|&(count, hash)| once(&masks, count, hash).is_some())
+}
+
+/// the patches in titles, which any game's code is searched for.
+pub fn shipped(titles: &std::path::Path) -> Vec<(String, String)> {
+    std::fs::read_to_string(titles.join("patches.txt")).map_or_else(|_| Vec::new(), |text| parse(&text))
 }
 
 /// the patch a cheat was found by.

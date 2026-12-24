@@ -139,11 +139,11 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "local_wireless",
-        "Local play with nearby Apricot Native or Pocket Native 0.7.1 devices. Off until you turn it on. Both need the same processor.",
+        "Local play with nearby Apricot Native or Pocket Native 0.7.2 devices. Off until you turn it on. Both need the same processor.",
     ),
     (
         "room",
-        "Experimental Azahar room in place of the LAN. Apricot Native and Pocket Native 0.7.1 can share a room.",
+        "Experimental Azahar room in place of the LAN. Apricot Native and Pocket Native 0.7.2 can share a room.",
     ),
     (
         "power",
@@ -385,6 +385,10 @@ const ENTRIES: &[(&str, &str)] = &[
         "Stand-in draws new things plainly while shaders build. Leave out keeps frames faster.",
     ),
     (
+        "shared_shaders",
+        "Reuses shader parts on Mali. Try Off if graphics look wrong.",
+    ),
+    (
         "separable_shaders",
         "Builds shader stages separately. Try Off if graphics glitch after a change.",
     ),
@@ -403,6 +407,14 @@ const ENTRIES: &[(&str, &str)] = &[
     (
         "unlock_frame_rate",
         "Lets the game draw up to the frame cap. Games that count frames run faster.",
+    ),
+    (
+        "aa_cap",
+        "Faster at 2x and up in games with built-in anti-aliasing. Edges look a bit rougher.",
+    ),
+    (
+        "dynamic_resolution",
+        "Lowers the resolution while the GPU can't keep up.",
     ),
     // Generics / fallbacks
     (
@@ -808,11 +820,14 @@ const ADVANCED_KEYS: &[&str] = &[
     "read_ahead",
     "background_shaders",
     "stand_ins",
+    "shared_shaders",
     "separable_shaders",
     "new3ds",
     "third_core",
     "second_core",
     "unlock_frame_rate",
+    "aa_cap",
+    "dynamic_resolution",
 ];
 
 fn lookup(id: &str) -> Option<&'static str> {

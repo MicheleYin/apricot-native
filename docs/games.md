@@ -145,6 +145,11 @@ read_ahead = true         # ROM read-ahead
 background_shaders = true # new shaders compiled in the background
 stand_ins = false         # new things drawn plainly while their shaders build,
                           # rather than left out
+shared_shaders = true     # shader parts built once and reused, on Mali GPUs,
+                          # off by default on Android
+separable_shaders = false # the same on any driver, an experiment
+aa_cap = false            # a game's anti-aliasing not scaled up again past the resolution
+dynamic_resolution = true # drawn smaller while the GPU can't keep up
 new3ds = true             # a game with a New 3DS mode run as on a New 3DS
 third_core = true         # New 3DS third core on its own thread
 ```

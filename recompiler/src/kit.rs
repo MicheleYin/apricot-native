@@ -6,8 +6,12 @@
 use std::path::{Path, PathBuf};
 
 use crate::abi;
+use crate::abi::folders::Folders;
 use crate::build::{self, Event};
 use crate::decrypt::{self, Keys};
+
+/// the version a game was built with, in its folder.
+pub const BUILT: &str = "built.txt";
 
 /// where the system font and the Mii placeholder come from, Azahar's
 /// open-source archives as C headers.
@@ -235,7 +239,8 @@ pub fn prepare(kit: &Kit, events: &(dyn Fn(Event) + Sync)) -> Result<Prepared, S
     let recomp = kit.work.join("recomp").join(&id);
     let overrides = kit.kit.join("titles").join(&id).join("overrides");
     let folders = pack_folders(kit, &id);
-    let generated = build::generate(&game, |_| recomp.clone(), overrides.is_dir().then_some(overrides.as_path()), folders.as_ref(), update_code, events)?;
+    let titles = kit.kit.join("titles");
+    let generated = build::generate(&game, |_| recomp.clone(), overrides.is_dir().then_some(overrides.as_path()), folders.as_ref(), titles.is_dir().then_some(titles.as_path()), update_code, events)?;
     if let Some(parts) = generated.title.mii_parts() {
         std::fs::write(generated.dir.join("CFL_Res.dat"), parts).map_err(|error| format!("could not write the Mii parts, {error}"))?;
         say("the game carries the console's Mii parts, kept for Mii heads (experimental)".to_owned());
@@ -1139,6 +1144,60 @@ fn mii_parts_from_nintendo(kit: &Kit, keys: &Keys, say: &dyn Fn(String)) -> Opti
         }
     }
     None
+}
+
+/// the game's shaders found and the list of those to build before it
+/// starts, in a folder of work.
+pub fn shaders(game: &Path, id: &str, titles: &Path, root: &Folders, work: &Path, precache: bool, say: &(dyn Fn(String) + Sync)) -> Result<PathBuf, String> {
+    let at = |path: &Path, error: std::io::Error| format!("{}, {error}", path.display());
+    say("== finding the game's shaders".to_owned());
+    // the title's own list first, with what the handheld built, then every
+    // other title's
+    let mut lists = Vec::new();
+    if precache {
+        let mut own = titles.join(id).join("shaders.txt");
+        let played = root.saves(id).join("shaders.txt");
+        let learned = work.join(format!("played-{id}.txt"));
+        let _ = std::fs::remove_file(&learned);
+        let learning = played.is_file().then(|| std::panic::catch_unwind(|| crate::precache::learn_into(game, &played, &learned)));
+        if let Some(Ok(Ok(summary))) = learning {
+            say(summary);
+            copy(&learned, &root.root().join("shaders to share").join(format!("{id}.txt")))?;
+            let text = std::fs::read_to_string(&learned).unwrap_or_default();
+            let ours = std::fs::read_to_string(&own).unwrap_or_default();
+            let mut lines: Vec<&str> = text.lines().skip(1).chain(ours.lines().skip(1)).collect();
+            lines.sort_unstable();
+            lines.dedup();
+            own = work.join(format!("own-{id}.txt"));
+            let header = text.lines().next().unwrap_or_default();
+            std::fs::write(&own, std::iter::once(header).chain(lines).map(|line| format!("{line}\n")).collect::<String>()).map_err(|e| at(&own, e))?;
+        }
+        lists.push(own);
+        let others = std::fs::read_dir(titles).into_iter().flatten().flatten().map(|entry| entry.path().join("shaders.txt"));
+        lists.extend(others.filter(|list| list.is_file() && *list != titles.join(id).join("shaders.txt")));
+    }
+    let vertex = work.join("vertex");
+    let _ = std::fs::remove_dir_all(&vertex);
+    let lists: Vec<&Path> = lists.iter().map(PathBuf::as_path).collect();
+    let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| crate::shaders::extract(game, Some(&vertex), precache.then_some(lists.as_slice()), say)));
+    if !matches!(found, Ok(Ok(()))) {
+        say("== none found, they get built as the game needs them".to_owned());
+    }
+    Ok(vertex)
+}
+
+/// what the engine takes of the shaders found, put in kept, a new folder.
+pub fn keep_shaders(vertex: &Path, kept: &Path) -> Result<(), String> {
+    if vertex.join("vertex.txt").is_file() {
+        for entry in std::fs::read_dir(vertex).map_err(|e| format!("{}, {e}", vertex.display()))?.flatten() {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if name == "vertex.txt" || name == "precache.txt" || name.ends_with(".pica") {
+                copy(&entry.path(), &kept.join(&*name))?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// copies a file, its permissions with it, the folder it goes in made.

@@ -243,9 +243,8 @@ pub fn set_second_stretched(stretched: bool) {
 }
 
 /// hands the renderer a second window, on a second display, for one of the
-/// screens by itself, or takes it back with null. Taking it back waits, a
-/// half second at most, for the GL thread to stop drawing into it, after
-/// which the caller may let the window go.
+/// screens by itself, or takes it back with null, waiting a half second at most
+/// for the GL thread to stop drawing into it.
 pub fn set_second_window(window: *mut c_void) {
     SECOND_WINDOW.store(window, std::sync::atomic::Ordering::Release);
     if window.is_null() {
@@ -270,12 +269,9 @@ pub fn set_second_shows_top(top: bool) {
 /// before its window may go away.
 pub(super) static WINDOW_IN_USE: std::sync::atomic::AtomicPtr<c_void> = std::sync::atomic::AtomicPtr::new(std::ptr::null_mut());
 
-/// hands the renderer a native window to show the screens in, an
-/// ANativeWindow on Android, before the title is loaded, or a new one when
-/// the activity got its window back. Null takes it back while the app is
-/// away: that waits, a half second at most, for the GL thread to let go of
-/// it, which it does at its next present, after which the caller may let the
-/// window go.
+/// hands the renderer a native window to show the screens in, before the title
+/// is loaded or when the activity got its window back. null takes it back,
+/// waiting a half second at most for the GL thread to let go.
 pub fn set_window(window: *mut c_void) {
     WINDOW.store(window, std::sync::atomic::Ordering::Release);
     if window.is_null() {
@@ -651,11 +647,10 @@ impl Kms {
         Ok(())
     }
 
-    /// queues what the context just swapped to for the panel's next
-    /// vertical blank, waiting only for a flip still queued from before.
-    /// a picture goes up no sooner than as many refreshes after the last as
-    /// the game's frames between them, two at most, so none flashes by for
-    /// one refresh and a game behind is never held up further.
+    /// queues what the context just swapped to for the panel's next vertical
+    /// blank, waiting only for a flip still queued from before. no sooner than
+    /// as many refreshes after the last as the game's frames between them, two
+    /// at most.
     pub(super) fn flip(&mut self, frames: u32) -> Result<(), String> {
         self.settle()?;
         let period = PANEL_PERIOD.load(std::sync::atomic::Ordering::Relaxed) / 1000;
@@ -777,10 +772,9 @@ impl Kms {
     }
 }
 
-/// the size the frontend lays the screens out in, the panel's shape with
-/// its long side across, 480 tall or 640 wide: 640x480 on a 4:3 panel,
-/// 853x480 on a 16:9 one, 640x640 on a square one. A window that turns
-/// with the phone changes it. Width and height packed, 0 until set.
+/// the size the frontend lays the screens out in, the panel's shape with its
+/// long side across, 480 tall or 640 wide. width and height packed, 0 until
+/// set.
 pub(super) static LAYOUT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// whether a panel has been laid out yet, layout_size a stand-in before.
@@ -812,11 +806,6 @@ pub(super) fn set_layout(panel: (i32, i32)) {
     let (width, height) = layout_for(panel);
     LAYOUT.store((width as u64) << 32 | height as u64, std::sync::atomic::Ordering::Relaxed);
     LAYOUT_SCALE.store((panel.0 as f32 / width as f32).to_bits(), std::sync::atomic::Ordering::Relaxed);
-    // a panel wider than 5:3 may widen, the programs the start prepares
-    // from the game's list made able to as well
-    if width * 3 > height * 5 {
-        crate::shader::glsl::WIDE.store(true, std::sync::atomic::Ordering::Relaxed);
-    }
     log::info!("screens laid out in {width}x{height}");
 }
 
@@ -895,7 +884,7 @@ pub(super) enum Part {
     Cursor { x: i32, y: i32 },
     /// a screen's buffer, the top one's version and the present's time when
     /// it is interpolated.
-    Surface { texture: glow::Texture, screen: [i32; 4], area: [i32; 4], smooth: bool, top: bool, picture: Option<(u64, crate::Timing)>, mid: Option<glow::Texture> },
+    Surface { texture: glow::Texture, screen: [i32; 4], area: [i32; 4], smooth: bool, top: bool, full: bool, picture: Option<(u64, crate::Timing)>, mid: Option<glow::Texture> },
     Pixels { index: usize, pixels: Vec<u8>, width: u32, height: u32, area: [i32; 4], smooth: bool },
     Overlay(Arc<crate::Overlay>),
 }
@@ -943,6 +932,7 @@ pub(super) unsafe fn draw_overlay(gl: &glow::Context, panel: &mut Panel, overlay
         let [x, y] = texture.offset.unwrap_or_default();
         gl.bind_texture(glow::TEXTURE_2D, Some(made));
         let rows = texture.pixels.len() as u32 / 4 / texture.size[0].max(1);
+        super::rest(gl);
         gl.tex_sub_image_2d(glow::TEXTURE_2D, 0, x as i32, y as i32, texture.size[0] as i32, rows as i32, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelUnpackData::Slice(Some(&texture.pixels)));
     }
     for id in &overlay.free {
@@ -1158,7 +1148,7 @@ pub(super) unsafe fn draw_parts(
             });
             let again = |top: bool| look.again[!top as usize].map(|area| fit.area(area));
             for part in parts {
-                let (texture, screen, upright, area, smooth, top) = match part {
+                let (texture, screen, upright, area, smooth, top, full) = match part {
                     Part::Cursor { x, y } => {
                         let (x, y) = (fit.x(x), fit.y(y));
                         gl.enable(glow::SCISSOR_TEST);
@@ -1170,7 +1160,7 @@ pub(super) unsafe fn draw_parts(
                         gl.disable(glow::SCISSOR_TEST);
                         continue;
                     }
-                    Part::Surface { texture, screen, area, smooth, top, picture, mid } => {
+                    Part::Surface { texture, screen, area, smooth, top, full, picture, mid } => {
                         let whole = fit.area(area);
                         let step = match picture {
                             Some((version, timing)) => panel.between.step((texture, version), timing),
@@ -1216,7 +1206,7 @@ pub(super) unsafe fn draw_parts(
                             }
                             _ => texture,
                         };
-                        (texture, screen, 0, whole, smooth, top)
+                        (texture, screen, 0, whole, smooth, top, full)
                     }
                     Part::Overlay(overlay) if overlay.bottom && bottom.is_some() => {
                         let (left, top, scale) = crate::fitted(bottom.unwrap_or_default());
@@ -1254,8 +1244,9 @@ pub(super) unsafe fn draw_parts(
                             }
                         };
                         gl.bind_texture(glow::TEXTURE_2D, Some(texture));
+                        super::rest(gl);
                         gl.tex_sub_image_2d(glow::TEXTURE_2D, 0, 0, 0, width as i32, height as i32, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelUnpackData::Slice(Some(&pixels)));
-                        (texture, [width as i32, height as i32, 0, 0], 1, fit.area(area), smooth, index == 0)
+                        (texture, [width as i32, height as i32, 0, 0], 1, fit.area(area), smooth, index == 0, true)
                     }
                 };
                 if filtered {
@@ -1275,7 +1266,27 @@ pub(super) unsafe fn draw_parts(
                         gl.enable(glow::SCISSOR_TEST);
                         gl.scissor(x, y, width, height);
                     }
-                    present_one(gl, program, texture, [area[0], height - area[1] - area[3], area[2], area[3]], screen, upright, smooth.then_some(linear));
+                    let fast_allowed = smooth && full && area[2] >= screen[0] && area[3] >= screen[1];
+                    if fast_allowed {
+                        let fast = match panel.fast_program {
+                            Some(p) => p,
+                            None => {
+                                let p = link(gl, FAST_PRESENT_VERTEX_SOURCE, FAST_PRESENT_FRAGMENT_SOURCE)?;
+                                panel.fast_program = Some(p);
+                                p
+                            }
+                        };
+                        gl.use_program(Some(fast));
+                        gl.viewport(area[0], height - area[1] - area[3], area[2], area[3]);
+                        gl.uniform_1_i32(gl.get_uniform_location(fast, "upright").as_ref(), upright);
+                        gl.uniform_4_i32(gl.get_uniform_location(fast, "screen").as_ref(), screen[0], screen[1], screen[2], screen[3]);
+                        gl.bind_sampler(0, Some(linear));
+                        gl.bind_texture(glow::TEXTURE_2D, Some(texture));
+                        gl.draw_arrays(glow::TRIANGLES, 0, 3);
+                        gl.use_program(Some(program));
+                    } else {
+                        present_one(gl, program, texture, [area[0], height - area[1] - area[3], area[2], area[3]], screen, upright, smooth.then_some(linear));
+                    }
                     gl.disable(glow::SCISSOR_TEST);
                 }
                 gl.disable(glow::BLEND);
@@ -1700,6 +1711,7 @@ pub(super) struct Panel {
     pub(super) egl: &'static Egl,
     pub(super) output: Output,
     pub(super) program: Option<glow::Program>,
+    pub(super) fast_program: Option<glow::Program>,
     pub(super) textures: [Option<(glow::Texture, u32, u32)>; 2],
     pub(super) empty: Option<glow::VertexArray>,
     /// linear filtering for the screen drawn smooth.
@@ -1745,7 +1757,13 @@ pub(super) static DRAW_RANGE: std::sync::atomic::AtomicUsize = std::sync::atomic
 /// glFramebufferParameteri, which glow does not wrap either.
 pub(super) static FRAMEBUFFER_PARAMETER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
+/// glMultiDrawArrays, which ES has as an extension's.
+pub(super) static MULTI_DRAW: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 pub(super) fn remember(name: &str, address: *const c_void) -> *const c_void {
+    if name == "glMultiDrawArrays" {
+        MULTI_DRAW.store(address as usize, std::sync::atomic::Ordering::Relaxed);
+    }
     if name == "glDrawRangeElementsBaseVertex" {
         DRAW_RANGE.store(address as usize, std::sync::atomic::Ordering::Relaxed);
     }
@@ -2407,5 +2425,85 @@ mod tests {
         let mut up = [0u8; EVENT];
         up[..4].copy_from_slice(&0x301u32.to_ne_bytes());
         assert_eq!(key_event(&up), KeyEvent::Other);
+    }
+}
+
+#[cfg(test)]
+mod fast_present_tests {
+    use super::*;
+
+    #[test]
+    fn fast_present_matches_present_source_orientation() {
+        let Ok((_egl, gl)) = Egl::new() else { return };
+        // SAFETY: offscreen EGL context is current on this test thread
+        unsafe {
+            let prog_ref = link(&gl, PACK_VERTEX_SOURCE, PRESENT_SOURCE).unwrap();
+            let prog_fast = link(&gl, FAST_PRESENT_VERTEX_SOURCE, FAST_PRESENT_FRAGMENT_SOURCE).unwrap();
+            let vao = gl.create_vertex_array().unwrap();
+            let linear = gl.create_sampler().unwrap();
+            for (p, v) in [
+                (glow::TEXTURE_MIN_FILTER, glow::LINEAR),
+                (glow::TEXTURE_MAG_FILTER, glow::LINEAR),
+                (glow::TEXTURE_WRAP_S, glow::CLAMP_TO_EDGE),
+                (glow::TEXTURE_WRAP_T, glow::CLAMP_TO_EDGE),
+            ] {
+                gl.sampler_parameter_i32(linear, p, v as i32);
+            }
+            let (tw, th) = (4i32, 6i32);
+            let mut src_px = vec![0u8; (tw * th * 4) as usize];
+            for y in 0..th {
+                for x in 0..tw {
+                    let i = ((y * tw + x) * 4) as usize;
+                    src_px[i] = (x * 60 + 20) as u8;
+                    src_px[i + 1] = (y * 40 + 15) as u8;
+                    src_px[i + 2] = ((x + y * 3) * 10) as u8;
+                    src_px[i + 3] = 255;
+                }
+            }
+            let src = gl.create_texture().unwrap();
+            gl.bind_texture(glow::TEXTURE_2D, Some(src));
+            gl.tex_storage_2d(glow::TEXTURE_2D, 1, glow::RGBA8, tw, th);
+            gl.tex_sub_image_2d(glow::TEXTURE_2D, 0, 0, 0, tw, th, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelUnpackData::Slice(Some(&src_px)));
+
+            let (ow, oh) = (12i32, 8i32);
+            let make_rt = || {
+                let t = gl.create_texture().unwrap();
+                gl.bind_texture(glow::TEXTURE_2D, Some(t));
+                gl.tex_storage_2d(glow::TEXTURE_2D, 1, glow::RGBA8, ow, oh);
+                let fb = gl.create_framebuffer().unwrap();
+                gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fb));
+                gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::TEXTURE_2D, Some(t), 0);
+                (t, fb)
+            };
+            let (_, fb_ref) = make_rt();
+            let (_, fb_fast) = make_rt();
+            gl.bind_vertex_array(Some(vao));
+            gl.active_texture(glow::TEXTURE0);
+            for (upright, screen) in [(0, [th, tw, th, 0]), (1, [tw, th, 0, 0])] {
+                gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fb_ref));
+                present_one(&gl, prog_ref, src, [0, 0, ow, oh], screen, upright, Some(linear));
+                let mut a = vec![0u8; (ow * oh * 4) as usize];
+                gl.read_pixels(0, 0, ow, oh, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelPackData::Slice(Some(&mut a)));
+
+                gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fb_fast));
+                gl.use_program(Some(prog_fast));
+                gl.viewport(0, 0, ow, oh);
+                gl.uniform_1_i32(gl.get_uniform_location(prog_fast, "upright").as_ref(), upright);
+                gl.uniform_4_i32(gl.get_uniform_location(prog_fast, "screen").as_ref(), screen[0], screen[1], screen[2], screen[3]);
+                gl.bind_sampler(0, Some(linear));
+                gl.bind_texture(glow::TEXTURE_2D, Some(src));
+                gl.draw_arrays(glow::TRIANGLES, 0, 3);
+                let mut b = vec![0u8; (ow * oh * 4) as usize];
+                gl.read_pixels(0, 0, ow, oh, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelPackData::Slice(Some(&mut b)));
+
+                for (cx, cy) in [(0, 0), (ow - 1, 0), (0, oh - 1), (ow - 1, oh - 1)] {
+                    let i = ((cy * ow + cx) * 4) as usize;
+                    for c in 0..3 {
+                        let d = (a[i + c] as i32 - b[i + c] as i32).abs();
+                        assert!(d <= 4, "corner ({cx},{cy}) upright={upright} ch={c}: ref={} fast={}", a[i + c], b[i + c]);
+                    }
+                }
+            }
+        }
     }
 }

@@ -240,11 +240,10 @@ impl Cheats {
         !self.live && self.list.get(index).is_some_and(|cheat| !mods::writes(cheat, &self.code).is_empty())
     }
 
-    /// the shipped patches found in the game's code, a cheat
-    /// each, off unless tested on the game, and those found before as the code has them now, gone
-    /// where it has no place for them. patches of one name are one cheat,
-    /// the first that fits the code.
-    pub fn found(&mut self, shipped: &[(String, String)], on: &[String], code: &[u8], rate: u32) {
+    /// the shipped patches found in the game's code, a cheat each, off unless
+    /// tested on the game. patches of one name are one cheat, the first that
+    /// fits.
+    pub fn found(&mut self, shipped: &[(String, String)], code: &[u8], rate: u32) {
         let before = self.list.clone();
         for cheat in self.list.iter_mut().filter(|cheat| found::patch_of(cheat).is_some()) {
             let named = shipped.iter().filter(|(name, _)| *name == cheat.name);
@@ -259,7 +258,7 @@ impl Cheats {
         for (name, patch) in shipped {
             if !self.list.iter().any(|cheat| &cheat.name == name) {
                 if let Some(codes) = found::find(patch, code, self.code.start, rate) {
-                    self.list.push(Cheat { enabled: on.contains(name), ..found::cheat(name, patch, &codes) });
+                    self.list.push(Cheat { enabled: found::tested(patch, code), ..found::cheat(name, patch, &codes) });
                 }
             }
         }
@@ -282,10 +281,8 @@ impl Cheats {
         (std::mem::take(&mut self.changed) && self.live).then(|| CodeMods::new(self.patches.clone(), &self.list, &self.code))
     }
 
-    /// the cheats that are on, run once. what they put in the code is left
-    /// to the build where the engine can't change it: the game started with
-    /// what its build has, and the rest would go in half, its words read as
-    /// data and not as code.
+    /// the cheats that are on, run once. one that changes code the engine can't
+    /// is left to the build whole, or it would go in half.
     fn run(&self, space: &mut dyn Space, pad: u32) {
         for cheat in self.list.iter().filter(|cheat| cheat.enabled) {
             if self.live {
@@ -500,14 +497,14 @@ mod tests {
         std::fs::create_dir_all(file(&data).parent().unwrap()).unwrap();
         std::fs::write(file(&data), format!("[Old]\n*citra_enabled\n*{}{patch} -8:0:0\n00100000 00000000\n\n[Mine]\n00100000 00000001\n", found::NOTE)).unwrap();
         let (mut cheats, _) = load(&data, TITLE, base..base + 0x1000, &mut BTreeMap::new());
-        cheats.found(&[("No outlines".to_owned(), patch.clone()), ("Old".to_owned(), "3:1 -4:0:0".to_owned()), ("Old".to_owned(), patch.clone()), ("Nowhere".to_owned(), "3:1 -4:0:0".to_owned())], &["No outlines".to_owned()], &code, 60);
+        cheats.found(&[("No outlines".to_owned(), format!("{patch} on:3:{hash:x}")), ("Old".to_owned(), "3:1 -4:0:0".to_owned()), ("Old".to_owned(), patch.clone()), ("Nowhere".to_owned(), "3:1 -4:0:0".to_owned())], &code, 60);
         assert_eq!(cheats.list.iter().map(|cheat| (cheat.name.as_str(), cheat.enabled, cheat.codes.join(","))).collect::<Vec<_>>(), [("Old", true, "00100000 00000000".to_owned()), ("Mine", false, "00100000 00000001".to_owned()), ("No outlines", true, "00100000 00000000".to_owned())]);
         assert_eq!(found::patch_of(&cheats.list[0]), Some(patch.as_str()));
         let (again, _) = load(&data, TITLE, base..base + 0x1000, &mut BTreeMap::new());
         assert_eq!(again.list, cheats.list);
         // another version, which has no place for them
         let mut other = Cheats { list: again.list.clone(), ..load(&data, TITLE, base..base + 0x1000, &mut BTreeMap::new()).0 };
-        other.found(&[], &[], &code[4..], 60);
+        other.found(&[], &code[4..], 60);
         assert_eq!(other.list.iter().map(|cheat| cheat.name.as_str()).collect::<Vec<_>>(), ["Mine"]);
         std::fs::remove_dir_all(root).unwrap();
     }

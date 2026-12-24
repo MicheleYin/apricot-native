@@ -78,11 +78,9 @@ fn set_field(memory: &mut Memory, base: VAddr, offset: u32, value: u32) {
 // The lists the title walks
 // ---------------------------------------------------------------------------
 
-/// puts a module at the end of the list it goes in, which the title walks
-/// from the static module to find what modules export. the static module's
-/// next field heads the modules that link on their own, its previous field
-/// the others. a list's head keeps its tail in its previous field, and the
-/// tail has no next.
+/// puts a module at the end of the list it goes in. the static module's next
+/// field heads the modules that link on their own, its previous field the
+/// others. a list's head keeps its tail in its previous field.
 fn register(memory: &mut Memory, crs: VAddr, base: VAddr, auto_link: bool) {
     let head_field = if auto_link { header::NEXT_CRO } else { header::PREVIOUS_CRO };
     let head = field(memory, crs, head_field);
@@ -667,9 +665,9 @@ impl CroManager {
 
     /// resolves imports in modules already loaded that this module satisfies.
     fn apply_exports_to_loaded(&mut self, memory: &mut Memory, new_index: usize) {
-        let new_module = self.modules[new_index].clone();
+        let new_module = &self.modules[new_index];
 
-        for (index, module) in self.modules.clone().iter().enumerate() {
+        for (index, module) in self.modules.iter().enumerate() {
             if index == new_index {
                 continue;
             }
@@ -847,7 +845,7 @@ impl CroManager {
         // handler, or it would keep calling into memory the guest is about to
         // reuse. named imports go by the name, the ones by index and the
         // anonymous ones by the module they name.
-        for other in self.modules.clone().iter().filter(|other| other.auto_link) {
+        for other in self.modules.iter().filter(|other| other.auto_link) {
             let other_base = other.base;
             let unresolved = unresolved_symbol(memory, other_base);
             let reset = |memory: &mut Memory, batch: VAddr| {

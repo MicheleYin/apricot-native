@@ -261,11 +261,9 @@ pub(crate) mod tests {
     use super::*;
     use crate::Config;
 
-    /// a system with one running thread, whose TLS holds the command buffer
-    /// a request is read from and replied into.
-    /// no library applet is there until the title prepares one, a title
-    /// told one is there cancels it and waits for it to close, Yo-kai Watch
-    /// 2 as it started. the applets a title names are there.
+    /// a system with one running thread, whose TLS holds the command buffer a
+    /// request is read from and replied into. the library applets a title names
+    /// are there, no others.
     #[test]
     fn a_library_applet_is_there_only_once_prepared() {
         let (mut system, buffer) = system_with_thread();
@@ -286,6 +284,16 @@ pub(crate) mod tests {
         assert_eq!(is_registered(&mut system, 0x400), 1);
         assert_eq!(is_registered(&mut system, 0x401), 1);
         assert_eq!(is_registered(&mut system, 0x402), 0);
+
+        // CancelLibraryApplet(not exiting) closes it and says so, once
+        for told in [Some((0x401, crate::services::apt::SIGNAL_WAKEUP_BY_EXIT)), None] {
+            buffer.set(&mut system.memory, 0, Header::new(0x003B, 1, 0).0);
+            buffer.set(&mut system.memory, 1, 0);
+            handle_request(&mut system, Target::service("APT:A".into(), 0));
+            assert_eq!(buffer.get(&mut system.memory, 1), 0);
+            assert_eq!(system.services.apt.parameter.take().map(|p| (p.sender, p.signal)), told);
+        }
+        assert_eq!(is_registered(&mut system, 0x401), 0);
     }
 
     pub(crate) fn system_with_thread() -> (System, CommandBuffer) {

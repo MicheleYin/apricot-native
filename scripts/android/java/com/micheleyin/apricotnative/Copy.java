@@ -44,8 +44,8 @@ final class Copy {
   "fast_forward": "How many times as fast the game runs while fast forward is on.",
   "fast_forward_shortcut": "The combo that turns fast forward on and off. Off leaves the existing Thor shortcuts alone.",
   "save_states": "Experimental. A state loads only for the same game and this app version. Wireless play or a keyboard blocks it. Loading does not roll back the in-game save.",
-  "local_wireless": "Local play with nearby Apricot Native or Pocket Native 0.7.1 devices. Off until you turn it on. Both need the same processor.",
-  "room": "Experimental Azahar room in place of the LAN. Apricot Native and Pocket Native 0.7.1 can share a room.",
+  "local_wireless": "Local play with nearby Apricot Native or Pocket Native 0.7.2 devices. Off until you turn it on. Both need the same processor.",
+  "room": "Experimental Azahar room in place of the LAN. Apricot Native and Pocket Native 0.7.2 can share a room.",
   "power": "How fast the CPU and GPU run. Performance is fastest and warmest; Saver lasts longest.",
   "show_performance": "Live FPS, frame bars, 1% low, temp, battery and clock while playing.",
   "show_building": "Top-left notice while new shaders build. Off hides it; they still build.",
@@ -105,11 +105,14 @@ final class Copy {
   "read_ahead": "Reads recently loaded ROM parts ahead. Try Off if loading stalls.",
   "background_shaders": "Background builds shaders with a stand-in. Try When needed for brief glitches.",
   "stand_ins": "Stand-in draws new things plainly while shaders build. Leave out keeps frames faster.",
+  "shared_shaders": "Reuses shader parts on Mali. Try Off if graphics look wrong.",
   "separable_shaders": "Builds shader stages separately. Try Off if graphics glitch after a change.",
   "new3ds": "On by default: New 3DS memory and features for titles that have a New mode. Off if slower or wrong.",
   "third_core": "On by default: third CPU core on its own thread. Helps on 6+ cores; try Off on 4-core devices.",
   "second_core": "Second 3DS core on its own thread. Often even; try On for a slow title.",
   "unlock_frame_rate": "Lets the game draw up to the frame cap. Games that count frames run faster.",
+  "aa_cap": "Faster at 2x and up in games with built-in anti-aliasing. Edges look a bit rougher.",
+  "dynamic_resolution": "Lowers the resolution while the GPU can't keep up.",
   "option": "Profile option for this title. Default follows the profile.",
   "button": "Handheld button that presses this 3DS button. Default follows the A/B layout.",
   "advanced.fallback": "Speed or graphics switch. Most need a restart.",
@@ -242,8 +245,8 @@ final class Copy {
         map.put("fast_forward", "How many times as fast the game runs while fast forward is on.");
         map.put("fast_forward_shortcut", "The combo that turns fast forward on and off. Off leaves the existing Thor shortcuts alone.");
         map.put("save_states", "Experimental. A state loads only for the same game and this app version. Wireless play or a keyboard blocks it. Loading does not roll back the in-game save.");
-        map.put("local_wireless", "Local play with nearby Apricot Native or Pocket Native 0.7.1 devices. Off until you turn it on. Both need the same processor.");
-        map.put("room", "Experimental Azahar room in place of the LAN. Apricot Native and Pocket Native 0.7.1 can share a room.");
+        map.put("local_wireless", "Local play with nearby Apricot Native or Pocket Native 0.7.2 devices. Off until you turn it on. Both need the same processor.");
+        map.put("room", "Experimental Azahar room in place of the LAN. Apricot Native and Pocket Native 0.7.2 can share a room.");
         map.put("power", "How fast the CPU and GPU run. Performance is fastest and warmest; Saver lasts longest.");
         map.put("show_performance", "Live FPS, frame bars, 1% low, temp, battery and clock while playing.");
         map.put("show_building", "Top-left notice while new shaders build. Off hides it; they still build.");
@@ -303,11 +306,14 @@ final class Copy {
         map.put("read_ahead", "Reads recently loaded ROM parts ahead. Try Off if loading stalls.");
         map.put("background_shaders", "Background builds shaders with a stand-in. Try When needed for brief glitches.");
         map.put("stand_ins", "Stand-in draws new things plainly while shaders build. Leave out keeps frames faster.");
+        map.put("shared_shaders", "Reuses shader parts on Mali. Try Off if graphics look wrong.");
         map.put("separable_shaders", "Builds shader stages separately. Try Off if graphics glitch after a change.");
         map.put("new3ds", "On by default: New 3DS memory and features for titles that have a New mode. Off if slower or wrong.");
         map.put("third_core", "On by default: third CPU core on its own thread. Helps on 6+ cores; try Off on 4-core devices.");
         map.put("second_core", "Second 3DS core on its own thread. Often even; try On for a slow title.");
         map.put("unlock_frame_rate", "Lets the game draw up to the frame cap. Games that count frames run faster.");
+        map.put("aa_cap", "Faster at 2x and up in games with built-in anti-aliasing. Edges look a bit rougher.");
+        map.put("dynamic_resolution", "Lowers the resolution while the GPU can't keep up.");
         map.put("option", "Profile option for this title. Default follows the profile.");
         map.put("button", "Handheld button that presses this 3DS button. Default follows the A/B layout.");
         map.put("advanced.fallback", "Speed or graphics switch. Most need a restart.");

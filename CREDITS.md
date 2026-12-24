@@ -33,15 +33,15 @@ Android About screen and `BuildInfo.java` show:
 
 | What | Version in this tree | Notes |
 |---|---|---|
-| **Apricot Native** (app) | **0.9.2** (Cargo.toml) | This fork’s version — not Pocket Native’s |
-| Based on Pocket Native | **0.7.1** (`BuildInfo.POCKET_NATIVE_BASE`) | Upstream release this tree diverged from |
+| **Apricot Native** (app) | **0.9.3** (Cargo.toml) | This fork’s version — not Pocket Native’s |
+| Based on Pocket Native | **0.7.2** (`BuildInfo.POCKET_NATIVE_BASE`) | Upstream release this tree diverged from |
 | **Zakuro host** (`engine/` crates `zakuro-*`) | same as Apricot Cargo.toml | [fearkov/zakuro](https://github.com/fearkov/zakuro) |
 | **Zakuro GPU (standard)** (`engine/gpu-standard`) | fearkov/zakuro **v0.2.33** | Desktop Vulkan / OpenGL / JIT; Android stays on `zakuro-gpu` + GLES |
 | **3dsrecomp** (`recompiler/`) | same as Apricot Cargo.toml | [fearkov/3dsrecomp](https://github.com/fearkov/3dsrecomp) |
 
 When you share a pack or compare builds, name the **Apricot Native** and
 **Zakuro host** lines from Settings › About — and say it is based on Pocket
-Native 0.7.1 when comparing to upstream.
+Native 0.7.2 when comparing to upstream.
 
 ## Zakuro and 3dsrecomp
 
