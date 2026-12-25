@@ -4955,7 +4955,7 @@ public final class Launcher extends Activity {
         JSONObject play = playSettings();
         LinearLayout page = PocketUi.page(this);
         page.addView(PocketUi.small(this,
-                "Local wireless starts off. Nearby play works with Apricot Native and Pocket Native 0.7.2 on the same processor. Azahar rooms are experimental. A save state will not load during wireless play."));
+                "Local wireless starts off. Nearby play works with Apricot Native and Pocket Native 0.7.5 on the same processor. Azahar rooms are experimental. A save state will not load during wireless play."));
         LinearLayout list = PocketUi.listCard(this);
         boolean wireless = play.optBoolean("local_wireless", false)
                 || "true".equals(play.optString("local_wireless"));

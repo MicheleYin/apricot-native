@@ -455,7 +455,7 @@ final class PauseMenu {
         JSONObject play = playSnapshot(activity);
         LinearLayout page = PocketUi.page(activity);
         page.addView(PocketUi.small(activity,
-                "Nearby play works with Apricot Native and Pocket Native 0.7.2 on the same processor. Azahar rooms are experimental."));
+                "Nearby play works with Apricot Native and Pocket Native 0.7.5 on the same processor. Azahar rooms are experimental."));
         String note = play.optString("note", "");
         if (!note.isEmpty()) page.addView(PocketUi.small(activity, note));
         page.addView(PocketUi.small(activity, play.optString("status", "Off")),
