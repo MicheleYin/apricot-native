@@ -120,7 +120,7 @@ keeps its own launcher, packs, and pause sheet.
 | Feature | In Apricot Native |
 |---|---|
 | Shader lists, separable shaders, and the packed program cache | Taken into the engine and the title lists. A pack built with an earlier Apricot is offered a rebuild |
-| Dynamic resolution and Cap AA upscaling | Advanced rows. Dynamic resolution is on by default; Cap AA is off |
+| Adaptive resolution and Cap AA upscaling | **Screen & display › Scaling** has the Adaptive resolution toggle and a Downscale slider, also listed under Advanced. Adaptive resolution is on by default and may drop 50% of the set resolution. Cap AA is off |
 | Shared shaders | Advanced row. On by default on Linux Mali, off on Android |
 | Decrypted `.cia` builds | A CIA whose first content is already an NCCH builds without `aes_keys.txt` |
 | Vulkan crash mark | `vulkan.starting` is synced before Vulkan starts, so a freeze still falls back to OpenGL ES |
@@ -315,7 +315,8 @@ settings edited from either display update the same shared setting.
 Advanced rows inherit **global Advanced defaults** until you override them.
 **Resolution** is a ticked slider in 0.25 steps in general settings, game
 settings, and the in-game settings. A game can choose **Default** to follow
-the global value. **Settings › 3DS system › Play Coins** sets the shared
+the global value. **Adaptive resolution** sits under the same Scaling group:
+a toggle, and a Downscale slider from 0% to 90% in 5% steps. **Settings › 3DS system › Play Coins** sets the shared
 count, from 0 to 300.
 
 **Title updates and DLC** are read from the configured Originals (ROMs)
@@ -423,9 +424,9 @@ top, Side by side, …) on the main/top panel — useful when docked;
 **Bottom screen** / **Top screen** put that 3DS screen on the companion.
 While secondary is on, layout choices are kept for when you turn it Off;
 **Stretch panels** letterboxes or fills each display, and Aspect collapses
-to keep-shape vs stretch-to-fill. **Smooth filtering** and **Render
-resolution** are always available. Resolution is a ticked slider in 0.25
-steps and needs a restart. The Performance HUD prefers the bottom display
+to keep-shape vs stretch-to-fill. **Smooth filtering**, **Render
+resolution**, and **Adaptive resolution** are always available. Resolution is a ticked slider in 0.25
+steps and needs a restart. Adaptive resolution can lower the drawn size by the Downscale percent while the GPU can't keep up. The Performance HUD prefers the bottom display
 when one is available. The pause sheet can open on the bottom screen too
 when that option is on.
 

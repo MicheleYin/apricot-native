@@ -156,6 +156,32 @@ impl Skipping {
 /// frames drawn smaller after two skips waiting on the GPU, before the size goes back up.
 pub const SMALLER_FRAMES: u64 = 120;
 
+/// default share of the set resolution adaptive resolution may drop.
+pub const DOWNSCALE_DEFAULT: u32 = 50;
+/// most of the set resolution the downscale slider offers.
+pub const DOWNSCALE_MAX: u32 = 90;
+/// downscale slider step, in percent.
+pub const DOWNSCALE_STEP: u32 = 5;
+
+/// snap a downscale percent onto the slider, from 0 to [`DOWNSCALE_MAX`].
+pub fn clamp_downscale(percent: u32) -> u32 {
+    let stepped = ((percent + DOWNSCALE_STEP / 2) / DOWNSCALE_STEP) * DOWNSCALE_STEP;
+    stepped.min(DOWNSCALE_MAX)
+}
+
+/// lowest quarters adaptive resolution may draw for this set scale and downscale percent.
+/// never below a half, and never above the set size.
+pub fn floor_quarters(scale: f32, downscale: u32) -> u32 {
+    let set = (scale * 4.0).round().clamp(2.0, 40.0) as u32;
+    let keep = 100u32.saturating_sub(clamp_downscale(downscale));
+    ((set * keep + 50) / 100).max(2).min(set)
+}
+
+/// downscale percents the slider and menus offer.
+pub fn downscale_steps() -> impl Iterator<Item = u32> {
+    (0..=DOWNSCALE_MAX).step_by(DOWNSCALE_STEP as usize)
+}
+
 /// how many quarter steps under the set resolution to draw: one more when the
 /// GPU falls behind, one less once there is time, later each time that brings
 /// it straight back.
@@ -189,7 +215,7 @@ impl Smaller {
     /// a frame done at so many seconds, the GPU at work for so many
     /// microseconds so far, the share the game waits on it, drawing at so many
     /// quarters.
-    pub fn frame(&mut self, now: f64, late: bool, busy: u64, waiting: f64, quarters: u32) {
+    pub fn frame(&mut self, now: f64, late: bool, busy: u64, waiting: f64, quarters: u32, floor: u32) {
         let (start, before) = *self.from.get_or_insert((now, busy));
         self.late += u32::from(late);
         let passed = now - start;
@@ -207,7 +233,7 @@ impl Smaller {
         self.spare = if !late && load * bigger <= self.left.last().map_or(0.8, |left| left * 0.9).min(0.8) { self.spare + 1 } else { 0 };
         // the steps after the first come quicker, until it keeps up
         let falling = self.fell && now < self.changed + 4.0;
-        if self.held >= if falling { 2 } else { 4 } && quarters > 4 {
+        if self.held >= if falling { 2 } else { 4 } && quarters > floor.max(2) {
             self.wait = if now < self.bigger + 10.0 { (self.wait * 2.0).min(Self::WAIT * 8.0) } else { Self::WAIT };
             self.left.push(load);
             self.fell = true;
@@ -243,7 +269,7 @@ mod tests {
             let work = (each * (quarters * quarters) as f64 / 16.0 + fixed) / 1000.0;
             let took = work.max(1.0 / 60.0);
             *clock = (clock.0 + took, clock.1 + work);
-            smaller.frame(clock.0, work > 1.0 / 60.0, (clock.1 * 1e6) as u64, 0.0, quarters);
+            smaller.frame(clock.0, work > 1.0 / 60.0, (clock.1 * 1e6) as u64, 0.0, quarters, 4);
         }
     }
 
@@ -257,7 +283,7 @@ mod tests {
                 let quarters = 7 - smaller.steps;
                 let work = 5.5 * (quarters * quarters) as f64 / 16.0 / 1000.0;
                 clock = (clock.0 + 0.013 + work, clock.1 + work);
-                smaller.frame(clock.0, 0.013 + work > 1.0 / 60.0, (clock.1 * 1e6) as u64, waiting, quarters);
+                smaller.frame(clock.0, 0.013 + work > 1.0 / 60.0, (clock.1 * 1e6) as u64, waiting, quarters, 4);
             }
             smaller.steps
         };
@@ -295,7 +321,7 @@ mod tests {
         // a pause counts for nothing
         let steps = smaller.steps;
         clock.0 += 100.0;
-        smaller.frame(clock.0, true, (clock.1 * 1e6) as u64, 0.0, 7 - steps);
+        smaller.frame(clock.0, true, (clock.1 * 1e6) as u64, 0.0, 7 - steps, 4);
         assert_eq!(smaller.steps, steps);
         // full to the brim and on time is as it should be, but for a game
         // that is never late
@@ -304,6 +330,29 @@ mod tests {
             play(&mut smaller, &mut clock, 10, (4.9, 1.4));
             assert_eq!(smaller.steps, u32::from(realtime));
         }
+    }
+
+    #[test]
+    fn downscale_percent_sets_the_lowest_drawn_size() {
+        assert_eq!(floor_quarters(2.0, 50), 4);
+        assert_eq!(floor_quarters(1.0, 50), 2);
+        assert_eq!(floor_quarters(2.0, 0), 8);
+        assert_eq!(floor_quarters(0.5, 90), 2);
+        assert_eq!(clamp_downscale(47), 45);
+        assert_eq!(clamp_downscale(200), DOWNSCALE_MAX);
+    }
+
+    #[test]
+    fn a_lower_floor_lets_a_busy_gpu_draw_under_native() {
+        let (mut smaller, mut clock) = (Smaller::default(), (0.0, 0.0));
+        for _ in 0..20 * 60 {
+            let quarters = 7 - smaller.steps;
+            let work = (30.0 * (quarters * quarters) as f64 / 16.0 + 1.0) / 1000.0;
+            let took = work.max(1.0 / 60.0);
+            clock = (clock.0 + took, clock.1 + work);
+            smaller.frame(clock.0, work > 1.0 / 60.0, (clock.1 * 1e6) as u64, 0.0, quarters, 2);
+        }
+        assert!(smaller.steps > 3, "steps {}", smaller.steps);
     }
 
     #[test]

@@ -113,6 +113,7 @@ final class Copy {
   "unlock_frame_rate": "Lets the game draw up to the frame cap. Games that count frames run faster.",
   "aa_cap": "Faster at 2x and up in games with built-in anti-aliasing. Edges look a bit rougher.",
   "dynamic_resolution": "Lowers the resolution while the GPU can't keep up.",
+  "dynamic_downscale": "How far adaptive resolution may lower the drawn size.",
   "option": "Profile option for this title. Default follows the profile.",
   "button": "Handheld button that presses this 3DS button. Default follows the A/B layout.",
   "advanced.fallback": "Speed or graphics switch. Most need a restart.",
@@ -314,6 +315,7 @@ final class Copy {
         map.put("unlock_frame_rate", "Lets the game draw up to the frame cap. Games that count frames run faster.");
         map.put("aa_cap", "Faster at 2x and up in games with built-in anti-aliasing. Edges look a bit rougher.");
         map.put("dynamic_resolution", "Lowers the resolution while the GPU can't keep up.");
+        map.put("dynamic_downscale", "How far adaptive resolution may lower the drawn size.");
         map.put("option", "Profile option for this title. Default follows the profile.");
         map.put("button", "Handheld button that presses this 3DS button. Default follows the A/B layout.");
         map.put("advanced.fallback", "Speed or graphics switch. Most need a restart.");

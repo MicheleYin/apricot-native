@@ -32,6 +32,17 @@ pub fn smaller(steps: u32) {
     SMALLER.store(steps, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// lowest quarters adaptive resolution may draw, 4 (native) until the frontend sets it.
+static SMALLER_FLOOR: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(4);
+
+pub fn set_smaller_floor(quarters: u32) {
+    SMALLER_FLOOR.store(quarters.max(2), std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn smaller_floor() -> u32 {
+    SMALLER_FLOOR.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// the quarters of the console's resolution drawn at, 0 before any are.
 static QUARTERS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 

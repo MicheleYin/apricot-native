@@ -81,6 +81,7 @@ enum Field {
     Quit,
     Toggle(usize),
     FrameSkip,
+    Downscale,
     Language,
     Region,
     Name,
@@ -142,7 +143,7 @@ const TOGGLES: [(&str, &str, fn(&mut Advanced) -> &mut bool, [&str; 2]); 40] = [
     ("second_core", "3DS second core", |a| &mut a.second_core, ON_OFF),
     ("unlock_frame_rate", "Unlock frame rate", |a| &mut a.unlock_frame_rate, ON_OFF),
     ("aa_cap", "Cap AA upscaling", |a| &mut a.aa_cap, ON_OFF),
-    ("dynamic_resolution", "Dynamic resolution", |a| &mut a.dynamic_resolution, ON_OFF),
+    ("dynamic_resolution", "Adaptive resolution", |a| &mut a.dynamic_resolution, ON_OFF),
     ("shared_shaders", "Shared shaders", |a| &mut a.shared_shaders, ON_OFF),
 ];
 
@@ -293,6 +294,8 @@ fn sections(page: Page, profile: &Profile) -> Vec<(&'static str, Vec<Field>)> {
                     Field::Widescreen,
                     Field::Filter,
                     Field::Resolution,
+                    Field::Toggle(38),
+                    Field::Downscale,
                     Field::Smooth,
                     Field::Renderer,
                     Field::GpuDriver,
@@ -320,7 +323,7 @@ fn sections(page: Page, profile: &Profile) -> Vec<(&'static str, Vec<Field>)> {
         Page::Advanced => vec![
             ("Applies at once", vec![Field::Toggle(0), Field::Toggle(29), Field::Toggle(30), Field::FrameSkip]),
             ("Speed hacks - requires restart", toggles(1..=11)),
-            ("Graphics - requires restart", [toggles(12..=18), vec![Field::Toggle(31)], toggles(19..=22), vec![Field::Toggle(28), Field::Toggle(33), Field::Toggle(37), Field::Toggle(38), Field::Toggle(39)]].concat()),
+            ("Graphics - requires restart", [toggles(12..=18), vec![Field::Toggle(31)], toggles(19..=22), vec![Field::Toggle(28), Field::Toggle(33), Field::Toggle(37), Field::Toggle(38), Field::Downscale, Field::Toggle(39)]].concat()),
             ("CPU - requires restart", [toggles(23..=24), toggles(34..=36)].concat()),
             ("Loading - requires restart", toggles(25..=27)),
             ("System - requires restart", vec![Field::Language, Field::Region, Field::Name, Field::Toggle(32)]),
@@ -509,6 +512,10 @@ fn label(field: Field, settings: &Settings, game: &GameSettings, profile: &Profi
         Field::FrameSkip => {
             let skip = Advanced::of(game, profile, &settings.advanced).frame_skip;
             ("Frame skip", if skip == 0 { "Off".into() } else { format!("Up to {skip}") })
+        }
+        Field::Downscale => {
+            let percent = crate::pacing::clamp_downscale(Advanced::of(game, profile, &settings.advanced).dynamic_downscale);
+            ("Downscale", format!("{percent}%"))
         }
         Field::Language => (
             "Language",
@@ -718,6 +725,12 @@ fn change(field: Field, by: isize, settings: &mut Settings, game: &mut GameSetti
             advanced.frame_skip = step(&[0, 1, 2, 3], advanced.frame_skip, by);
             save_advanced_override(game, advanced, "frame_skip");
         }
+        Field::Downscale => {
+            let mut advanced = Advanced::of(game, profile, &settings.advanced);
+            let steps: Vec<u32> = crate::pacing::downscale_steps().collect();
+            advanced.dynamic_downscale = step(&steps, crate::pacing::clamp_downscale(advanced.dynamic_downscale), by);
+            save_advanced_override(game, advanced, "dynamic_downscale");
+        }
         Field::Language => {
             let language = game.language.unwrap_or(settings.language.unwrap_or(
                 zakuro_core::services::cfg::LANGUAGE_ENGLISH,
@@ -821,6 +834,7 @@ fn help(field: Field, profile: &Profile) -> &str {
         }
         Field::Toggle(index) => copy::advanced(TOGGLES[index].0),
         Field::FrameSkip => copy::get("frame_skip").unwrap(),
+        Field::Downscale => copy::get("dynamic_downscale").unwrap(),
         Field::Language => copy::get("language").unwrap(),
         Field::Region => copy::get("region").unwrap(),
         Field::Name => copy::get("name").unwrap(),

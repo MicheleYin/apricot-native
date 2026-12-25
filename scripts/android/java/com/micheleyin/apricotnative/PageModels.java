@@ -141,7 +141,8 @@ final class PageModels {
             "past_drawing", "etc1", "etc1a4", "generic_shaders", "generic_lighting",
             "draw_ranges", "gpu_thread", "background_shaders", "stand_ins", "shared_shaders", "separable_shaders",
             "new3ds", "recompiled", "realtime_gpu", "third_core", "second_core",
-            "exact_events", "prewarm", "read_ahead", "aa_cap", "dynamic_resolution"));
+            "exact_events", "prewarm", "read_ahead", "aa_cap", "dynamic_resolution",
+            "dynamic_downscale"));
 
     /** Pocket Native Advanced pages, used as headings on the Android lists. */
     static String advancedGroup(String key) {
@@ -166,6 +167,7 @@ final class PageModels {
             case "new3ds":
             case "aa_cap":
             case "dynamic_resolution":
+            case "dynamic_downscale":
                 return "Graphics";
             case "recompiled":
             case "realtime_gpu":
@@ -570,11 +572,22 @@ final class PageModels {
                 choices("25%", "25", "50%", "50", "75%", "75", "100%", "100"),
                 "overlay opacity solid small screen", true));
         display.add(new Subsection("display-scaling", "Scaling",
-                "Render resolution and smooth filtering.",
-                "resolution smooth scaling"));
+                "Render resolution, adaptive resolution, and smooth filtering.",
+                "resolution adaptive dynamic downscale smooth scaling"));
         display.add(shared("resolution", "Resolution", values.resolution,
                 resolutionChoices(),
                 "sharp 3d gpu native scale", true));
+        String adaptive = or(values.settingValue("advanced:dynamic_resolution"), "true");
+        boolean adaptiveOn = "true".equalsIgnoreCase(adaptive);
+        display.add(setting("advanced:dynamic_resolution", "Adaptive resolution",
+                Copy.advanced("dynamic_resolution"), adaptive,
+                choices("Off", "false", "On", "true"),
+                "adaptive dynamic resolution downscale gpu", true));
+        display.add(setting("advanced:dynamic_downscale", "Downscale",
+                Copy.advanced("dynamic_downscale"),
+                or(values.settingValue("advanced:dynamic_downscale"), "50"),
+                downscaleChoices(),
+                "adaptive dynamic resolution downscale percent", adaptiveOn));
         display.add(shared("smooth", "Smooth scaling", values.smooth,
                 choices("On", "true", "Off", "false"),
                 "blends pixels sharp scaling", true));
@@ -1009,6 +1022,14 @@ final class PageModels {
         return "big-top";
     }
 
+    static List<Choice> downscaleChoices() {
+        List<Choice> choices = new ArrayList<>();
+        for (int percent : DownscaleScale.steps()) {
+            choices.add(new Choice(DownscaleScale.label(percent), DownscaleScale.value(percent)));
+        }
+        return Collections.unmodifiableList(choices);
+    }
+
     static List<Choice> resolutionChoices() {
         List<Choice> choices = new ArrayList<>();
         for (float scale : ResolutionScale.steps()) {
@@ -1180,7 +1201,8 @@ final class PageModels {
         labels.put("second_core", "3DS second core");
         labels.put("unlock_frame_rate", "Unlock frame rate");
         labels.put("aa_cap", "Cap AA upscaling");
-        labels.put("dynamic_resolution", "Dynamic resolution");
+        labels.put("dynamic_resolution", "Adaptive resolution");
+        labels.put("dynamic_downscale", "Downscale");
         return Collections.unmodifiableMap(labels);
     }
 
@@ -1200,18 +1222,25 @@ final class PageModels {
             if (label == null) continue;
             String value = values.settingValue(id);
             List<Choice> choices;
+            boolean enabled = true;
             if ("frame_skip".equals(key)) {
                 if (value.isEmpty()) value = "3";
                 choices = choices("Off", "0", "Up to 1", "1", "Up to 2", "2", "Up to 3", "3");
+            } else if ("dynamic_downscale".equals(key)) {
+                if (value.isEmpty()) value = "50";
+                choices = downscaleChoices();
+                enabled = "true".equalsIgnoreCase(or(values.settingValue("advanced:dynamic_resolution"), "true"));
             } else {
                 if (value.isEmpty()) {
-                    // Match Advanced::default — New 3DS mode / third core on.
-                    value = ("new3ds".equals(key) || "third_core".equals(key)) ? "true" : "false";
+                    // Match Advanced::default — New 3DS mode, third core, and adaptive resolution on.
+                    value = ("new3ds".equals(key) || "third_core".equals(key)
+                            || "dynamic_resolution".equals(key)) ? "true" : "false";
                 }
                 choices = choices("Off", "false", "On", "true");
             }
-            items.add(setting(id, label, Copy.advanced(key),
-                    value, choices, "advanced " + key.replace('_', ' ') + " speed hack new 3ds", true));
+            String terms = "advanced " + key.replace('_', ' ') + " speed hack new 3ds";
+            if (key.contains("dynamic")) terms += " adaptive resolution downscale";
+            items.add(setting(id, label, Copy.advanced(key), value, choices, terms, enabled));
         }
         items.add(new Subsection("advanced-defaults", "Defaults",
                 "Clear Advanced overrides so every game follows these choices.",

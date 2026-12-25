@@ -836,6 +836,11 @@ pub fn run_with_media(
     let mut shown_only = advanced.shown_only;
     let mut unlock = advanced.unlock_frame_rate;
     let mut dynamic = advanced.dynamic_resolution;
+    let mut downscale = crate::pacing::clamp_downscale(advanced.dynamic_downscale);
+    let running_scale = std::env::var("ZAKURO_RESOLUTION")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(settings.resolution);
     let mut to_cap_speed = pacing::ToCap::default();
     let mut pinned_speed: Option<f64> = None;
     // a probe timing as a player plays leaves out the unshown frames too
@@ -848,6 +853,7 @@ pub fn run_with_media(
     let (mut waited_before, mut waited_at) = (waits(), Instant::now());
     let (mut smaller_at, mut bigger_at, mut smaller_for, mut counts_from) = (None::<u64>, 0u64, pacing::SMALLER_FRAMES, 300u64);
     let (mut sized, played) = (pacing::Smaller::default(), Instant::now());
+    zakuro_gpu::set_smaller_floor(pacing::floor_quarters(running_scale, downscale));
     zakuro_gpu::smaller(0);
     // sound mixes beside the title, as on the console's DSP
     if std::env::var_os("ZAKURO_SYNC_SOUND").is_none() {
@@ -1155,10 +1161,14 @@ pub fn run_with_media(
                                     advanced.shown_only,
                                     advanced.unlock_frame_rate,
                                 );
-                                if std::mem::replace(&mut dynamic, advanced.dynamic_resolution) && !dynamic {
+                                let downscale_now = pacing::clamp_downscale(advanced.dynamic_downscale);
+                                if std::mem::replace(&mut dynamic, advanced.dynamic_resolution) && !dynamic
+                                    || std::mem::replace(&mut downscale, downscale_now) != downscale_now
+                                {
                                     (sized, smaller_at) = (pacing::Smaller::default(), None);
                                     zakuro_gpu::smaller(0);
                                 }
+                                zakuro_gpu::set_smaller_floor(pacing::floor_quarters(running_scale, downscale));
                                 filters::apply(&settings.filter);
                                 layout::set_flat(game.flat == Some(true));
                                 apply_power(settings.power);
@@ -1229,10 +1239,14 @@ pub fn run_with_media(
                     apply_options(&mut system, &game, &profile, &base_drops, &settings);
                     let advanced = Advanced::of(&game, &profile, &settings.advanced);
                     (most_skipped, shown_only) = (fixed_skip.unwrap_or(advanced.frame_skip), advanced.shown_only);
-                    if std::mem::replace(&mut dynamic, advanced.dynamic_resolution) && !dynamic {
+                    let downscale_now = pacing::clamp_downscale(advanced.dynamic_downscale);
+                    if std::mem::replace(&mut dynamic, advanced.dynamic_resolution) && !dynamic
+                        || std::mem::replace(&mut downscale, downscale_now) != downscale_now
+                    {
                         (sized, smaller_at) = (pacing::Smaller::default(), None);
                         zakuro_gpu::smaller(0);
                     }
+                    zakuro_gpu::set_smaller_floor(pacing::floor_quarters(running_scale, downscale));
                     apply_power(settings.power);
                     menu_drawn = false;
                 }
@@ -1483,7 +1497,7 @@ pub fn run_with_media(
         if skip {
             // two skips in two seconds waiting on the GPU: a quarter step smaller,
             // for longer each time going back up brings it straight back
-            if smaller_at.is_none() && zakuro_gpu::gpu_busy() == 0 && dynamic && probe.is_none() && frame_number >= counts_from && last_skip >= counts_from && frame_number < last_skip + 120 && gpu_share >= 0.2 {
+            if smaller_at.is_none() && zakuro_gpu::gpu_busy() == 0 && dynamic && probe.is_none() && frame_number >= counts_from && last_skip >= counts_from && frame_number < last_skip + 120 && gpu_share >= 0.2 && zakuro_gpu::quarters() > zakuro_gpu::smaller_floor() {
                 smaller_for = if frame_number < bigger_at + 600 { (smaller_for * 2).min(pacing::SMALLER_FRAMES * 8) } else { pacing::SMALLER_FRAMES };
                 zakuro_gpu::smaller(1);
                 (smaller_at, counts_from) = (Some(frame_number), frame_number + 180);
@@ -1501,7 +1515,7 @@ pub fn run_with_media(
             } else {
                 let steps = sized.steps;
                 sized.realtime = system.realtime_gpu;
-                sized.frame(played.elapsed().as_secs_f64(), behind, worked, gpu_share, zakuro_gpu::quarters());
+                sized.frame(played.elapsed().as_secs_f64(), behind, worked, gpu_share, zakuro_gpu::quarters(), zakuro_gpu::smaller_floor());
                 if sized.steps != steps {
                     zakuro_gpu::smaller(sized.steps);
                     counts_from = frame_number + 30;

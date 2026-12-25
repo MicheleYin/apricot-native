@@ -108,9 +108,13 @@ public final class PageModelsTest {
                 "Advanced groups speed hacks, graphics, CPU, and loading");
         check(itemIds(sections, "display").containsAll(Arrays.asList(
                 "display-screen", "orientation", "display-overlay", "small_corner",
-                "display-scaling", "resolution", "display-api", "renderer",
+                "display-scaling", "resolution", "advanced:dynamic_resolution",
+                "advanced:dynamic_downscale", "display-api", "renderer",
                 "display-second", "screens")),
                 "Screen and display splits into Screen, Overlay, Scaling, Graphics API, and Second screen");
+        setting(sections, "display", "advanced:dynamic_resolution", "true", "false", "true");
+        check(itemIds(sections, "advanced").contains("advanced:dynamic_downscale"),
+                "Advanced graphics includes the adaptive downscale slider");
         setting(sections, "advanced", "advanced:frame_skip", "2", "0", "1", "2", "3");
         setting(sections, "advanced", "advanced:skip_bottom", "true", "false", "true");
         setting(sections, "advanced", "advanced:fast", "false", "false", "true");

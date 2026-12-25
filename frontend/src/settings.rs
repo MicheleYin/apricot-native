@@ -1190,6 +1190,8 @@ pub struct Advanced {
     pub aa_cap: bool,
     /// drawn smaller than the resolution while the GPU can't keep up.
     pub dynamic_resolution: bool,
+    /// how far adaptive resolution may lower the drawn size, in percent of the set resolution.
+    pub dynamic_downscale: u32,
 }
 
 impl Default for Advanced {
@@ -1240,6 +1242,7 @@ impl Default for Advanced {
             unlock_frame_rate: false,
             aa_cap: false,
             dynamic_resolution: true,
+            dynamic_downscale: crate::pacing::DOWNSCALE_DEFAULT,
         }
     }
 }
@@ -1282,7 +1285,7 @@ impl Advanced {
             generic_shaders, generic_lighting, draw_ranges, gpu_thread, realtime_gpu,
             recompiled, exact_events, prewarm, read_ahead, background_shaders, stand_ins,
             shared_shaders, separable_shaders, new3ds, third_core, second_core, unlock_frame_rate,
-            aa_cap, dynamic_resolution
+            aa_cap, dynamic_resolution, dynamic_downscale
         );
         false
     }

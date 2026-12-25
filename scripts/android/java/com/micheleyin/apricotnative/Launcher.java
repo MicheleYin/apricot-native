@@ -3824,11 +3824,10 @@ public final class Launcher extends Activity {
                     }
                 }
             }
-            if (ResolutionScale.isResolutionId(id)) {
+            if (ResolutionScale.isResolutionId(id) || DownscaleScale.isDownscaleId(id)) {
                 final String sliderValue = current;
                 final boolean sliderFollows = follows;
-                gameSettingsChoiceDialog = ResolutionSlider.show(this, label, sliderValue,
-                        sliderFollows, true, value -> {
+                ResolutionSlider.Pick gamePick = value -> {
                             if (titleIsRunning(folder)) {
                                 Popups.warning(this, "Close this game before changing its settings",
                                         "close-game-settings");
@@ -3843,7 +3842,12 @@ public final class Launcher extends Activity {
                             gameSettingsFocusId = id;
                             refreshGameSettingsRowsInPlace(folder);
                             updateLauncherSecondDisplay();
-                        });
+                        };
+                gameSettingsChoiceDialog = DownscaleScale.isDownscaleId(id)
+                        ? DownscaleSlider.show(this, label, sliderValue, sliderFollows, true,
+                                gamePick::onPicked)
+                        : ResolutionSlider.show(this, label, sliderValue, sliderFollows, true,
+                                gamePick);
                 gameSettingsChoiceDialog.setOnKeyListener((dialog, keyCode, event) ->
                         handleSettingsControllerKey(gameSettingsChoiceDialog, keyCode, event));
                 gameSettingsChoiceDialog.setOnDismissListener(dialog -> {
@@ -7682,6 +7686,7 @@ public final class Launcher extends Activity {
                 if (settingId != null && settingId.startsWith("advanced:")) {
                     if (deviceSettingsPage != null) {
                         deviceSettingsPage.applySettingValue(sectionId, settingId, value, false);
+                        refreshAdaptiveRows(settingId, value);
                         deviceSettingsPage.applyActionState("advanced", "advanced-reset", true,
                                 "Clear the global advanced block so every game without its own "
                                         + "override uses built-in (and title-profile) defaults again.");
@@ -7802,9 +7807,8 @@ public final class Launcher extends Activity {
             if (choice.value.equals(live.value)) selected = i;
         }
         final PageModels.Setting chosen = live;
-        if (ResolutionScale.isResolutionId(chosen.id)) {
-            deviceSettingChoiceDialog = ResolutionSlider.show(this, chosen.title, chosen.value,
-                    false, false, value -> {
+        if (ResolutionScale.isResolutionId(chosen.id) || DownscaleScale.isDownscaleId(chosen.id)) {
+            ResolutionSlider.Pick resolutionPick = value -> {
                         deviceSection = deviceSectionIndex(sectionId);
                         deviceNavFocused = false;
                         deviceFocusSectionId = sectionId;
@@ -7814,9 +7818,15 @@ public final class Launcher extends Activity {
                         if (deviceSettingsPage != null) {
                             deviceSettingsPage.applySettingValue(sectionId, chosen.id, value, false);
                             refreshGpuDriverRow(chosen.id, value);
+                            refreshAdaptiveRows(chosen.id, value);
                         }
                         updateLauncherSecondDisplay();
-                    });
+                    };
+            deviceSettingChoiceDialog = DownscaleScale.isDownscaleId(chosen.id)
+                    ? DownscaleSlider.show(this, chosen.title, chosen.value, false, false,
+                            resolutionPick::onPicked)
+                    : ResolutionSlider.show(this, chosen.title, chosen.value, false, false,
+                            resolutionPick);
             deviceSettingChoiceDialog.setOnKeyListener((dialog, keyCode, event) ->
                     handleSettingsControllerKey(deviceSettingChoiceDialog, keyCode, event));
             deviceSettingChoiceDialog.setOnDismissListener(dialog -> {
@@ -7843,6 +7853,7 @@ public final class Launcher extends Activity {
                         if (deviceSettingsPage != null) {
                             deviceSettingsPage.applySettingValue(sectionId, chosen.id, value, false);
                             refreshGpuDriverRow(chosen.id, value);
+                            refreshAdaptiveRows(chosen.id, value);
                             if (chosen.id.startsWith("advanced:")) {
                                 deviceSettingsPage.applyActionState("advanced", "advanced-reset",
                                         true,
@@ -7871,6 +7882,21 @@ public final class Launcher extends Activity {
         deviceSettingsPage.applySettingEnabled("display", "gpu_driver", "vulkan".equals(value));
     }
 
+    /** Adaptive resolution and its downscale slider stay in step on Display and Advanced. */
+    private void refreshAdaptiveRows(String settingId, String value) {
+        if (deviceSettingsPage == null || settingId == null) return;
+        if ("advanced:dynamic_resolution".equals(settingId)) {
+            boolean on = "true".equals(value);
+            deviceSettingsPage.applySettingValue("display", settingId, value, false);
+            deviceSettingsPage.applySettingValue("advanced", settingId, value, false);
+            deviceSettingsPage.applySettingEnabled("display", "advanced:dynamic_downscale", on);
+            deviceSettingsPage.applySettingEnabled("advanced", "advanced:dynamic_downscale", on);
+        } else if ("advanced:dynamic_downscale".equals(settingId)) {
+            deviceSettingsPage.applySettingValue("display", settingId, value, false);
+            deviceSettingsPage.applySettingValue("advanced", settingId, value, false);
+        }
+    }
+
     /** Reload Advanced section values after clearing the global override, without rebuilding. */
     private void refreshDeviceAdvancedRowsInPlace() {
         if (deviceSettingsPage == null) return;
@@ -7881,6 +7907,18 @@ public final class Launcher extends Activity {
             String value = values.get(id);
             if (value == null) continue;
             deviceSettingsPage.applySettingValue("advanced", id, value, true);
+        }
+        String adaptive = values.get("advanced:dynamic_resolution");
+        String downscale = values.get("advanced:dynamic_downscale");
+        if (adaptive != null) {
+            deviceSettingsPage.applySettingValue("display", "advanced:dynamic_resolution", adaptive, true);
+            deviceSettingsPage.applySettingEnabled("display", "advanced:dynamic_downscale",
+                    "true".equals(adaptive));
+            deviceSettingsPage.applySettingEnabled("advanced", "advanced:dynamic_downscale",
+                    "true".equals(adaptive));
+        }
+        if (downscale != null) {
+            deviceSettingsPage.applySettingValue("display", "advanced:dynamic_downscale", downscale, true);
         }
         boolean override = "true".equalsIgnoreCase(values.get("advanced_override"));
         deviceSettingsPage.applyActionState("advanced", "advanced-reset", override,

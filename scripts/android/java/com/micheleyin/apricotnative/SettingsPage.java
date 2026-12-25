@@ -1202,6 +1202,16 @@ final class SettingsPage {
                             callbacks.onSettingChanged(section.id, setting.id, value));
             return;
         }
+        if (DownscaleScale.isDownscaleId(setting.id)) {
+            boolean allowDefault = false;
+            for (PageModels.Choice choice : setting.choices) {
+                if ("default".equals(choice.value)) allowDefault = true;
+            }
+            DownscaleSlider.show(context, setting.title, setting.value,
+                    setting.followsDefault, allowDefault, value ->
+                            callbacks.onSettingChanged(section.id, setting.id, value));
+            return;
+        }
         String[] labels = new String[setting.choices.size()];
         for (int i = 0; i < setting.choices.size(); i++) {
             labels[i] = setting.choices.get(i).label;

@@ -416,6 +416,10 @@ const ENTRIES: &[(&str, &str)] = &[
         "dynamic_resolution",
         "Lowers the resolution while the GPU can't keep up.",
     ),
+    (
+        "dynamic_downscale",
+        "How far adaptive resolution may lower the drawn size.",
+    ),
     // Generics / fallbacks
     (
         "option",
@@ -828,6 +832,7 @@ const ADVANCED_KEYS: &[&str] = &[
     "unlock_frame_rate",
     "aa_cap",
     "dynamic_resolution",
+    "dynamic_downscale",
 ];
 
 fn lookup(id: &str) -> Option<&'static str> {

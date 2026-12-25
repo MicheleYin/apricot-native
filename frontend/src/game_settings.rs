@@ -81,7 +81,12 @@ fn requires_restart(id: &str) -> bool {
 fn advanced_key_needs_restart(key: &str) -> bool {
     !matches!(
         key,
-        "skip_bottom" | "skip_right_eye" | "shown_only" | "frame_skip"
+        "skip_bottom"
+            | "skip_right_eye"
+            | "shown_only"
+            | "frame_skip"
+            | "dynamic_resolution"
+            | "dynamic_downscale"
     )
 }
 
@@ -237,6 +242,17 @@ fn allowed_resolution(scale: f32) -> bool {
             && ((scale * 4.0).round() - scale * 4.0).abs() < 0.01)
 }
 
+fn downscale_choices(include_default: bool) -> Vec<Choice> {
+    let mut choices = Vec::new();
+    if include_default {
+        choices.push(choice("Default (global)", "default"));
+    }
+    choices.extend(crate::pacing::downscale_steps().map(|percent| {
+        choice(format!("{percent}%"), percent.to_string())
+    }));
+    choices
+}
+
 fn frame_cap_choices(include_default: bool) -> Vec<Choice> {
     let caps = crate::pacing::caps(zakuro_gpu::refresh_rate());
     let mut choices = Vec::new();
@@ -313,6 +329,7 @@ fn advanced_value(advanced: &Advanced, name: &str) -> Option<String> {
         "unlock_frame_rate" => advanced.unlock_frame_rate.to_string(),
         "aa_cap" => advanced.aa_cap.to_string(),
         "dynamic_resolution" => advanced.dynamic_resolution.to_string(),
+        "dynamic_downscale" => crate::pacing::clamp_downscale(advanced.dynamic_downscale).to_string(),
         _ => return None,
     })
 }
@@ -326,6 +343,16 @@ fn set_advanced(advanced: &mut Advanced, name: &str, value: &str) -> bool {
             return false;
         }
         advanced.frame_skip = parsed;
+        return true;
+    }
+    if name == "dynamic_downscale" {
+        let Ok(parsed) = value.parse::<u32>() else {
+            return false;
+        };
+        if parsed > crate::pacing::DOWNSCALE_MAX || parsed % crate::pacing::DOWNSCALE_STEP != 0 {
+            return false;
+        }
+        advanced.dynamic_downscale = parsed;
         return true;
     }
     let Ok(parsed) = value.parse::<bool>() else {
@@ -379,7 +406,7 @@ fn set_advanced(advanced: &mut Advanced, name: &str, value: &str) -> bool {
     true
 }
 
-pub const ADVANCED: [(&str, &str, bool); 42] = [
+pub const ADVANCED: [(&str, &str, bool); 43] = [
     ("skip_bottom", "Bottom screen skipping", true),
     ("skip_right_eye", "Skip the right eye", true),
     ("frame_skip", "Frame skip", false),
@@ -421,7 +448,8 @@ pub const ADVANCED: [(&str, &str, bool); 42] = [
     ("prewarm", "Shader prewarm", true),
     ("read_ahead", "ROM read-ahead", true),
     ("aa_cap", "Cap AA upscaling", true),
-    ("dynamic_resolution", "Dynamic resolution", true),
+    ("dynamic_resolution", "Adaptive resolution", true),
+    ("dynamic_downscale", "Downscale", false),
 ];
 
 /// Pocket Native's Advanced pages, used as headings on the Android lists.
@@ -430,7 +458,8 @@ fn advanced_group(key: &str) -> &'static str {
         "gpu_drawing" | "gpu_vertices" | "gpu_transfers" | "gpu_texture_copies" | "in_place"
         | "past_drawing" | "etc1" | "etc1a4" | "generic_shaders" | "generic_lighting"
         | "draw_ranges" | "gpu_thread" | "background_shaders" | "stand_ins"
-        | "shared_shaders" | "separable_shaders" | "new3ds" | "aa_cap" | "dynamic_resolution" => "Graphics",
+        | "shared_shaders" | "separable_shaders" | "new3ds" | "aa_cap" | "dynamic_resolution"
+        | "dynamic_downscale" => "Graphics",
         "recompiled" | "realtime_gpu" | "third_core" | "second_core" => "CPU",
         "exact_events" | "prewarm" | "read_ahead" => "Loading",
         _ => "Speed hacks",
@@ -440,7 +469,9 @@ fn advanced_group(key: &str) -> &'static str {
 fn picture_group(id: &str) -> &'static str {
     match id {
         "small_corner" | "small_size" | "small_solid" => "Overlay",
-        "resolution" | "smooth" => "Scaling",
+        "resolution" | "smooth" | "advanced:dynamic_resolution" | "advanced:dynamic_downscale" => {
+            "Scaling"
+        }
         "renderer" | "gpu_driver" => "Graphics API",
         "interpolate_to" | "show_building" | "show_saving" => "Performance",
         _ => "Screen",
@@ -656,6 +687,27 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
                 choice("Off (sharp pixels)", "false"),
             ])
             .collect(),
+    ));
+    let advanced = Advanced::of(&game, &profile, &global.advanced);
+    rows.push(row(
+        "Picture",
+        "advanced:dynamic_resolution",
+        "Adaptive resolution",
+        advanced.dynamic_resolution.to_string(),
+        game.advanced.is_none() || game.advanced_defaults.contains("dynamic_resolution"),
+        vec![
+            choice("Default (global)", "default"),
+            choice("Off", "false"),
+            choice("On", "true"),
+        ],
+    ));
+    rows.push(row(
+        "Picture",
+        "advanced:dynamic_downscale",
+        "Downscale",
+        crate::pacing::clamp_downscale(advanced.dynamic_downscale).to_string(),
+        game.advanced.is_none() || game.advanced_defaults.contains("dynamic_downscale"),
+        downscale_choices(true),
     ));
     let crashed = settings::crashed() != settings::Crashed::No;
     let gpu = settings::remembered_gpu();
@@ -1130,6 +1182,8 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
                 choice("Off", "false"),
                 choice("On", "true"),
             ]
+        } else if key == "dynamic_downscale" {
+            downscale_choices(true)
         } else {
             vec![
                 choice("Default (global)", "default"),

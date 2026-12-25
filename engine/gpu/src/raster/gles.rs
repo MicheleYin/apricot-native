@@ -4227,7 +4227,8 @@ impl Gles {
 
     /// as many quarter steps under the set resolution as smaller() asks for.
     pub(crate) fn follow_scale(&mut self) -> Result<(), String> {
-        let quarters = self.set_quarters.saturating_sub(crate::SMALLER.load(std::sync::atomic::Ordering::Relaxed)).max(self.set_quarters.min(4));
+        let floor = crate::smaller_floor().max(2).min(self.set_quarters);
+        let quarters = self.set_quarters.saturating_sub(crate::SMALLER.load(std::sync::atomic::Ordering::Relaxed)).max(floor);
         if quarters == self.quarters {
             return Ok(());
         }
