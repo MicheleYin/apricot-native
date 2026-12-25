@@ -97,7 +97,7 @@ pub fn inspect(bytes: &[u8], public: &[u8; 32]) -> Result<Kit, KitError> {
     let mut unpacked = 0usize;
     for index in 0..archive.len() {
         let mut entry = archive.by_index(index).map_err(|e| e.to_string())?;
-        let name = entry.name().replace('\\', "/");
+        let name = entry.name().map_err(|e| e.to_string())?.replace('\\', "/");
         if name.ends_with('/') {
             continue;
         }
@@ -315,12 +315,13 @@ fn read_zip(bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>>, KitError> {
     let mut files = BTreeMap::new();
     for index in 0..archive.len() {
         let mut entry = archive.by_index(index).map_err(|e| e.to_string())?;
-        if entry.name().ends_with('/') {
+        let name = entry.name().map_err(|e| e.to_string())?.replace('\\', "/");
+        if name.ends_with('/') {
             continue;
         }
         let mut data = Vec::new();
         entry.read_to_end(&mut data).map_err(|e| e.to_string())?;
-        files.insert(entry.name().replace('\\', "/"), data);
+        files.insert(name, data);
     }
     Ok(files)
 }

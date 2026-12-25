@@ -4,17 +4,19 @@
 //! apricot-kits pack <titles/ID> <out.ank> <version> [notes]
 //! apricot-kits sign <kit.ank> <secret-file>
 //! apricot-kits check <kit.ank> <public-hex>
+//!
+//! The secret stays in a file. It is not read from the command line.
 
 use std::path::PathBuf;
 
 fn main() {
-    let mut args = std::env::args().skip(1);
-    let command = args.next().unwrap_or_default();
+    let mut words = std::env::args_os().skip(1).map(|word| word.to_string_lossy().into_owned());
+    let command = words.next().unwrap_or_default();
     let result = match command.as_str() {
-        "keygen" => keygen(args.next()),
-        "pack" => pack(args.next(), args.next(), args.next(), args.next()),
-        "sign" => sign(args.next(), args.next()),
-        "check" => check(args.next(), args.next()),
+        "keygen" => keygen(words.next()),
+        "pack" => pack(words.next(), words.next(), words.next(), words.next()),
+        "sign" => sign(words.next(), words.next()),
+        "check" => check(words.next(), words.next()),
         _ => Err("usage: apricot-kits keygen|pack|sign|check".into()),
     };
     if let Err(error) = result {
