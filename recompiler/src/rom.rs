@@ -556,7 +556,9 @@ mod tests {
     }
 
     fn write_image(name: &str, image: &[u8]) -> std::path::PathBuf {
-        let path = std::env::temp_dir().join(format!("pn-{name}-{}.cxi", std::process::id()));
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/rom-tests");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(format!("pn-{name}-{}.cxi", std::process::id()));
         std::fs::write(&path, image).unwrap();
         path
     }
