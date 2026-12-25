@@ -72,7 +72,9 @@ final class SettingsHelp {
         if (key.startsWith("advanced:")) {
             String advanced = key.substring("advanced:".length());
             if ("frame_skip".equals(advanced)) return "Up to 3";
-            if ("new3ds".equals(advanced) || "third_core".equals(advanced)) return "On";
+            if ("dynamic_downscale".equals(advanced)) return "50%";
+            if ("new3ds".equals(advanced) || "third_core".equals(advanced)
+                    || "dynamic_resolution".equals(advanced)) return "On";
             return "Off";
         }
         return DEFAULTS.getOrDefault(key, "");

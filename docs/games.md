@@ -150,6 +150,7 @@ shared_shaders = true     # shader parts built once and reused, on Mali GPUs,
 separable_shaders = false # the same on any driver, an experiment
 aa_cap = false            # a game's anti-aliasing not scaled up again past the resolution
 dynamic_resolution = true # drawn smaller while the GPU can't keep up
+dynamic_downscale = 50    # how far adaptive resolution may drop, in percent
 new3ds = true             # a game with a New 3DS mode run as on a New 3DS
 third_core = true         # New 3DS third core on its own thread
 ```

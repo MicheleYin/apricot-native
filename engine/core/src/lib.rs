@@ -6,12 +6,16 @@ pub mod cro;
 pub mod dual;
 pub mod camera;
 pub mod hints;
+mod newer;
 pub mod live;
 pub mod kernel;
 pub mod loader;
 pub mod memory;
 pub mod microphone;
-pub use recomp_abi::{folders, found, mods};
+#[cfg(unix)]
+pub use newer::Translate;
+pub use recomp_abi::low;
+pub use recomp_abi::{folders, found, mods, pieces};
 pub mod replay;
 pub mod recompiled;
 pub mod services;
@@ -51,6 +55,8 @@ pub struct Config {
     /// a library 3dsrecomp built for the title, or a directory holding one
     /// named after its title id.
     pub recompiled: Option<std::path::PathBuf>,
+    /// has what a library in pieces doesn't have translated beside the game.
+    pub translator: Option<Translate>,
     /// recompiled code linked into the program, which comes before a
     /// library.
     pub linked: Option<recompiled::Linked>,
@@ -66,7 +72,7 @@ pub struct Config {
     /// software rasterizer drawing them.
     pub software_draws: bool,
     /// how many times the console's resolution the host's GPU draws at, in
-    /// quarters from 1 to 10.
+    /// quarters from a half to 10.
     pub resolution: f32,
     /// the time the console's clock starts at, in milliseconds since 1900,
     /// the host's when none, a fixed one makes runs repeat exactly.
@@ -96,6 +102,7 @@ impl Default for Config {
             user_name: "Zakuro".into(),
             slider_3d: 0.0,
             recompiled: None,
+            translator: None,
             linked: None,
             find_recompiled: false,
             data_dir: None,
@@ -175,9 +182,8 @@ pub struct System {
     /// goes up at the next, once the GPU had a frame's time to draw it.
     showing: [Option<zakuro_gpu::ScreenRef>; 2],
     /// the panel's layout, cursor, blanking, filtering and overlay at the
-    /// last presentation, and the presentations since one was made whether
-    /// anything changed or not.
-    panel: (Option<([Option<[i32; 4]>; 2], Option<(i32, i32)>, bool, bool, usize)>, u32),
+    /// last presentation.
+    panel: Option<([Option<[i32; 4]>; 2], Option<(i32, i32)>, bool, bool, usize)>,
     /// the buffers the screens were given last, as virtual addresses.
     screen_buffers: Vec<u32>,
     /// what the title flushed since its last command list, an address and a
@@ -225,8 +231,10 @@ pub struct System {
     /// code recompiled ahead of time, which runs instead of the interpreter
     /// wherever it has something.
     pub recompiled: Option<std::sync::Arc<recompiled::Library>>,
+    pub(crate) code: live::Code,
     /// where the title ran in the interpreter despite the library.
     pub hints: Option<hints::Hints>,
+    newer: Option<newer::Newer>,
     gpu_queue: Option<GpuQueue>,
     /// instructions the interpreter ran for want of recompiled code, and
     /// the ones recompiled code ran, to see how much the library covers.
@@ -302,7 +310,7 @@ impl System {
             lcd_force_black: false,
             realtime_gpu: false,
             showing: [None, None],
-            panel: (None, 0),
+            panel: None,
             screen_buffers: Vec::new(),
             flushed: Vec::new(),
             cro: cro::CroManager::default(),
@@ -326,6 +334,8 @@ impl System {
             profile: None,
             recompiled: None,
             hints: None,
+            newer: None,
+            code: live::Code::default(),
             gpu_queue: None,
             interpreted_instructions: 0,
             recompiled_instructions: 0,
@@ -364,6 +374,9 @@ impl System {
 
     /// runs one frame's worth of emulation.
     pub fn run_frame(&mut self) -> FrameOutcome {
+        self.start_code();
+        self.leave_changed_code();
+        self.take_up_newer();
         let _host = recompiled::HostFloatMode::keep();
         // HID samples its inputs on its own, whether or not anyone pressed
         // anything
@@ -591,6 +604,9 @@ impl System {
                 // past the start of the step when the code ran svcs in place
                 let (pc, thumb) = (self.cpu.regs[15], self.cpu.cpsr.thumb);
                 interpreted_at(pc | thumb as u32);
+                if let Some(newer) = &mut self.newer {
+                    newer.interpreted(pc | thumb as u32);
+                }
                 if let (Some(hints), Some(library)) = (&mut self.hints, &self.recompiled) {
                     let missing = || !library.has_code(pc | thumb as u32) && !library.taken_out(pc | thumb as u32);
                     if hints.interpreted(pc, thumb, missing) && self.hints_logged < 300 {
@@ -1131,6 +1147,7 @@ impl System {
     pub fn stop_gpu(&mut self) {
         self.gpu_work(&[], |gpu, _, _| gpu.stop_hardware());
         self.wait_gpu();
+        zakuro_common::behind::finish();
     }
 
     /// waits for the GPU thread to finish everything given to it, so the
@@ -1356,7 +1373,7 @@ impl System {
         self.memory.read_bytes(source, &mut data);
         self.memory.write_bytes(dest, &data);
         // a title may copy its picture into a screen's buffer this way
-        self.gpu.pictures += 1;
+        self.gpu.sent(&GuestMemory { linear_base: self.kernel.linear_base, memory: &mut self.memory }, (dest, dest.saturating_add(size)));
         services::gsp::signal_interrupt(self, services::gsp::InterruptId::Dma);
     }
 
@@ -1463,26 +1480,29 @@ impl System {
 
     /// shows the screens on the panel the host GPU drives itself, each in its
     /// area, left, top, width and height in pixels, none for one left off, with
-    /// the overlays over them.
-    pub fn present_panel(&mut self, areas: [Option<[i32; 4]>; 2], cursor: Option<(i32, i32)>, overlays: Vec<std::sync::Arc<zakuro_gpu::Overlay>>, smooth: bool, interpolate: Option<zakuro_gpu::Timing>) {
+    /// the overlays over them. one from a skipped frame doesn't wait for the
+    /// one before.
+    pub fn present_panel(&mut self, areas: [Option<[i32; 4]>; 2], cursor: Option<(i32, i32)>, overlays: Vec<std::sync::Arc<zakuro_gpu::Overlay>>, smooth: bool, interpolate: Option<zakuro_gpu::Timing>, skipped: bool) {
         let black = self.lcd_force_black;
-        // the screens go up again when a picture reached one, the buffers
-        // shown, the layout or the overlay changed, and every sixth time
-        // anyway for a screen the CPU writes itself
+        // the screens go up again when one shows something else, the layout or
+        // the overlay changed, and after five times without anyway for a
+        // screen the CPU writes itself
         let drawn_over = overlays.iter().fold(0usize, |hash, overlay| hash.wrapping_mul(31).wrapping_add(std::sync::Arc::as_ptr(overlay) as usize));
         let layout = Some((areas, cursor, black, smooth, drawn_over));
-        let forced = self.panel.0 != layout || self.panel.1 >= 5;
-        self.panel = (layout, if forced { 0 } else { self.panel.1 + 1 });
+        let changed = self.panel != layout;
+        self.panel = layout;
         let presents = self.gpu_queue.as_ref().map(|queue| (queue.presents.clone(), queue.waiter.clone()));
         let frame = self.frames;
         if let Some((presents, waiter)) = &presents {
             let start = std::time::Instant::now();
-            waiter.wait(|| presents.load(Ordering::SeqCst) == 0);
+            if !skipped {
+                waiter.wait(|| presents.load(Ordering::SeqCst) == 0);
+            }
             PRESENT_WAITED.fetch_add(start.elapsed().as_micros() as u64, Ordering::Relaxed);
             presents.fetch_add(1, Ordering::AcqRel);
         }
         self.gpu_work(&[], move |gpu, _, guest| {
-            let state = Some((gpu.pictures, gpu.shown_address(0), gpu.shown_address(1)));
+            let state = Some(gpu.showing(guest));
             // pictures between the new one and the one before go up until
             // the newer, which comes no later than the longest blended after
             let new = gpu.presented != state;
@@ -1492,7 +1512,8 @@ impl System {
                 }
                 timing.at - gpu.presented_new <= zakuro_gpu::Timing::LONGEST
             });
-            if !forced && !new && !again {
+            gpu.unchanged += 1;
+            if !changed && !new && !again && gpu.unchanged <= 5 {
                 if let Some((presents, waiter)) = presents {
                     if presents.fetch_sub(1, Ordering::SeqCst) == 1 {
                         waiter.wake();
@@ -1500,7 +1521,7 @@ impl System {
                 }
                 return;
             }
-            gpu.presented = state;
+            (gpu.presented, gpu.unchanged) = (state, 0);
             gpu.shown += 1;
             let frames = frame.saturating_sub(std::mem::replace(&mut gpu.presented_frame, frame)).min(2) as u32;
             let mut shown = [None, None];
@@ -1626,6 +1647,7 @@ impl Drop for System {
         }
         self.wait_gpu();
         self.save_hints();
+        zakuro_common::behind::finish();
     }
 }
 

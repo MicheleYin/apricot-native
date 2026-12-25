@@ -181,7 +181,7 @@ pub fn edit_touch_controls() {
             (keys, fingers)
         };
         if input::PAUSED.load(std::sync::atomic::Ordering::Relaxed) {
-            system.present_panel(layout::shown(&settings), None, Vec::new(), settings.smooth, None);
+            system.present_panel(layout::shown(&settings), None, Vec::new(), settings.smooth, None, false);
             std::thread::sleep(frame);
             continue;
         }
@@ -190,7 +190,7 @@ pub fn edit_touch_controls() {
             break;
         }
         let edited = controls.edit_overlay(&font);
-        system.present_panel(layout::shown(&settings), None, vec![edited], settings.smooth, None);
+        system.present_panel(layout::shown(&settings), None, vec![edited], settings.smooth, None, false);
         held = keys;
         std::thread::sleep(frame);
     }
@@ -600,15 +600,20 @@ pub fn run_with_media(
     if let Some(rotate) = rotate {
         std::env::set_var("ZAKURO_PANEL_ROTATE", rotate);
     }
+    if let Some(dir) = settings::carried_gl() {
+        carried_gl(dir, &settings::config_dir());
+    }
     // the mods that are on, laid over the game's RomFS
     let folders = zakuro_core::folders::Folders::for_game(&data);
     let title_guess = title_id_of(&path);
     let mods = mods::Mods::load(&folders, title_guess);
     let (romfs_mods, exheader) = (mods.romfs(), zakuro_core::mods::exheader(&folders, title_guess));
     mods::set(mods);
+    let translator = translator(&folders, std::path::Path::new(&path));
     let config = Config {
         romfs_mods,
         exheader,
+        translator,
         recompiled: std::env::var("ZAKURO_RECOMPILED").ok().filter(|_| advanced.recompiled).map(Into::into),
         hardware_renderer: true,
         software_draws: !advanced.gpu_drawing,
@@ -812,6 +817,7 @@ pub fn run_with_media(
 
     let mut frame = Duration::from_secs_f64(1.0 / 60.0);
     let mut next = Instant::now();
+    let mut clock = zakuro_gpu::PanelClock::default();
     // fast forward, and the sound it keeps so that sound lasts as long as the time.
     let mut fast: Option<(Instant, pacing::Skipping)> = None;
     // ZAKURO_FPS_CAP=n shows the screens at most n times a second whatever
@@ -830,6 +836,11 @@ pub fn run_with_media(
     let mut shown_only = advanced.shown_only;
     let mut unlock = advanced.unlock_frame_rate;
     let mut dynamic = advanced.dynamic_resolution;
+    let mut downscale = crate::pacing::clamp_downscale(advanced.dynamic_downscale);
+    let running_scale = std::env::var("ZAKURO_RESOLUTION")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(settings.resolution);
     let mut to_cap_speed = pacing::ToCap::default();
     let mut pinned_speed: Option<f64> = None;
     // a probe timing as a player plays leaves out the unshown frames too
@@ -842,6 +853,7 @@ pub fn run_with_media(
     let (mut waited_before, mut waited_at) = (waits(), Instant::now());
     let (mut smaller_at, mut bigger_at, mut smaller_for, mut counts_from) = (None::<u64>, 0u64, pacing::SMALLER_FRAMES, 300u64);
     let (mut sized, played) = (pacing::Smaller::default(), Instant::now());
+    zakuro_gpu::set_smaller_floor(pacing::floor_quarters(running_scale, downscale));
     zakuro_gpu::smaller(0);
     // sound mixes beside the title, as on the console's DSP
     if std::env::var_os("ZAKURO_SYNC_SOUND").is_none() {
@@ -920,7 +932,7 @@ pub fn run_with_media(
         // when the renderer lets go of a window that went
         if input::PAUSED.load(std::sync::atomic::Ordering::Relaxed) {
             controls.rest();
-            system.present_panel(layout::shown(&settings), None, Vec::new(), settings.smooth, None);
+            system.present_panel(layout::shown(&settings), None, Vec::new(), settings.smooth, None, false);
             std::thread::sleep(frame);
             next = Instant::now();
             continue;
@@ -937,7 +949,7 @@ pub fn run_with_media(
                 next = Instant::now();
             } else {
                 let edited = controls.edit_overlay(&font);
-                system.present_panel(layout::shown(&settings), None, vec![edited], settings.smooth, None);
+                system.present_panel(layout::shown(&settings), None, vec![edited], settings.smooth, None, false);
             }
             held = keys;
             std::thread::sleep(frame);
@@ -1025,7 +1037,7 @@ pub fn run_with_media(
                     let mut drawn = canvas.finish();
                     drawn.bottom = true;
                     overlay = Some(Arc::new(drawn));
-                    system.present_panel(areas, None, overlays(&overlay, &controls_overlay), settings.smooth, None);
+                    system.present_panel(areas, None, overlays(&overlay, &controls_overlay), settings.smooth, None, false);
                     typing_drawn = true;
                 }
                 std::thread::sleep(frame);
@@ -1149,10 +1161,14 @@ pub fn run_with_media(
                                     advanced.shown_only,
                                     advanced.unlock_frame_rate,
                                 );
-                                if std::mem::replace(&mut dynamic, advanced.dynamic_resolution) && !dynamic {
+                                let downscale_now = pacing::clamp_downscale(advanced.dynamic_downscale);
+                                if std::mem::replace(&mut dynamic, advanced.dynamic_resolution) && !dynamic
+                                    || std::mem::replace(&mut downscale, downscale_now) != downscale_now
+                                {
                                     (sized, smaller_at) = (pacing::Smaller::default(), None);
                                     zakuro_gpu::smaller(0);
                                 }
+                                zakuro_gpu::set_smaller_floor(pacing::floor_quarters(running_scale, downscale));
                                 filters::apply(&settings.filter);
                                 layout::set_flat(game.flat == Some(true));
                                 apply_power(settings.power);
@@ -1223,10 +1239,14 @@ pub fn run_with_media(
                     apply_options(&mut system, &game, &profile, &base_drops, &settings);
                     let advanced = Advanced::of(&game, &profile, &settings.advanced);
                     (most_skipped, shown_only) = (fixed_skip.unwrap_or(advanced.frame_skip), advanced.shown_only);
-                    if std::mem::replace(&mut dynamic, advanced.dynamic_resolution) && !dynamic {
+                    let downscale_now = pacing::clamp_downscale(advanced.dynamic_downscale);
+                    if std::mem::replace(&mut dynamic, advanced.dynamic_resolution) && !dynamic
+                        || std::mem::replace(&mut downscale, downscale_now) != downscale_now
+                    {
                         (sized, smaller_at) = (pacing::Smaller::default(), None);
                         zakuro_gpu::smaller(0);
                     }
+                    zakuro_gpu::set_smaller_floor(pacing::floor_quarters(running_scale, downscale));
                     apply_power(settings.power);
                     menu_drawn = false;
                 }
@@ -1358,7 +1378,7 @@ pub fn run_with_media(
                         drawn.bottom = menu_overlay_on_bottom(&settings, zakuro_gpu::second_window() || zakuro_gpu::stacked());
                         overlay = Some(Arc::new(drawn));
                     }
-                    system.present_panel(layout::shown(&settings), None, overlays(&overlay, &controls_overlay), settings.smooth, None);
+                    system.present_panel(layout::shown(&settings), None, overlays(&overlay, &controls_overlay), settings.smooth, None, false);
                     (menu_drawn, menu_controls) = (true, drawn_controls);
                 }
                 std::thread::sleep(frame);
@@ -1477,7 +1497,7 @@ pub fn run_with_media(
         if skip {
             // two skips in two seconds waiting on the GPU: a quarter step smaller,
             // for longer each time going back up brings it straight back
-            if smaller_at.is_none() && zakuro_gpu::gpu_busy() == 0 && dynamic && probe.is_none() && frame_number >= counts_from && last_skip >= counts_from && frame_number < last_skip + 120 && gpu_share >= 0.2 {
+            if smaller_at.is_none() && zakuro_gpu::gpu_busy() == 0 && dynamic && probe.is_none() && frame_number >= counts_from && last_skip >= counts_from && frame_number < last_skip + 120 && gpu_share >= 0.2 && zakuro_gpu::quarters() > zakuro_gpu::smaller_floor() {
                 smaller_for = if frame_number < bigger_at + 600 { (smaller_for * 2).min(pacing::SMALLER_FRAMES * 8) } else { pacing::SMALLER_FRAMES };
                 zakuro_gpu::smaller(1);
                 (smaller_at, counts_from) = (Some(frame_number), frame_number + 180);
@@ -1495,7 +1515,7 @@ pub fn run_with_media(
             } else {
                 let steps = sized.steps;
                 sized.realtime = system.realtime_gpu;
-                sized.frame(played.elapsed().as_secs_f64(), behind, worked, gpu_share, zakuro_gpu::quarters());
+                sized.frame(played.elapsed().as_secs_f64(), behind, worked, gpu_share, zakuro_gpu::quarters(), zakuro_gpu::smaller_floor());
                 if sized.steps != steps {
                     zakuro_gpu::smaller(sized.steps);
                     counts_from = frame_number + 30;
@@ -1792,7 +1812,7 @@ pub fn run_with_media(
                 at: frame_number as f64 + at,
                 step: if per_frame > 1.0 { 1.0 / per_frame } else { 1.0 },
             });
-            system.present_panel(areas, pointer, shown_overlays, settings.smooth, timing);
+            system.present_panel(areas, pointer, shown_overlays, settings.smooth, timing, skip);
             filters::lasted();
             if starting.is_some_and(|before| zakuro_gpu::shown() > before) {
                 settings::started_in(&config_dir);
@@ -1815,17 +1835,11 @@ pub fn run_with_media(
             continue;
         }
         // a frame lasts as long as the panel's refresh, and the frames move
-        // to hand the panel its pictures halfway between two refreshes, where
-        // a little late or early does not hold one up a refresh longer
-        if fast.is_none() {
-            if let Some((period, slack)) = zakuro_gpu::panel_timing() {
-                frame = period;
-                if let Some(slack) = slack.filter(|_| !behind) {
-                    let error = slack.as_secs_f64() - period.as_secs_f64() / 2.0;
-                    let nudge = Duration::from_secs_f64((error.abs() / 4.0).min(0.001));
-                    next = if error > 0.0 { next + nudge } else { next - nudge };
-                }
-            }
+        // to when the panel is best handed its pictures
+        if let Some((period, nudge)) = clock.next(!behind && fast.is_none()) {
+            frame = period;
+            let by = Duration::from_secs_f64(nudge.abs());
+            next = if nudge < 0.0 { next - by } else { next + by };
         }
         let now = Instant::now();
         if let Some(hint) = &hint {
@@ -1945,7 +1959,7 @@ fn prepare_shaders(system: &mut System, font: &Font, settings: &Settings, pad: &
             menu::preparing(&mut canvas, PANEL, done, total, remaining, loading);
             Arc::new(canvas.finish())
         });
-        system.present_panel(layout::shown(settings), None, overlays(&screen, &None), settings.smooth, None);
+        system.present_panel(layout::shown(settings), None, overlays(&screen, &None), settings.smooth, None, false);
         std::thread::sleep(Duration::from_millis(20));
     }
     log::info!("prepared {} shaders in {:.1} s", zakuro_gpu::preparing().0, started.elapsed().as_secs_f64());
@@ -2003,3 +2017,59 @@ mod tests {
 /// what a program around the frontend does with the exit code as a game
 /// ends, before the process does: an Android activity finishes with it.
 pub static BEFORE_EXIT: std::sync::OnceLock<fn(i32)> = std::sync::OnceLock::new();
+
+/// the translator a program around the frontend carries: a ROM, its library,
+/// how many threads, and whether the guest's addresses are the host's too.
+pub static TRANSLATE: std::sync::OnceLock<fn(&std::path::Path, &std::path::Path, usize, bool) -> Result<(), String>> = std::sync::OnceLock::new();
+
+/// what translates the game beside it, for a library in pieces.
+fn translator(folders: &zakuro_core::folders::Folders, rom: &std::path::Path) -> Option<zakuro_core::Translate> {
+    let tool = folders.engine().join(zakuro_core::folders::TOOLS).join("3dsrecomp");
+    let library = PathBuf::from(std::env::var_os("ZAKURO_RECOMPILED")?);
+    let carried = TRANSLATE.get();
+    if carried.is_none() && !tool.is_file() || !rom.is_file() || library.is_file() && !zakuro_core::pieces::is(&library) {
+        return None;
+    }
+    std::env::set_var("ZAKURO_TAKE_UP", "1");
+    let rom = rom.to_owned();
+    Some(zakuro_core::Translate(Arc::new(move |library, jobs, low| {
+        if let Some(translate) = carried {
+            return translate(&rom, library, jobs, low);
+        }
+        let mut command = std::process::Command::new(&tool);
+        command.arg("bare").arg(&rom).arg(library).env("RECOMP_JOBS", jobs.to_string()).env("RECOMP_FAR", if low { "0" } else { "1" });
+        match command.stdout(std::process::Stdio::null()).status() {
+            Ok(status) if status.success() => Ok(()),
+            Ok(status) => Err(status.to_string()),
+            Err(error) => Err(format!("{}, {error}", tool.display())),
+        }
+    })))
+}
+
+/// loads the OpenGL ES driver in a folder, which is then the one there when
+/// it is asked for by name.
+fn carried_gl(dir: &std::path::Path, config_dir: &std::path::Path) {
+    if !settings::carried_gl_starts(config_dir) {
+        log::warn!("the OpenGL ES driver in {} brought no picture up before, the device's draws", dir.display());
+        return;
+    }
+    // each needs the ones before it
+    let mut names = std::fs::read_dir(dir).into_iter().flatten().flatten().filter_map(|file| file.file_name().into_string().ok());
+    let Some(gallium) = names.find(|name| name.starts_with("libgallium-")) else { return };
+    for name in [&gallium, "libgbm.so.1", "libEGL.so.1", "libGLESv2.so.2"] {
+        // SAFETY: as the device's own, kept for as long as the game runs
+        match unsafe { libloading::Library::new(dir.join(name)) } {
+            Ok(library) => std::mem::forget(library),
+            Err(error) => return log::warn!("the device's OpenGL ES draws, {error}"),
+        }
+    }
+    std::env::set_var("GBM_BACKENDS_PATH", dir.join("gbm"));
+    log::info!("OpenGL ES draws with {gallium} from {}", dir.display());
+    let config_dir = config_dir.to_owned();
+    std::thread::spawn(move || {
+        while zakuro_gpu::shown() == 0 {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        settings::carried_gl_works(&config_dir);
+    });
+}

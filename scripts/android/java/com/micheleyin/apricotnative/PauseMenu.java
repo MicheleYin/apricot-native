@@ -455,7 +455,7 @@ final class PauseMenu {
         JSONObject play = playSnapshot(activity);
         LinearLayout page = PocketUi.page(activity);
         page.addView(PocketUi.small(activity,
-                "Nearby play works with Apricot Native and Pocket Native 0.7.2 on the same processor. Azahar rooms are experimental."));
+                "Nearby play works with Apricot Native and Pocket Native 0.7.5 on the same processor. Azahar rooms are experimental."));
         String note = play.optString("note", "");
         if (!note.isEmpty()) page.addView(PocketUi.small(activity, note));
         page.addView(PocketUi.small(activity, play.optString("status", "Off")),
@@ -1526,6 +1526,31 @@ final class PauseMenu {
         hold[0] = PocketUi.setting(activity, icon, label, view -> {
             MenuFeel.select(view);
             AlertDialog parent = openDialog;
+            if (DownscaleScale.isDownscaleId(id)) {
+                AlertDialog picker = DownscaleSlider.show(activity, label, value, follows,
+                        choiceValues.contains("default"), chosen -> {
+                            boolean ok = GameSettingsBridge.set(
+                                    folder.getAbsolutePath(),
+                                    activity.getFilesDir().getAbsolutePath(),
+                                    id,
+                                    chosen);
+                            if (ok) {
+                                changed.set(true);
+                                MenuFeel.select(view);
+                                String shownNow = "default".equals(chosen)
+                                        ? "Default · " + DownscaleScale.label(DownscaleScale.parse(value))
+                                        : DownscaleScale.label(DownscaleScale.parse(chosen));
+                                hold[0].value(needsRestart
+                                        ? PocketUi.joined(shownNow, "Restart to apply")
+                                        : shownNow);
+                                if (needsRestart && requestRestart != null) requestRestart.run();
+                            } else {
+                                Popups.warning(activity, "Could not save setting", "save-setting");
+                            }
+                        });
+                trackChildDialog(picker, parent);
+                return;
+            }
             if (ResolutionScale.isResolutionId(id)) {
                 AlertDialog picker = ResolutionSlider.show(activity, label, value, follows,
                         choiceValues.contains("default"), chosen -> {

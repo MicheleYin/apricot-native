@@ -19,6 +19,7 @@
 
 pub use recomp_abi as abi;
 pub mod arm;
+pub mod bare;
 pub mod build;
 pub mod codegen;
 pub mod compile;

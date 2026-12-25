@@ -1,22 +1,34 @@
 # GLES bottom-screen transfer findings
 
-## Handoff summary
+## Current path
+
+Apricot Native now uses the Pocket Native 0.7.5 GLES display-transfer path.
+That path draws the fragments a transfer covers, keys transfer programs, and
+falls back to the CPU when the same surface is both source and destination.
+
+The earlier Apricot covering-row rule is gone. That rule copied from the
+surface whose dirty rows covered the copied rows, and read coherent memory
+when no drawing covered those rows. Pocket Native 0.7.5 replaces it.
+
+## Earlier Thor history
 
 On an AYN Thor running Android 13, Pokémon Omega Ruby intermittently showed
 the primary screen duplicated on the secondary/bottom screen when using the
-GLES transfer path. The user confirmed that synchronizing the bottom transfer
-source through the normal GPU memory-coherence path removes the visible issue.
+GLES transfer path. Synchronizing the bottom transfer source through the
+normal GPU memory-coherence path removed the visible issue in that run.
 
 The earlier Apricot workaround synced the bottom transfer source with
 `Gpu::sync_memory_for` and left the transfer on the GPU. That was not a global
 `glFlush`, a `glFinish`, or a CPU-transfer fallback.
 
-A display transfer now copies from the surface whose dirty rows cover the
-copied rows, the same rule texture sampling uses for an overlapping taller
-cache. If no drawing covers those rows, the transfer reads coherent memory.
-GPU display transfers stay on.
+Later Apricot builds used the covering-row rule: a display transfer copied
+from the surface whose dirty rows covered the copied rows, the same rule
+texture sampling uses for an overlapping taller cache. If no drawing covered
+those rows, the transfer read coherent memory. GPU display transfers stayed
+on. That local rule was discarded when the GLES sources moved to Pocket
+Native 0.7.5.
 
-## Evidence
+## Evidence from the Thor runs
 
 | Test | Result |
 |---|---|
@@ -38,22 +50,8 @@ These results point to guest-memory/GLES-source coherence rather than simple
 GPU command submission or completion. The exact stale-data path is not yet
 proven.
 
-## Performance and follow-up
+## Follow-up
 
-The sync is limited to bottom-screen transfers, but can read a dirty GLES
-surface back into guest memory and stall for synchronization. The 512 KiB
-source range is the maximum observed per transfer; actual readback and frame
-time costs have not been benchmarked. Measure frame times on device before
-assuming the impact is negligible.
-
-Next, build and test the minimal fix on device with diagnostics disabled,
-confirm the secondary screen remains correct and upscaling still works, then
-compare frame-time metrics with and without source synchronization if possible.
-
-## Branch handoff
-
-`feature/opengl-fix` was rebuilt on `origin/master` as a single-fix branch. The
-previous branch tip is preserved locally as
-`backup/feature-opengl-fix-before-cleanup`. The source change, GPU documentation,
-README entry, and this findings note are the intended scope. Do not add the
-local release signing keystore to the commit.
+Play Omega Ruby and other dual-screen titles on the Thor with the 0.7.5 GLES
+path, and confirm the secondary screen stays correct while upscaling still
+works.

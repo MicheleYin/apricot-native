@@ -131,10 +131,19 @@ fn main() {
             eprintln!("Apricot Native keeps pack folders with game.3ds; the 0.7 Pocket Native layout migration is not applied");
             exit(2);
         }
+        #[cfg(target_os = "linux")]
+        ["bare", rom, library] => {
+            let _ = std::fs::write("/proc/self/oom_score_adj", "1000");
+            let _held = Path::new(library).parent().and_then(|folder| recomp3ds::update::held(folder, true).ok());
+            if let Err(error) = recomp3ds::bare::build(Path::new(rom), Some(Path::new(rom).with_extension("update.3ds")).filter(|update| update.is_file()).as_deref(), Path::new(library), &recomp3ds::bare::Options::from_env(), &|line| println!("{line}")) {
+                eprintln!("{error}");
+                exit(1);
+            }
+        }
         ["kit", rom, out] => {
             let kit_dir = options.kit.unwrap_or_else(|| PathBuf::from("."));
             let work = options.work.unwrap_or_else(|| build::cache_dir(0).with_file_name("kit"));
-            let kit = kit::Kit { rom: Path::new(rom), out: Path::new(out), kit: &kit_dir, work: &work, precache: options.precache, keys: options.keys.as_deref(), game_only: options.game_only, fetch: None };
+            let kit = kit::Kit { rom: Path::new(rom), out: Path::new(out), kit: &kit_dir, work: &work, precache: options.precache, keys: options.keys.as_deref(), game_only: options.game_only, fetch: None, extras: None, on_card: false, moves: false };
             let done = match options.step {
                 Some("prepare") => kit::prepare(&kit, &print_event).and_then(|prepared| write_plan(&prepared, &work)),
                 Some(_) => kit::Prepared::load(&work).and_then(|prepared| kit::finish(&kit, &prepared, &print_event)),
@@ -142,7 +151,8 @@ fn main() {
             };
             if let Err(error) = done {
                 eprintln!("{error}");
-                exit(1);
+                // 4 for the kit's scripts to compile it instead
+                exit(if error.starts_with(kit::UNTRANSLATED) { 4 } else { 1 });
             }
         }
         #[cfg(feature = "verify")]
@@ -394,10 +404,10 @@ fn analyze(path: &str) {
     let names: std::collections::BTreeMap<u32, String> = analyses[0].functions.keys().map(|&entry| (entry, format!("f_{entry:08X}"))).collect();
     let (mut worth, mut covered, mut lacking) = (0, 0, std::collections::BTreeMap::<&str, usize>::new());
     for (&entry, function) in &analyses[0].functions {
-        let taken = recomp3ds::codegen::a64::coverage(&programs[0].1, entry, function, &function.labels, &names, "");
+        let taken = recomp3ds::codegen::a64::coverage(&programs[0].1, entry, function, &function.labels, &names, 0);
         covered += taken;
-        worth += recomp3ds::codegen::a64::worth(&programs[0].1, entry, function, &function.labels, &names, "") as usize;
-        for (kind, run) in recomp3ds::codegen::a64::refusals(&programs[0].1, entry, function, &function.labels, &names, "") {
+        worth += recomp3ds::codegen::a64::worth(&programs[0].1, entry, function, &function.labels, &names, 0) as usize;
+        for (kind, run) in recomp3ds::codegen::a64::refusals(&programs[0].1, entry, function, &function.labels, &names, 0) {
             *lacking.entry(kind).or_default() += run;
         }
     }

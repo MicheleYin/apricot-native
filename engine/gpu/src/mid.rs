@@ -103,7 +103,8 @@ pub(crate) struct Book {
     fills: u64,
     transfers: u64,
     pictures: u64,
-    presented: Option<(u64, u32, u32)>,
+    sent: Vec<(u32, u64)>,
+    presented: Option<[(u32, u64); 2]>,
     presented_frame: u64,
     presented_new: f64,
     shown: u64,
@@ -114,6 +115,7 @@ pub(crate) struct Book {
     keep_bottom: bool,
     top_sent: bool,
     top_sent_before: [bool; 2],
+    top_shown: u32,
     skipping: bool,
     drawing: bool,
     picture_hash: u64,
@@ -173,6 +175,7 @@ impl crate::Gpu {
             fills: self.fills.clone(),
             transfers: self.transfers.clone(),
             pictures: self.pictures.clone(),
+            sent: self.sent.clone(),
             presented: self.presented.clone(),
             presented_frame: self.presented_frame.clone(),
             presented_new: self.presented_new.clone(),
@@ -184,6 +187,7 @@ impl crate::Gpu {
             keep_bottom: self.keep_bottom.clone(),
             top_sent: self.top_sent.clone(),
             top_sent_before: self.top_sent_before.clone(),
+            top_shown: self.top_shown.clone(),
             skipping: self.skipping.clone(),
             drawing: self.drawing.clone(),
             picture_hash: self.picture_hash.clone(),
@@ -242,6 +246,7 @@ impl crate::Gpu {
         self.fills.clone_from(&book.fills);
         self.transfers.clone_from(&book.transfers);
         self.pictures.clone_from(&book.pictures);
+        self.sent.clone_from(&book.sent);
         self.presented.clone_from(&book.presented);
         self.presented_frame.clone_from(&book.presented_frame);
         self.presented_new.clone_from(&book.presented_new);
@@ -253,6 +258,7 @@ impl crate::Gpu {
         self.keep_bottom.clone_from(&book.keep_bottom);
         self.top_sent.clone_from(&book.top_sent);
         self.top_sent_before.clone_from(&book.top_sent_before);
+        self.top_shown.clone_from(&book.top_shown);
         self.skipping.clone_from(&book.skipping);
         self.drawing.clone_from(&book.drawing);
         self.picture_hash.clone_from(&book.picture_hash);

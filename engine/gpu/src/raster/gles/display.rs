@@ -313,15 +313,18 @@ pub(super) unsafe fn follow_window(egl: &Egl, wanted: *mut c_void) -> bool {
     true
 }
 
-/// the panel's refresh period, and how long before its refresh the last
-/// picture was handed over, in nanoseconds, 0 when not known.
+/// the panel's refresh period in nanoseconds, 0 when not known.
 pub(super) static PANEL_PERIOD: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// the panel's "panel orientation" property, how the kernel says it is
 /// mounted: 2 its left side up, 3 its right side up, as on handhelds whose
 /// panel is portrait under a mainline kernel, as ROCKNIX's are. -1 unknown.
 pub(super) static PANEL_ORIENTATION: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
-pub(super) static PANEL_SLACK: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// how many microseconds too early it was handed the last picture, NONE
+/// without one since, MISSED for one not done for its refresh.
+static PANEL_OFF: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(NONE);
+const NONE: i64 = i64::MAX;
+const MISSED: i64 = i64::MIN;
 
 /// the display's refresh rate, its highest where it can change, in
 /// thousandths of a hertz, 0 while not known.
@@ -351,12 +354,60 @@ pub fn asked_frame_rate() -> f64 {
     FRAME_RATE.load(std::sync::atomic::Ordering::Relaxed) as f64 / 1000.0
 }
 
-/// the panel's refresh period, and how long before its refresh the last
-/// picture was handed over, when one was since the last call.
-pub fn panel_timing() -> Option<(std::time::Duration, Option<std::time::Duration>)> {
-    let period = PANEL_PERIOD.load(std::sync::atomic::Ordering::Relaxed);
-    let slack = PANEL_SLACK.swap(0, std::sync::atomic::Ordering::Relaxed);
-    (period > 0).then(|| (std::time::Duration::from_nanos(period), (slack > 0).then(|| std::time::Duration::from_nanos(slack))))
+/// how long before its refresh a picture is best there, after one came so
+/// early and was done in time or missed it: halfway between two refreshes, or
+/// sooner for a GPU not done by then. a miss moves it up from where it was,
+/// unless the picture came far too late.
+fn lead(lead: f64, early: f64, missed: bool, period: f64) -> f64 {
+    match missed {
+        true if early > lead - period / 5.0 => (lead.max(early) + 1000.0).min(period * 1.6),
+        true => lead,
+        false => lead.max(period / 2.0) * 16383.0 / 16384.0 + period / 32768.0,
+    }
+}
+
+/// moves the game's frames to when the panel is best handed its pictures.
+/// they don't come evenly, a game may draw its bottom screen every other
+/// frame, so it goes by the latest of the last PICTURES.
+#[derive(Default)]
+pub struct PanelClock {
+    /// how much too early each came, and how far the frames had moved by then.
+    came: std::collections::VecDeque<(f64, f64)>,
+    moved: f64,
+    /// how much sooner they begin of late: a GPU too slow for it would have
+    /// the game run ahead of the panel.
+    pulled: f64,
+}
+
+impl PanelClock {
+    const PICTURES: usize = 64;
+
+    /// the panel's refresh period, when it is known, and how many seconds
+    /// later the next frame begins, sooner below 0, none while the game isn't
+    /// steady.
+    pub fn next(&mut self, steady: bool) -> Option<(std::time::Duration, f64)> {
+        let period = PANEL_PERIOD.load(std::sync::atomic::Ordering::Relaxed);
+        let off = PANEL_OFF.swap(NONE, std::sync::atomic::Ordering::Relaxed);
+        (period > 0).then(|| (std::time::Duration::from_nanos(period), self.nudge(off, steady, period as f64 / 1000.0) / 1e6))
+    }
+
+    fn nudge(&mut self, off: i64, steady: bool, period: f64) -> f64 {
+        if !steady || off == MISSED {
+            self.came.clear();
+        }
+        if !steady || off == MISSED || off == NONE {
+            return 0.0;
+        }
+        if self.came.len() == Self::PICTURES {
+            self.came.pop_front();
+        }
+        self.came.push_back((off as f64, self.moved));
+        let off = self.came.iter().map(|(off, moved)| off - (self.moved - moved)).fold(f64::INFINITY, f64::min);
+        let nudge = if off < 0.0 && self.pulled >= period { 0.0 } else { (off / 4.0).clamp(-1000.0, 1000.0) };
+        self.moved += nudge;
+        self.pulled = (self.pulled - nudge).max(0.0) * 0.998;
+        nudge
+    }
 }
 
 pub(super) fn monotonic_micros() -> u64 {
@@ -393,8 +444,8 @@ fn light_panels() {
 
 /// the panel, driven through KMS from a GBM surface the context draws into.
 pub(super) struct Kms {
-    pub(super) drm: libloading::Library,
-    pub(super) gbm: libloading::Library,
+    pub(super) drm: &'static libloading::Library,
+    pub(super) gbm: &'static libloading::Library,
     pub(super) fd: i32,
     pub(super) device: *mut c_void,
     pub(super) surface: *mut c_void,
@@ -405,8 +456,8 @@ pub(super) struct Kms {
     /// panel, the same size as the top one, which shows the bottom half of a
     /// surface twice the panel's height, the top panel its top half.
     pub(super) second: Option<(u32, u32, DrmModeInfo)>,
-    pub(super) shown: Option<(*mut c_void, u32)>,
-    pub(super) pending: Option<(*mut c_void, u32)>,
+    pub(super) shown: Option<*mut c_void>,
+    pub(super) pending: Option<*mut c_void>,
     pub(super) set: bool,
     /// how many pictures stayed up for 1, 2, 3 and 4 or more panel
     /// refreshes, logged every few seconds: at an even frame rate they all
@@ -419,11 +470,21 @@ pub(super) struct Kms {
     /// counted since the last log.
     pub(super) asked: u64,
     pub(super) slack: (u64, u32),
+    /// when the picture was there, before the wait for the flip ahead of it.
+    came: u64,
+    /// how long before its refresh one is best there.
+    lead: f64,
 }
 
 macro_rules! call {
     ($library:expr, $name:literal, fn($($arg:ty),*) -> $ret:ty, $($value:expr),*) => {{
-        let address = symbol(&$library, $name);
+        // looked up once, the libraries stay loaded
+        static FOUND: std::sync::atomic::AtomicPtr<c_void> = std::sync::atomic::AtomicPtr::new(std::ptr::null_mut());
+        let mut address = FOUND.load(std::sync::atomic::Ordering::Relaxed).cast_const();
+        if address.is_null() {
+            address = symbol($library, $name);
+            FOUND.store(address.cast_mut(), std::sync::atomic::Ordering::Relaxed);
+        }
         if address.is_null() {
             return Err(format!("no {}", $name));
         }
@@ -436,8 +497,8 @@ impl Kms {
     /// SAFETY: plain libdrm and GBM calls on the descriptor and device this
     /// opens, with the structs they return read before they are freed
     pub(super) unsafe fn open() -> Result<Kms, String> {
-        let drm = open(&["libdrm.so.2", "libdrm.so"]).map_err(|why| format!("could not load libdrm, {why}"))?;
-        let gbm = open(&["libgbm.so.1", "libgbm.so"]).map_err(|why| format!("could not load libgbm, {why}"))?;
+        let drm: &'static _ = Box::leak(Box::new(open(&["libdrm.so.2", "libdrm.so"]).map_err(|why| format!("could not load libdrm, {why}"))?));
+        let gbm: &'static _ = Box::leak(Box::new(open(&["libgbm.so.1", "libgbm.so"]).map_err(|why| format!("could not load libgbm, {why}"))?));
         let path = CString::new("/dev/dri/card0").map_err(|error| error.to_string())?;
         let fd = libc::open(path.as_ptr(), libc::O_RDWR | libc::O_CLOEXEC);
         if fd < 0 {
@@ -557,7 +618,7 @@ impl Kms {
         // ROCKNIX, and a modeset before then fails. only busy is worth
         // waiting out: ArkOS's kernel keeps the call to root, where the
         // panel is already ours as the first to open it
-        let master = symbol(&drm, "drmSetMaster");
+        let master = symbol(drm, "drmSetMaster");
         if !master.is_null() {
             let master: extern "C" fn(i32) -> i32 = std::mem::transmute(master);
             let until = std::time::Instant::now() + std::time::Duration::from_secs(3);
@@ -568,7 +629,7 @@ impl Kms {
         // a desktop that keeps the panel while a port runs, nuubOS's labwc,
         // leaves its Wayland session to draw in: only a master may
         // authenticate, so the call is turned away when we aren't one
-        let auth = symbol(&drm, "drmAuthMagic");
+        let auth = symbol(drm, "drmAuthMagic");
         if !auth.is_null() && wayland(std::env::var_os("ZAKURO_WAYLAND").as_deref(), wayland_session()) == Wayland::WhenHeld {
             let auth: extern "C" fn(i32, u32) -> i32 = std::mem::transmute(auth);
             if auth(fd, 0) == -libc::EACCES {
@@ -594,7 +655,7 @@ impl Kms {
         if surface.is_null() {
             return Err("no GBM surface".into());
         }
-        Ok(Kms { drm, gbm, fd, device, surface, crtc, connector, mode, second, shown: None, pending: None, set: false, held: [0; 4], held_since: std::time::Instant::now(), last_flip: 0, asked: 0, slack: (0, 0) })
+        Ok(Kms { drm, gbm, fd, device, surface, crtc, connector, mode, second, shown: None, pending: None, set: false, held: [0; 4], held_since: std::time::Instant::now(), last_flip: 0, asked: 0, slack: (0, 0), came: 0, lead: 0.0 })
     }
 
     /// the size of the picture, both panels' when there are two.
@@ -624,8 +685,12 @@ impl Kms {
                 let at = FLIPPED_AT.load(std::sync::atomic::Ordering::Relaxed);
                 let slack = FLIPPED_TIME.load(std::sync::atomic::Ordering::Relaxed).wrapping_sub(self.asked);
                 if slack < 100_000 {
-                    PANEL_SLACK.store(slack * 1000, std::sync::atomic::Ordering::Relaxed);
                     self.slack = (self.slack.0 + slack, self.slack.1 + 1);
+                    let period = (PANEL_PERIOD.load(std::sync::atomic::Ordering::Relaxed) / 1000) as f64;
+                    let (early, missed) = (FLIPPED_TIME.load(std::sync::atomic::Ordering::Relaxed).wrapping_sub(self.came) as f64, slack as f64 > period);
+                    let early = if missed { early - period } else { early };
+                    self.lead = lead(self.lead, early, missed, period);
+                    PANEL_OFF.store(if missed { MISSED } else { (early - self.lead) as i64 }, std::sync::atomic::Ordering::Relaxed);
                 }
                 let refreshes = at.wrapping_sub(self.last_flip) as usize;
                 if self.last_flip != 0 && refreshes > 0 {
@@ -639,8 +704,7 @@ impl Kms {
                     self.held_since = std::time::Instant::now();
                 }
             }
-            if let Some((bo, fb)) = self.shown.replace(pending) {
-                call!(self.drm, "drmModeRmFB", fn(i32, u32) -> i32, self.fd, fb);
+            if let Some(bo) = self.shown.replace(pending) {
                 call!(self.gbm, "gbm_surface_release_buffer", fn(*mut c_void, *mut c_void) -> (), self.surface, bo);
             }
         }
@@ -652,7 +716,9 @@ impl Kms {
     /// as many refreshes after the last as the game's frames between them, two
     /// at most.
     pub(super) fn flip(&mut self, frames: u32) -> Result<(), String> {
+        let came = monotonic_micros();
         self.settle()?;
+        self.came = came;
         let period = PANEL_PERIOD.load(std::sync::atomic::Ordering::Relaxed) / 1000;
         let mut paced = false;
         if frames > 1 && period > 0 && self.last_flip != 0 {
@@ -669,26 +735,31 @@ impl Kms {
             if bo.is_null() {
                 return Err("no front buffer".into());
             }
-            let handle = call!(self.gbm, "gbm_bo_get_handle", fn(*mut c_void) -> u64, bo) as u32;
-            let stride = call!(self.gbm, "gbm_bo_get_stride", fn(*mut c_void) -> u32, bo);
-            let (width, height) = self.size();
-            let mut fb = 0u32;
-            let added = call!(
-                self.drm,
-                "drmModeAddFB",
-                fn(i32, u32, u32, u8, u8, u32, u32, *mut u32) -> i32,
-                self.fd,
-                width as u32,
-                height as u32,
-                24,
-                32,
-                stride,
-                handle,
-                &mut fb
-            );
-            if added != 0 {
-                call!(self.gbm, "gbm_surface_release_buffer", fn(*mut c_void, *mut c_void) -> (), self.surface, bo);
-                return Err("could not make a framebuffer".into());
+            // each of the surface's few buffers keeps its framebuffer
+            let mut fb = call!(self.gbm, "gbm_bo_get_user_data", fn(*mut c_void) -> *mut c_void, bo).addr() as u32;
+            if fb == 0 {
+                extern "C" fn gone(_bo: *mut c_void, _data: *mut c_void) {}
+                let handle = call!(self.gbm, "gbm_bo_get_handle", fn(*mut c_void) -> u64, bo) as u32;
+                let stride = call!(self.gbm, "gbm_bo_get_stride", fn(*mut c_void) -> u32, bo);
+                let (width, height) = self.size();
+                let added = call!(
+                    self.drm,
+                    "drmModeAddFB",
+                    fn(i32, u32, u32, u8, u8, u32, u32, *mut u32) -> i32,
+                    self.fd,
+                    width as u32,
+                    height as u32,
+                    24,
+                    32,
+                    stride,
+                    handle,
+                    &mut fb
+                );
+                if added != 0 {
+                    call!(self.gbm, "gbm_surface_release_buffer", fn(*mut c_void, *mut c_void) -> (), self.surface, bo);
+                    return Err("could not make a framebuffer".into());
+                }
+                call!(self.gbm, "gbm_bo_set_user_data", fn(*mut c_void, *mut c_void, extern "C" fn(*mut c_void, *mut c_void)) -> (), bo, std::ptr::without_provenance_mut(fb as usize), gone);
             }
             FLIPS_SEEN.store(0, std::sync::atomic::Ordering::Relaxed);
             if !self.set {
@@ -730,11 +801,11 @@ impl Kms {
                     }
                 }
                 self.set = true;
-                self.shown = Some((bo, fb));
+                self.shown = Some(bo);
             } else if call!(self.drm, "drmModePageFlip", fn(i32, u32, u32, u32, *mut c_void) -> i32, self.fd, self.crtc, fb, 1, std::ptr::without_provenance_mut(1)) == 0 {
                 // a held picture says nothing of how early pictures come
                 self.asked = if paced { 0 } else { monotonic_micros() };
-                self.pending = Some((bo, fb));
+                self.pending = Some(bo);
                 // the bottom panel flips to the same picture; were it still
                 // busy, it is set there now, as the buffer it shows goes
                 if let Some((crtc, mut connector, mut mode)) = self.second {
@@ -764,7 +835,6 @@ impl Kms {
                     }
                 }
             } else {
-                call!(self.drm, "drmModeRmFB", fn(i32, u32) -> i32, self.fd, fb);
                 call!(self.gbm, "gbm_surface_release_buffer", fn(*mut c_void, *mut c_void) -> (), self.surface, bo);
             }
         }
@@ -1267,12 +1337,14 @@ pub(super) unsafe fn draw_parts(
                         gl.scissor(x, y, width, height);
                     }
                     let fast_allowed = smooth && full && area[2] >= screen[0] && area[3] >= screen[1];
-                    if fast_allowed {
-                        let fast = match panel.fast_program {
+                    let shrinks = smooth && (0..2).all(|i| area[2 + i] < screen[i] && screen[i] <= area[2 + i] * 2);
+                    if fast_allowed || shrinks {
+                        let kept = if shrinks { &mut panel.shrink_program } else { &mut panel.fast_program };
+                        let fast = match *kept {
                             Some(p) => p,
                             None => {
-                                let p = link(gl, FAST_PRESENT_VERTEX_SOURCE, FAST_PRESENT_FRAGMENT_SOURCE)?;
-                                panel.fast_program = Some(p);
+                                let p = link(gl, FAST_PRESENT_VERTEX_SOURCE, if shrinks { SHRINK_FRAGMENT_SOURCE } else { FAST_PRESENT_FRAGMENT_SOURCE })?;
+                                *kept = Some(p);
                                 p
                             }
                         };
@@ -1280,6 +1352,7 @@ pub(super) unsafe fn draw_parts(
                         gl.viewport(area[0], height - area[1] - area[3], area[2], area[3]);
                         gl.uniform_1_i32(gl.get_uniform_location(fast, "upright").as_ref(), upright);
                         gl.uniform_4_i32(gl.get_uniform_location(fast, "screen").as_ref(), screen[0], screen[1], screen[2], screen[3]);
+                        gl.uniform_2_f32(gl.get_uniform_location(fast, "covers").as_ref(), screen[0] as f32 / area[2] as f32, screen[1] as f32 / area[3] as f32);
                         gl.bind_sampler(0, Some(linear));
                         gl.bind_texture(glow::TEXTURE_2D, Some(texture));
                         gl.draw_arrays(glow::TRIANGLES, 0, 3);
@@ -1712,6 +1785,7 @@ pub(super) struct Panel {
     pub(super) output: Output,
     pub(super) program: Option<glow::Program>,
     pub(super) fast_program: Option<glow::Program>,
+    pub(super) shrink_program: Option<glow::Program>,
     pub(super) textures: [Option<(glow::Texture, u32, u32)>; 2],
     pub(super) empty: Option<glow::VertexArray>,
     /// linear filtering for the screen drawn smooth.
@@ -1921,7 +1995,7 @@ impl Egl {
             // the Mali driver is GBM, EGL and GLES in one library, and its GBM
             // device only works with its own EGL; dArkOS points libEGL.so.1
             // at glvnd and Mesa instead
-            let together = !symbol(&kms.gbm, "eglGetDisplay").is_null();
+            let together = !symbol(kms.gbm, "eglGetDisplay").is_null();
             let (egl_names, gles_names): (&[&str], &[&str]) = match together {
                 true => (&["libgbm.so.1", "libgbm.so"], &["libgbm.so.1", "libgbm.so"]),
                 false => (&["libEGL.so.1", "libEGL.so"], &["libGLESv2.so.2", "libGLESv2.so"]),
@@ -2325,6 +2399,10 @@ impl Egl {
     }
 
     pub(super) fn new_with_panel() -> Result<(Egl, glow::Context, Option<Output>), String> {
+        if OFF_SCREEN.load(std::sync::atomic::Ordering::Relaxed) {
+            let (egl, gl) = Egl::new()?;
+            return Ok((egl, gl, None));
+        }
         let window = WINDOW.load(std::sync::atomic::Ordering::Acquire);
         if !window.is_null() {
             let (egl, gl, size) = Egl::new_window(window)?;
@@ -2358,6 +2436,13 @@ impl Egl {
     }
 }
 
+static OFF_SCREEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// no panel or window for this process, another one has it.
+pub fn stay_off_screen() {
+    OFF_SCREEN.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// what KMS says when a desktop holds the panel.
 const HELD: &str = "a desktop holds the panel";
 
@@ -2382,6 +2467,51 @@ fn wayland(force: Option<&OsStr>, session: bool) -> Wayland {
 
 fn wayland_session() -> bool {
     std::env::var_os("WAYLAND_DISPLAY").is_some() || std::env::var_os("SDL_VIDEODRIVER").is_some_and(|driver| driver == "wayland")
+}
+
+#[cfg(test)]
+mod clock_tests {
+    use super::*;
+
+    /// 3000 of a game's frames on a panel, the GL thread and the GPU: how
+    /// many pictures stay up twice and the speed, once it has settled.
+    fn play(pattern: &[f64], gpu: f64) -> (u32, f64) {
+        const PERIOD: f64 = 16_666.0;
+        // the bottom panel's refresh comes later, both are waited for
+        const BOTTOM: f64 = 4_000.0;
+        let (mut clock, mut aim) = (PanelClock::default(), 0.0);
+        let (mut next, mut game, mut thread, mut drawn, mut shown) = (0.0f64, 0.0f64, 0.0f64, 0.0f64, -PERIOD);
+        let (mut twice, mut from, mut seed) = (0, 0.0, 1u32);
+        for frame in 0..3000 {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let uneven = (seed >> 16) as f64 / 65_536.0 * 1000.0;
+            game = next.max(game) + 5_000.0;
+            let came = game.max(thread) + pattern[frame % pattern.len()] + uneven;
+            let asked = came.max(shown + BOTTOM);
+            drawn = drawn.max(came - 3_000.0) + gpu;
+            let flip = ((drawn.max(asked) / PERIOD).floor() + 1.0) * PERIOD;
+            thread = asked;
+            let missed = flip - asked > PERIOD;
+            let early = flip - came - if missed { PERIOD } else { 0.0 };
+            aim = lead(aim, early, missed, PERIOD);
+            next += PERIOD + clock.nudge(if missed { MISSED } else { (early - aim) as i64 }, true, PERIOD);
+            if frame == 600 {
+                from = flip;
+            } else if frame > 600 && flip - shown > PERIOD * 1.5 {
+                twice += 1;
+            }
+            shown = flip;
+        }
+        (twice, 2399.0 * PERIOD / (shown - from))
+    }
+
+    #[test]
+    fn pictures_that_come_unevenly_make_their_refreshes() {
+        for (pattern, gpu) in [(&[3_000.0][..], 11_000.0), (&[1_000.0, 9_000.0], 10_000.0), (&[2_000.0, 6_000.0, 3_000.0, 8_000.0], 11_500.0), (&[3_000.0, 5_000.0], 15_500.0), (&[2_000.0, 4_000.0], 5_000.0)] {
+            let (twice, speed) = play(pattern, gpu);
+            assert!(twice <= 4 && speed > 0.997, "{pattern:?} with {gpu} us of drawing: {twice} of 2400 up twice, speed {speed:.3}");
+        }
+    }
 }
 
 #[cfg(test)]
@@ -2434,11 +2564,21 @@ mod fast_present_tests {
 
     #[test]
     fn fast_present_matches_present_source_orientation() {
+        matches_present_source(FAST_PRESENT_FRAGMENT_SOURCE, (4, 6), [(0, [6, 4, 6, 0]), (1, [4, 6, 0, 0])], false);
+    }
+
+    #[test]
+    fn a_shrunk_screen_is_as_present_source_has_it() {
+        // a screen in a longer buffer too, whose other rows stay out of it
+        matches_present_source(SHRINK_FRAGMENT_SOURCE, (13, 23), [(0, [19, 13, 23, 2]), (1, [13, 15, 0, 0])], true);
+    }
+
+    fn matches_present_source(fragment: &str, (tw, th): (i32, i32), screens: [(i32, [i32; 4]); 2], every: bool) {
         let Ok((_egl, gl)) = Egl::new() else { return };
         // SAFETY: offscreen EGL context is current on this test thread
         unsafe {
             let prog_ref = link(&gl, PACK_VERTEX_SOURCE, PRESENT_SOURCE).unwrap();
-            let prog_fast = link(&gl, FAST_PRESENT_VERTEX_SOURCE, FAST_PRESENT_FRAGMENT_SOURCE).unwrap();
+            let prog_fast = link(&gl, FAST_PRESENT_VERTEX_SOURCE, fragment).unwrap();
             let vao = gl.create_vertex_array().unwrap();
             let linear = gl.create_sampler().unwrap();
             for (p, v) in [
@@ -2449,7 +2589,6 @@ mod fast_present_tests {
             ] {
                 gl.sampler_parameter_i32(linear, p, v as i32);
             }
-            let (tw, th) = (4i32, 6i32);
             let mut src_px = vec![0u8; (tw * th * 4) as usize];
             for y in 0..th {
                 for x in 0..tw {
@@ -2479,7 +2618,7 @@ mod fast_present_tests {
             let (_, fb_fast) = make_rt();
             gl.bind_vertex_array(Some(vao));
             gl.active_texture(glow::TEXTURE0);
-            for (upright, screen) in [(0, [th, tw, th, 0]), (1, [tw, th, 0, 0])] {
+            for (upright, screen) in screens {
                 gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fb_ref));
                 present_one(&gl, prog_ref, src, [0, 0, ow, oh], screen, upright, Some(linear));
                 let mut a = vec![0u8; (ow * oh * 4) as usize];
@@ -2490,13 +2629,14 @@ mod fast_present_tests {
                 gl.viewport(0, 0, ow, oh);
                 gl.uniform_1_i32(gl.get_uniform_location(prog_fast, "upright").as_ref(), upright);
                 gl.uniform_4_i32(gl.get_uniform_location(prog_fast, "screen").as_ref(), screen[0], screen[1], screen[2], screen[3]);
+                gl.uniform_2_f32(gl.get_uniform_location(prog_fast, "covers").as_ref(), screen[0] as f32 / ow as f32, screen[1] as f32 / oh as f32);
                 gl.bind_sampler(0, Some(linear));
                 gl.bind_texture(glow::TEXTURE_2D, Some(src));
                 gl.draw_arrays(glow::TRIANGLES, 0, 3);
                 let mut b = vec![0u8; (ow * oh * 4) as usize];
                 gl.read_pixels(0, 0, ow, oh, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelPackData::Slice(Some(&mut b)));
 
-                for (cx, cy) in [(0, 0), (ow - 1, 0), (0, oh - 1), (ow - 1, oh - 1)] {
+                for (cx, cy) in (0..ow * oh).map(|i| (i % ow, i / ow)).filter(|&(x, y)| every || (x == 0 || x == ow - 1) && (y == 0 || y == oh - 1)) {
                     let i = ((cy * ow + cx) * 4) as usize;
                     for c in 0..3 {
                         let d = (a[i + c] as i32 - b[i + c] as i32).abs();

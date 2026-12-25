@@ -51,6 +51,9 @@ extern "system" fn Java_com_micheleyin_apricotnative_Builder_build<'a>(mut env: 
         std::env::set_var("RECOMP_A64", "1");
         std::env::set_var("RECOMP_CFLAGS", format!("-DRECOMP_FASTMEM -ffreestanding -nostdlibinc -isystem {}", tools.join("include").display()));
         std::env::set_var("RECOMP_JOBS", jobs.max(1).to_string());
+        std::env::set_var("RECOMP_FAR", "1");
+        // the app keeps a game's code as one file
+        std::env::set_var("RECOMP_PIECE", usize::MAX.to_string());
         // Android has no /tmp, where clang puts an assembly file preprocessed
         let tmp = Path::new(&work).join("tmp");
         std::fs::create_dir_all(&tmp).map_err(|e| format!("{}, {e}", tmp.display()))?;
@@ -99,6 +102,9 @@ extern "system" fn Java_com_micheleyin_apricotnative_Builder_build<'a>(mut env: 
             keys,
             game_only: true,
             fetch: Some(&fetch),
+            extras: None,
+            on_card: false,
+            moves: false,
         };
         recomp3ds::kit::run(&kit, &events)
     })();
@@ -106,4 +112,11 @@ extern "system" fn Java_com_micheleyin_apricotnative_Builder_build<'a>(mut env: 
         Ok(()) => std::ptr::null_mut(),
         Err(error) => text(env, &error),
     }
+}
+
+/// what a game's code doesn't have, translated beside it.
+pub fn translate(rom: &Path, library: &Path, jobs: usize, low: bool) -> Result<(), String> {
+    let update = Some(rom.with_extension("update.3ds")).filter(|update| update.is_file());
+    let options = recomp3ds::bare::Options { jobs, far: !low, ..recomp3ds::bare::Options::from_env() };
+    recomp3ds::bare::build(rom, update.as_deref(), library, &options, &|line| log::debug!("{line}"))
 }

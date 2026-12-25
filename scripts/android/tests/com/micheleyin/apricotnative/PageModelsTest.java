@@ -108,9 +108,13 @@ public final class PageModelsTest {
                 "Advanced groups speed hacks, graphics, CPU, and loading");
         check(itemIds(sections, "display").containsAll(Arrays.asList(
                 "display-screen", "orientation", "display-overlay", "small_corner",
-                "display-scaling", "resolution", "display-api", "renderer",
+                "display-scaling", "resolution", "advanced:dynamic_resolution",
+                "advanced:dynamic_downscale", "display-api", "renderer",
                 "display-second", "screens")),
                 "Screen and display splits into Screen, Overlay, Scaling, Graphics API, and Second screen");
+        setting(sections, "display", "advanced:dynamic_resolution", "true", "false", "true");
+        check(itemIds(sections, "advanced").contains("advanced:dynamic_downscale"),
+                "Advanced graphics includes the adaptive downscale slider");
         setting(sections, "advanced", "advanced:frame_skip", "2", "0", "1", "2", "3");
         setting(sections, "advanced", "advanced:skip_bottom", "true", "false", "true");
         setting(sections, "advanced", "advanced:fast", "false", "false", "true");
@@ -424,7 +428,8 @@ public final class PageModelsTest {
         for (PageModels.Choice choice : PageModels.resolutionChoices()) {
             resolutionValues.add(choice.value);
         }
-        check(resolutionValues.contains("1.0") && resolutionValues.contains("4.0")
+        check(resolutionValues.contains("0.5") && resolutionValues.contains("0.75")
+                        && resolutionValues.contains("1.0") && resolutionValues.contains("4.0")
                         && resolutionValues.contains("1.25")
                         && (PageModels.resolutionMax() <= 4.0f
                                 || resolutionValues.contains("4.25"))
@@ -437,6 +442,16 @@ public final class PageModelsTest {
         setting(sections, "display", "smooth", "false", "true", "false");
         setting(sections, "display", "renderer", "gles", "gles", "vulkan");
         setting(sections, "display", "gpu_driver", "system", "system");
+        check(!((PageModels.Setting) item(sections, "display", "gpu_driver")).enabled,
+                "GPU driver selection is disabled while Graphics API is OpenGL ES");
+        Map<String, String> vulkanSettings = new LinkedHashMap<>(serializedSettings);
+        vulkanSettings.put("renderer", "vulkan");
+        List<PageModels.Section> vulkanSections = PageModels.deviceSettings(new PageModels.DeviceValues(
+                "portrait", "SixteenNine", "2.5", "false", "bottom", "bottom",
+                "false", "/storage/games", "Total  ·  1.2 GB\n00040000  ·  800 MB",
+                "Selected game folder", false, vulkanSettings));
+        check(((PageModels.Setting) item(vulkanSections, "display", "gpu_driver")).enabled,
+                "GPU driver selection is available when Graphics API is Vulkan");
         check(item(sections, "display", "import-gpu-driver") instanceof PageModels.Action,
                 "custom GPU driver import is a Settings action");
         check(SettingsDefaults.forItem(item(sections, "display", "renderer")).contains("Vulkan")

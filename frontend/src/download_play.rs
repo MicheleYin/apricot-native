@@ -18,22 +18,27 @@ const TEMPORARY: &str = ".temporary";
 /// the most a copy may be, MK7's is 117 MB.
 const MAX: u64 = 1 << 30;
 
-/// Pocket Native 0.7.2 uses this same Download Play protocol and child ABI.
+/// Pocket Native 0.7.5 uses this same Download Play protocol and child ABI.
 /// This build sends Pocket Native's version, which a Pocket Native host accepts.
-const POCKET_NATIVE: &str = "0.7.2";
+const POCKET_NATIVE: &str = "0.7.5";
 
-/// what this build says it is on the wire: Pocket Native 0.7.2 for this processor.
+/// what this build says it is on the wire: Pocket Native 0.7.5 for this processor.
 fn kind() -> String {
     format!("{POCKET_NATIVE} {}", std::env::consts::ARCH)
 }
 
-/// an earlier Apricot build still names its own version.
+/// an earlier Apricot build still names its own version, or the 0.7.2 identity
+/// that Apricot sent before this engine take.
 fn apricot_kind() -> String {
     format!("{} {}", env!("CARGO_PKG_VERSION"), std::env::consts::ARCH)
 }
 
+fn earlier_kind() -> String {
+    format!("0.7.2 {}", std::env::consts::ARCH)
+}
+
 fn compatible(theirs: &str) -> bool {
-    theirs == kind() || theirs == apricot_kind()
+    theirs == kind() || theirs == apricot_kind() || theirs == earlier_kind()
 }
 
 /// a child's files: its pack folder, the ROM in that folder, and its code.
@@ -464,12 +469,13 @@ mod tests {
     }
 
     #[test]
-    fn pocket_native_072_can_ask_for_a_child() {
-        assert_eq!(kind(), format!("0.7.2 {}", std::env::consts::ARCH));
+    fn pocket_native_075_can_ask_for_a_child() {
+        assert_eq!(kind(), format!("0.7.5 {}", std::env::consts::ARCH));
         assert!(compatible(&kind()));
         assert!(compatible(&apricot_kind()));
+        assert!(compatible(&earlier_kind()));
         assert!(!compatible(&format!("0.7.1 {}", std::env::consts::ARCH)));
-        assert!(!compatible("0.7.2 other"));
+        assert!(!compatible("0.7.5 other"));
 
         let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target").join(format!("dlp-pocket-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -494,6 +500,7 @@ mod tests {
         };
         assert!(ask_as(&kind()).starts_with("OK "));
         assert!(ask_as(&apricot_kind()).starts_with("OK "));
+        assert!(ask_as(&earlier_kind()).starts_with("OK "));
         assert_eq!(ask_as(&format!("0.6.6 {}", std::env::consts::ARCH)), "NO version");
         let _ = std::fs::remove_dir_all(&dir);
     }

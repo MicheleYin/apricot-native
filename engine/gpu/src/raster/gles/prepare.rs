@@ -326,6 +326,7 @@ impl Gles {
                 self.precache_stamp = None;
             }
             PIPELINES_LEFT.store(0, std::sync::atomic::Ordering::Relaxed);
+            self.worker.run_keeping(|| vk(|vk| vk.device.keep_pipelines_now()));
             return;
         }
         let began = std::time::Instant::now();
@@ -384,6 +385,7 @@ impl Gles {
         PIPELINES_LEFT.store(waiting.len(), std::sync::atomic::Ordering::Relaxed);
         if waiting.is_empty() {
             log::info!("{made} pipelines made before the game in {:.1} s", started.elapsed().as_secs_f64());
+            self.worker.run_keeping(|| vk(|vk| vk.device.keep_pipelines_now()));
             // the compile threads' memory, freed, back to the system
             #[cfg(all(target_os = "linux", target_env = "gnu"))]
             // SAFETY: only lets go of free pages, from any thread
@@ -410,7 +412,7 @@ impl Gles {
         (self.preloading, self.precaching) = (true, true);
         while began.elapsed() < budget {
             let Some(line) = precache.lines.pop_front() else { break };
-            PRECACHE_LEFT.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+            PRECACHE_LEFT.store(precache.lines.len(), std::sync::atomic::Ordering::Relaxed);
             if let Some(at) = line.strip_prefix('=') {
                 self.prepare_vertex(&mut precache, at, queue);
                 continue;

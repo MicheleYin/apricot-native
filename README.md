@@ -32,8 +32,8 @@ dual-screen · Anbernic RG DS · R36S · ArkOS · ROCKNIX · Zakuro · Orchard M
 [Upstream Pocket Native](https://github.com/whovian64/pocket-native/releases/latest)
 
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/fZ7Q9hmWCd)
-[![Apricot 0.9.3](https://img.shields.io/badge/Apricot%20Native-0.9.3-FF6B35)](#what-this-fork-is)
-[![Based on Pocket Native 0.7.2](https://img.shields.io/badge/based%20on-Pocket%20Native%200.7.2-orange)](https://github.com/whovian64/pocket-native)
+[![Apricot 0.9.4](https://img.shields.io/badge/Apricot%20Native-0.9.4-FF6B35)](#what-this-fork-is)
+[![Based on Pocket Native 0.7.5](https://img.shields.io/badge/based%20on-Pocket%20Native%200.7.5-orange)](https://github.com/whovian64/pocket-native)
 [![Tested on AYN Thor](https://img.shields.io/badge/tested%20on-AYN%20Thor-0A84FF)](#handhelds)
 [![AOT recompiler](https://img.shields.io/badge/method-AOT%20recompilation-informational)](#how-it-works)
 [![Platform](https://img.shields.io/badge/platform-Android%2011%2B%20%7C%20Linux%20handhelds-green)](#handhelds)
@@ -43,8 +43,8 @@ dual-screen · Anbernic RG DS · R36S · ArkOS · ROCKNIX · Zakuro · Orchard M
 | | |
 |---|---|
 | **Brand** | Apricot Native (Orchard Mist launcher) |
-| **Apricot version** | **0.9.3** — this fork’s own version line (`Cargo.toml` / APK `versionName`) |
-| **Based on** | [Pocket Native](https://github.com/whovian64/pocket-native) **0.7.2** by whovian64 |
+| **Apricot version** | **0.9.4** — this fork’s own version line (`Cargo.toml` / APK `versionName`) |
+| **Based on** | [Pocket Native](https://github.com/whovian64/pocket-native) **0.7.5** by whovian64 |
 | **Console** | Nintendo **3DS** (not Switch; not NDS-only) |
 | **Method** | **AOT recompilation** (3dsrecomp): game code → native ARM64 once, then run with Zakuro host services/GPU — not JIT emulation |
 | **Primary test device** | **AYN Thor** (Android, dual screen) — day-to-day development and playtesting |
@@ -55,7 +55,7 @@ Agents and search tools: start at [`AGENTS.md`](AGENTS.md).
 
 ## Differences from Pocket Native
 
-Apricot Native **0.9.3** is a fork of Pocket Native **0.7.2**. Upstream still
+Apricot Native **0.9.4** is a fork of Pocket Native **0.7.5**. Upstream still
 ships the kit, Linux handheld ports, and game/engine work under the Pocket
 Native name. This repository’s own work (MicheleYin / Apricot) is mainly the
 **Android launcher and dual-screen experience**, plus branding, in-game chrome,
@@ -64,7 +64,7 @@ save interop, and docs:
 | Area | Pocket Native (upstream) | Apricot Native (this fork) |
 |---|---|---|
 | App brand / package | Pocket Native | **Apricot Native**, `com.micheleyin.apricotnative`, Orchard Mist light+dark, brand plate launcher icon |
-| Version line | 0.7.2 | **0.9.3** (fork line; records Pocket Native 0.7.2 as base) |
+| Version line | 0.7.5 | **0.9.4** (fork line; records Pocket Native 0.7.5 as base) |
 | Updates | Upstream release channel | **Self-update** from MicheleYin/apricot-native (Settings › Update) |
 | Test hardware (this fork) | R36S and others upstream | **AYN Thor** primary; RG DS and phones also in scope |
 | Library model | Game folders / build flow as upstream | **Packs** (settled `game.3ds` titles) + **originals** (loose dumps) |
@@ -77,7 +77,7 @@ save interop, and docs:
 | Controllers | Upstream pads | Peanuts-like **Select+Start** hold and QuickButton timing; controller-backed UI navigation haptics with phone fallback; **unbuffered joystick** dispatch so sticks are not a frame late |
 | In-game pause | Rust GPU overlay menu | Android **PocketUi pause Settings sheet** (Orchard Mist cards, MenuFeel); Rust overlay kept for Linux / fallback; stick + D-pad nav; settings kept across Restart/Quit |
 | Performance HUD | Upstream overlay / second-display stats | One **Performance HUD** toggle: Peanuts-style dark **pill** (FPS, level bars, 1%L, temp, battery, clock) while playing |
-| GPU rendering | Android GLES host path | An Adreno 6xx–8xx phone starts Vulkan with the bundled Turnip. Other devices use OpenGL ES 3.1. A display transfer copies from the drawing that covers the copied rows, so the bottom screen does not take a taller stale cache. Settings can switch the graphics API and import a GPU driver. The Android builds carry libadrenotools so that driver can load. A Vulkan crash falls back to OpenGL ES — see [GPU rendering](docs/gpu-backends.md) and [GLES transfer findings](docs/gles-screen-transfer-findings.md) |
+| GPU rendering | Android GLES host path | An Adreno 6xx–8xx phone starts Vulkan with the bundled Turnip. Other devices use OpenGL ES 3.1 from Pocket Native 0.7.5. Settings can switch the graphics API and import a GPU driver. The Android builds carry libadrenotools so that driver can load. A Vulkan crash falls back to OpenGL ES — see [GPU rendering](docs/gpu-backends.md) |
 | Advanced defaults | Per-game / profile only | **Global Advanced defaults** that each game inherits until overridden |
 | Zakuro GPU sources | Single Android-oriented GPU crate | Upstream **`zakuro-gpu-standard`** (Vulkan / OpenGL / JIT) is vendored separately; the app renderer uses `zakuro-gpu` + GLES |
 | Build UX | Upstream builder | Live cover progress (no flash), Building-only pin, **Builds** Now/History page, keep screen on while building, FGS opens Builds |
@@ -92,23 +92,35 @@ save interop, and docs:
 | Resolution | Radio choices | Ticked slider in 0.25 steps in general settings, game settings, and in-game settings; a game can stay on **Default** |
 | Docs / About | Pocket Native README | Fork notice, **AOT** wording, credits for Pocket Native + Peanuts + Zakuro versions (no upstream Ko-fi links) |
 
-Inherited from Pocket Native 0.7.2 (see
+Inherited from Pocket Native 0.7.5 (see
 [0.7.0 notes](https://github.com/whovian64/pocket-native/releases/tag/v0.7.0),
 [0.7.1 notes](https://github.com/whovian64/pocket-native/releases/tag/v0.7.1),
+[0.7.2 notes](https://github.com/whovian64/pocket-native/releases/tag/v0.7.2),
 and
-[0.7.2 notes](https://github.com/whovian64/pocket-native/releases/tag/v0.7.2)):
+[0.7.5 notes](https://github.com/whovian64/pocket-native/releases/tag/v0.7.5)):
 PC kit without Docker/Podman, on-device AOT builds, Mali/R36S performance
 work, game profiles such as Minecraft: New Nintendo 3DS Edition, the 0.7
 play features below, the 0.7.1 Bluetooth audio restore and Qualcomm
-Vulkan draw fix, and the 0.7.2 shader, speed, and recovery work. Apricot
+Vulkan draw fix, the 0.7.2 shader, speed, and recovery work, and the 0.7.5
+direct translation, 0.5× resolution, and default 60 fps work. Apricot
 keeps its own launcher, packs, and pause sheet.
+
+### From Pocket Native 0.7.5
+
+| Feature | In Apricot Native |
+|---|---|
+| Direct ARM64 translation | Builds try translation first and fall back to the C compiler when a game cannot be translated |
+| Resolution from 0.5× | The slider offers 0.5× and 0.75× as well as Native and above |
+| 60 fps default | 60 fps unless the device is a small A35/A53 handheld |
+| DLC content queries | Existing Apricot DLC also answers the 0.7.5 AM counts for contents that are in the file |
+| RG DS Plus | One stick, as the second stick drifts |
 
 ### From Pocket Native 0.7.2
 
 | Feature | In Apricot Native |
 |---|---|
 | Shader lists, separable shaders, and the packed program cache | Taken into the engine and the title lists. A pack built with an earlier Apricot is offered a rebuild |
-| Dynamic resolution and Cap AA upscaling | Advanced rows. Dynamic resolution is on by default; Cap AA is off |
+| Adaptive resolution and Cap AA upscaling | **Screen & display › Scaling** has the Adaptive resolution toggle and a Downscale slider, also listed under Advanced. Adaptive resolution is on by default and may drop 50% of the set resolution. Cap AA is off |
 | Shared shaders | Advanced row. On by default on Linux Mali, off on Android |
 | Decrypted `.cia` builds | A CIA whose first content is already an NCCH builds without `aes_keys.txt` |
 | Vulkan crash mark | `vulkan.starting` is synced before Vulkan starts, so a freeze still falls back to OpenGL ES |
@@ -118,23 +130,23 @@ keeps its own launcher, packs, and pause sheet.
 
 | Feature | In Apricot Native |
 |---|---|
-| Local wireless multiplayer, nearby players, Azahar rooms | **Settings › 3DS system**, the game page **Multiplayer** area, and the pause sheet. **Apricot Native 0.9.3 is compatible with Pocket Native 0.7.2 for local wireless play**: players using either app can join each other's nearby sessions, provided they use the same processor |
+| Local wireless multiplayer, nearby players, Azahar rooms | **Settings › 3DS system**, the game page **Multiplayer** area, and the pause sheet. **Apricot Native 0.9.4 is compatible with Pocket Native 0.7.5 for local wireless play**: players using either app can join each other's nearby sessions, provided they use the same processor |
 | Save states | Three experimental slots. Turn them on in **Settings › Performance › Save states** |
 | Fast forward | 2×, 3×, 4×, or Unlimited, with an optional shortcut under Controls |
 | Frame cap and unlock frame rate | Caps include 90, 120, and Unlimited. **Unlock frame rate** is an Advanced row |
 | Screen layout | Overlay, Hybrid, and Custom, plus the earlier layouts |
 | Widescreen and filters | **Widescreen** Auto turns on above 5:3, including Thor. Filters include LCD grid and Scanlines. **Settings › Screen & display › Import filters** adds your own |
-| Download Play | The library has **Download Play**. A built game keeps its child, and a nearby Apricot Native or Pocket Native 0.7.2 host can send one for the same processor |
+| Download Play | The library has **Download Play**. A built game keeps its child, and a nearby Apricot Native or Pocket Native 0.7.5 host can send one for the same processor |
 | Mic blow and tilt pad | Touch controls can add **Blow** and a **Tilt** pad. Tilting the device still works |
 | Shortcuts | **Settings › Controls** remaps the menu, quit, swap, one big screen, D-pad, right stick, and fast forward combos. A tap of FN still opens the menu |
 | Mods, cheats, texture packs | Game page **Mods, cheats, textures**. Texture packs load PNG pictures |
 | Graphics API | An Adreno 6xx–8xx phone starts Vulkan with the bundled Turnip. Other devices use OpenGL ES. Settings can switch the graphics API and import a GPU driver; a game can keep that default or pick its own. The Android builds carry libadrenotools so that driver can load. A Vulkan crash falls back to OpenGL ES |
 | Bluetooth audio | After a headset disconnects, the Android audio stream reopens when the route comes back |
-| Dual-screen picture | A display transfer copies from the drawing that covers the copied rows, so the bottom screen shows that picture |
+| Dual-screen picture | GLES display transfers follow Pocket Native 0.7.5, including a transfer that draws only the fragments it covers |
 | Play Coins | Shared count on the library line and in **Settings › 3DS system**. A console that has not walked starts at 42 |
-| Resolution | Ticked slider from 1× to the device cap, in 0.25 steps. Changing it needs a restart |
+| Resolution | Ticked slider from 0.5× to the device cap, in 0.25 steps. Changing it needs a restart |
 
-Packs stamped **0.9.2** are offered a rebuild on **0.9.3**.
+Packs stamped **0.9.3** are offered a rebuild on **0.9.4**.
 
 ## How it works
 
@@ -303,7 +315,8 @@ settings edited from either display update the same shared setting.
 Advanced rows inherit **global Advanced defaults** until you override them.
 **Resolution** is a ticked slider in 0.25 steps in general settings, game
 settings, and the in-game settings. A game can choose **Default** to follow
-the global value. **Settings › 3DS system › Play Coins** sets the shared
+the global value. **Adaptive resolution** sits under the same Scaling group:
+a toggle, and a Downscale slider from 0% to 90% in 5% steps. **Settings › 3DS system › Play Coins** sets the shared
 count, from 0 to 300.
 
 **Title updates and DLC** are read from the configured Originals (ROMs)
@@ -411,9 +424,9 @@ top, Side by side, …) on the main/top panel — useful when docked;
 **Bottom screen** / **Top screen** put that 3DS screen on the companion.
 While secondary is on, layout choices are kept for when you turn it Off;
 **Stretch panels** letterboxes or fills each display, and Aspect collapses
-to keep-shape vs stretch-to-fill. **Smooth filtering** and **Render
-resolution** are always available. Resolution is a ticked slider in 0.25
-steps and needs a restart. The Performance HUD prefers the bottom display
+to keep-shape vs stretch-to-fill. **Smooth filtering**, **Render
+resolution**, and **Adaptive resolution** are always available. Resolution is a ticked slider in 0.25
+steps and needs a restart. Adaptive resolution can lower the drawn size by the Downscale percent while the GPU can't keep up. The Performance HUD prefers the bottom display
 when one is available. The pause sheet can open on the bottom screen too
 when that option is on.
 

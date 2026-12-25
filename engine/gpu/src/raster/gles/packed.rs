@@ -3,6 +3,7 @@
 
 use rustc_hash::FxHashMap;
 use std::fs::File;
+use std::os::fd::AsRawFd;
 use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -85,7 +86,8 @@ impl Pack {
     fn add(&mut self, name: u64, bytes: &[u8], day: u32) -> std::io::Result<()> {
         use std::io::Write;
         // another game's engine may be adding to the same ones
-        self.index.lock()?;
+        // SAFETY: the file is open
+        unsafe { libc::flock(self.index.as_raw_fd(), libc::LOCK_EX) };
         let added = self.data.metadata().and_then(|about| {
             // an index cut short in a write would put the ones after it off
             let whole = self.index.metadata()?.len();
@@ -95,7 +97,8 @@ impl Pack {
             (&*self.data).write_all(bytes)?;
             self.note(name, Entry { at: about.len(), len: bytes.len() as u32, day, hash: fnv_bytes(bytes) })
         });
-        let _ = self.index.unlock();
+        // SAFETY: as above
+        unsafe { libc::flock(self.index.as_raw_fd(), libc::LOCK_UN) };
         added
     }
 }
@@ -230,14 +233,8 @@ pub(super) fn trim(dir: &Path, most: impl Fn(u64) -> u64) {
 mod tests {
     use super::*;
 
-    fn scratch(name: &str) -> PathBuf {
-        let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        while !root.join("Cargo.lock").is_file() && root.pop() {}
-        root.join("target").join(format!("{name}-{}", std::process::id()))
-    }
-
     fn folder(name: &str) -> PathBuf {
-        let dir = scratch(&format!("zakuro-packed-{name}"));
+        let dir = std::env::temp_dir().join(format!("zakuro-packed-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir

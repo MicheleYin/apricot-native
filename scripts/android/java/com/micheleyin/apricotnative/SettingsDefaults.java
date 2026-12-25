@@ -131,6 +131,8 @@ final class SettingsDefaults {
                 return "Off";
             case "dynamic_resolution":
                 return "On";
+            case "dynamic_downscale":
+                return "50%";
             default:
                 return "";
         }

@@ -95,6 +95,13 @@ pub fn loaded_programs() -> usize {
 
 static LOADED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
+/// one program fewer to build, never under none: a compiler that stopped
+/// starts the count over. the count before.
+fn one_built() -> usize {
+    let less = |left: usize| Some(left.saturating_sub(1));
+    BUILDING.fetch_update(std::sync::atomic::Ordering::Relaxed, std::sync::atomic::Ordering::Relaxed, less).unwrap_or(0)
+}
+
 /// the programs the start handed out: the game's list, the vertex list's
 /// and the stand-ins.
 pub(super) static PREPARING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -790,7 +797,6 @@ pub(super) fn trim_heap() {
 
 thread_local! {
     pub(super) static SHADERS: std::cell::RefCell<rustc_hash::FxHashMap<(u32, u64), glow::Shader>> = std::cell::RefCell::new(Default::default());
-    static LET_GO: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 pub(super) fn compiled_shader(stage: u32, source: &str) -> Option<glow::Shader> {
@@ -808,12 +814,6 @@ pub(super) fn keep_shader(gl: &glow::Context, stage: u32, source: &str, shader: 
     // SAFETY: the context is current on this thread, a shader only goes
     // once detached from the program just linked
     unsafe {
-        if LET_GO.with(|flag| flag.replace(false)) {
-            SHADERS.with(|shaders| shaders.borrow_mut().drain().for_each(|(_, old)| gl.delete_shader(old)));
-            #[cfg(all(target_os = "linux", target_env = "gnu"))]
-            libc::malloc_trim(0);
-            return;
-        }
         if !gl.get_shader_compile_status(shader) || std::env::var_os("ZAKURO_NO_SHADER_REUSE").is_some() {
             gl.delete_shader(shader);
             return;
@@ -837,13 +837,13 @@ pub(super) fn keep_shader(gl: &glow::Context, stage: u32, source: &str, shader: 
 fn let_go_of_shaders(gl: &glow::Context, all: bool) {
     let kept = SHADERS.with(|shaders| shaders.borrow().len());
     if kept > 64 || all && kept > 0 {
-        // deletion stays in keep_shader, where the context is already current
-        LET_GO.with(|flag| flag.set(true));
-        let first = SHADERS.with(|shaders| shaders.borrow().iter().next().map(|(&(stage, _), &shader)| (stage, shader)));
-        if let Some((stage, shader)) = first {
-            keep_shader(gl, stage, "", shader);
-        } else {
-            LET_GO.with(|flag| flag.set(false));
+        // SAFETY: the context is current on this thread, none of them is
+        // attached to a program
+        SHADERS.with(|shaders| shaders.borrow_mut().drain().for_each(|(_, shader)| unsafe { gl.delete_shader(shader) }));
+        #[cfg(all(target_os = "linux", target_env = "gnu"))]
+        // SAFETY: only lets go of free pages, from any thread
+        unsafe {
+            libc::malloc_trim(0);
         }
     }
 }
@@ -1190,7 +1190,7 @@ impl Compiler {
                         };
                         if !job.load {
                             trim_heap();
-                            BUILDING.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+                            one_built();
                         }
                         if job.key.0[29] != 0 {
                             BUILDING_STAND_INS.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
@@ -1242,7 +1242,7 @@ impl Compiler {
                     } else {
                         maker.make(&job.vertex, &job.fragment, !job.preload || job.key.0[29] != 0).and_then(|()| Err(TRANSLATED.to_owned()))
                     };
-                    if BUILDING.fetch_sub(1, std::sync::atomic::Ordering::Relaxed) == 1 {
+                    if one_built() == 1 {
                         trim_heap();
                     }
                     if job.key.0[29] != 0 {

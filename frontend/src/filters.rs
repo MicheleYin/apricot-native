@@ -55,7 +55,7 @@ fn marker() -> PathBuf {
 
 /// folders own filters are in: the pack's, the configuration's, and a shared
 /// filters folder under the storage root when one is set.
-pub fn load(data: &Path) -> Option<String> {
+pub fn look(data: &Path) {
     let mut roots = vec![crate::settings::config_dir().join("filters")];
     if let Some(pack) = data.parent() {
         roots.push(pack.join("filters"));
@@ -65,6 +65,12 @@ pub fn load(data: &Path) -> Option<String> {
     }
     roots.dedup();
     shelf().roots = roots;
+}
+
+/// the same, and the filter the last start ended under before it was up for
+/// long.
+pub fn load(data: &Path) -> Option<String> {
+    look(data);
     let left = std::fs::read_to_string(marker()).ok()?;
     let _ = std::fs::remove_file(marker());
     Some(left)

@@ -610,6 +610,7 @@ fn android_main(app: AndroidApp) {
     pocket_native::set_stats_ui_handler(android_stats_ui);
     pocket_native::set_pause_ui_handler(android_pause_ui);
     let _ = pocket_native::BEFORE_EXIT.set(finish);
+    let _ = pocket_native::TRANSLATE.set(builder::translate);
     let _ = pocket_native::WIRELESS.set(wireless);
     MOTION_ENABLED.store(true, Ordering::Relaxed);
     MOTION_STOP.store(false, Ordering::Relaxed);
@@ -781,7 +782,14 @@ fn set_up(
             log::error!("could not prepare selected build-data folder {}: {error}", path.display());
         }
     }
-    std::env::set_var("XDG_CACHE_HOME", shader_data.map_or_else(|| own.join("cache"), |path| path.join("cache")));
+    let cache = shader_data.map_or_else(|| own.join("cache"), |path| path.join("cache"));
+    if let Err(error) = std::fs::create_dir_all(&cache) {
+        log::error!("could not prepare the shader cache {}: {error}", cache.display());
+    }
+    std::env::set_var("XDG_CACHE_HOME", &cache);
+    // Mesa keeps no cache on Android unless told, so Turnip compiled every
+    // pipeline again each run
+    std::env::set_var("MESA_SHADER_CACHE_DISABLE", "false");
     // data/env.txt, NAME=value a line, sets the switches a shell would, for
     // trying one without a new build: ZAKURO_HOST_PROFILE=1800,600 and the like
     let env = data.join("env.txt");
