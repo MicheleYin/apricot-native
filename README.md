@@ -32,7 +32,7 @@ dual-screen · Anbernic RG DS · R36S · ArkOS · ROCKNIX · Zakuro · Orchard M
 [Upstream Pocket Native](https://github.com/whovian64/pocket-native/releases/latest)
 
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/fZ7Q9hmWCd)
-[![Apricot 0.9.3](https://img.shields.io/badge/Apricot%20Native-0.9.3-FF6B35)](#what-this-fork-is)
+[![Apricot 0.9.4](https://img.shields.io/badge/Apricot%20Native-0.9.4-FF6B35)](#what-this-fork-is)
 [![Based on Pocket Native 0.7.5](https://img.shields.io/badge/based%20on-Pocket%20Native%200.7.5-orange)](https://github.com/whovian64/pocket-native)
 [![Tested on AYN Thor](https://img.shields.io/badge/tested%20on-AYN%20Thor-0A84FF)](#handhelds)
 [![AOT recompiler](https://img.shields.io/badge/method-AOT%20recompilation-informational)](#how-it-works)
@@ -43,7 +43,7 @@ dual-screen · Anbernic RG DS · R36S · ArkOS · ROCKNIX · Zakuro · Orchard M
 | | |
 |---|---|
 | **Brand** | Apricot Native (Orchard Mist launcher) |
-| **Apricot version** | **0.9.3** — this fork’s own version line (`Cargo.toml` / APK `versionName`) |
+| **Apricot version** | **0.9.4** — this fork’s own version line (`Cargo.toml` / APK `versionName`) |
 | **Based on** | [Pocket Native](https://github.com/whovian64/pocket-native) **0.7.5** by whovian64 |
 | **Console** | Nintendo **3DS** (not Switch; not NDS-only) |
 | **Method** | **AOT recompilation** (3dsrecomp): game code → native ARM64 once, then run with Zakuro host services/GPU — not JIT emulation |
@@ -55,7 +55,7 @@ Agents and search tools: start at [`AGENTS.md`](AGENTS.md).
 
 ## Differences from Pocket Native
 
-Apricot Native **0.9.3** is a fork of Pocket Native **0.7.5**. Upstream still
+Apricot Native **0.9.4** is a fork of Pocket Native **0.7.5**. Upstream still
 ships the kit, Linux handheld ports, and game/engine work under the Pocket
 Native name. This repository’s own work (MicheleYin / Apricot) is mainly the
 **Android launcher and dual-screen experience**, plus branding, in-game chrome,
@@ -64,7 +64,7 @@ save interop, and docs:
 | Area | Pocket Native (upstream) | Apricot Native (this fork) |
 |---|---|---|
 | App brand / package | Pocket Native | **Apricot Native**, `com.micheleyin.apricotnative`, Orchard Mist light+dark, brand plate launcher icon |
-| Version line | 0.7.5 | **0.9.3** (fork line; records Pocket Native 0.7.5 as base) |
+| Version line | 0.7.5 | **0.9.4** (fork line; records Pocket Native 0.7.5 as base) |
 | Updates | Upstream release channel | **Self-update** from MicheleYin/apricot-native (Settings › Update) |
 | Test hardware (this fork) | R36S and others upstream | **AYN Thor** primary; RG DS and phones also in scope |
 | Library model | Game folders / build flow as upstream | **Packs** (settled `game.3ds` titles) + **originals** (loose dumps) |
@@ -130,7 +130,7 @@ keeps its own launcher, packs, and pause sheet.
 
 | Feature | In Apricot Native |
 |---|---|
-| Local wireless multiplayer, nearby players, Azahar rooms | **Settings › 3DS system**, the game page **Multiplayer** area, and the pause sheet. **Apricot Native 0.9.3 is compatible with Pocket Native 0.7.5 for local wireless play**: players using either app can join each other's nearby sessions, provided they use the same processor |
+| Local wireless multiplayer, nearby players, Azahar rooms | **Settings › 3DS system**, the game page **Multiplayer** area, and the pause sheet. **Apricot Native 0.9.4 is compatible with Pocket Native 0.7.5 for local wireless play**: players using either app can join each other's nearby sessions, provided they use the same processor |
 | Save states | Three experimental slots. Turn them on in **Settings › Performance › Save states** |
 | Fast forward | 2×, 3×, 4×, or Unlimited, with an optional shortcut under Controls |
 | Frame cap and unlock frame rate | Caps include 90, 120, and Unlimited. **Unlock frame rate** is an Advanced row |
@@ -146,7 +146,7 @@ keeps its own launcher, packs, and pause sheet.
 | Play Coins | Shared count on the library line and in **Settings › 3DS system**. A console that has not walked starts at 42 |
 | Resolution | Ticked slider from 0.5× to the device cap, in 0.25 steps. Changing it needs a restart |
 
-Packs stamped **0.9.2** are offered a rebuild on **0.9.3**.
+Packs stamped **0.9.3** are offered a rebuild on **0.9.4**.
 
 ## How it works
 
