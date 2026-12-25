@@ -36,7 +36,8 @@ The in-game **Advanced > Renderer** option is separate. It switches PICA
 drawing between software and the active host GPU renderer; it does not select
 between graphics APIs.
 
-A GLES display transfer copies from the drawing whose dirty rows cover the
-rows being copied. A taller cached surface that only drew elsewhere in the
-same memory is left out. If no drawing covers those rows, the transfer reads
-coherent memory instead of that stale cache. GPU display transfers stay on.
+The GLES path is Pocket Native 0.7.5. A display transfer draws the fragments
+it covers, reuses programs keyed by the transfer, and falls back to the CPU
+when the same surface is both the source and the destination. GPU display
+transfers stay on. See [GLES transfer findings](gles-screen-transfer-findings.md)
+for the Thor bottom-screen history that led to dropping the earlier covering-row rule.

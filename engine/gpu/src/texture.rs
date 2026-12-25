@@ -77,8 +77,15 @@ impl TextureFormat {
 /// 8x8 tile, little-endian, an ETC1A4 block after its alpha.
 pub fn etc1_blocks(data: &[u8], width: u32, height: u32, alpha: bool) -> Vec<u8> {
     let size = if alpha { 16 } else { 8 };
-    let mut out = Vec::with_capacity((width * height / 2) as usize);
-    let mut alphas = vec![0u8; if alpha { (width * height) as usize } else { 0 }];
+    // Place the colors and alpha in their final allocation. Appending a
+    // separate alpha plane would grow the color allocation while keeping
+    // the temporary plane alive, then copy the alpha into the new space.
+    let color_bytes = (width / 4 * (height / 4) * 8) as usize;
+    let alpha_bytes = if alpha { (width * height) as usize } else { 0 };
+    let mut out = Vec::with_capacity(color_bytes + alpha_bytes);
+    if alpha {
+        out.resize(color_bytes + alpha_bytes, 0);
+    }
     for by in 0..height / 4 {
         for bx in 0..width / 4 {
             let tile = (by / 2) * (width / 8).max(1) + bx / 2;
@@ -89,17 +96,20 @@ pub fn etc1_blocks(data: &[u8], width: u32, height: u32, alpha: bool) -> Vec<u8>
             }
             let (texels, color) = block[..size as usize].split_at_mut(size as usize - 8);
             color.reverse();
-            out.extend_from_slice(color);
             if alpha {
+                let (colors, alphas) = out.split_at_mut(color_bytes);
+                let color_at = ((by * (width / 4) + bx) * 8) as usize;
+                colors[color_at..color_at + 8].copy_from_slice(color);
                 for y in 0..4 {
                     for x in 0..4 {
                         alphas[((by * 4 + y) * width + bx * 4 + x) as usize] = decode_etc1a4_alpha(texels, x, y);
                     }
                 }
+            } else {
+                out.extend_from_slice(color);
             }
         }
     }
-    out.extend(alphas);
     out
 }
 
@@ -144,8 +154,9 @@ pub fn pack_texels(data: &[u8], format: TextureFormat, width: u32, height: u32) 
     };
     let mut out = vec![0u8; (width * height) as usize * bytes];
     let tiles_across = width / 8;
+    let (mut tile_column, mut tile_row) = (0u32, 0u32);
     for tile in 0..tiles_across * (height / 8) {
-        let (tile_x, tile_y) = (tile % tiles_across * 8, tile / tiles_across * 8);
+        let (tile_x, tile_y) = (tile_column * 8, tile_row * 8);
         for y in 0..8 {
             for x in 0..8 {
                 let texel = (tile * 64 + morton_interleave(x, y)) as usize;
@@ -171,6 +182,11 @@ pub fn pack_texels(data: &[u8], format: TextureFormat, width: u32, height: u32) 
                     }
                 }
             }
+        }
+        tile_column += 1;
+        if tile_column == tiles_across {
+            tile_column = 0;
+            tile_row += 1;
         }
     }
     Some((packing, out))
@@ -583,6 +599,31 @@ mod tests {
         assert_eq!(&packed[blocks.len()..], &alpha[..]);
     }
 
+    /// Short blocks stay zero-filled, and partial edge tiles leave the
+    /// uncovered alpha texels zero rather than shortening the plane.
+    #[test]
+    fn etc1a4_short_blocks_and_partial_dimensions() {
+        let mut block = [0xA5; 16];
+        block[8..].copy_from_slice(&[1, 2, 3, 4, 5, 6, 7, 8]);
+        for (width, height) in [(0, 0), (3, 7), (4, 4), (5, 9), (8, 8), (12, 8)] {
+            let color_bytes = (width / 4 * (height / 4) * 8) as usize;
+            for length in [0, 15, 16] {
+                let packed = etc1_blocks(&block[..length], width, height, true);
+                assert_eq!(packed.len(), color_bytes + (width * height) as usize);
+                let mut expected = vec![0u8; packed.len()];
+                if length == 16 && width >= 4 && height >= 4 {
+                    expected[..8].copy_from_slice(&[8, 7, 6, 5, 4, 3, 2, 1]);
+                    for y in 0..4 {
+                        for x in 0..4 {
+                            expected[color_bytes + (y * width + x) as usize] = if y % 2 == 0 { 0x55 } else { 0xAA };
+                        }
+                    }
+                }
+                assert_eq!(packed, expected, "{width}x{height}, {length} bytes");
+            }
+        }
+    }
+
     /// decoding a whole texture gives what reading each texel does, for
     /// every format, short data included.
     #[test]
@@ -725,5 +766,82 @@ mod tests {
         assert_eq!(gray_at(12, 0), block_gray(5));
         assert_eq!(gray_at(8, 4), block_gray(6));
         assert_eq!(gray_at(12, 4), block_gray(7));
+    }
+}
+
+#[cfg(test)]
+mod packed_row_tests {
+    use super::*;
+
+    const FORMATS: [TextureFormat; 10] = [
+        TextureFormat::Rgb565, TextureFormat::Rgba5551, TextureFormat::Rgba4,
+        TextureFormat::La8, TextureFormat::Hilo8, TextureFormat::L8,
+        TextureFormat::A8, TextureFormat::La4, TextureFormat::L4, TextureFormat::A4,
+    ];
+
+    // Visit output pixels directly and look up each source texel. This
+    // oracle has no tile counter or row-carry state shared with the packer.
+    fn check_rows(data: &[u8], format: TextureFormat, width: u32, height: u32) {
+        let (_, packed) = pack_texels(data, format, width, height).unwrap();
+        let mut expected = Vec::new();
+        for y in 0..height {
+            for x in 0..width {
+                let texel = morton_offset(x, y, width, 1) as usize;
+                use TextureFormat::*;
+                match format {
+                    L4 | A4 => {
+                        let value = data.get(texel / 2).map_or(0, |byte| {
+                            expand4(if texel.is_multiple_of(2) { byte & 15 } else { byte >> 4 })
+                        });
+                        expected.push(value);
+                    }
+                    La4 => {
+                        let value = data.get(texel).copied().unwrap_or(0);
+                        expected.extend_from_slice(&[expand4(value >> 4), expand4(value & 15)]);
+                    }
+                    La8 | Hilo8 => {
+                        let value = data.get(texel * 2..texel * 2 + 2).unwrap_or(&[0, 0]);
+                        expected.extend_from_slice(&[value[1], value[0]]);
+                    }
+                    L8 | A8 => expected.push(data.get(texel).copied().unwrap_or(0)),
+                    Rgb565 | Rgba5551 | Rgba4 => {
+                        expected.extend_from_slice(data.get(texel * 2..texel * 2 + 2).unwrap_or(&[0, 0]));
+                    }
+                    _ => unreachable!(),
+                }
+            }
+        }
+        assert_eq!(packed, expected, "{format:?} {width}x{height}, {} bytes", data.len());
+    }
+
+    #[test]
+    fn packed_rows_preserve_rectangles_and_truncated_texels() {
+        let data: Vec<u8> = (0..16385u32).map(|i| (i.wrapping_mul(37) ^ (i >> 3)) as u8).collect();
+        for format in FORMATS {
+            for (width, height) in [(0, 0), (0, 8), (8, 0), (8, 8), (8, 24),
+                                    (24, 8), (16, 64), (64, 16), (24, 32), (8, 1024), (1024, 8)] {
+                let full = (width * height * format.bits_per_pixel() / 8) as usize;
+                for length in [0, 1, full.saturating_sub(1), full, full + 1] {
+                    check_rows(&data[..length], format, width, height);
+                }
+            }
+            let full = (64 * format.bits_per_pixel() / 8) as usize;
+            for length in 0..=full + 1 {
+                check_rows(&data[..length], format, 8, 8);
+            }
+        }
+    }
+
+    #[test]
+    fn packing_rejects_partial_tiles_and_unsupported_formats() {
+        for format in FORMATS {
+            for (width, height) in [(1, 8), (8, 7), (15, 24), (24, 17)] {
+                assert!(pack_texels(&[], format, width, height).is_none());
+            }
+            assert!(pack_texels(&[], format, 0, u32::MAX - 7).unwrap().1.is_empty());
+        }
+        for format in [TextureFormat::Rgba8, TextureFormat::Rgb8, TextureFormat::Unknown(99)] {
+            assert!(pack_texels(&[], format, 8, 8).is_none());
+        }
     }
 }

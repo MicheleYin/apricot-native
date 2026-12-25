@@ -78,6 +78,9 @@ pub fn set_wide((wide, tall): (f32, f32)) {
     TALL.store(tall.to_bits(), std::sync::atomic::Ordering::Relaxed);
 }
 
+/// set by the app, which has no game to build programs for.
+pub static NO_GAME: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// where the titles' shader lists are and the game's title id, before the
 /// panel starts.
 pub fn title_lists(titles: std::path::PathBuf, id: String) {
@@ -126,7 +129,7 @@ pub(crate) fn top_shaped(width: f32, height: f32) -> Option<bool> {
 }
 
 #[cfg(feature = "gles")]
-pub use raster::gles::{set_filter, set_filter_failed, filter_failed, set_look, Look, clipboard, compiling, compiling_stand_ins, loaded_programs, preparing, skip_preparing, start_playing, waited_draws, laid_out, layout_scale, layout_size, note_compiler_crash, panel_timing, paste, second_window, set_drops, set_second_shows_top, set_second_stretched, set_second_window, set_stacked, set_top_crop, set_typing, set_window, stacked, typed, vulkan_note, vulkan_usable, adreno, choose_vulkan, shown, Typed, VULKAN_BUILT, ask_frame_rate, asked_frame_rate, refresh_rate, set_refresh_rate};
+pub use raster::gles::{set_filter, set_filter_failed, filter_failed, set_look, Look, clipboard, compiling, compiling_stand_ins, loaded_programs, preparing, skip_preparing, start_playing, waited_draws, laid_out, layout_scale, layout_size, note_compiler_crash, PanelClock, paste, second_window, set_drops, set_second_shows_top, set_second_stretched, set_second_window, set_stacked, set_top_crop, set_typing, set_window, stacked, stay_off_screen, typed, vulkan_note, vulkan_usable, adreno, choose_vulkan, shown, Typed, VULKAN_BUILT, ask_frame_rate, asked_frame_rate, refresh_rate, set_refresh_rate};
 
 /// when a present goes up, for the top screen's pictures between its last
 /// two: the game's frame it goes up in, with the fraction of that frame
@@ -460,12 +463,14 @@ pub struct Gpu {
     pub draw_calls: u64,
     pub fills: u64,
     pub transfers: u64,
-    /// the transfers and copies that may have changed a screen, skipped
-    /// pictures left out.
-    pub pictures: u64,
-    /// the screen transfer count and the buffers shown when the panel last
-    /// showed the screens.
-    pub presented: Option<(u64, u32, u32)>,
+    /// how often something went to a screen's buffer, skipped pictures left
+    /// out, and which time was the last for each of the buffers.
+    pictures: u64,
+    sent: Vec<(u32, u64)>,
+    /// what the screens showed when the panel last did.
+    pub presented: Option<[(u32, u64); 2]>,
+    /// the presents since, with nothing new to show.
+    pub unchanged: u32,
     /// the frame the last picture went up at.
     pub presented_frame: u64,
     /// when the last present that showed something new went up, as Timing
@@ -498,9 +503,10 @@ pub struct Gpu {
     /// frames between their top pictures.
     keep_bottom: bool,
     /// whether the title sent a picture to the top screen this frame, and
-    /// in the two frames before it.
+    /// in each of the two before it also showed another there.
     top_sent: bool,
     top_sent_before: [bool; 2],
+    top_shown: u32,
     skipping: bool,
     drawing: bool,
     /// in fast mode, what the command lists since the last display transfer
@@ -625,6 +631,8 @@ impl Gpu {
             fills: 0,
             transfers: 0,
             pictures: 0,
+            sent: Vec::new(),
+            unchanged: 0,
             presented: None,
             presented_frame: 0,
             presented_new: f64::NEG_INFINITY,
@@ -637,6 +645,7 @@ impl Gpu {
             keep_bottom: false,
             top_sent: false,
             top_sent_before: [false; 2],
+            top_shown: 0,
             skipping: false,
             drawing: false,
             picture_hash: 0,
@@ -827,6 +836,7 @@ impl Gpu {
     }
 
     fn fill<M: GpuMemory>(&mut self, memory: &mut M, start: u32, end: u32, value: u32, width: u32) {
+        self.sent(memory, (start, end));
         self.spoil((start, end), None);
         let length = (end - start) as usize;
         let address = memory.translate(start);
@@ -838,6 +848,8 @@ impl Gpu {
             }
         }
 
+        #[cfg(feature = "gles")]
+        let keeping = self.resources.hardware.as_ref().map_or(Vec::new(), |hardware| hardware.keeping(address, length as u32));
         // after what the drawings there wrote back, which the fill is over
         journal::note(address, length as u32);
         let pattern: Vec<u8> = match width {
@@ -847,7 +859,7 @@ impl Gpu {
         };
         #[cfg(feature = "gles")]
         if let Some(hardware) = self.resources.hardware.as_mut() {
-            match hardware.fill_only(memory, address, length as u32, &pattern) {
+            match hardware.fill_only(memory, address, length as u32, &pattern, &keeping) {
                 Ok(true) => {
                     self.fills += 1;
                     return;
@@ -1060,7 +1072,7 @@ impl Gpu {
             self.transfers += 1;
             return;
         }
-        self.pictures += 1;
+        self.sent(memory, written);
         self.written(written, shown_on);
         let output_paddr = destination;
         let (input_base, output_base) = (memory.translate(input_paddr), memory.translate(output_paddr));
@@ -1282,6 +1294,7 @@ impl Gpu {
             self.transfers += 1;
             return;
         }
+        self.sent(memory, (output_paddr, output_end));
         self.written((output_paddr, output_end), reached.map(|(screen, _)| screen));
         // a copy of what the host GPU drew it does itself, without reading
         // the picture back
@@ -1963,22 +1976,57 @@ impl Gpu {
     /// the last few the screens were given, the one given last of those
     /// that tie.
     fn on_screen<M: GpuMemory>(&self, memory: &M, start: u32, length: u32) -> Option<(usize, u32)> {
+        self.screens_at(memory, start, length).max_by_key(|&(key, _)| key).map(|(_, found)| found)
+    }
+
+    /// the screens' buffers a range reaches, by how much of each.
+    fn screens_at<'a, M: GpuMemory>(&'a self, memory: &'a M, start: u32, length: u32) -> impl Iterator<Item = ((u64, usize), (usize, u32))> + use<'a, M> {
         let start = memory.translate(start) as u64;
         let end = start + length as u64;
-        let overlaps = self.screen_buffers.iter().enumerate().filter_map(|(given, &(screen, buffer, _))| {
+        self.screen_buffers.iter().enumerate().filter_map(move |(given, &(screen, buffer, _))| {
             let at = memory.translate(buffer) as u64;
             let size = self.framebuffers[screen].stride as u64 * if screen == 0 { 400 } else { 320 };
             let overlap = end.min(at + size).saturating_sub(start.max(at));
             (overlap > 0).then_some(((overlap, given), (screen, buffer)))
-        });
-        overlaps.max_by_key(|&(key, _)| key).map(|(_, found)| found)
+        })
+    }
+
+    /// something new went to a range, into screens' buffers perhaps.
+    pub fn sent<M: GpuMemory>(&mut self, memory: &M, (start, end): (u32, u32)) {
+        let reached: Vec<u32> = self.screens_at(memory, start, end.saturating_sub(start)).map(|(_, (_, buffer))| buffer).collect();
+        if !reached.is_empty() {
+            self.pictures += 1;
+            self.sent.retain(|(buffer, _)| !reached.contains(buffer) && self.screen_buffers.iter().any(|(_, given, _)| given == buffer));
+            self.sent.extend(reached.into_iter().map(|buffer| (buffer, self.pictures)));
+        }
+    }
+
+    /// what the screens show, the buffer and what went there last. a picture
+    /// in a buffer not shown yet is nothing new.
+    pub fn showing<M: GpuMemory>(&self, memory: &mut M) -> [(u32, u64); 2] {
+        [0, 1].map(|screen| {
+            let shown = self.shown_address(screen);
+            let last = self.sent.iter().find(|&&(buffer, _)| buffer == shown).map(|&(_, last)| last);
+            (shown, last.unwrap_or_else(|| self.painted(memory, screen, shown)))
+        })
+    }
+
+    /// a hash of a screen the CPU paints itself, a boot logo, as nothing
+    /// tells when it does.
+    fn painted<M: GpuMemory>(&self, memory: &mut M, screen: usize, shown: u32) -> u64 {
+        let size = self.framebuffers[screen].stride * if screen == 0 { 400 } else { 320 };
+        let at = memory.translate(shown);
+        let bytes = if shown == 0 { None } else { memory.slice(at, size as usize) };
+        bytes.map_or(0, |bytes| bytes.as_chunks::<8>().0.iter().fold(0u64, |hash, &word| (hash.rotate_left(5) ^ u64::from_le_bytes(word)).wrapping_mul(0x517C_C1B7_2722_0A95)))
     }
 
     /// a frame of the title's begins, skipped when the frontend is behind, or
-    /// when the panel will not show it and the title sent a top picture in each
-    /// of the two frames before.
+    /// when the panel will not show it and the title made a top picture in each
+    /// of the two frames before. one making 30 a second may send them in parts.
     pub fn next_frame(&mut self, behind: bool, unshown: bool, most: u32) {
-        self.top_sent_before = [self.top_sent_before[1], self.top_sent];
+        let shown = self.framebuffers[0].address_left();
+        self.top_sent_before = [self.top_sent_before[1], self.top_sent && shown != self.top_shown];
+        self.top_shown = shown;
         self.top_sent = false;
         self.skip_draws = behind || (unshown && self.top_sent_before == [true, true]);
         self.keep_bottom = !behind;
@@ -2742,6 +2790,52 @@ mod tests {
         assert_eq!(pixel(start), [0, 255, 0, 255], "the flipped output begins with the input's last line");
         assert_eq!(pixel(start + 2 * 3), [255, 0, 0, 255]);
         assert_eq!(&memory.0[0x200..start], &[0; 6], "nothing before where it starts");
+    }
+
+    /// a picture sent to a hidden buffer is new once that is shown, also when
+    /// both had one since.
+    #[test]
+    fn a_picture_is_new_once_its_buffer_is_shown() {
+        const BUFFERS: [u32; 2] = [0x200, 0x4000];
+        let mut memory = FlatMemory(vec![0; 0x8000]);
+        let mut gpu = Gpu::new();
+        gpu.framebuffers[0].stride = 6;
+        for (at, &buffer) in BUFFERS.iter().enumerate() {
+            gpu.set_framebuffer(0, at as u32, buffer, 0, 6, 0);
+        }
+        let send = |gpu: &mut Gpu, memory: &mut FlatMemory, at: usize| gpu.display_transfer(memory, 0x100, BUFFERS[at], 2 | (2 << 16), 2 | (2 << 16), 1 | (1 << 1) | (1 << 5) | (1 << 12));
+        let show = |gpu: &mut Gpu, at: usize| gpu.set_framebuffer(0, at as u32, BUFFERS[at], 0, 6, 0);
+        show(&mut gpu, 0);
+        let before = gpu.showing(&mut memory);
+        send(&mut gpu, &mut memory, 1);
+        assert_eq!(gpu.showing(&mut memory), before, "sent, not shown yet");
+        show(&mut gpu, 1);
+        let shown = gpu.showing(&mut memory);
+        assert_ne!(shown, before);
+        send(&mut gpu, &mut memory, 0);
+        show(&mut gpu, 0);
+        send(&mut gpu, &mut memory, 1);
+        show(&mut gpu, 1);
+        assert_eq!(gpu.showing(&mut memory)[0].0, shown[0].0);
+        assert_ne!(gpu.showing(&mut memory), shown, "the same buffer, another picture");
+        let shown = gpu.showing(&mut memory);
+        send(&mut gpu, &mut memory, 1);
+        assert_ne!(gpu.showing(&mut memory), shown, "sent to the one shown");
+    }
+
+    /// a title sending something every frame but showing a new picture every
+    /// other one is drawn whole.
+    #[test]
+    fn only_a_picture_every_frame_lets_hidden_ones_go() {
+        for (every, left_out) in [(1, true), (2, false)] {
+            let mut gpu = Gpu::new();
+            for frame in 0..8 {
+                gpu.next_frame(false, frame % 2 == 1, 3);
+                assert_eq!(gpu.skip_draws, left_out && frame > 2 && frame % 2 == 1, "a picture every {every}, frame {frame}");
+                gpu.top_sent = true;
+                gpu.set_framebuffer(0, frame / every % 2, 0x10000 + frame / every % 2 * 0x60000, 0, 720, 0);
+            }
+        }
     }
 
     /// a frame skipped leaves its fills over the screens' buffers out, but

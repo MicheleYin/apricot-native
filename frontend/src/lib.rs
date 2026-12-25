@@ -181,7 +181,7 @@ pub fn edit_touch_controls() {
             (keys, fingers)
         };
         if input::PAUSED.load(std::sync::atomic::Ordering::Relaxed) {
-            system.present_panel(layout::shown(&settings), None, Vec::new(), settings.smooth, None);
+            system.present_panel(layout::shown(&settings), None, Vec::new(), settings.smooth, None, false);
             std::thread::sleep(frame);
             continue;
         }
@@ -190,7 +190,7 @@ pub fn edit_touch_controls() {
             break;
         }
         let edited = controls.edit_overlay(&font);
-        system.present_panel(layout::shown(&settings), None, vec![edited], settings.smooth, None);
+        system.present_panel(layout::shown(&settings), None, vec![edited], settings.smooth, None, false);
         held = keys;
         std::thread::sleep(frame);
     }
@@ -812,6 +812,7 @@ pub fn run_with_media(
 
     let mut frame = Duration::from_secs_f64(1.0 / 60.0);
     let mut next = Instant::now();
+    let mut clock = zakuro_gpu::PanelClock::default();
     // fast forward, and the sound it keeps so that sound lasts as long as the time.
     let mut fast: Option<(Instant, pacing::Skipping)> = None;
     // ZAKURO_FPS_CAP=n shows the screens at most n times a second whatever
@@ -920,7 +921,7 @@ pub fn run_with_media(
         // when the renderer lets go of a window that went
         if input::PAUSED.load(std::sync::atomic::Ordering::Relaxed) {
             controls.rest();
-            system.present_panel(layout::shown(&settings), None, Vec::new(), settings.smooth, None);
+            system.present_panel(layout::shown(&settings), None, Vec::new(), settings.smooth, None, false);
             std::thread::sleep(frame);
             next = Instant::now();
             continue;
@@ -937,7 +938,7 @@ pub fn run_with_media(
                 next = Instant::now();
             } else {
                 let edited = controls.edit_overlay(&font);
-                system.present_panel(layout::shown(&settings), None, vec![edited], settings.smooth, None);
+                system.present_panel(layout::shown(&settings), None, vec![edited], settings.smooth, None, false);
             }
             held = keys;
             std::thread::sleep(frame);
@@ -1025,7 +1026,7 @@ pub fn run_with_media(
                     let mut drawn = canvas.finish();
                     drawn.bottom = true;
                     overlay = Some(Arc::new(drawn));
-                    system.present_panel(areas, None, overlays(&overlay, &controls_overlay), settings.smooth, None);
+                    system.present_panel(areas, None, overlays(&overlay, &controls_overlay), settings.smooth, None, false);
                     typing_drawn = true;
                 }
                 std::thread::sleep(frame);
@@ -1358,7 +1359,7 @@ pub fn run_with_media(
                         drawn.bottom = menu_overlay_on_bottom(&settings, zakuro_gpu::second_window() || zakuro_gpu::stacked());
                         overlay = Some(Arc::new(drawn));
                     }
-                    system.present_panel(layout::shown(&settings), None, overlays(&overlay, &controls_overlay), settings.smooth, None);
+                    system.present_panel(layout::shown(&settings), None, overlays(&overlay, &controls_overlay), settings.smooth, None, false);
                     (menu_drawn, menu_controls) = (true, drawn_controls);
                 }
                 std::thread::sleep(frame);
@@ -1792,7 +1793,7 @@ pub fn run_with_media(
                 at: frame_number as f64 + at,
                 step: if per_frame > 1.0 { 1.0 / per_frame } else { 1.0 },
             });
-            system.present_panel(areas, pointer, shown_overlays, settings.smooth, timing);
+            system.present_panel(areas, pointer, shown_overlays, settings.smooth, timing, skip);
             filters::lasted();
             if starting.is_some_and(|before| zakuro_gpu::shown() > before) {
                 settings::started_in(&config_dir);
@@ -1815,17 +1816,11 @@ pub fn run_with_media(
             continue;
         }
         // a frame lasts as long as the panel's refresh, and the frames move
-        // to hand the panel its pictures halfway between two refreshes, where
-        // a little late or early does not hold one up a refresh longer
-        if fast.is_none() {
-            if let Some((period, slack)) = zakuro_gpu::panel_timing() {
-                frame = period;
-                if let Some(slack) = slack.filter(|_| !behind) {
-                    let error = slack.as_secs_f64() - period.as_secs_f64() / 2.0;
-                    let nudge = Duration::from_secs_f64((error.abs() / 4.0).min(0.001));
-                    next = if error > 0.0 { next + nudge } else { next - nudge };
-                }
-            }
+        // to when the panel is best handed its pictures
+        if let Some((period, nudge)) = clock.next(!behind && fast.is_none()) {
+            frame = period;
+            let by = Duration::from_secs_f64(nudge.abs());
+            next = if nudge < 0.0 { next - by } else { next + by };
         }
         let now = Instant::now();
         if let Some(hint) = &hint {
@@ -1945,7 +1940,7 @@ fn prepare_shaders(system: &mut System, font: &Font, settings: &Settings, pad: &
             menu::preparing(&mut canvas, PANEL, done, total, remaining, loading);
             Arc::new(canvas.finish())
         });
-        system.present_panel(layout::shown(settings), None, overlays(&screen, &None), settings.smooth, None);
+        system.present_panel(layout::shown(settings), None, overlays(&screen, &None), settings.smooth, None, false);
         std::thread::sleep(Duration::from_millis(20));
     }
     log::info!("prepared {} shaders in {:.1} s", zakuro_gpu::preparing().0, started.elapsed().as_secs_f64());

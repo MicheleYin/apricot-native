@@ -122,9 +122,8 @@ void main() {
 }
 "#;
 
-/// the transfer of one pixel to one without the loop, which Mali-G52 runs
-/// in well under half the time.
-pub(super) const TRANSFER_ONE_SOURCE: &str = r#"#version 310 es
+/// TRANSFER_SOURCE for a picture whose pixels go over as they are.
+pub(super) const FLAT_TRANSFER_SOURCE: &str = r#"#version 310 es
 precision highp float;
 precision highp int;
 precision highp image2D;
@@ -134,7 +133,6 @@ layout(binding = 1, rgba8) uniform writeonly image2D target;
 uniform ivec2 size;
 uniform int input_height;
 uniform int output_height;
-uniform ivec2 scale;
 uniform int flip;
 uniform int input_format;
 uniform int output_format;
@@ -143,26 +141,6 @@ uniform int source_column;
 uniform int target_column;
 uniform int target_row;
 uniform int source_height;
-
-uint expand(uint value, uint bits) {
-    return (value << (8u - bits)) | (value >> (2u * bits - 8u));
-}
-
-uvec4 quantize(uvec4 c, int format) {
-    switch (format) {
-    case 0:
-        return c;
-    case 1:
-        return uvec4(c.rgb, 255u);
-    case 2:
-        return uvec4(expand(c.r >> 3, 5u), expand(c.g >> 2, 6u), expand(c.b >> 3, 5u), 255u);
-    case 3:
-        return uvec4(expand(c.r >> 3, 5u), expand(c.g >> 3, 5u), expand(c.b >> 3, 5u), c.a >= 128u ? 255u : 0u);
-    default:
-        return (c >> 4) * 17u;
-    }
-}
-
 void main() {
     ivec2 at = ivec2(gl_GlobalInvocationID.xy);
     if (at.x >= size.x || at.y >= size.y) {
@@ -170,10 +148,76 @@ void main() {
     }
     int y = flip != 0 ? input_height - 1 - at.y : at.y;
     vec4 texel = imageLoad(source, ivec2(source_column + at.x, source_height - 1 - (source_row + y)));
-    uvec4 pixel = quantize(quantize(uvec4(round(texel * 255.0)), input_format), output_format);
-    imageStore(target, ivec2(target_column + at.x, output_height - 1 - (target_row + at.y)), vec4(pixel) / 255.0);
+    texel.a = input_format + output_format != 0 ? 1.0 : texel.a;
+    imageStore(target, ivec2(target_column + at.x, output_height - 1 - (target_row + at.y)), texel);
 }
 "#;
+
+/// one of the compute programs here as a fragment one, at being the pixel's
+/// place in its dispatch. a texture bound as an image once is never compressed
+/// again on Mali, and a dispatch ends every pass.
+pub(super) fn drawn(source: &str, at: &str) -> String {
+    source
+        .replace("precision highp image2D;\nlayout(local_size_x = 8, local_size_y = 8) in;\n", "#define imageLoad(image, at) texelFetch(image, at, 0)\n#define imageStore(image, at, value) color = value\n")
+        .replace("layout(binding = 0, rgba8) uniform readonly image2D source;", "uniform highp sampler2D source;")
+        .replace("layout(binding = 1, rgba8) uniform writeonly image2D target;", "layout(location = 0) out vec4 color;")
+        .replace("ivec2(gl_GlobalInvocationID.xy)", at)
+}
+
+/// whether a transfer's vertex program places what it reads, and then whether
+/// it reads between pixels.
+pub(super) fn placed(((across, down), input, output): ((u32, u32), i32, i32)) -> Option<bool> {
+    let shrinks = (across, down) != (1, 1);
+    (input.max(output) <= 2 && across.max(down) <= 2 && !(shrinks && input == 2)).then_some(shrinks)
+}
+
+/// a transfer's vertex and fragment program.
+pub(super) fn transfer_sources(key: ((u32, u32), i32, i32)) -> (&'static str, String) {
+    let Some(shrinks) = placed(key) else { return (PACK_VERTEX_SOURCE, transfer_source(key)) };
+    let pixel = match (key.1, key.2) {
+        (2, _) | (_, 2) => "vec3 v = floor(c.rgb * vec3(31.875, 63.75, 31.875) + vec3(0.07, 0.14, 0.07));
+    color = vec4((v * vec3(8.0, 4.0, 8.0) + floor(v * vec3(0.25, 0.0625, 0.25))) / 255.0, 1.0);",
+        // half a step goes up
+        (0, 0) if shrinks => "color = c + 0.0003;",
+        (0, 0) => "color = c;",
+        _ if shrinks => "color = vec4(c.rgb + 0.0003, 1.0);",
+        _ => "color = vec4(c.rgb, 1.0);",
+    };
+    let fragment = format!("#version 310 es
+precision mediump float;
+uniform highp sampler2D source;
+in highp vec2 at;
+layout(location = 0) out vec4 color;
+void main() {{
+    vec4 c = texture(source, at);
+    {pixel}
+}}
+");
+    (PLACED_VERTEX_SOURCE, fragment)
+}
+
+const PLACED_VERTEX_SOURCE: &str = r#"#version 310 es
+uniform highp sampler2D source;
+uniform highp ivec4 from;
+out highp vec2 at;
+void main() {
+    vec2 corner = vec2(float((gl_VertexID & 1) * 4 - 1), float((gl_VertexID & 2) * 2 - 1));
+    at = (vec2(from.xy) + (corner * 0.5 + 0.5) * vec2(from.zw)) / vec2(textureSize(source, 0));
+    gl_Position = vec4(corner, 0.0, 1.0);
+}
+"#;
+
+/// the transfer from one format to another, so many pixels to one.
+pub(super) fn transfer_source((scale, input, output): ((u32, u32), i32, i32)) -> String {
+    let flat = scale == (1, 1) && input <= 1 && output <= 1;
+    drawn(if flat { FLAT_TRANSFER_SOURCE } else { TRANSFER_SOURCE }, "ivec2(int(gl_FragCoord.x) - target_column, output_height - 1 - target_row - int(gl_FragCoord.y))")
+        .replace("    if (at.x >= size.x || at.y >= size.y) {\n        return;\n    }\n", "")
+        .replace("uniform ivec2 scale;", &format!("const ivec2 scale = ivec2({}, {});", scale.0, scale.1))
+        .replace("uniform int input_format;", &format!("const int input_format = {input};"))
+        .replace("uniform int output_format;", &format!("const int output_format = {output};"))
+}
+
+pub(super) const REINTERPRET_AT: &str = "ivec2(int(gl_FragCoord.x), target_shape.y - 1 - rows.x - int(gl_FragCoord.y))";
 
 /// a surface's pixels from another's drawn over the same memory in another
 /// format or layout, through the bytes memory would hold, as a write back
@@ -290,6 +334,33 @@ pub(super) const PACK_VERTEX_SOURCE: &str = r#"#version 310 es
 void main() {
     vec2 corner = vec2(float((gl_VertexID & 1) * 4 - 1), float((gl_VertexID & 2) * 2 - 1));
     gl_Position = vec4(corner, 0.0, 1.0);
+}
+"#;
+
+/// rectangles of a texture as instances: from x and y, to x and y, then width,
+/// height and whether it comes over upside down.
+pub(super) const RECTS_VERTEX_SOURCE: &str = r#"#version 310 es
+uniform highp ivec4 rects[64];
+uniform highp ivec2 size;
+flat out highp ivec3 from;
+void main() {
+    ivec4 place = rects[gl_InstanceID * 2];
+    ivec4 extent = rects[gl_InstanceID * 2 + 1];
+    ivec2 corner = place.zw + ivec2(gl_VertexID & 1, gl_VertexID >> 1) * extent.xy;
+    gl_Position = vec4(vec2(corner * 2) / vec2(size) - 1.0, 0.0, 1.0);
+    from = extent.z != 0 ? ivec3(place.x - place.z, place.y + place.w + extent.y - 1, -1) : ivec3(place.xy - place.zw, 1);
+}
+"#;
+
+pub(super) const RECTS_SOURCE: &str = r#"#version 310 es
+precision highp float;
+precision highp int;
+uniform highp sampler2D source;
+flat in highp ivec3 from;
+layout(location = 0) out vec4 color;
+void main() {
+    ivec2 at = ivec2(gl_FragCoord.xy);
+    color = texelFetch(source, ivec2(at.x + from.x, at.y * from.z + from.y), 0);
 }
 "#;
 
@@ -503,12 +574,12 @@ pub(super) fn lighting_source(shape: &[u32]) -> String {
     let (config, count, bump, shadow) = (shape[0], shape[1] as usize, shape[2], shape[3]);
     let (fresnel_primary, fresnel_secondary, clamp_highlights, needs) = (shape[4] != 0, shape[5] != 0, shape[6] != 0, shape[7]);
     let lookup = |i: usize| (shape[8 + i * 3] != 0, shape[9 + i * 3], shape[10 + i * 3] != 0);
-    let mut out = String::from("void shade(vec4 textures[4], out vec4 diffuse_out, out vec4 specular_out) {\n");
+    let mut out = String::from("    {\n");
     out += "    float length_q = length(in_quaternion);\n";
     out += "    vec4 q = length_q > 0.0 ? in_quaternion / length_q : vec4(0.0, 0.0, 0.0, 1.0);\n";
     out += "    vec4 shadow = vec4(1.0);\n";
     if shadow & 1 != 0 {
-        out += &format!("    shadow = textures[{}];\n", (shadow >> 4) & 3);
+        out += &format!("    shadow = textures{};\n", (shadow >> 4) & 3);
         if shadow & 0x100 != 0 {
             out += "    shadow = vec4(1.0) - shadow;\n";
         }
@@ -516,12 +587,12 @@ pub(super) fn lighting_source(shape: &[u32]) -> String {
     out += "    vec3 surface_normal = vec3(0.0, 0.0, 1.0);\n    vec3 surface_tangent = vec3(1.0, 0.0, 0.0);\n";
     match bump & 3 {
         1 => {
-            out += &format!("    surface_normal = textures[{}].xyz * 2.0 - 1.0;\n", (bump >> 4) & 3);
+            out += &format!("    surface_normal = textures{}.xyz * 2.0 - 1.0;\n", (bump >> 4) & 3);
             if bump & 0x100 != 0 {
                 out += "    surface_normal.z = sqrt(max(1.0 - dot(surface_normal.xy, surface_normal.xy), 0.0));\n";
             }
         }
-        2 => out += &format!("    surface_tangent = textures[{}].xyz * 2.0 - 1.0;\n", (bump >> 4) & 3),
+        2 => out += &format!("    surface_tangent = textures{}.xyz * 2.0 - 1.0;\n", (bump >> 4) & 3),
         _ => {}
     }
     out += "    vec3 normal = rotate(q, surface_normal);\n";
@@ -620,9 +691,59 @@ pub(super) fn lighting_source(shape: &[u32]) -> String {
         }
     }
     out += "    diffuse_sum.rgb += global_ambient.rgb;\n";
-    out += "    diffuse_out = vec4(quantize(diffuse_sum.r), quantize(diffuse_sum.g), quantize(diffuse_sum.b), quantize(diffuse_sum.a));\n";
-    out += "    specular_out = vec4(quantize(specular_sum.r), quantize(specular_sum.g), quantize(specular_sum.b), quantize(specular_sum.a));\n";
-    out += "}\n\n";
+    out += "    fragment_primary = vec4(quantize(diffuse_sum.r), quantize(diffuse_sum.g), quantize(diffuse_sum.b), quantize(diffuse_sum.a));\n";
+    out += "    fragment_secondary = vec4(quantize(specular_sum.r), quantize(specular_sum.g), quantize(specular_sum.b), quantize(specular_sum.a));\n";
+    out += "    }\n";
+    out
+}
+
+/// the texture units a combination reads, `read` a bit each, as they are set up.
+fn texture_source(config: u32, read: u32) -> String {
+    let mut out = String::new();
+    for n in (0..3).filter(|n| read & 1 << n != 0) {
+        let bias = format!("float(int(units[{n}].z) >> 16) / 256.0");
+        if config & 1 << n == 0 {
+            out += &format!("    vec4 textures{n} = vec4(0.0, 0.0, 0.0, 1.0);\n");
+            continue;
+        }
+        if n == 0 && config & SHADOW != 0 {
+            // set 0's w the depth its texels are compared with
+            out += "    vec4 textures0 = vec4(shadow(in_texcoords01.xy, in_view.w));\n";
+            continue;
+        }
+        if n == 0 && config & CUBE != 0 {
+            // its face picked by set 0's s, t and w
+            out += &format!("    vec4 textures0 = texture(cube0, vec3(in_texcoords01.xy, in_view.w), {bias});\n");
+            continue;
+        }
+        // set 0 divided by its w for a projected unit 0
+        let projected = n == 0 && config & 0x1000_0000 != 0;
+        let (x, y) = match n {
+            0 if projected => ("uv.x", "uv.y"),
+            0 => ("in_texcoords01.x", "in_texcoords01.y"),
+            2 if config & 1 << 13 == 0 => ("in_texcoord2.x", "in_texcoord2.y"),
+            _ => ("in_texcoords01.z", "in_texcoords01.w"),
+        };
+        // a drawn buffer read in place has its rows the other way up
+        let down = if config & 0x1_0000 << n == 0 { "1.0 - " } else { "" };
+        let divided = if projected { "        vec2 uv = in_texcoords01.xy / in_view.w;\n" } else { "" };
+        out += &format!("    vec4 textures{n};\n    {{\n{divided}        float bias = {bias};\n        vec2 st = vec2({x}, {down}{y});\n");
+        let sample = match config & 0x100_0000 << n {
+            0 => format!("textures{n} = texture(texture{n}, st, bias);\n"),
+            _ => format!("textures{n} = vec4(texture(texture{n}, st, bias).rgb, texture(alpha{n}, st, bias).r);\n"),
+        };
+        out += &match config & 0x10_0000 << n {
+            0 => format!("        if (outside({n}u, st)) {{\n            textures{n} = unpack_color(units[{n}].y);\n        }} else {{\n            {sample}        }}\n    }}\n"),
+            _ => format!("        {sample}    }}\n"),
+        };
+    }
+    match (config & 0x400 != 0, config >> 8 & 3) {
+        _ if read & 8 == 0 => {}
+        (false, _) => out += "    vec4 textures3 = vec4(0.0, 0.0, 0.0, 1.0);\n",
+        (true, 0) => out += "    vec4 textures3 = procedural(in_texcoords01.xy);\n",
+        (true, 1) => out += "    vec4 textures3 = procedural(in_texcoords01.zw);\n",
+        (true, _) => out += "    vec4 textures3 = procedural(in_texcoord2);\n",
+    }
     out
 }
 
@@ -630,11 +751,27 @@ pub(super) fn lighting_source(shape: &[u32]) -> String {
 /// times infinity = 0 each time, a third of the Mali's work in a battle. capped
 /// holds what could be infinite short of it.
 pub(super) fn plain_multiplies(source: &str) -> String {
-    source
+    let mut source = source
         .replace("    return mix(product, mix(mix(0.0, product, isnan(b)), product, isnan(a)), isnan(product));", "    return product;")
         .replace("    return mix(product, mix(mix(vec4(0.0), product, isnan(b)), product, isnan(a)), isnan(product));", "    return product;")
         .replace("    return value;\n", "    return clamp(value, vec4(-4.2535296e37), vec4(4.2535296e37));\n")
         .replace("    return false;\n", "    return abs(value) > 1.8446744e19;\n")
+        .replace("float dot3(vec4 a, vec4 b) {\n    return sum3(multiply4(a, b));\n}\n", "#define dot3(a, b) dot((a).xyz, (b).xyz)\n")
+        .replace("float dot4(vec4 a, vec4 b) {\n    return sum4(multiply4(a, b));\n}\n", "#define dot4(a, b) dot(a, b)\n");
+    // the products written out, a call each cost the driver as much again
+    let mut from = source.find("float sum3(").unwrap_or(source.len());
+    while let Some(at) = source[from..].find("multiply4(").map(|at| from + at) {
+        let mut open = 0;
+        let comma = source[at..].find(|c| {
+            open += (c == '(') as i32 - (c == ')') as i32;
+            c == ',' && open == 1
+        });
+        let Some(comma) = comma.map(|comma| at + comma) else { break };
+        source.replace_range(comma..comma + 1, " *");
+        source.replace_range(at..at + "multiply4".len(), "");
+        from = at;
+    }
+    source
 }
 
 /// the six combiner stages of one combination as straight code, each
@@ -645,7 +782,7 @@ pub(super) fn combiner_source(constants: &[u32; FRAGMENT_CONSTANTS]) -> String {
         0 => "primary".to_owned(),
         1 => "fragment_primary".to_owned(),
         2 => "fragment_secondary".to_owned(),
-        3..=6 => format!("textures[{}]", source - 3),
+        3..=6 => format!("textures{}", source - 3),
         0xD => "held".to_owned(),
         0xE => format!("colors[{stage}]"),
         _ => "previous".to_owned(),
@@ -696,32 +833,75 @@ pub(super) fn combiner_source(constants: &[u32; FRAGMENT_CONSTANTS]) -> String {
         _ => "",
     };
     let update = constants[24] & 0xFF00;
-    let mut out = String::new();
-    for stage in 0..6 {
-        let (source, operand, combiner, scale) = (constants[stage], constants[6 + stage], constants[12 + stage], constants[18 + stage]);
-        let passes = source & 0x000F_000F == 0x000F_000F && operand & 0x700F == 0 && combiner & 0x000F_000F == 0 && scale == 0;
-        if !passes {
-            let (color_op, alpha_op) = ((combiner & 0xF).min(9), ((combiner >> 16) & 0xF).min(9));
+    let passes = |stage: usize| constants[stage] & 0x000F_000F == 0x000F_000F && constants[6 + stage] & 0x700F == 0 && constants[12 + stage] & 0x000F_000F == 0 && constants[18 + stage] == 0;
+    let ops = |stage: usize| ((constants[12 + stage] & 0xF).min(9), ((constants[12 + stage] >> 16) & 0xF).min(9));
+    // from the last stage back, what of each stage's result is still read, bit
+    // 0 the color and bit 1 the alpha: passes that write one of them have
+    // whole stages nothing reads, and come out as one program this way
+    let ending = if constants[27] & SHADOW_WRITE != 0 { 3 } else { !constants[27] >> 8 & 3 };
+    let (mut previous, mut held, mut next) = (ending, 0, 0);
+    let mut wanted = [(0, 0, 0); 6];
+    for stage in (0..6).rev() {
+        let copied = if stage < 4 { next & (update >> (8 + stage) & 1 | (update >> (12 + stage) & 1) << 1) } else { 0 };
+        previous |= copied;
+        next = next & !copied | held;
+        wanted[stage] = (previous, std::mem::take(&mut held), copied);
+        if passes(stage) {
+            continue;
+        }
+        let ((color_op, alpha_op), written) = (ops(stage), std::mem::take(&mut previous));
+        let mut read = |source: u32, part: u32| match source {
+            0..=6 | 0xE => {}
+            0xD => held |= part,
+            _ => previous |= part,
+        };
+        let (source, operand) = (constants[stage], constants[6 + stage]);
+        if written & 1 != 0 || written != 0 && color_op == 7 {
+            (0..inputs(color_op)).for_each(|i| read((source >> (i * 4)) & 0xF, if matches!((operand >> (i * 4)) & 0xF, 2 | 3) { 2 } else { 1 }));
+        }
+        if written & 2 != 0 && color_op != 7 {
+            (0..inputs(alpha_op)).for_each(|i| read((source >> (16 + i * 4)) & 0xF, if (operand >> (12 + i * 4)) & 0x7 < 2 { 2 } else { 1 }));
+        }
+    }
+    let mut out = String::from(if ending == 0 { "    vec4 previous = vec4(0.0);\n" } else { "    vec4 previous = primary;\n" });
+    // the buffer lags a stage behind, the first stage reads zero, the second
+    // the configured buffer color
+    if held != 0 || wanted.iter().any(|&(_, held, _)| held != 0) {
+        out += "    vec4 held = vec4(0.0);\n    vec4 next_buffer = colors[6];\n";
+    }
+    for (stage, (written, held, copied)) in wanted.into_iter().enumerate() {
+        let (source, operand, scale) = (constants[stage], constants[6 + stage], constants[18 + stage]);
+        if !passes(stage) && written != 0 {
+            let (color_op, alpha_op) = ops(stage);
             out += "    {\n";
-            for i in 0..inputs(color_op) {
-                out += &format!("        vec3 c{i} = {};\n", color(&input((source >> (i * 4)) & 0xF, stage), (operand >> (i * 4)) & 0xF));
+            if written & 1 != 0 || color_op == 7 {
+                for i in 0..inputs(color_op) {
+                    out += &format!("        vec3 c{i} = {};\n", color(&input((source >> (i * 4)) & 0xF, stage), (operand >> (i * 4)) & 0xF));
+                }
+                out += &format!("        vec3 rgb = {};\n", combine(color_op, "vec3(1.0)", "vec3(0.0)", "c"));
             }
-            out += &format!("        vec3 rgb = {};\n", combine(color_op, "vec3(1.0)", "vec3(0.0)", "c"));
-            if color_op == 7 {
+            if written & 2 != 0 && color_op == 7 {
                 out += "        float alpha = rgb.r;\n";
-            } else {
+            } else if written & 2 != 0 {
                 for i in 0..inputs(alpha_op) {
                     out += &format!("        float a{i} = {};\n", alpha(&input((source >> (16 + i * 4)) & 0xF, stage), (operand >> (12 + i * 4)) & 0x7));
                 }
                 out += &format!("        float alpha = {};\n", combine(alpha_op, "1.0", "0.0", "a"));
             }
-            out += &format!("        previous = clamp(vec4(rgb{}, alpha{}), 0.0, 1.0);\n    }}\n", factor(scale), factor(scale >> 16));
+            let (rgb, alpha) = (factor(scale), factor(scale >> 16));
+            out += &match written {
+                1 => format!("        previous.rgb = clamp(rgb{rgb}, 0.0, 1.0);\n    }}\n"),
+                2 => format!("        previous.a = clamp(alpha{alpha}, 0.0, 1.0);\n    }}\n"),
+                _ => format!("        previous = clamp(vec4(rgb{rgb}, alpha{alpha}), 0.0, 1.0);\n    }}\n"),
+            };
         }
-        out += "    held = next_buffer;\n";
-        if stage < 4 && update & (0x100 << stage) != 0 {
+        if held != 0 {
+            out += "    held = next_buffer;\n";
+        }
+        if copied & 1 != 0 {
             out += "    next_buffer.rgb = previous.rgb;\n";
         }
-        if stage < 4 && update & (0x1000 << stage) != 0 {
+        if copied & 2 != 0 {
             out += "    next_buffer.a = previous.a;\n";
         }
     }
@@ -736,43 +916,85 @@ pub(super) fn fragment_source(constants: &[u32; FRAGMENT_CONSTANTS], writes_dept
         out.push_str("#extension GL_OES_shader_image_atomic : require\nprecision highp uimage2D;\n");
     }
     out.push_str("precision highp float;\nprecision highp int;\nprecision highp sampler2D;\nprecision mediump samplerCube;\n");
-    if writes_depth {
-        out.push_str("#define WRITES_DEPTH\n");
-    }
+    let mut out = touched_up(out);
     // what the program can't reach, left out before the driver reads it:
     // folding a constant away still costs the driver as much as the code
-    let unit = |n: u32| dynamic || config & 1 << n != 0;
-    for (name, on) in [
+    let stages = if dynamic { String::new() } else { combiner_source(constants) };
+    let lights = if constants[26] != 0 && stages.contains("fragment_") { lighting_source(lighting) } else { String::new() };
+    let read = (0..4).filter(|n| [&stages, &lights].iter().any(|text| text.contains(&format!("textures{n}")))).fold(0, |set, n| set | 1 << n);
+    let unit = |n: u32| dynamic || config & read & 1 << n != 0;
+    let (lit, proctex, fog) = (if dynamic { constants[26] != 0 } else { !lights.is_empty() }, config & 0x400 != 0 && (dynamic || read & 8 != 0), dynamic || constants[24] & 7 == 5);
+    let pairs = dynamic && crate::fast_with(crate::speedup::HALF) && !vulkan() && programs::RENDERER.get().is_some_and(|renderer| renderer.contains("Mali"));
+    let on = [
         ("DYNAMIC", dynamic),
-        ("LIGHTING", constants[26] != 0),
-        ("PROCTEX", config & 0x400 != 0),
+        ("PAIRS", pairs),
+        ("LIGHTING", lit),
+        ("PROCTEX", proctex),
+        ("TABLES", lit || proctex || fog),
         ("UNIT0", unit(0)),
         ("UNIT1", unit(1)),
         ("UNIT2", unit(2)),
-        ("BORDER", dynamic || (0..3).any(|n| config & 1 << n != 0 && config & 0x10_0000 << n == 0)),
-        ("APART", dynamic || config & 0x700_0000 != 0),
-        ("FOG", dynamic || constants[24] & 7 == 5),
+        ("BORDER", dynamic || (0..3).any(|n| unit(n) && config & 0x10_0000 << n == 0)),
+        ("APART", dynamic || (0..3).any(|n| unit(n) && config & 0x100_0000 << n != 0)),
+        ("FOG", fog),
         ("ALPHA_TEST", dynamic || constants[27] & 1 != 0),
-        ("CUBE", !dynamic && config & CUBE != 0),
-        ("SHADOW", !dynamic && config & SHADOW != 0),
+        ("CUBE", !dynamic && unit(0) && config & CUBE != 0),
+        ("SHADOW", !dynamic && unit(0) && config & SHADOW != 0),
         ("SHADOW_WRITE", shadow_write),
-    ] {
-        out += &format!("#define WITH_{name} {}\n", on as u32);
-    }
-    let mut out = touched_up(out);
-    for piece in fragment_pieces() {
+        ("DEPTH", writes_depth),
+        ("DEPTH_READ", writes_depth || fog || shadow_write),
+        ("NO_COLOR", !dynamic && constants[27] & 0x100 != 0),
+        ("NO_ALPHA", !dynamic && constants[27] & 0x200 != 0),
+    ];
+    let on = on.iter().filter(|(_, on)| *on).fold(0, |set, (name, _)| set | with(name));
+    for (needs, lacks, piece) in fragment_pieces() {
+        if on & needs != *needs || on & lacks != 0 {
+            continue;
+        }
         match piece {
-            Piece::Shade(_) if !lighting.is_empty() => out += &touched_up(lighting_source(lighting)),
-            Piece::Stage(first, _) if !dynamic => {
-                if *first {
-                    out += &touched_up(combiner_source(constants));
-                }
+            Piece::Text(text) => out += text,
+            // only the bits it reads there, so equal programs have equal texts
+            Piece::Constant(id, name) => {
+                let bits = match id {
+                    _ if dynamic => !0,
+                    24 => 0x1_0007,
+                    25 => 0x1_0000,
+                    26 if !lit => 0,
+                    _ => !0,
+                };
+                out += &format!("const uint {name} = {}u;\n", constants[*id] & bits);
             }
-            Piece::Text(text) | Piece::Shade(text) | Piece::Stage(_, text) => out += text,
-            Piece::Constant(id, name) => out += &format!("const uint {name} = {}u;\n", constants[*id]),
+            Piece::AlphaTest => {
+                let test = ["", "", "==", "!=", "<", "<=", ">", ">="][(constants[27] >> 4 & 7) as usize];
+                out += &match constants[27] >> 4 & 7 {
+                    0 => "    discard;\n".to_owned(),
+                    1 => String::new(),
+                    _ => format!("    if (!(color.a {test} reference.x)) {{\n        discard;\n    }}\n"),
+                };
+            }
+            Piece::Combination => {
+                let mut text = String::from("    vec4 primary = clamp(in_color, 0.0, 1.0);\n");
+                text += &texture_source(config, read);
+                // without fragment lighting both are zero: Xenoblade's glow
+                // blends towards red by the primary one
+                for name in ["fragment_primary", "fragment_secondary"] {
+                    if [&lights, &stages].iter().any(|text| text.contains(name)) {
+                        text += &format!("    vec4 {name} = vec4(0.0);\n");
+                    }
+                }
+                text += &lights;
+                text += &stages;
+                out += &touched_up(text);
+            }
         }
     }
     out
+}
+
+/// a WITH_ switch's bit.
+fn with(name: &str) -> u32 {
+    const NAMES: [&str; 19] = ["DYNAMIC", "PAIRS", "LIGHTING", "PROCTEX", "TABLES", "UNIT0", "UNIT1", "UNIT2", "BORDER", "APART", "FOG", "ALPHA_TEST", "CUBE", "SHADOW", "SHADOW_WRITE", "DEPTH", "DEPTH_READ", "NO_COLOR", "NO_ALPHA"];
+    1 << NAMES.iter().position(|known| *known == name).expect("a WITH_ switch")
 }
 
 /// raster.frag cut where the fragment stages differ, going over it line by line
@@ -780,44 +1002,50 @@ pub(super) fn fragment_source(constants: &[u32; FRAGMENT_CONSTANTS], writes_dept
 enum Piece {
     Text(String),
     Constant(usize, &'static str),
-    /// the lights worked out from the registers, for a stage without its own
-    Shade(String),
-    /// a combiner stage's call, where the first is a stage's own go instead
-    Stage(bool, String),
+    /// the texture reads, lights and combiner stages of one combination
+    Combination,
+    AlphaTest,
 }
 
-fn fragment_pieces() -> &'static [Piece] {
+/// each piece with the switches it needs on and those it needs off.
+fn fragment_pieces() -> &'static [(u32, u32, Piece)] {
     // Adreno's own compare apart, the rest is settled for the run
-    static PIECES: [std::sync::OnceLock<Vec<Piece>>; 2] = [const { std::sync::OnceLock::new() }; 2];
+    static PIECES: [std::sync::OnceLock<Vec<(u32, u32, Piece)>>; 2] = [const { std::sync::OnceLock::new() }; 2];
     PIECES[ADRENO.load(std::sync::atomic::Ordering::Relaxed) as usize].get_or_init(|| {
-        let (mut pieces, mut text, mut shade) = (Vec::new(), String::new(), false);
-        let whole = |text: &mut String| Piece::Text(touched_up(std::mem::take(text)));
+        let mut pieces: Vec<(u32, u32, Piece)> = Vec::new();
+        let mut inside: Vec<(u32, u32)> = Vec::new();
+        let mut text = String::new();
         for line in FRAGMENT_SOURCE.lines().skip(1) {
-            if line.starts_with("void shade(") {
-                pieces.push(whole(&mut text));
-                shade = true;
-            } else if shade && line.starts_with("#endif") {
-                pieces.push(Piece::Shade(touched_up(std::mem::take(&mut text))));
-                shade = false;
+            let trimmed = line.trim_start();
+            if trimmed.is_empty() || trimmed.starts_with("//") {
+                continue;
             }
-            if let Some(rest) = line.strip_prefix("layout(constant_id = ") {
-                let (id, rest) = rest.split_once(')').unwrap_or_default();
-                let name = rest.trim().trim_start_matches("const uint ").split(' ').next().unwrap_or_default();
-                pieces.push(whole(&mut text));
-                pieces.push(Piece::Constant(id.parse().unwrap_or(0), name));
+            let constant = line.strip_prefix("layout(constant_id = ");
+            let condition = ["#if", "#else", "#endif"].iter().any(|word| line.starts_with(word));
+            if condition || constant.is_some() || matches!(trimmed, "combination();" | "alpha_test();") {
+                let (needs, lacks) = inside.iter().fold((0, 0), |(needs, lacks), (on, off)| (needs | on, lacks | off));
+                pieces.push((needs, lacks, Piece::Text(touched_up(std::mem::take(&mut text)))));
+                if let Some(name) = line.strip_prefix("#if WITH_") {
+                    inside.push((with(name), 0));
+                } else if line == "#else" {
+                    inside.last_mut().into_iter().for_each(|(on, off)| std::mem::swap(on, off));
+                } else if line == "#endif" {
+                    inside.pop();
+                } else if let Some((id, rest)) = constant.and_then(|rest| rest.split_once(')')) {
+                    let name = rest.trim().trim_start_matches("const uint ").split(' ').next().unwrap_or_default();
+                    pieces.push((needs, lacks, Piece::Constant(id.parse().unwrap_or(0), name)));
+                } else if trimmed == "alpha_test();" {
+                    pieces.push((needs, lacks, Piece::AlphaTest));
+                } else {
+                    pieces.push((needs, lacks, Piece::Combination));
+                }
             } else if line.contains("noperspective in float in_depth") {
                 text += "layout(location = 3) in float in_depth_w;\nlayout(location = 6) in float in_w;\n#define in_depth (in_depth_w / in_w)\n";
             } else {
-                let kept = line.replace("set = 0, ", "").replace("precise ", "") + "\n";
-                if line.trim_start().starts_with("combine_stage(") {
-                    pieces.push(whole(&mut text));
-                    pieces.push(Piece::Stage(line.trim_start().starts_with("combine_stage(0u"), touched_up(kept)));
-                } else {
-                    text += &kept;
-                }
+                text += &(line.replace("set = 0, ", "").replace("precise ", "") + "\n");
             }
         }
-        pieces.push(whole(&mut text));
+        pieces.push((0, 0, Piece::Text(touched_up(text))));
         pieces
     })
 }
@@ -836,7 +1064,9 @@ fn touched_up(mut out: String) -> String {
             ("in float in_depth_w", "in highp float in_depth_w"),
             ("in float in_w", "in highp float in_w"),
             ("sample_unit(uint unit, vec2 uv)", "sample_unit(uint unit, highp vec2 uv)"),
+            ("outside(uint unit, vec2 st)", "outside(uint unit, highp vec2 st)"),
             ("    vec2 st = ", "    highp vec2 st = "),
+            ("        vec2 uv = ", "        highp vec2 uv = "),
             ("    float depth = in_depth", "    highp float depth = in_depth"),
             ("    vec3 view = in_view.xyz", "    highp vec3 view = in_view.xyz"),
             ("vec3 offset = -view", "highp vec3 offset = -view"),
@@ -847,13 +1077,6 @@ fn touched_up(mut out: String) -> String {
     if ADRENO.load(std::sync::atomic::Ordering::Relaxed) {
         out = out.replace(SWITCH_COMPARE, ADRENO_COMPARE);
     }
-    // ZAKURO_UNROLLED_STAND_INS: the generic program with the six stages
-    // written out as before the loop, for telling whether the loop is what
-    // a driver draws wrong
-    static UNROLLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    if *UNROLLED.get_or_init(|| crate::switch("ZAKURO_UNROLLED_STAND_INS", "the generic program's stages written out")) {
-        out = out.replace("    if (DYNAMIC != 0u) {\n        // the generic program, which reads every stage's registers", "    if (false) {\n        // the generic program, which reads every stage's registers");
-    }
     out
 }
 
@@ -863,15 +1086,25 @@ pub(super) const FAST_PRESENT_VERTEX_SOURCE: &str = r#"#version 310 es
 uniform highp sampler2D source;
 uniform ivec4 screen;
 uniform int upright;
+uniform vec2 covers;
 out highp vec2 v_uv;
+// a quarter of what a pixel covers, and the middles of the screen's
+// outermost pixels
+flat out highp vec2 apart;
+flat out highp vec4 inside;
+vec2 place(vec2 at) {
+    return (upright != 0 ? at : vec2(float(screen.y) - at.y, float(screen.z - screen.w) - at.x)) / vec2(textureSize(source, 0));
+}
 void main() {
     vec2 corner = vec2(float((gl_VertexID & 1) * 4 - 1), float((gl_VertexID & 2) * 2 - 1));
     vec2 p = corner * 0.5 + 0.5;
     // screen as PRESENT_SOURCE has it: the width, the height, the buffer's
     // length and where in it the screen starts
-    vec2 at = vec2(p.x, 1.0 - p.y) * vec2(screen.xy);
-    vec2 texel = upright != 0 ? at : vec2(float(screen.y) - at.y, float(screen.z - screen.w) - at.x);
-    v_uv = texel / vec2(textureSize(source, 0));
+    v_uv = place(vec2(p.x, 1.0 - p.y) * vec2(screen.xy));
+    apart = abs(place(covers * 0.25) - place(vec2(0.0)));
+    vec2 one = place(vec2(0.5));
+    vec2 other = place(vec2(screen.xy) - 0.5);
+    inside = vec4(min(one, other), max(one, other));
     gl_Position = vec4(corner, 0.0, 1.0);
 }
 "#;
@@ -884,6 +1117,22 @@ in highp vec2 v_uv;
 layout(location = 0) out vec4 color;
 void main() {
     color = vec4(texture(source, v_uv).rgb, 1.0);
+}
+"#;
+
+/// PRESENT_SOURCE for a smooth screen up to twice the area's size, the same
+/// four reads a pixel without working out where each goes.
+pub(super) const SHRINK_FRAGMENT_SOURCE: &str = r#"#version 310 es
+precision mediump float;
+uniform highp sampler2D source;
+in highp vec2 v_uv;
+flat in highp vec2 apart;
+flat in highp vec4 inside;
+layout(location = 0) out vec4 color;
+void main() {
+    highp vec4 at = clamp(vec4(v_uv - apart, v_uv + apart), inside.xyxy, inside.zwzw);
+    vec3 sum = texture(source, at.xy).rgb + texture(source, at.zy).rgb + texture(source, at.xw).rgb + texture(source, at.zw).rgb;
+    color = vec4(sum * 0.25, 1.0);
 }
 "#;
 
