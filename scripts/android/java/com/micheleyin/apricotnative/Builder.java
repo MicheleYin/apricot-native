@@ -416,6 +416,10 @@ public final class Builder extends Service {
             if (!work.mkdirs() || !out.mkdirs()) {
                 return "could not create the build folders; check the selected game folder in Settings > Storage and free space in app storage";
             }
+            try {
+                GameKits.prepare(getFilesDir());
+            } catch (LinkageError | RuntimeException ignored) {
+            }
             File game;
             if (rebuildSettled) {
                 // a game in the list built again: from its own copy, with
@@ -534,6 +538,11 @@ public final class Builder extends Service {
             try (OutputStream stamp = new FileOutputStream(new File(built[0], "built.txt"))) {
                 stamp.write(getPackageManager().getPackageInfo(getPackageName(), 0).versionName.getBytes(java.nio.charset.StandardCharsets.UTF_8));
             } catch (android.content.pm.PackageManager.NameNotFoundException ignored) {
+            }
+            try (OutputStream kit = new FileOutputStream(new File(built[0], "kit.txt"))) {
+                String digest = GameKits.digest(new File(getFilesDir(), "titles"), built[0].getName());
+                kit.write(digest.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            } catch (LinkageError | RuntimeException ignored) {
             }
             File settled = new File(games, ".built-" + built[0].getName());
             Launcher.deleteAll(settled);

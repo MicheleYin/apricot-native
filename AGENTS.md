@@ -43,6 +43,7 @@ Versions shown in Settings › About come from `BuildInfo.java` /
 | Compatibility | [`docs/compatibility.md`](docs/compatibility.md) |
 | Save import/export vs Citra/Azahar | [`docs/save-interop.md`](docs/save-interop.md) |
 | Title updates (bake at build) | [`docs/title-updates.md`](docs/title-updates.md) |
+| Game kits (fixes without an app release) | [`docs/kits.md`](docs/kits.md) |
 | Peanuts UI parity work | [`docs/peanuts-ui-parity.md`](docs/peanuts-ui-parity.md) |
 | Claimed Peanuts 0.1.10 plans (resume) | [`docs/peanuts-parity/`](docs/peanuts-parity/README.md) |
 | Pocket Native 0.7.1 plan (history) | [`docs/pocket-native-0.7.1-plan.md`](docs/pocket-native-0.7.1-plan.md) |

@@ -517,7 +517,7 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "app.section_summary",
-        "Theme, updates, haptics, motion, pop-ups, Smooth Experience, menu tones, and how the launcher feels",
+        "Theme, updates, game kits, haptics, motion, pop-ups, Smooth Experience, menu tones, and how the launcher feels",
     ),
     (
         "app.theme",
@@ -558,6 +558,22 @@ const ENTRIES: &[(&str, &str)] = &[
     (
         "app.check_update",
         "Look on GitHub for a newer Apricot Native APK and install it. Games and saves stay.",
+    ),
+    (
+        "app.kits_download",
+        "Allow Apricot Native to download signed game kits. Off until you turn it on.",
+    ),
+    (
+        "app.check_kits",
+        "Look for newer signed kits for your games. A profile change applies the next time the game starts. Shaders and overrides need that game built again.",
+    ),
+    (
+        "app.import_kit",
+        "Install a kit file. A signed kit can change patches and overrides. An unsigned kit can change a profile or shader list after you trust that file.",
+    ),
+    (
+        "app.manage_kits",
+        "Go back to the kit a game had before, or remove a kit and use the fixes bundled with the app.",
     ),
     (
         "haptics",

@@ -226,6 +226,12 @@ public final class PageModelsTest {
                 && item(sections, "app", "check-app-update").description.toLowerCase()
                         .contains("github"),
                 "App settings expose Check for update from GitHub releases");
+        check(item(sections, "app", "import-game-kit") instanceof PageModels.Action
+                        && item(sections, "app", "check-game-kits") instanceof PageModels.Action
+                        && !item(sections, "app", "check-game-kits").enabled,
+                "Game kit download stays off until the player allows it");
+        check(item(sections, "app", "kits_download") instanceof PageModels.Setting,
+                "App settings can allow game kit downloads");
         setting(sections, "app", "menu_tones", "false", "true", "false");
         Map<String, String> menuToneSettings = new LinkedHashMap<>(serializedSettings);
         menuToneSettings.put("menu_tones", "true");

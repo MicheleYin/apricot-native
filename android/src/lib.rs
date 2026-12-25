@@ -20,6 +20,7 @@
 #![cfg(target_os = "android")]
 
 mod builder;
+mod kits;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::c_void;
@@ -762,6 +763,7 @@ fn set_up(
     std::env::set_var("ZAKURO_HINTS", hints);
     std::env::set_var("ZAKURO_SHADER_MANIFEST", shader_data.unwrap_or(data).join("shaders.txt"));
     std::env::set_var("ZAKURO_VERTEX_LIST", folder.join("vertex").join("vertex.txt"));
+    kits::materialize_app(&own);
     std::env::set_var("POCKET_NATIVE_TITLES", own.join("titles"));
     std::env::set_var("POCKET_NATIVE_CONFIG", own.join("config"));
     std::env::set_var("POCKET_NATIVE_DRIVERS", own.join("drivers"));

@@ -41,6 +41,12 @@ final class BuildInfo {
             "https://github.com/" + RELEASES_REPO + "/releases/latest";
     /** Preferred play APK asset name on each GitHub Release. */
     static final String RELEASE_APK_NAME = "apricot-native.apk";
+    /**
+     * Signed kit list. Publishing a fix updates this file and the kit it
+     * names. The app version stays the same.
+     */
+    static final String KITS_FEED =
+            "https://raw.githubusercontent.com/" + RELEASES_REPO + "/kits/feed.json";
 
     private BuildInfo() {}
 }

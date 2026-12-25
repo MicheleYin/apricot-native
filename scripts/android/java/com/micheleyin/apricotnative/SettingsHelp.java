@@ -15,6 +15,7 @@ final class SettingsHelp {
         defaults.put("haptics", "On");
         defaults.put("motion", "On");
         defaults.put("menu_tones", "Off");
+        defaults.put("kits_download", "Off");
         defaults.put("popups_on", "On");
         defaults.put("popups_place", PopupQueue.PLACES[0]);
         defaults.put("popups_time", PopupQueue.TIMES[1]);

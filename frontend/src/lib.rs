@@ -477,6 +477,22 @@ pub fn run(args: Vec<String>) {
     run_with_media(args, None, None, None);
 }
 
+/// Lay installed kits over the bundled titles, then point play at that folder.
+fn apply_installed_kits() {
+    let kits = std::env::var_os("POCKET_NATIVE_KITS")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| settings::config_dir().join("kits"));
+    if apricot_kits::installed(&kits).is_empty() {
+        return;
+    }
+    let bundled = profile::titles_dir();
+    let live = settings::config_dir().join("titles");
+    match apricot_kits::materialize(&bundled, &kits, &live) {
+        Ok(()) => std::env::set_var("POCKET_NATIVE_TITLES", &live),
+        Err(error) => log::warn!("could not lay game kits over the bundled titles, {error}"),
+    }
+}
+
 /// runs with optional host camera, microphone, and NFC sources installed in the core.
 pub fn run_with_media(
     mut args: Vec<String>,
@@ -514,6 +530,7 @@ pub fn run_with_media(
         eprintln!("usage: pocket-native <rom>, or pocket-native --probe <rom> [frames]");
         std::process::exit(2);
     };
+    apply_installed_kits();
     let data = PathBuf::from(std::env::var_os("ZAKURO_DATA").unwrap_or_else(|| ".".into()));
     let download_play = std::path::Path::new(&path).is_dir();
     let rebooted: Option<[u8; 16]> = std::fs::read(data.join("wireless-reboot")).ok().and_then(|info| info.try_into().ok());
