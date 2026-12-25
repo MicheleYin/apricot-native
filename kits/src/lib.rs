@@ -9,7 +9,7 @@ mod trust;
 
 pub use feed::{offers, parse as parse_feed, Feed, FeedKit};
 pub use format::{
-    inspect, pack_title, sign, verify, Features, Kit, KitError, FEATURES, MAX_ARCHIVE,
+    inspect, keygen, pack_title, sign, verify, Features, Kit, KitError, FEATURES, MAX_ARCHIVE,
 };
 pub use store::{
     build_digest, go_back, install, install_with, installed, materialize, remove, Installed,

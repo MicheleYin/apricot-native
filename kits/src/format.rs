@@ -206,6 +206,14 @@ pub fn pack_title(title_dir: &Path, version: u32, notes: &str) -> Result<Vec<u8>
     write_zip(&files)
 }
 
+/// Make a signing key. The secret is written by the caller, never printed.
+pub fn keygen() -> Result<([u8; 32], [u8; 32]), KitError> {
+    let mut secret = [0u8; 32];
+    getrandom::getrandom(&mut secret).map_err(|e| e.to_string())?;
+    let public = *SigningKey::from_bytes(&secret).verifying_key().as_bytes();
+    Ok((secret, public))
+}
+
 pub fn sign(bytes: &[u8], secret: &[u8; 32]) -> Result<Vec<u8>, KitError> {
     let mut files = read_zip(bytes)?;
     files.remove("kit.sig");

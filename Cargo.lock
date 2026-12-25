@@ -250,6 +250,7 @@ name = "apricot-kits"
 version = "0.9.3"
 dependencies = [
  "ed25519-dalek",
+ "getrandom 0.2.17",
  "hex",
  "rand",
  "serde",
@@ -258,6 +259,14 @@ dependencies = [
  "tempfile",
  "toml",
  "zip",
+]
+
+[[package]]
+name = "apricot-kits-cli"
+version = "0.9.3"
+dependencies = [
+ "apricot-kits",
+ "hex",
 ]
 
 [[package]]

@@ -1,0 +1,14 @@
+[package]
+name = "apricot-kits-cli"
+description = "Command line for Apricot game kits"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "apricot-kits"
+path = "src/main.rs"
+
+[dependencies]
+apricot-kits = { path = "../kits" }
+hex = "0.4"

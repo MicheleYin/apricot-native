@@ -7,12 +7,10 @@
 //!
 //! The secret stays in a file. It is not read from the command line.
 
-mod words;
-
 use std::path::PathBuf;
 
 fn main() {
-    let mut words = words::command_line().into_iter();
+    let mut words = std::env::args().skip(1);
     let command = words.next().unwrap_or_default();
     let result = match command.as_str() {
         "keygen" => keygen(words.next()),
@@ -29,11 +27,9 @@ fn main() {
 
 fn keygen(path: Option<String>) -> Result<(), String> {
     let path = path.ok_or("keygen needs a secret file")?;
-    let mut secret = [0u8; 32];
-    getrandom(&mut secret)?;
+    let (secret, public) = apricot_kits::keygen().map_err(|e| e.to_string())?;
     std::fs::write(&path, hex::encode(secret)).map_err(|e| e.to_string())?;
-    let public = ed25519_dalek::SigningKey::from_bytes(&secret).verifying_key();
-    println!("{}", hex::encode(public.as_bytes()));
+    println!("{}", hex::encode(public));
     Ok(())
 }
 
@@ -71,11 +67,4 @@ fn read_secret(path: &str) -> Result<[u8; 32], String> {
 fn decode32(hex_text: &str) -> Result<[u8; 32], String> {
     let bytes = hex::decode(hex_text).map_err(|e| e.to_string())?;
     bytes.try_into().map_err(|_| "expected 32 bytes of hex".to_string())
-}
-
-fn getrandom(out: &mut [u8; 32]) -> Result<(), String> {
-    use std::io::Read;
-    std::fs::File::open("/dev/urandom")
-        .and_then(|mut file| file.read_exact(out))
-        .map_err(|e| e.to_string())
 }
