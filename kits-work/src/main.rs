@@ -1,4 +1,4 @@
-//! Kit commands. Words arrive on stdin. The signing secret stays in a file.
+//! Kit commands. Each word is one line on stdin. The signing secret stays in a file.
 
 use std::io::Read;
 use std::path::PathBuf;
@@ -13,14 +13,14 @@ fn main() {
 fn dispatch() -> Result<(), String> {
     let mut body = String::new();
     std::io::stdin().read_to_string(&mut body).map_err(|e| e.to_string())?;
-    let words: Vec<String> = serde_json::from_str(&body).map_err(|e| e.to_string())?;
+    let words: Vec<String> = body.lines().map(str::to_owned).collect();
     let command = words.first().map(String::as_str).unwrap_or("");
     match command {
         "keygen" => keygen(words.get(1).cloned()),
         "pack" => pack(words.get(1).cloned(), words.get(2).cloned(), words.get(3).cloned(), words.get(4).cloned()),
         "sign" => sign(words.get(1).cloned(), words.get(2).cloned()),
         "check" => check(words.get(1).cloned(), words.get(2).cloned()),
-        _ => Err("usage: apricot-kits keygen|pack|sign|check".into()),
+        _ => Err("usage: one word per line on stdin: keygen|pack|sign|check".into()),
     }
 }
 

@@ -14,7 +14,6 @@ members = [
     "android",
     "kit",
     "kits",
-    "kits-cli",
     "kits-work",
 ]
 

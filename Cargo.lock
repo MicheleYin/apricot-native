@@ -262,19 +262,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "apricot-kits-cli"
-version = "0.9.3"
-dependencies = [
- "serde_json",
-]
-
-[[package]]
 name = "apricot-kits-work"
 version = "0.9.3"
 dependencies = [
  "apricot-kits",
  "hex",
- "serde_json",
 ]
 
 [[package]]
