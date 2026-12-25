@@ -3506,6 +3506,9 @@ pub struct Gles {
     /// how many were made, and since when.
     #[cfg(feature = "vulkan")]
     kept_pipelines: Option<(Vec<(ProgramKey, Option<String>)>, usize, std::time::Instant)>,
+    /// when the Vulkan pipelines were last written for the next start
+    #[cfg(feature = "vulkan")]
+    pipelines_kept: std::time::Instant,
     /// the console's resolution times this over 4 is what the surfaces are
     /// drawn at, 4 native.
     quarters: u32,
@@ -3717,6 +3720,8 @@ impl Gles {
                 lines: Default::default(),
                 #[cfg(feature = "vulkan")]
                 kept_pipelines: None,
+                #[cfg(feature = "vulkan")]
+                pipelines_kept: std::time::Instant::now(),
                 quarters: 4,
                 set_quarters: 4,
                 group: programs::SHARE_GROUP.get(),
@@ -7365,6 +7370,11 @@ impl Gles {
         if self.kept_pipelines.is_some() {
             self.make_kept_pipelines(std::time::Duration::from_millis(100));
         }
+        #[cfg(feature = "vulkan")]
+        if vulkan() && self.pipelines_kept.elapsed() >= std::time::Duration::from_secs(60) {
+            self.pipelines_kept = std::time::Instant::now();
+            self.worker.run(|| vk(|vk| vk.device.keep_pipelines_now()));
+        }
         let mut parts = Vec::new();
         for (index, item) in shown.into_iter().enumerate() {
             let Some((image, area)) = item else { continue };
@@ -8678,6 +8688,12 @@ impl Gles {
         if let Some(Compiler { jobs, thread, done, .. }) = self.compiler.take() {
             drop((jobs, done));
             let _ = thread.join();
+        }
+        // the process ends without dropping the Vulkan device, so the
+        // pipelines this run compiled are written here
+        #[cfg(feature = "vulkan")]
+        if vulkan() {
+            self.worker.run(|| vk(|vk| vk.device.keep_pipelines_now()));
         }
         #[cfg(all(feature = "vulkan", target_os = "android"))]
         {

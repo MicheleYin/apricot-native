@@ -44,6 +44,9 @@ pub(crate) struct Device {
     /// where a draw finds the shaders a thread compiled ahead, none when the
     /// driver has its own place for them
     pub(crate) cache: vk::PipelineCache,
+    /// the file those compiled pipelines are kept in, none for Mesa, whose
+    /// drivers keep their own disk cache
+    cache_path: Option<std::path::PathBuf>,
     pub(crate) memory: vk::PhysicalDeviceMemoryProperties,
     pub(crate) caps: Caps,
     pub(crate) name: String,
@@ -271,8 +274,23 @@ impl Device {
             }
         };
         // Mesa's drivers keep their shaders on disk, where a draw finds them
-        // as quickly and they take no memory
-        let cache = if driver.contains("Mesa") { vk::PipelineCache::null() } else { unsafe { device.create_pipeline_cache(&vk::PipelineCacheCreateInfo::default(), None) }.unwrap_or_default() };
+        // as quickly and they take no memory. the others, Adreno's among
+        // them, compile a pipeline again each start unless this cache is
+        // handed back what the last run saved
+        let cache_path = (!driver.contains("Mesa")).then(|| pipeline_cache_path(properties.pipeline_cache_uuid)).flatten();
+        let saved = cache_path.as_deref().and_then(read_pipeline_cache);
+        let cache = if driver.contains("Mesa") {
+            vk::PipelineCache::null()
+        } else {
+            let mut info = vk::PipelineCacheCreateInfo::default();
+            if let Some(bytes) = saved.as_deref() {
+                info = info.initial_data(bytes);
+            }
+            unsafe { device.create_pipeline_cache(&info, None) }.unwrap_or_default()
+        };
+        if let (Some(path), Some(bytes)) = (&cache_path, &saved) {
+            log::info!("loaded {} KB of Vulkan pipelines from {}", bytes.len() / 1024, path.display());
+        }
         let name = properties.device_name_as_c_str().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let push = caps.push_descriptor.then(|| ash::khr::push_descriptor::Device::new(&instance, &device));
         let dynamic = caps.dynamic_state.then(|| ash::ext::extended_dynamic_state::Device::new(&instance, &device));
@@ -293,6 +311,7 @@ impl Device {
             device,
             queue,
             cache,
+            cache_path,
             memory,
             caps,
             name,
@@ -320,6 +339,35 @@ impl Device {
     // D32S8 where the device has no D24S8: reads round it to 24 bits
     pub(crate) fn supports(&self, format: vk::Format, features: vk::FormatFeatureFlags) -> bool {
         unsafe { self.instance.get_physical_device_format_properties(self.physical, format) }.optimal_tiling_features.contains(features)
+    }
+
+    /// keeps the pipelines compiled so far, for the next start
+    pub(crate) fn keep_pipelines_now(&self) {
+        self.write_pipelines();
+    }
+
+    fn write_pipelines(&self) {
+        let Some(path) = &self.cache_path else { return };
+        if self.cache == vk::PipelineCache::null() {
+            return;
+        }
+        let data = match unsafe { self.device.get_pipeline_cache_data(self.cache) } {
+            Ok(data) if !data.is_empty() && data.len() as u64 <= MOST_PIPELINE_BYTES => data,
+            Ok(_) => return,
+            Err(error) => {
+                log::warn!("could not read the Vulkan pipeline cache, {error}");
+                return;
+            }
+        };
+        let partial = path.with_extension(format!("{}.partial", std::process::id()));
+        let written = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(&partial, &data)).and_then(|()| std::fs::rename(&partial, path));
+        match written {
+            Ok(()) => log::info!("kept {} KB of Vulkan pipelines in {}", data.len() / 1024, path.display()),
+            Err(error) => {
+                log::warn!("could not save the Vulkan pipeline cache to {}, {error}", path.display());
+                let _ = std::fs::remove_file(&partial);
+            }
+        }
     }
 
     pub(crate) fn depth_format(&self) -> vk::Format {
@@ -1521,8 +1569,30 @@ impl Drop for HardwareBuffer {
     }
 }
 
+/// how big a game's pipelines get before they are compiled again
+const MOST_PIPELINE_BYTES: u64 = 64 << 20;
+
+/// where this driver's compiled pipelines are kept. the cache folder is the
+/// game's, set before the driver loads.
+fn pipeline_cache_path(uuid: [u8; 16]) -> Option<std::path::PathBuf> {
+    let var = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty()).map(std::path::PathBuf::from);
+    let dir = var("XDG_CACHE_HOME").or_else(|| var("HOME").map(|home| home.join(".cache")))?;
+    let name: String = uuid.iter().map(|byte| format!("{byte:02x}")).collect();
+    Some(dir.join("zakuro").join("pipelines").join(format!("{name}.bin")))
+}
+
+fn read_pipeline_cache(path: &std::path::Path) -> Option<Vec<u8>> {
+    let size = std::fs::metadata(path).ok()?.len();
+    if size == 0 || size > MOST_PIPELINE_BYTES {
+        let _ = std::fs::remove_file(path);
+        return None;
+    }
+    std::fs::read(path).ok()
+}
+
 impl Drop for Device {
     fn drop(&mut self) {
+        self.keep_pipelines_now();
         unsafe {
             let _ = self.device.device_wait_idle();
             self.device.destroy_pipeline_cache(self.cache, None);
@@ -1544,6 +1614,23 @@ pub(crate) fn aspect(format: vk::Format) -> vk::ImageAspectFlags {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pipeline_cache_is_named_by_the_driver_and_a_huge_one_is_left_out() {
+        let uuid = [0x11u8; 16];
+        let path = pipeline_cache_path(uuid).expect("a cache folder");
+        assert!(path.ends_with("zakuro/pipelines/11111111111111111111111111111111.bin"), "{}", path.display());
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/pipeline-cache-tests");
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join(format!("huge-{}.bin", std::process::id()));
+        std::fs::write(&file, vec![0; (MOST_PIPELINE_BYTES + 1) as usize]).unwrap();
+        assert!(read_pipeline_cache(&file).is_none());
+        assert!(!file.exists());
+        let kept = dir.join(format!("kept-{}.bin", std::process::id()));
+        std::fs::write(&kept, b"pipelines").unwrap();
+        assert_eq!(read_pipeline_cache(&kept).as_deref(), Some(&b"pipelines"[..]));
+        let _ = std::fs::remove_file(&kept);
+    }
 
     #[test]
     fn an_inputs_kind_is_the_pipelines_to_give() {
