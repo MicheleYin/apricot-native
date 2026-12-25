@@ -249,6 +249,10 @@ pub struct Title {
     path: PathBuf,
     file: Mutex<File>,
     program_id: u64,
+    /// the id in the NCCH header. an update keeps 0004000E… here after
+    /// `program_id` is remapped to the base game, so bake can tell it from
+    /// the game and from another title's update.
+    ncch_program_id: u64,
     pub exheader: ExHeader,
     /// where .code is in the dump, and how big.
     code: (u64, u64),
@@ -274,8 +278,10 @@ impl Title {
     /// game's own RomFS kept, as the console runs an updated game.
     pub fn with_update(&mut self, path: &Path) -> Result<(), Error> {
         let update = Title::open(path, true)?;
-        if update.program_id != self.program_id & 0xFFFF_FFFF | 0x0004_000E_0000_0000 {
-            return error(format!("is title {:016X}, not this game's update", update.program_id));
+        // `program_id` is remapped to the base game when the NCCH is an update,
+        // so the check uses the NCCH id the console stores for the update.
+        if update.ncch_program_id != self.program_id & 0xFFFF_FFFF | 0x0004_000E_0000_0000 {
+            return error(format!("is title {:016X}, not this game's update", update.ncch_program_id));
         }
         self.patched = Some(update.code()?);
         self.exheader = update.exheader;
@@ -363,7 +369,7 @@ impl Title {
             .ok_or(Error("the ExeFS has no .code".into()))?;
 
         let romfs = if has_romfs { read_romfs(&mut file, romfs_offset, read).ok() } else { None };
-        Ok(Title { path: path.to_owned(), file: Mutex::new(file), program_id, exheader, code, patched: None, mod_modules: Vec::new(), romfs })
+        Ok(Title { path: path.to_owned(), file: Mutex::new(file), program_id, ncch_program_id, exheader, code, patched: None, mod_modules: Vec::new(), romfs })
     }
 
     pub fn program_id(&self) -> u64 {
@@ -532,6 +538,53 @@ pub fn decompress(compressed: &[u8]) -> Result<Vec<u8>, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// a bare NCCH with an ExeFS `.code`, enough for `Title::open`.
+    fn ncch_image(ncch_id: u64, exheader_id: u64) -> Vec<u8> {
+        let mut image = vec![0; 0xC00];
+        image[0x100..0x104].copy_from_slice(b"NCCH");
+        image[0x104..0x108].copy_from_slice(&6u32.to_le_bytes());
+        image[0x118..0x120].copy_from_slice(&ncch_id.to_le_bytes());
+        // no crypto, no RomFS
+        image[0x18F] = 0x06;
+        image[0x1A0..0x1A4].copy_from_slice(&4u32.to_le_bytes());
+        image[0x1A4..0x1A8].copy_from_slice(&2u32.to_le_bytes());
+        image[0x400..0x408].copy_from_slice(&exheader_id.to_le_bytes());
+        image[0x800..0x805].copy_from_slice(b".code");
+        image[0x80C..0x810].copy_from_slice(&4u32.to_le_bytes());
+        image
+    }
+
+    fn write_image(name: &str, image: &[u8]) -> std::path::PathBuf {
+        let path = std::env::temp_dir().join(format!("pn-{name}-{}.cxi", std::process::id()));
+        std::fs::write(&path, image).unwrap();
+        path
+    }
+
+    #[test]
+    fn a_baked_update_is_taken_after_its_title_id_is_remapped() {
+        let base = 0x0004_0000_0005_5E00;
+        let game = write_image("base", &ncch_image(base, base));
+        let update = write_image("update", &ncch_image(0x0004_000E_0005_5E00, base));
+        let repeated = write_image("update-id", &ncch_image(0x0004_000E_0005_5E00, 0x0004_000E_0005_5E00));
+        let other = write_image("other", &ncch_image(0x0004_000E_000E_E000, 0x0004_0000_000E_E000));
+
+        let mut title = Title::load(&game).expect("base game");
+        assert_eq!(title.program_id(), base);
+        title.with_update(&update).expect("update whose exheader keeps the base id");
+        assert_eq!(title.program_id(), base);
+
+        let mut title = Title::load(&game).expect("base game");
+        title.with_update(&repeated).expect("update whose exheader repeats the update id");
+        assert_eq!(Title::load_update(&repeated).unwrap().program_id(), base);
+
+        let refused = Title::load(&game).unwrap().with_update(&other).err().map(|error| error.to_string());
+        assert!(refused.as_deref().is_some_and(|error| error.contains("0004000E000EE000")), "{refused:?}");
+
+        for path in [&game, &update, &repeated, &other] {
+            let _ = std::fs::remove_file(path);
+        }
+    }
 
     #[test]
     fn an_update_repacked_as_a_cartridge_is_refused() {
