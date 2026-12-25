@@ -67,15 +67,19 @@ pub fn handle(
         // -- Installed titles -----------------------------------------------
         // Baked updates and DLC are reported as installed for this title.
         "am:app" => match command {
-            // GetDLCContentInfoCount(media type, title id)
-            0x1001 => {
+            // GetDLCContentInfoCount(media type, title id), and
+            // GetNumExistingContentInfos, those in the file
+            0x1001 | 0x100B => {
                 let title_id = read_u64(system, buffer, 2);
                 match system.dlc.iter().find(|dlc| dlc.title_id == title_id) {
-                    Some(dlc) => buffer.reply(
-                        &mut system.memory,
-                        command,
-                        &[dlc.contents.len() as u32],
-                    ),
+                    Some(dlc) => {
+                        let count = if command == 0x100B {
+                            dlc.contents.iter().filter(|content| content.offset.is_some()).count()
+                        } else {
+                            dlc.contents.len()
+                        };
+                        buffer.reply(&mut system.memory, command, &[count as u32])
+                    }
                     None => buffer.reply_error(&mut system.memory, command, TITLE_NOT_FOUND),
                 }
                 true
@@ -107,8 +111,9 @@ pub fn handle(
                 buffer.reply(&mut system.memory, command, &[]);
                 true
             }
-            // ListDLCContentInfos(count, media type, title id, first, output)
-            0x1003 => {
+            // ListDLCContentInfos(count, media type, title id, first, output),
+            // and ListExistingContentInfos
+            0x1003 | 0x100C => {
                 let count = buffer.get(&mut system.memory, 1) as usize;
                 let title_id = read_u64(system, buffer, 3);
                 let first = buffer.get(&mut system.memory, 5) as usize;
@@ -117,7 +122,14 @@ pub fn handle(
                     buffer.reply_error(&mut system.memory, command, TITLE_NOT_FOUND);
                     return true;
                 };
-                let contents: Vec<_> = dlc.contents.iter().skip(first).take(count).copied().collect();
+                let contents: Vec<_> = dlc
+                    .contents
+                    .iter()
+                    .filter(|content| command != 0x100C || content.offset.is_some())
+                    .skip(first)
+                    .take(count)
+                    .copied()
+                    .collect();
                 for (i, content) in contents.iter().enumerate() {
                     write_content_info(system, out + i as u32 * CONTENT_INFO_SIZE, content);
                 }
@@ -149,9 +161,13 @@ pub fn handle(
                 buffer.reply(&mut system.memory, command, &[]);
                 true
             }
-            // GetDLCOrLicenseNumTickets is not backed by a real ticket store.
+            // GetNumDataTitleTickets(title id), one for the DLC
             0x1006 => {
-                buffer.reply_error(&mut system.memory, command, TITLE_NOT_FOUND);
+                let title_id = read_u64(system, buffer, 1);
+                match system.dlc.iter().find(|dlc| dlc.title_id == title_id) {
+                    Some(_) => buffer.reply(&mut system.memory, command, &[1]),
+                    None => buffer.reply_error(&mut system.memory, command, TITLE_NOT_FOUND),
+                }
                 true
             }
             // ListDataTitleTicketInfos(count, title id, first, output)

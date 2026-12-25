@@ -610,6 +610,7 @@ fn android_main(app: AndroidApp) {
     pocket_native::set_stats_ui_handler(android_stats_ui);
     pocket_native::set_pause_ui_handler(android_pause_ui);
     let _ = pocket_native::BEFORE_EXIT.set(finish);
+    let _ = pocket_native::TRANSLATE.set(builder::translate);
     let _ = pocket_native::WIRELESS.set(wireless);
     MOTION_ENABLED.store(true, Ordering::Relaxed);
     MOTION_STOP.store(false, Ordering::Relaxed);

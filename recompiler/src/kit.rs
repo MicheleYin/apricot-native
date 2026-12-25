@@ -18,6 +18,7 @@ pub const BUILT: &str = "built.txt";
 const FONT_URL: &str = "https://raw.githubusercontent.com/azahar-emu/azahar/c9e1e946a0b5d30a58ae14dee83c1f203a49622d/externals/open_source_archives/include/shared_font.app.romfs.h";
 const MII_URL: &str = "https://raw.githubusercontent.com/azahar-emu/azahar/c9e1e946a0b5d30a58ae14dee83c1f203a49622d/externals/open_source_archives/include/mii.app.romfs.h";
 
+#[derive(Clone, Copy)]
 pub struct Kit<'a> {
     pub rom: &'a Path,
     /// the folder the card's "Apricot Native" folder goes in.
@@ -37,6 +38,13 @@ pub struct Kit<'a> {
     /// how to download a file, where curl isn't there to: an app's or a
     /// page's own way.
     pub fetch: Option<&'a (dyn Fn(&str) -> Result<Vec<u8>, String> + Sync)>,
+    /// the updates and mods picked for the games. Apricot still finds its
+    /// own beside the ROM when none are given.
+    pub extras: Option<&'a [zakuro_fs::extras::Extra]>,
+    /// out is the folder on the card, the shaders left to update-shaders.
+    pub on_card: bool,
+    /// the game's file is moved into it, not copied.
+    pub moves: bool,
 }
 
 impl Kit<'_> {
@@ -115,8 +123,20 @@ fn pack_folders(kit: &Kit, id: &str) -> Option<abi::folders::Folders> {
     games.is_dir().then(|| abi::folders::Folders::in_pack(games))
 }
 
+/// what an error starts with where a compiler might still build the game.
+pub const UNTRANSLATED: &str = "could not translate the game";
+
 /// the build, saying how it goes through events as build::build does.
 pub fn run(kit: &Kit, events: &(dyn Fn(Event) + Sync)) -> Result<(), String> {
+    if std::env::var_os("RECOMP_C").is_none() {
+        match translated(kit, events) {
+            Ok(_) => return Ok(()),
+            Err(error) if error.starts_with(UNTRANSLATED) => {
+                events(Event::Note(format!("{error}, compiling it instead")));
+            }
+            Err(error) => return Err(error),
+        }
+    }
     crate::compile::check()?;
     let prepared = prepare(kit, events)?;
     let start = std::time::Instant::now();
@@ -134,7 +154,7 @@ pub fn run(kit: &Kit, events: &(dyn Fn(Event) + Sync)) -> Result<(), String> {
     let child = if abi::folders::is_child(&prepared.id) { Ok(None) } else { child_of(&prepared.game, kit.work, keys.as_ref()) };
     match child {
         Ok(Some(child)) => {
-            let built = run(&Kit { rom: &child, out: kit.out, kit: kit.kit, work: kit.work, precache: kit.precache, keys: kit.keys, game_only: true, fetch: kit.fetch }, events);
+            let built = run(&Kit { rom: &child, game_only: true, ..*kit }, events);
             let _ = std::fs::remove_file(&child);
             if let Err(error) = built {
                 events(Event::Note(format!("== its Download Play child didn't build: {error}")));
@@ -143,6 +163,99 @@ pub fn run(kit: &Kit, events: &(dyn Fn(Event) + Sync)) -> Result<(), String> {
         Ok(None) => {}
         Err(error) => events(Event::Note(format!("== its Download Play child is left out: {error}"))),
     }
+    Ok(())
+}
+
+/// a game translated without a compiler, keeping Apricot pack folders,
+/// baked updates and DLC. gives its title id.
+pub fn translated(kit: &Kit, events: &(dyn Fn(Event) + Sync)) -> Result<String, String> {
+    if kit.on_card {
+        return translated_on_card(kit, events);
+    }
+    let say = |text: String| events(Event::Note(text));
+    std::fs::create_dir_all(kit.work).map_err(|e| format!("{}, {e}", kit.work.display()))?;
+    let keys = kit.keys.map(decrypt::load_keys).transpose()?;
+    let game = unpacked(kit.rom, kit.work, keys.as_ref(), &say)?;
+    let id = title_id(&game)?;
+    let name = std::fs::read_to_string(kit.kit.join("titles").join(&id).join("profile.toml"))
+        .ok()
+        .and_then(|profile| profile.lines().find_map(|line| line.strip_prefix("name = \"")?.strip_suffix('"').map(str::to_owned)));
+    say(format!("== {id} {}", name.as_deref().unwrap_or("(no profile yet)")));
+
+    let baked_update = bake_update(kit, &id, keys.as_ref(), &say)?;
+    let baked_dlc = bake_dlc(kit, &id, keys.as_ref(), &say)?;
+    let update_code = baked_update.as_deref().filter(|update| update_has_code(update));
+    if update_code.is_some() {
+        say("== translating from the baked title update (.code overlay)".to_owned());
+    }
+
+    say("== translating the game for the handheld".to_owned());
+    let played = kit.out.join("Apricot Native").join("apricot-native").join("games").join(&id).join("title.hints");
+    std::env::set_var("RECOMP_HINTS", &played);
+    let dir = kit.work.join("recomp").join(&id);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}, {e}", dir.display()))?;
+    let title = crate::rom::Title::load(&game).map_err(|error| format!("{UNTRANSLATED}, could not load {}, {error}", game.display()))?;
+    let library = dir.join(recomp_abi::library_name(title.program_id()));
+    let folders = pack_folders(kit, &id).unwrap_or_else(|| {
+        let games = kit.out.join("Apricot Native").join("apricot-native").join("games").join(&id);
+        abi::folders::Folders::in_pack(games)
+    });
+    let titles = kit.kit.join("titles");
+    let loaded = crate::bare::on_card(&game, update_code, &folders, &titles, &library, events).map_err(|error| format!("{UNTRANSLATED}, {error}"))?;
+    if let Some(parts) = loaded.mii_parts() {
+        std::fs::write(dir.join("CFL_Res.dat"), parts).map_err(|error| format!("could not write the Mii parts, {error}"))?;
+        say("the game carries the console's Mii parts, kept for Mii heads (experimental)".to_owned());
+    }
+    let prepared = Prepared {
+        game: game.clone(),
+        update: baked_update,
+        dlc: baked_dlc,
+        id: id.clone(),
+        dir,
+        sources: Vec::new(),
+        library,
+    };
+    prepared.save(kit.work)?;
+    events(Event::Built { library: prepared.library.clone(), took: std::time::Duration::ZERO });
+    finish(kit, &prepared, events)?;
+    let child = if abi::folders::is_child(&id) { Ok(None) } else { child_of(&game, kit.work, keys.as_ref()) };
+    match child {
+        Ok(Some(child)) => {
+            let built = translated(&Kit { rom: &child, game_only: true, ..*kit }, events);
+            let _ = std::fs::remove_file(&child);
+            if let Err(error) = built {
+                events(Event::Note(format!("== its Download Play child didn't build: {error}")));
+            }
+        }
+        Ok(None) => {}
+        Err(error) => events(Event::Note(format!("== its Download Play child is left out: {error}"))),
+    }
+    Ok(id)
+}
+
+/// a game translated onto a card folder, for an on-handheld update.
+fn translated_on_card(kit: &Kit, events: &(dyn Fn(Event) + Sync)) -> Result<String, String> {
+    let say = |text: String| events(Event::Note(text));
+    std::fs::create_dir_all(kit.work).map_err(|e| format!("{}, {e}", kit.work.display()))?;
+    let keys = kit.keys.map(decrypt::load_keys).transpose()?;
+    let game = unpacked(kit.rom, kit.work, keys.as_ref(), &say)?;
+    let id = title_id(&game)?;
+    let folders = abi::folders::Folders::new(kit.out);
+    let dir = kit.work.join("recomp").join(&id);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}, {e}", dir.display()))?;
+    let library = dir.join("title.so");
+    let update = Some(folders.rom(&id).with_extension("update.3ds")).filter(|update| update.is_file());
+    let titles = kit.kit.join("titles");
+    crate::bare::on_card(&game, update.as_deref(), &folders, &titles, &library, events).map_err(|error| format!("{UNTRANSLATED}, {error}"))?;
+    let dest = folders.game(&id);
+    std::fs::create_dir_all(&dest).map_err(|e| format!("{}, {e}", dest.display()))?;
+    std::fs::copy(&library, dest.join("title.so")).map_err(|e| format!("{}, {e}", dest.join("title.so").display()))?;
+    Ok(id)
+}
+
+/// an update or DLC put beside a Pocket Native card ROM. Apricot keeps
+/// packs, so this leaves the pack as it is.
+pub fn beside_too(_folders: &Folders, _id: &str, _own: &Path, _say: &dyn Fn(String)) -> Result<(), String> {
     Ok(())
 }
 
@@ -1285,7 +1398,7 @@ mod tests {
             if url.starts_with("https://cdn.jsdelivr.net/") { Ok(b"font".to_vec()) } else { Err("blocked".to_owned()) }
         };
         let none = Path::new("/nonexistent-pocket-native-test");
-        let kit = Kit { rom: none, out: none, kit: none, work: none, precache: false, keys: None, game_only: true, fetch: Some(&fetch) };
+        let kit = Kit { rom: none, out: none, kit: none, work: none, precache: false, keys: None, game_only: true, fetch: Some(&fetch), extras: None, on_card: false, moves: false };
         assert_eq!(kit.get(FONT_URL).unwrap(), b"font");
         assert_eq!(asked.lock().unwrap()[1], "https://cdn.jsdelivr.net/gh/azahar-emu/azahar@c9e1e946a0b5d30a58ae14dee83c1f203a49622d/externals/open_source_archives/include/shared_font.app.romfs.h");
     }

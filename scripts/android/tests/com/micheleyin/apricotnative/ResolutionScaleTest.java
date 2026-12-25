@@ -5,15 +5,18 @@ import java.util.List;
 public final class ResolutionScaleTest {
     public static void main(String[] args) {
         List<Float> steps = ResolutionScale.steps(4.0f);
-        check(steps.size() == 13, "1.00 through 4.00 is thirteen quarter steps");
-        check(Math.abs(steps.get(0) - 1.0f) < 0.01f
-                        && Math.abs(steps.get(1) - 1.25f) < 0.01f
+        check(steps.size() == 15, "0.50 through 4.00 is fifteen quarter steps");
+        check(Math.abs(steps.get(0) - 0.5f) < 0.01f
+                        && Math.abs(steps.get(1) - 0.75f) < 0.01f
+                        && Math.abs(steps.get(2) - 1.0f) < 0.01f
                         && Math.abs(steps.get(steps.size() - 1) - 4.0f) < 0.01f,
-                "steps start at Native and rise by 0.25");
+                "steps start at 0.5x and rise by 0.25");
         check(ResolutionScale.steps(6.0f).contains(4.25f)
                         && ResolutionScale.steps(6.0f).contains(5.75f),
                 "quarter steps continue past 4x up to the device cap");
-        check("Native".equals(ResolutionScale.label(1.0f))
+        check("0.5x".equals(ResolutionScale.label(0.5f))
+                        && "0.75x".equals(ResolutionScale.label(0.75f))
+                        && "Native".equals(ResolutionScale.label(1.0f))
                         && "1.25x".equals(ResolutionScale.label(1.25f))
                         && "2x".equals(ResolutionScale.label(2.0f)),
                 "labels keep Native and whole-number names");

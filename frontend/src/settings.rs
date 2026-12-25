@@ -30,6 +30,17 @@ pub fn strong() -> bool {
     })
 }
 
+/// whether every core is an A35 or A53, too slow for 60 pictures a second.
+fn small_cores(cpuinfo: &str) -> bool {
+    let mut parts = cpuinfo.lines().filter_map(|line| line.strip_prefix("CPU part")?.split_once("0x")).map(|(_, part)| part.trim()).peekable();
+    parts.peek().is_some() && parts.all(|part| matches!(part, "d03" | "d04"))
+}
+
+fn default_cap() -> u32 {
+    static CAP: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *CAP.get_or_init(|| if !strong() && small_cores(&std::fs::read_to_string("/proc/cpuinfo").unwrap_or_default()) { 30 } else { 60 })
+}
+
 /// Frame caps the menus offer (Peanuts pace list plus 15). Caps above 60
 /// apply only when the display refreshes that fast.
 pub const FRAME_CAPS: &[u32] = &[15, 20, 30, 40, 45, 60, 90, 120, UNLIMITED];
@@ -325,7 +336,7 @@ pub struct Settings {
     /// Custom's two screens on a display on its side and upright.
     pub custom_sideways: Option<[Spot; 2]>,
     pub custom_upright: Option<[Spot; 2]>,
-    /// how many times the console's resolution the GPU draws at, 1 to 10,
+    /// how many times the console's resolution the GPU draws at, 0.5 to 10,
     /// from the next start.
     #[serde(deserialize_with = "resolution")]
     pub resolution: f32,
@@ -512,7 +523,7 @@ impl Default for Settings {
             smooth_skip: true,
             menu_bottom_screen: false,
             rotation: Rotation::Auto,
-            frame_cap: if strong() { 60 } else { 30 },
+            frame_cap: default_cap(),
             fast_forward: 2,
             power: Power::Performance,
             touch_speed: Speed::Normal,
@@ -711,6 +722,51 @@ pub fn drivers_dir() -> PathBuf {
         .map_or_else(|| config_dir().join("drivers"), PathBuf::from)
 }
 
+/// the OpenGL ES driver the engine carries, where it can draw: straight to
+/// the panel of a Bifrost Mali on the kernel's own driver.
+pub fn carried_gl() -> Option<&'static Path> {
+    static FOUND: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    FOUND.get_or_init(find_carried_gl).as_deref()
+}
+
+fn find_carried_gl() -> Option<PathBuf> {
+    std::env::var_os("ZAKURO_KMS")?;
+    let bifrost = |device: PathBuf| {
+        std::fs::read_link(device.join("driver")).is_ok_and(|driver| driver.ends_with("panfrost"))
+            && std::fs::read_to_string(device.join("of_node/compatible")).is_ok_and(|names| names.contains("arm,mali-bifrost"))
+    };
+    let dir = carried_dir()?.join("panfrost");
+    (dir.join("libEGL.so.1").is_file() && std::fs::read_dir("/sys/class/drm").ok()?.flatten().any(|node| bifrost(node.path().join("device")))).then_some(dir)
+}
+
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// whether the carried OpenGL ES may start: how it went is kept in "panfrost"
+/// in the folder, and one no picture came up with stays off until the next
+/// version.
+pub fn carried_gl_starts(dir: &Path) -> bool {
+    let mark = dir.join("panfrost");
+    let last = std::fs::read_to_string(&mark).unwrap_or_default();
+    let now = match last.strip_prefix(VERSION).map(str::trim) {
+        Some("works") => return true,
+        Some("failed") => return false,
+        Some("starting") => "failed",
+        _ => "starting",
+    };
+    let kept = std::fs::create_dir_all(dir).and_then(|()| {
+        use std::io::Write;
+        let mut file = std::fs::File::create(&mark)?;
+        write!(file, "{VERSION} {now}")?;
+        file.sync_all()
+    });
+    kept.is_ok() && now == "starting"
+}
+
+/// a picture is up with the carried OpenGL ES.
+pub fn carried_gl_works(dir: &Path) {
+    let _ = std::fs::write(dir.join("panfrost"), format!("{VERSION} works"));
+}
+
 /// the drivers the program carries in its own folder, on Linux.
 pub fn carried_dir() -> Option<PathBuf> {
     if cfg!(target_os = "android") {
@@ -803,9 +859,9 @@ fn driver_label(folder: &Path, name: &str, marked: &str) -> String {
     )
 }
 
-/// a resolution from the file, kept to 1 to 10 times.
+/// a resolution from the file, kept to the menu's half to 10 times.
 fn resolution<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
-    Ok(f32::deserialize(deserializer)?.clamp(1.0, 10.0))
+    Ok(f32::deserialize(deserializer)?.clamp(0.5, 10.0))
 }
 
 /// the highest resolution this device should offer, by memory. 10× needs
@@ -827,10 +883,10 @@ pub fn resolution_max() -> f32 {
     }
 }
 
-/// quarter steps from Native up to the device cap.
+/// quarter steps from 0.5× up to the device cap.
 pub fn resolutions() -> Vec<f32> {
     let last = (resolution_max() * 4.0).round() as i32;
-    (4..=last).map(|step| step as f32 / 4.0).collect()
+    (2..=last).map(|step| step as f32 / 4.0).collect()
 }
 
 pub fn frame_cap_label(cap: u32) -> String {
@@ -1429,7 +1485,8 @@ mod tests {
         assert_eq!(loaded.resolution, 10.0);
         assert_eq!(loaded.frame_cap, 90);
         let scales = super::resolutions();
-        assert_eq!(scales.first().copied(), Some(1.0));
+        assert_eq!(scales.first().copied(), Some(0.5));
+        assert!(scales.contains(&0.75));
         assert!(scales.windows(2).all(|pair| (pair[1] - pair[0] - 0.25).abs() < 0.01));
         assert_eq!(scales.last().copied(), Some(super::resolution_max()));
     }

@@ -424,7 +424,8 @@ public final class PageModelsTest {
         for (PageModels.Choice choice : PageModels.resolutionChoices()) {
             resolutionValues.add(choice.value);
         }
-        check(resolutionValues.contains("1.0") && resolutionValues.contains("4.0")
+        check(resolutionValues.contains("0.5") && resolutionValues.contains("0.75")
+                        && resolutionValues.contains("1.0") && resolutionValues.contains("4.0")
                         && resolutionValues.contains("1.25")
                         && (PageModels.resolutionMax() <= 4.0f
                                 || resolutionValues.contains("4.25"))

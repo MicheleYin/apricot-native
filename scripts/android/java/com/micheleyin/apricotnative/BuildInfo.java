@@ -18,7 +18,7 @@ final class BuildInfo {
      * Upstream [Pocket Native](https://github.com/whovian64/pocket-native)
      * version this Apricot tree is based on.
      */
-    static final String POCKET_NATIVE_BASE = "0.7.2";
+    static final String POCKET_NATIVE_BASE = "0.7.5";
     /**
      * Zakuro engine version this APK runs: the forked {@code zakuro-*} crates
      * in {@code engine/}. Explicit so a pack or companion can name the engine

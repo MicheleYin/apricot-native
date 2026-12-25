@@ -600,15 +600,20 @@ pub fn run_with_media(
     if let Some(rotate) = rotate {
         std::env::set_var("ZAKURO_PANEL_ROTATE", rotate);
     }
+    if let Some(dir) = settings::carried_gl() {
+        carried_gl(dir, &settings::config_dir());
+    }
     // the mods that are on, laid over the game's RomFS
     let folders = zakuro_core::folders::Folders::for_game(&data);
     let title_guess = title_id_of(&path);
     let mods = mods::Mods::load(&folders, title_guess);
     let (romfs_mods, exheader) = (mods.romfs(), zakuro_core::mods::exheader(&folders, title_guess));
     mods::set(mods);
+    let translator = translator(&folders, std::path::Path::new(&path));
     let config = Config {
         romfs_mods,
         exheader,
+        translator,
         recompiled: std::env::var("ZAKURO_RECOMPILED").ok().filter(|_| advanced.recompiled).map(Into::into),
         hardware_renderer: true,
         software_draws: !advanced.gpu_drawing,
@@ -1998,3 +2003,59 @@ mod tests {
 /// what a program around the frontend does with the exit code as a game
 /// ends, before the process does: an Android activity finishes with it.
 pub static BEFORE_EXIT: std::sync::OnceLock<fn(i32)> = std::sync::OnceLock::new();
+
+/// the translator a program around the frontend carries: a ROM, its library,
+/// how many threads, and whether the guest's addresses are the host's too.
+pub static TRANSLATE: std::sync::OnceLock<fn(&std::path::Path, &std::path::Path, usize, bool) -> Result<(), String>> = std::sync::OnceLock::new();
+
+/// what translates the game beside it, for a library in pieces.
+fn translator(folders: &zakuro_core::folders::Folders, rom: &std::path::Path) -> Option<zakuro_core::Translate> {
+    let tool = folders.engine().join(zakuro_core::folders::TOOLS).join("3dsrecomp");
+    let library = PathBuf::from(std::env::var_os("ZAKURO_RECOMPILED")?);
+    let carried = TRANSLATE.get();
+    if carried.is_none() && !tool.is_file() || !rom.is_file() || library.is_file() && !zakuro_core::pieces::is(&library) {
+        return None;
+    }
+    std::env::set_var("ZAKURO_TAKE_UP", "1");
+    let rom = rom.to_owned();
+    Some(zakuro_core::Translate(Arc::new(move |library, jobs, low| {
+        if let Some(translate) = carried {
+            return translate(&rom, library, jobs, low);
+        }
+        let mut command = std::process::Command::new(&tool);
+        command.arg("bare").arg(&rom).arg(library).env("RECOMP_JOBS", jobs.to_string()).env("RECOMP_FAR", if low { "0" } else { "1" });
+        match command.stdout(std::process::Stdio::null()).status() {
+            Ok(status) if status.success() => Ok(()),
+            Ok(status) => Err(status.to_string()),
+            Err(error) => Err(format!("{}, {error}", tool.display())),
+        }
+    })))
+}
+
+/// loads the OpenGL ES driver in a folder, which is then the one there when
+/// it is asked for by name.
+fn carried_gl(dir: &std::path::Path, config_dir: &std::path::Path) {
+    if !settings::carried_gl_starts(config_dir) {
+        log::warn!("the OpenGL ES driver in {} brought no picture up before, the device's draws", dir.display());
+        return;
+    }
+    // each needs the ones before it
+    let mut names = std::fs::read_dir(dir).into_iter().flatten().flatten().filter_map(|file| file.file_name().into_string().ok());
+    let Some(gallium) = names.find(|name| name.starts_with("libgallium-")) else { return };
+    for name in [&gallium, "libgbm.so.1", "libEGL.so.1", "libGLESv2.so.2"] {
+        // SAFETY: as the device's own, kept for as long as the game runs
+        match unsafe { libloading::Library::new(dir.join(name)) } {
+            Ok(library) => std::mem::forget(library),
+            Err(error) => return log::warn!("the device's OpenGL ES draws, {error}"),
+        }
+    }
+    std::env::set_var("GBM_BACKENDS_PATH", dir.join("gbm"));
+    log::info!("OpenGL ES draws with {gallium} from {}", dir.display());
+    let config_dir = config_dir.to_owned();
+    std::thread::spawn(move || {
+        while zakuro_gpu::shown() == 0 {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        settings::carried_gl_works(&config_dir);
+    });
+}

@@ -233,7 +233,7 @@ fn allowed_resolution(scale: f32) -> bool {
     settings::resolutions()
         .iter()
         .any(|candidate| (*candidate - scale).abs() < 0.01)
-        || ((1.0..=settings::resolution_max()).contains(&scale)
+        || ((0.5..=settings::resolution_max()).contains(&scale)
             && ((scale * 4.0).round() - scale * 4.0).abs() < 0.01)
 }
 

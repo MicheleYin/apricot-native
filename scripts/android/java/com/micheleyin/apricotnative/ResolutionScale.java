@@ -3,10 +3,11 @@ package com.micheleyin.apricotnative;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Render resolution steps: 0.25 from Native up to this device's cap. */
+/** Render resolution steps: 0.25 from 0.5× up to this device's cap. */
 final class ResolutionScale {
     static final float STEP = 0.25f;
-    static final float MIN = 1.0f;
+    static final float MIN = 0.5f;
+    static final float NATIVE = 1.0f;
 
     private ResolutionScale() {}
 
@@ -24,10 +25,10 @@ final class ResolutionScale {
     }
 
     static float parse(String raw) {
-        if (raw == null) return MIN;
+        if (raw == null) return NATIVE;
         String text = raw.trim().replace("\"", "");
         if (text.isEmpty() || "default".equals(text) || "Native".equalsIgnoreCase(text)) {
-            return MIN;
+            return NATIVE;
         }
         if (text.endsWith("x") || text.endsWith("X")) {
             text = text.substring(0, text.length() - 1);
