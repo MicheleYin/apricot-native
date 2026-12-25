@@ -44,10 +44,14 @@ The private signing key stays off this repository. The public key is
 `kits/src/trust.rs`.
 
 ```bash
-cargo run -p apricot-kits-cli -- pack titles/000400000011C400 omega-ruby.ank 2 "What changed."
-cargo run -p apricot-kits-cli -- sign omega-ruby.ank /path/to/apricot-kit-signing.key
-cargo run -p apricot-kits-cli -- check omega-ruby.ank
+cargo build -p apricot-kits-cli -p apricot-kits-work
+./target/debug/apricot-kits pack titles/000400000011C400 omega-ruby.ank 2 "What changed."
+./target/debug/apricot-kits sign omega-ruby.ank /path/to/apricot-kit-signing.key
+./target/debug/apricot-kits check omega-ruby.ank
 ```
+
+`apricot-kits` reads the command line and passes it to `apricot-kits-do`,
+which must sit in the same directory. The worker signs and checks the kit.
 
 Put the `.ank` and a `feed.json` on the `kits` branch of this repository.
 Each feed row names the title, kit version, `https` URL, SHA-256 of the

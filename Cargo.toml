@@ -15,6 +15,7 @@ members = [
     "kit",
     "kits",
     "kits-cli",
+    "kits-work",
 ]
 
 [workspace.package]

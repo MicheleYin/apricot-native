@@ -1,8 +1,19 @@
-//! Kit commands. The secret is read from a file named by the caller.
+//! Kit commands. Words arrive on stdin. The signing secret stays in a file.
 
+use std::io::Read;
 use std::path::PathBuf;
 
-pub fn dispatch(words: &[String]) -> Result<(), String> {
+fn main() {
+    if let Err(error) = dispatch() {
+        eprintln!("{error}");
+        std::process::exit(1);
+    }
+}
+
+fn dispatch() -> Result<(), String> {
+    let mut body = String::new();
+    std::io::stdin().read_to_string(&mut body).map_err(|e| e.to_string())?;
+    let words: Vec<String> = serde_json::from_str(&body).map_err(|e| e.to_string())?;
     let command = words.first().map(String::as_str).unwrap_or("");
     match command {
         "keygen" => keygen(words.get(1).cloned()),
