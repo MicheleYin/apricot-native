@@ -273,8 +273,8 @@ tabs. Choose **Grid**, **Row**, **Compact**, **Carousel**, or **Covers**; sort
 by last played, name, recently added, or play time. On portrait phones,
 **Find**, **Sort**, and **View** move into a bottom dock; on wider layouts they
 sit in the Home toolbar. **Settings** uses a left section list and a right
-detail pane on wider screens; on narrower screens, choose a section from the
-picker. With two screens, the companion
+detail pane on wider screens; on a tablet or an upright phone it opens on an
+overview of sections, and Back from a section returns there. With two screens, the companion
 shows the focused setting's description and value, or a game's current value,
 default status and available choices. While the library is open, a second
 display can show the selected cover with **Play** / **Details**; that card

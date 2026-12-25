@@ -1,6 +1,6 @@
 # Peanuts UI → Pocket UI parity
 
-Reference: [igawa6/peanuts-native](https://github.com/igawa6/peanuts-native). Historical pin for this gap list: `c10d5fea` (0.1.9). **Latest Peanuts release compared later:** **v0.1.10-1** (`ee7947e`). Platform differences (Switch vs 3DS) are ignored; the goal is for Pocket’s Android launcher and in-game chrome to *feel* like Peanuts: same icons, type, spacing, interactions, pages, and Back/B behaviour.
+Reference: [igawa6/peanuts-native](https://github.com/igawa6/peanuts-native). Historical pin for this gap list: `c10d5fea` (0.1.9). **Latest Peanuts release compared later:** **v0.1.10-1** (`ee7947e`). Settings phone overview later matched Peanuts **v0.2.3-2**. Platform differences (Switch vs 3DS) are ignored; the goal is for Pocket’s Android launcher and in-game chrome to *feel* like Peanuts: same icons, type, spacing, interactions, pages, and Back/B behaviour.
 
 **Claimed 0.1.10 workstreams (resume here):** [`docs/peanuts-parity/`](peanuts-parity/README.md) — Themes, Home views, Builds page, BuildPill, Screens Off, key bar, Popups, Game page behaviour, second-screen explain. Note: Peanuts 0.1.10 **reintroduced a Builds page**; §8 “no Build page” below is stale relative to that release.
 
@@ -27,7 +27,7 @@ Branch `feature/android-app-feature-parity` already landed banana chrome, cover 
 | Peanuts screen | Pocket equivalent | Status |
 | --- | --- | --- |
 | Home / library grid (`Library.java`) | `LibraryPage` + `Launcher` | **Closer** — cover grid, banana bg, Y/long-press Manage, empty setup, New marker, A–Z navigation, sticky filter tabs, optional state grouping, and lazy grid rows; Not Supported / hidden-game filter chips remain intentionally omitted |
-| Settings shell (hub / sidebar / drawer) | `SettingsPage` + `SettingsShell` | **Matched modes** — tablet hub tiles, wide sidebar+detail, phone page+drawer (same thresholds as Peanuts); Pocket maps 3DS sections |
+| Settings shell (hub / sidebar / phone overview) | `SettingsPage` + `SettingsShell` | **Matched modes** — tablet hub tiles, wide sidebar+detail, phone overview cards then a section page with Back (same thresholds as Peanuts 0.2); Pocket maps 3DS sections |
 | Theme picker (Settings › App › Theme) | `ThemePage` + `Themes` | **Closer** — 11 responsive preview cards and expanded palettes; custom picture/colour controls; dual-screen continuity still needs manual Thor QA |
 | Settings search sheet | `SettingsPage.openSearch` | **Close** |
 | Game page (`GamePage` + `GameAreas`) | `GamePage` | **Implemented in the parity worktree** — responsive panel/tile hub, nested settings/Build/Files/Help areas, Y release and L1/R1 stepping; Mods/Companion remain out of scope |
@@ -99,7 +99,7 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 
 | Peanuts | Pocket |
 | --- | --- |
-| Tablet hub / wide sidebar / phone drawer | **Same shell modes** via `SettingsShell` (600 / 196 dp) |
+| Tablet hub / wide sidebar / phone overview | **Same shell modes** via `SettingsShell` (600 / 196 dp): phone opens on About + glance cards, section pages use Back |
 | 10 sections (Library…About) | 9 3DS-mapped sections |
 | Feel + Smooth Experience under App | Haptics / Motion plus the Smooth Experience master and nested notice controls; the preparing notice can be hidden |
 | Home view under App; optional grouping in Sort | Home view is saved in App settings; the Sort sheet toggles build-state grouping (on by default) |
@@ -180,7 +180,7 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 - Phase 0 Back/B + PadFocus dialogs; API 33+ `OnBackInvokedCallback` so Settings / game details pop to the library under predictive back
 - Phase 1 Icons + banana tokens
 - Phase 2 Feel / Haptics / Motion / FocusFrame
-- Phase 3 Settings shell (tablet hub / wide sidebar / phone drawer) + Help/About stubs
+- Phase 3 Settings shell (tablet hub / wide sidebar / phone overview) + Help/About stubs
 - Phase 4 partial: cover grid, Manage, empty/banana, Look colours
 
 ### This branch (`cursor/peanuts-ui-parity-plan-82da`)

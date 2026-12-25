@@ -2,23 +2,21 @@ package com.micheleyin.apricotnative;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.app.Dialog;
 import android.content.Context;
-import android.graphics.Color;
-import android.graphics.drawable.ColorDrawable;
-import android.graphics.drawable.GradientDrawable;
+import android.hardware.input.InputManager;
 import android.text.Editable;
+import android.text.SpannableStringBuilder;
 import android.text.TextWatcher;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.TypefaceSpan;
+import android.view.InputDevice;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.Window;
-import android.view.WindowManager;
 import android.widget.ArrayAdapter;
 import android.widget.CompoundButton;
 import android.widget.EditText;
-import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -34,7 +32,8 @@ import java.util.Map;
 /**
  * Searchable global or per-game settings page driven entirely by host-supplied data.
  * Device settings follow Peanuts layout modes: tablet hub tiles, wide sidebar + detail,
- * narrow phone section page + drawer. Per-game settings can use a flat, inline list.
+ * narrow phone overview cards then a section page. Per-game settings can use a flat,
+ * inline list.
  */
 final class SettingsPage {
     private static final class SearchHit {
@@ -82,13 +81,17 @@ final class SettingsPage {
         final String resetCategoryLabel;
         /**
          * Device Settings shell (Peanuts section navigation). Layout mode is chosen
-         * from screen size: tablet hub, wide sidebar, phone drawer — not hub-only.
+         * from screen size: tablet hub, wide sidebar, phone overview — not hub-only.
          */
         final boolean hubNavigation;
         final boolean startAtHub;
         /** Render all sections into one list card without section navigation. */
         final boolean inlineSections;
         final boolean showInlineHeader;
+        /** Library game count for the phone overview; -1 when the host did not pass one. */
+        final int libraryGames;
+        /** App version shown on the phone About card. */
+        final String appVersion;
 
         Model(String title, String subtitle, String note, String searchQuery,
                 String selectedSectionId, List<PageModels.Section> sections,
@@ -130,6 +133,17 @@ final class SettingsPage {
                 boolean showResetCategory, boolean resetCategoryEnabled,
                 boolean hubNavigation, boolean startAtHub, boolean inlineSections,
                 String resetCategoryLabel, boolean showInlineHeader) {
+            this(title, subtitle, note, searchQuery, selectedSectionId, sections,
+                    showResetCategory, resetCategoryEnabled, hubNavigation, startAtHub,
+                    inlineSections, resetCategoryLabel, showInlineHeader, -1, "");
+        }
+
+        Model(String title, String subtitle, String note, String searchQuery,
+                String selectedSectionId, List<PageModels.Section> sections,
+                boolean showResetCategory, boolean resetCategoryEnabled,
+                boolean hubNavigation, boolean startAtHub, boolean inlineSections,
+                String resetCategoryLabel, boolean showInlineHeader, int libraryGames,
+                String appVersion) {
             this.title = title == null ? "Settings" : title;
             this.subtitle = subtitle == null ? "" : subtitle;
             this.note = note == null ? "" : note;
@@ -144,6 +158,8 @@ final class SettingsPage {
             this.startAtHub = startAtHub;
             this.inlineSections = inlineSections;
             this.showInlineHeader = showInlineHeader;
+            this.libraryGames = libraryGames;
+            this.appVersion = appVersion == null ? "" : appVersion;
         }
 
         static Model device(PageModels.DeviceValues values, String selectedSectionId,
@@ -153,9 +169,15 @@ final class SettingsPage {
 
         static Model device(PageModels.DeviceValues values, String selectedSectionId,
                 String searchQuery, String version, boolean startAtHub) {
+            return device(values, selectedSectionId, searchQuery, version, startAtHub, -1);
+        }
+
+        static Model device(PageModels.DeviceValues values, String selectedSectionId,
+                String searchQuery, String version, boolean startAtHub, int libraryGames) {
             return new Model("Settings", "", "",
                     searchQuery, selectedSectionId, PageModels.deviceSettings(values, version),
-                    false, false, true, startAtHub);
+                    false, false, true, startAtHub, false, null, true, libraryGames,
+                    version == null ? "" : version);
         }
     }
 
@@ -182,14 +204,16 @@ final class SettingsPage {
     private View detailBody;
     private TextView sectionTitleView;
     private TextView sectionSubView;
+    private TextView sectionLineView;
     private Spinner selector;
     private boolean bindingSections;
     private boolean atHub;
     private String selectedSection;
     private String query;
     private AlertDialog searchDialog;
-    private Dialog drawerDialog;
     private View resetCategoryButton;
+    private final List<Runnable> glances = new ArrayList<>();
+    private final List<View> overviewEntries = new ArrayList<>();
 
     private SettingsPage(Context context, Model model, Callbacks callbacks) {
         this.context = context;
@@ -199,7 +223,7 @@ final class SettingsPage {
         android.content.res.Configuration config = context.getResources().getConfiguration();
         this.shell = SettingsShell.mode(model.hubNavigation,
                 config.smallestScreenWidthDp, config.screenWidthDp);
-        this.atHub = shell == SettingsShell.Mode.HUB && model.startAtHub;
+        this.atHub = sectionsFirst() && model.startAtHub;
         page = PocketUi.page(context);
         page.setPadding(page.getPaddingLeft(), page.getPaddingTop(),
                 page.getPaddingRight(), 0);
@@ -229,8 +253,10 @@ final class SettingsPage {
                 }
                 LinearLayout titles = new LinearLayout(context);
                 titles.setOrientation(LinearLayout.VERTICAL);
-                TextView title = PocketUi.heading(context,
-                        model.inlineSections ? "Settings" : model.title);
+                TextView title = shell == SettingsShell.Mode.HUB
+                        ? PocketUi.title(context, model.title)
+                        : PocketUi.heading(context,
+                                model.inlineSections ? "Settings" : model.title);
                 title.setAccessibilityHeading(true);
                 titles.addView(title);
                 if (!model.subtitle.isEmpty()) {
@@ -330,6 +356,11 @@ final class SettingsPage {
             content.addView(buildPhoneSectionHeader(), 0,
                     new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.WRAP_CONTENT));
+            sectionLineView = PocketUi.text(context, "", 13,
+                    PocketUi.mutedColor(context), 400);
+            sectionLineView.setPadding(PocketUi.dp(context, 2), PocketUi.dp(context, 1), 0, 0);
+            content.addView(sectionLineView, 1,
+                    PocketUi.gapBottom(context, PocketUi.SPACE_1));
             detail.addView(scroll, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         } else if (shell == SettingsShell.Mode.HUB) {
@@ -395,17 +426,21 @@ final class SettingsPage {
         page.addView(stage, stageParams);
         selectedSection = model.selectedSectionId;
         filter(query);
-        if (shell == SettingsShell.Mode.HUB) {
-            hubView = buildHub();
+        if (sectionsFirst()) {
+            hubView = shell == SettingsShell.Mode.PAGE ? buildPhoneOverview() : buildHub();
             if (atHub) showHub(false);
             else showSectionDetail(false);
         } else {
             stage.addView(detailBody, new android.widget.FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            if (shell == SettingsShell.Mode.PAGE || shell == SettingsShell.Mode.SIDEBAR) {
+            if (shell == SettingsShell.Mode.SIDEBAR) {
                 refreshSectionChrome();
             }
         }
+    }
+
+    private boolean sectionsFirst() {
+        return shell == SettingsShell.Mode.HUB || shell == SettingsShell.Mode.PAGE;
     }
 
     private void addSectionItems(LinearLayout group, PageModels.Section section,
@@ -478,7 +513,7 @@ final class SettingsPage {
             return "D-pad: sections on the left · A: choose · B / Back: library";
         }
         if (shell == SettingsShell.Mode.PAGE) {
-            return "Menu: sections · A: choose · B / Back: library";
+            return "D-pad: move · A: open section · B / Back: overview or library";
         }
         return "D-pad: move · A / Enter: choose · B / Back: return";
     }
@@ -502,7 +537,7 @@ final class SettingsPage {
     }
 
     boolean atHub() {
-        return shell == SettingsShell.Mode.HUB && atHub;
+        return sectionsFirst() && atHub;
     }
 
     SettingsShell.Mode shell() {
@@ -613,9 +648,9 @@ final class SettingsPage {
         return sectionId + ":" + itemId;
     }
 
-    /** Pop section → hub on tablet only (Peanuts). Sidebar / phone leave Settings. */
+    /** Pop section → overview on tablet and upright phone (Peanuts). Sidebar leaves Settings. */
     boolean consumeBack() {
-        if (shell != SettingsShell.Mode.HUB || atHub) return false;
+        if (!sectionsFirst() || atHub) return false;
         showHub(true);
         return true;
     }
@@ -681,26 +716,22 @@ final class SettingsPage {
         return body;
     }
 
-    /** Peanuts phone: menu + section title over the page. */
+    /** Peanuts phone: Back to the overview, section title over "Settings". */
     private View buildPhoneSectionHeader() {
         LinearLayout header = PocketUi.row(context);
         header.setMinimumHeight(PocketUi.dp(context, 56));
         header.setGravity(Gravity.CENTER_VERTICAL);
-        ImageView menu = PocketUi.iconButton(context, "ic_more", "Sections of Settings",
-                PocketUi.Kind.TONAL, view -> openDrawer());
-        android.graphics.drawable.Drawable menuIcon =
-                Icons.get(context, "menu", Icons.Ink.NORMAL);
-        if (menuIcon != null) menu.setImageDrawable(menuIcon);
-        header.addView(menu, settingsIconParams());
+        header.addView(PocketUi.back(context, view -> {
+            if (callbacks != null) callbacks.onBack();
+        }), settingsIconParams());
         LinearLayout titles = new LinearLayout(context);
         titles.setOrientation(LinearLayout.VERTICAL);
         titles.setPadding(PocketUi.dp(context, 14), 0, PocketUi.dp(context, 8), 0);
         sectionTitleView = PocketUi.text(context, "", 22, PocketUi.textColor(context), 800);
         sectionTitleView.setAccessibilityHeading(true);
         titles.addView(sectionTitleView);
-        sectionSubView = PocketUi.small(context, "");
-        sectionSubView.setPadding(0, PocketUi.dp(context, PocketUi.SPACE_1), 0,
-                PocketUi.dp(context, PocketUi.SPACE_2));
+        sectionSubView = PocketUi.text(context, "", 12, PocketUi.mutedColor(context), 400);
+        sectionSubView.setPadding(PocketUi.dp(context, 2), PocketUi.dp(context, 1), 0, 0);
         titles.addView(sectionSubView);
         header.addView(titles, PocketUi.weight());
         header.addView(searchButton, settingsIconParams());
@@ -765,84 +796,6 @@ final class SettingsPage {
         }
     }
 
-    private void openDrawer() {
-        if (drawerDialog != null && drawerDialog.isShowing()) return;
-        Activity activity = PocketUi.activityOf(context);
-        Dialog dialog = new Dialog(activity);
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        LinearLayout panel = new LinearLayout(context);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable background = new GradientDrawable();
-        background.setColor(PocketUi.tonalSurfaceColor(context));
-        background.setCornerRadii(new float[] {
-                0, 0, PocketUi.dp(context, 24), PocketUi.dp(context, 24),
-                PocketUi.dp(context, 24), PocketUi.dp(context, 24), 0, 0
-        });
-        background.setStroke(PocketUi.dp(context, 1), PocketUi.outlineColor(context));
-        panel.setBackground(background);
-        panel.setPadding(PocketUi.dp(context, 12), PocketUi.dp(context, 18),
-                PocketUi.dp(context, 12), PocketUi.dp(context, 18));
-        LinearLayout header = PocketUi.row(context);
-        header.setPadding(PocketUi.dp(context, 6), 0, 0, PocketUi.dp(context, 14));
-        TextView title = PocketUi.heading(context, "Sections");
-        header.addView(title, PocketUi.weight());
-        header.addView(PocketUi.button(context, "Close", PocketUi.Kind.QUIET,
-                view -> dialog.cancel()), PocketUi.wrap());
-        panel.addView(header);
-        ArrayList<View> entries = new ArrayList<>();
-        for (PageModels.Section section : model.sections) {
-            if (!visibleSectionIds.contains(section.id)) continue;
-            View entry = sidebarEntry(section, true);
-            boolean on = section.id.equals(selectedSection);
-            styleSidebarEntry(entry, on, true);
-            entry.setOnClickListener(Feel.button(view -> {
-                dialog.dismiss();
-                selectSection(section.id, true);
-            }));
-            entries.add(entry);
-            panel.addView(entry, PocketUi.gapBottom(context, 4));
-        }
-        ScrollView drawerScroll = new ScrollView(context);
-        drawerScroll.setFillViewport(true);
-        drawerScroll.addView(panel, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        dialog.setContentView(drawerScroll);
-        dialog.setCanceledOnTouchOutside(true);
-        dialog.setOnKeyListener((d, keyCode, event) -> {
-            if (!PocketUi.isBack(keyCode)) return false;
-            PocketUi.markBackConsumed(event);
-            if (event.getAction() == android.view.KeyEvent.ACTION_UP) d.cancel();
-            return true;
-        });
-        dialog.setOnDismissListener(ignored -> {
-            if (drawerDialog == dialog) drawerDialog = null;
-        });
-        drawerDialog = dialog;
-        dialog.show();
-        Window window = dialog.getWindow();
-        if (window != null) {
-            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            window.setGravity(Gravity.START | Gravity.FILL_VERTICAL);
-            int width = Math.min(300,
-                    context.getResources().getConfiguration().screenWidthDp);
-            window.setLayout(PocketUi.dp(context, width), ViewGroup.LayoutParams.MATCH_PARENT);
-            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-            window.setDimAmount(0.65f);
-            window.getDecorView().setPadding(0, 0, 0, 0);
-            PadFocus.watch(window);
-        }
-        if (!panel.isInTouchMode()) {
-            panel.post(() -> {
-                for (View entry : entries) {
-                    if (entry.isSelected()) {
-                        entry.requestFocus();
-                        break;
-                    }
-                }
-            });
-        }
-    }
-
     private void refreshSectionChrome() {
         PageModels.Section section = sectionById(selectedSection);
         if (sectionTitleView != null) {
@@ -856,6 +809,11 @@ final class SettingsPage {
             } else if (shell == SettingsShell.Mode.PAGE) {
                 sectionSubView.setText("Settings");
             }
+        }
+        if (sectionLineView != null) {
+            String line = section == null ? "" : section.summary;
+            sectionLineView.setText(line);
+            sectionLineView.setVisibility(line.isEmpty() ? View.GONE : View.VISIBLE);
         }
         for (View entry : sidebarEntries) {
             boolean on = entry.getTag() instanceof String
@@ -872,6 +830,241 @@ final class SettingsPage {
             if (section.id.equals(id)) return section;
         }
         return null;
+    }
+
+    /**
+     * Upright phone overview: About as the app card, everyday sections two by two
+     * with what each is set to, Advanced as the last full-width row.
+     */
+    private View buildPhoneOverview() {
+        glances.clear();
+        overviewEntries.clear();
+        LinearLayout col = new LinearLayout(context);
+        col.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout header = PocketUi.row(context);
+        header.setMinimumHeight(PocketUi.dp(context, 56));
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.addView(PocketUi.back(context, view -> {
+            if (callbacks != null) callbacks.onBack();
+        }), settingsIconParams());
+        TextView title = PocketUi.title(context, "Settings");
+        title.setAccessibilityHeading(true);
+        title.setPadding(PocketUi.dp(context, 14), 0, PocketUi.dp(context, 8), 0);
+        header.addView(title, PocketUi.weight());
+        header.addView(PocketUi.iconButton(context, "ic_search", "Search settings",
+                PocketUi.Kind.TONAL, view -> openSearch()), settingsIconParams());
+        col.addView(header);
+        PageModels.Section about = sectionById("about");
+        if (about != null) {
+            col.addView(overviewAppCard(about), PocketUi.gapTop(context, 14));
+        }
+        List<PageModels.Section> grid = new ArrayList<>();
+        PageModels.Section last = null;
+        for (PageModels.Section section : model.sections) {
+            if ("about".equals(section.id)) continue;
+            if ("advanced".equals(section.id)) {
+                last = section;
+                continue;
+            }
+            grid.add(section);
+        }
+        for (int i = 0; i < grid.size(); i += 2) {
+            LinearLayout row = PocketUi.row(context);
+            row.setBaselineAligned(false);
+            col.addView(row, PocketUi.gapTop(context, 10));
+            for (int k = i; k < i + 2; k++) {
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
+                if (k > i) lp.setMarginStart(PocketUi.dp(context, 10));
+                row.addView(k < grid.size() ? overviewCard(grid.get(k))
+                        : new android.widget.Space(context), lp);
+            }
+        }
+        if (last != null) {
+            final PageModels.Section advanced = last;
+            LinearLayout list = PocketUi.listCard(context);
+            col.addView(list, PocketUi.gapTop(context, 14));
+            PocketUi.Setting row = PocketUi.setting(context, advanced.icon, advanced.title,
+                    view -> openSection(advanced.id)).chevron(context)
+                    .value(SettingsGlance.brief(advanced.id));
+            row.view.setTag("settings-hub:" + advanced.id);
+            overviewEntries.add(row.view);
+            list.addView(row.view);
+        }
+        ScrollView hubScroll = new ScrollView(context);
+        hubScroll.setFillViewport(true);
+        hubScroll.addView(col);
+        PocketUi.padBottomForSystemBars(hubScroll, PocketUi.SPACE_6);
+        LinearLayout wrap = new LinearLayout(context);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.addView(hubScroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        return wrap;
+    }
+
+    private View overviewAppCard(PageModels.Section section) {
+        LinearLayout card = PocketUi.row(context);
+        card.setTag("settings-hub:" + section.id);
+        card.setPadding(PocketUi.dp(context, 16), PocketUi.dp(context, 16),
+                PocketUi.dp(context, 14), PocketUi.dp(context, 16));
+        card.setBackground(PocketUi.ripple(context,
+                PocketUi.round(context, PocketUi.col(context, ThemeIds.Role.TINT),
+                        PocketUi.dp(context, 22), PocketUi.outlineColor(context), 1)));
+        card.addView(overviewBadge(), new LinearLayout.LayoutParams(
+                PocketUi.dp(context, 56), PocketUi.dp(context, 56)));
+        LinearLayout titles = new LinearLayout(context);
+        titles.setOrientation(LinearLayout.VERTICAL);
+        titles.setPadding(PocketUi.dp(context, 14), 0, PocketUi.dp(context, 8), 0);
+        titles.addView(PocketUi.text(context, "Apricot Native", 20,
+                PocketUi.textColor(context), 800));
+        TextView line = PocketUi.text(context, "", 13, PocketUi.mutedColor(context), 400);
+        titles.addView(line, PocketUi.gapTop(context, 2));
+        card.addView(titles, PocketUi.weight());
+        card.addView(overviewChevron());
+        Runnable glance = () -> {
+            String text = SettingsGlance.aboutLine(model.appVersion);
+            line.setText(text);
+            card.setContentDescription(section.title + ", Apricot Native. " + text);
+        };
+        glance.run();
+        glances.add(glance);
+        card.setClickable(true);
+        card.setFocusable(true);
+        card.setOnClickListener(Feel.button(view -> openSection(section.id)));
+        card.setOnFocusChangeListener((view, focused) -> {
+            if (focused && callbacks != null) callbacks.onSectionFocused(section.id);
+        });
+        overviewEntries.add(card);
+        return card;
+    }
+
+    private View overviewBadge() {
+        int id = context.getResources().getIdentifier("ic_launcher", "mipmap",
+                context.getPackageName());
+        if (id != 0) {
+            ImageView badge = new ImageView(context);
+            badge.setImageResource(id);
+            badge.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            badge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            return badge;
+        }
+        TextView tile = PocketUi.tile(context, "Apricot", 56);
+        Icons.tile(tile, "apricot");
+        return tile;
+    }
+
+    private View overviewCard(PageModels.Section section) {
+        LinearLayout card = new LinearLayout(context);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setTag("settings-hub:" + section.id);
+        int pad = PocketUi.dp(context, 14);
+        card.setPadding(pad, pad, pad, pad);
+        card.setMinimumHeight(PocketUi.dp(context, 108));
+        card.setBackground(PocketUi.ripple(context,
+                PocketUi.round(context, PocketUi.surfaceColor(context), PocketUi.RADIUS_CARD,
+                        PocketUi.outlineColor(context), 1)));
+        LinearLayout head = PocketUi.row(context);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView tile = PocketUi.tile(context, section.title, 34);
+        tile.setBackground(PocketUi.round(context, PocketUi.col(context, ThemeIds.Role.TINT),
+                PocketUi.dp(context, 11), 0, 0));
+        Icons.tile(tile, section.icon);
+        head.addView(tile);
+        TextView name = PocketUi.text(context, section.title, 16,
+                PocketUi.textColor(context), 700);
+        name.setSingleLine(true);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams nameParams = PocketUi.weight();
+        nameParams.setMarginStart(PocketUi.dp(context, 10));
+        head.addView(name, nameParams);
+        card.addView(head);
+        TextView line = PocketUi.text(context, "", 13, PocketUi.mutedColor(context), 400);
+        line.setMaxLines(3);
+        line.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        card.addView(line, PocketUi.gapTop(context, 10));
+        Runnable glance = () -> {
+            CharSequence text = overviewGlance(section);
+            line.setText(text);
+            card.setContentDescription(section.title + ". " + text);
+        };
+        glance.run();
+        glances.add(glance);
+        if ("controls".equals(section.id)) followControllers(card, glance);
+        card.setClickable(true);
+        card.setFocusable(true);
+        card.setOnClickListener(Feel.button(view -> openSection(section.id)));
+        card.setOnFocusChangeListener((view, focused) -> {
+            if (focused && callbacks != null) callbacks.onSectionFocused(section.id);
+        });
+        overviewEntries.add(card);
+        return card;
+    }
+
+    private void followControllers(View card, Runnable glance) {
+        InputManager manager = context.getSystemService(InputManager.class);
+        if (manager == null) return;
+        InputManager.InputDeviceListener listener = new InputManager.InputDeviceListener() {
+            @Override public void onInputDeviceAdded(int id) { glance.run(); }
+            @Override public void onInputDeviceRemoved(int id) { glance.run(); }
+            @Override public void onInputDeviceChanged(int id) {}
+        };
+        card.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View view) {
+                manager.registerInputDeviceListener(listener,
+                        new android.os.Handler(android.os.Looper.getMainLooper()));
+                glance.run();
+            }
+            @Override public void onViewDetachedFromWindow(View view) {
+                manager.unregisterInputDeviceListener(listener);
+            }
+        });
+    }
+
+    private CharSequence overviewGlance(PageModels.Section section) {
+        int controllers = "controls".equals(section.id) ? connectedControllers() : -1;
+        List<SettingsGlance.Fact> facts = SettingsGlance.facts(
+                section, model.libraryGames, controllers);
+        if (facts.isEmpty()) return SettingsGlance.brief(section.id);
+        SpannableStringBuilder text = new SpannableStringBuilder();
+        for (SettingsGlance.Fact fact : facts) {
+            if (text.length() > 0) text.append('\n');
+            text.append(fact.word).append(": ");
+            int at = text.length();
+            text.append(fact.value);
+            text.setSpan(new ForegroundColorSpan(fact.missing
+                            ? PocketUi.accentColor(context) : PocketUi.textColor(context)),
+                    at, text.length(), 0);
+            text.setSpan(new TypefaceSpan(PocketUi.face(fact.missing ? 700 : 600)),
+                    at, text.length(), 0);
+        }
+        return text;
+    }
+
+    private int connectedControllers() {
+        int count = 0;
+        InputManager manager = context.getSystemService(InputManager.class);
+        if (manager == null) return 0;
+        for (int id : manager.getInputDeviceIds()) {
+            InputDevice device = InputDevice.getDevice(id);
+            if (Pads.isController(device)) count++;
+        }
+        return count;
+    }
+
+    private ImageView overviewChevron() {
+        ImageView chevron = new ImageView(context);
+        android.graphics.drawable.Drawable drawable =
+                PocketUi.icon(context, "ic_chevron", PocketUi.mutedColor(context));
+        if (drawable != null) chevron.setImageDrawable(drawable);
+        chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        chevron.setLayoutParams(new LinearLayout.LayoutParams(
+                PocketUi.dp(context, 20), PocketUi.dp(context, 20)));
+        return chevron;
+    }
+
+    private void openSection(String sectionId) {
+        selectSection(sectionId, true, true);
+        showSectionDetail(true);
     }
 
     private LinearLayout buildHub() {
@@ -940,10 +1133,7 @@ final class SettingsPage {
         tile.setFocusable(true);
         tile.setTag("settings-hub:" + section.id);
         tile.setContentDescription(section.title + ". " + summary);
-        tile.setOnClickListener(Feel.button(view -> {
-            selectSection(section.id, true, true);
-            showSectionDetail(true);
-        }));
+        tile.setOnClickListener(Feel.button(view -> openSection(section.id)));
         tile.setOnFocusChangeListener((view, focused) -> {
             if (focused && callbacks != null) callbacks.onSectionFocused(section.id);
         });
@@ -958,8 +1148,38 @@ final class SettingsPage {
         }
         stage.addView(hubView, new android.widget.FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        for (Runnable glance : glances) glance.run();
         if (animate) PocketUi.enter(hubView);
+        if (animate && !hubView.isInTouchMode()) {
+            hubView.post(this::focusOverviewSection);
+        }
         if (callbacks != null) callbacks.onSectionSelected("hub");
+    }
+
+    private void focusOverviewSection() {
+        if (selectedSection == null) return;
+        String tag = "settings-hub:" + selectedSection;
+        for (View entry : overviewEntries) {
+            if (tag.equals(String.valueOf(entry.getTag()))) {
+                entry.requestFocus();
+                return;
+            }
+        }
+        focusHubTile(hubView, tag);
+    }
+
+    private boolean focusHubTile(View root, String tag) {
+        if (tag.equals(String.valueOf(root.getTag()))) {
+            root.requestFocus();
+            return true;
+        }
+        if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) root;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                if (focusHubTile(group.getChildAt(i), tag)) return true;
+            }
+        }
+        return false;
     }
 
     private void showSectionDetail(boolean animate) {
@@ -1079,7 +1299,7 @@ final class SettingsPage {
         if (!query.trim().isEmpty()) applySearch("");
         if (visibleSectionIds.contains(sectionId)) {
             selectSection(sectionId, true, true);
-            if (shell == SettingsShell.Mode.HUB && atHub) showSectionDetail(true);
+            if (sectionsFirst() && atHub) showSectionDetail(true);
         }
         scroll.post(() -> {
             View row = itemViews.get(sectionId + ":" + itemId);
@@ -1278,6 +1498,9 @@ final class SettingsPage {
         }
         if (shell == SettingsShell.Mode.SIDEBAR || shell == SettingsShell.Mode.PAGE) {
             refreshSectionChrome();
+        }
+        if (shell == SettingsShell.Mode.PAGE && atHub) {
+            for (Runnable glance : glances) glance.run();
         }
         scroll.post(() -> {
             LinearLayout group = sectionViews.get(sectionId);
