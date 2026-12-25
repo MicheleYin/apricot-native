@@ -7,10 +7,12 @@
 //!
 //! The secret stays in a file. It is not read from the command line.
 
+mod words;
+
 use std::path::PathBuf;
 
 fn main() {
-    let mut words = std::env::args_os().skip(1).map(|word| word.to_string_lossy().into_owned());
+    let mut words = words::command_line().into_iter();
     let command = words.next().unwrap_or_default();
     let result = match command.as_str() {
         "keygen" => keygen(words.next()),
