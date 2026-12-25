@@ -7689,6 +7689,7 @@ public final class Launcher extends Activity {
                 } else if (deviceSettingsPage != null) {
                     deviceSettingsPage.applySettingValue(
                             sectionId, settingId, value, "default".equals(value));
+                    refreshGpuDriverRow(settingId, value);
                 }
                 updateLauncherSecondDisplay();
             }
@@ -7792,6 +7793,7 @@ public final class Launcher extends Activity {
             PageModels.Item item = deviceSettingsPage.item(sectionId, setting.id);
             if (item instanceof PageModels.Setting) live = (PageModels.Setting) item;
         }
+        if (!live.enabled) return;
         String[] labels = new String[live.choices.size()];
         int selected = -1;
         for (int i = 0; i < live.choices.size(); i++) {
@@ -7811,6 +7813,7 @@ public final class Launcher extends Activity {
                         applyDeviceSetting(chosen.id, value);
                         if (deviceSettingsPage != null) {
                             deviceSettingsPage.applySettingValue(sectionId, chosen.id, value, false);
+                            refreshGpuDriverRow(chosen.id, value);
                         }
                         updateLauncherSecondDisplay();
                     });
@@ -7839,6 +7842,7 @@ public final class Launcher extends Activity {
                         }
                         if (deviceSettingsPage != null) {
                             deviceSettingsPage.applySettingValue(sectionId, chosen.id, value, false);
+                            refreshGpuDriverRow(chosen.id, value);
                             if (chosen.id.startsWith("advanced:")) {
                                 deviceSettingsPage.applyActionState("advanced", "advanced-reset",
                                         true,
@@ -7859,6 +7863,12 @@ public final class Launcher extends Activity {
             if (deviceSettingChoiceDialog == dialog) deviceSettingChoiceDialog = null;
         });
         deviceSettingChoiceDialog.show();
+    }
+
+    /** GPU driver selection follows the graphics API without leaving Settings. */
+    private void refreshGpuDriverRow(String settingId, String value) {
+        if (deviceSettingsPage == null || !"renderer".equals(settingId)) return;
+        deviceSettingsPage.applySettingEnabled("display", "gpu_driver", "vulkan".equals(value));
     }
 
     /** Reload Advanced section values after clearing the global override, without rebuilding. */

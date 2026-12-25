@@ -438,6 +438,16 @@ public final class PageModelsTest {
         setting(sections, "display", "smooth", "false", "true", "false");
         setting(sections, "display", "renderer", "gles", "gles", "vulkan");
         setting(sections, "display", "gpu_driver", "system", "system");
+        check(!((PageModels.Setting) item(sections, "display", "gpu_driver")).enabled,
+                "GPU driver selection is disabled while Graphics API is OpenGL ES");
+        Map<String, String> vulkanSettings = new LinkedHashMap<>(serializedSettings);
+        vulkanSettings.put("renderer", "vulkan");
+        List<PageModels.Section> vulkanSections = PageModels.deviceSettings(new PageModels.DeviceValues(
+                "portrait", "SixteenNine", "2.5", "false", "bottom", "bottom",
+                "false", "/storage/games", "Total  ·  1.2 GB\n00040000  ·  800 MB",
+                "Selected game folder", false, vulkanSettings));
+        check(((PageModels.Setting) item(vulkanSections, "display", "gpu_driver")).enabled,
+                "GPU driver selection is available when Graphics API is Vulkan");
         check(item(sections, "display", "import-gpu-driver") instanceof PageModels.Action,
                 "custom GPU driver import is a Settings action");
         check(SettingsDefaults.forItem(item(sections, "display", "renderer")).contains("Vulkan")

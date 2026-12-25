@@ -578,6 +578,20 @@ final class SettingsPage {
         return true;
     }
 
+    /** Enables/disables a setting row in place so a related choice can unlock it. */
+    boolean applySettingEnabled(String sectionId, String settingId, boolean enabled) {
+        PageModels.Item item = item(sectionId, settingId);
+        if (!(item instanceof PageModels.Setting)) return false;
+        PageModels.Setting setting = (PageModels.Setting) item;
+        setting.enabled = enabled;
+        PocketUi.Setting row = settingRows.get(key(sectionId, settingId));
+        if (row != null) {
+            row.view.setEnabled(enabled);
+            row.view.setAlpha(enabled ? 1f : 0.55f);
+        }
+        return true;
+    }
+
     /** Enables/disables an action row and refreshes its value line in place. */
     boolean applyActionState(String sectionId, String actionId, boolean enabled,
             String description) {
@@ -1177,6 +1191,7 @@ final class SettingsPage {
     }
 
     private void choose(PageModels.Section section, PageModels.Setting setting) {
+        if (!setting.enabled) return;
         if (ResolutionScale.isResolutionId(setting.id)) {
             boolean allowDefault = false;
             for (PageModels.Choice choice : setting.choices) {
