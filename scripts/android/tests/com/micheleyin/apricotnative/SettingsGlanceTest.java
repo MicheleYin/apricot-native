@@ -108,8 +108,9 @@ public final class SettingsGlanceTest {
 
     private static boolean has(List<SettingsGlance.Fact> facts, String word, String value) {
         for (SettingsGlance.Fact fact : facts) {
-            if (!word.equals(fact.word)) continue;
-            return value == null || value.equals(fact.value);
+            if (word.equals(fact.word)) {
+                return value == null || value.equals(fact.value);
+            }
         }
         return false;
     }
