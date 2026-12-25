@@ -13,7 +13,7 @@ final class SettingsShell {
         HUB,
         /** Wide phone: left sidebar + right detail. */
         SIDEBAR,
-        /** Narrow phone: one section page + drawer of sections. */
+        /** Narrow phone: overview cards, then a section page; Back returns to cards. */
         PAGE,
         /** Non-device settings: caller chooses its own section presentation. */
         NONE

@@ -14,7 +14,7 @@ public final class SettingsShellTest {
         check(SettingsShell.mode(true, 400, 600) == SettingsShell.Mode.SIDEBAR,
                 "width 600 without tablet smallestWidth uses sidebar");
         check(SettingsShell.mode(true, 360, 411) == SettingsShell.Mode.PAGE,
-                "narrow phone uses section page + drawer");
+                "narrow phone uses overview cards + Back section pages");
         check(SettingsShell.WIDE_DP == 600, "wide threshold matches Peanuts");
         check(SettingsShell.SIDEBAR_DP == 196, "sidebar width matches Peanuts");
         System.out.println("SettingsShellTest OK");

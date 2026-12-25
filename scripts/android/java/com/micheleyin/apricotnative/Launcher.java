@@ -7589,7 +7589,7 @@ public final class Launcher extends Activity {
                 prefs().getString("library_view", HomeViews.KEYS[0]),
                 settingsData.profileOptions);
         SettingsPage.Model model = SettingsPage.Model.device(values,
-                deviceSectionId(), deviceSearchText, version(), deviceAtHub);
+                deviceSectionId(), deviceSearchText, version(), deviceAtHub, games.size());
         SettingsPage.Callbacks callbacks = new SettingsPage.Callbacks() {
             @Override public void onAction(String actionId) {
                 if ("rescan-games".equals(actionId)) {
@@ -9690,7 +9690,7 @@ public final class Launcher extends Activity {
                 updateLauncherSecondDisplay();
                 return true;
             }
-            // Settings top (hub / sidebar section / phone section): always library.
+            // Settings top (hub / sidebar section / phone overview): always library.
             showDevice(false);
             return true;
         }
