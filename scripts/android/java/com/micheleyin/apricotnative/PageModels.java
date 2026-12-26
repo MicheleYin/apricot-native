@@ -33,14 +33,18 @@ final class PageModels {
         }
     }
 
-    /** Value-dependent Peanuts icons for global settings with a clear state mapping. */
+    /**
+     * Icon for the current value of a setting. Null keeps the row's usual icon.
+     * Matched by setting id so a game's settings page follows the same values.
+     */
     static String valueIcon(String sectionId, String settingId, String value) {
-        if (!"display".equals(sectionId) || settingId == null) return null;
-        String current = value == null ? "" : value.toLowerCase(Locale.ROOT);
+        if (settingId == null) return null;
+        String current = value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
         switch (settingId) {
             case "orientation":
                 if ("auto".equals(current)) return "screen-rotate";
                 if ("landscape".equals(current)) return "screen-landscape";
+                if ("portrait".equals(current)) return "display";
                 break;
             case "bottom-screen":
                 if ("true".equals(current)) return "companion";
@@ -54,9 +58,115 @@ final class PageModels {
                 if ("main".equals(current)) return "screens-android";
                 if ("bottom".equals(current)) return "companion";
                 break;
+            case "aspect":
+                return "aspect";
+            case "layout":
+                if ("swapped".equals(current)) return "swap-on";
+                if ("bottom-only".equals(current) || "overlay".equals(current)) return "companion";
+                if ("top-only".equals(current)) return "display";
+                if ("side-by-side".equals(current) || "big-beside".equals(current)) {
+                    return "screens-cover";
+                }
+                return "screens-android";
+            case "widescreen":
+                if ("off".equals(current)) return "close";
+                if ("on".equals(current)) return "aspect";
+                return "display";
+            case "filter":
+                return "off".equals(current) || current.isEmpty() ? "display" : "picture";
+            case "resolution":
+            case "advanced:dynamic_downscale":
+                return "resolution";
+            case "advanced:dynamic_resolution":
+                return "true".equals(current) ? "dynamic" : "close";
+            case "smooth":
+                return "true".equals(current) ? "scale" : "clarity";
+            case "renderer":
+                return "vulkan".equals(current) ? "driver" : "gpu";
+            case "gpu_driver":
+                return "system".equals(current) || current.isEmpty() ? "gpu" : "driver";
+            case "small_corner":
+            case "small_size":
+            case "small_solid":
+                return "companion";
+            case "frame_cap":
+                return "gauge";
+            case "fast_forward":
+                return "fast-forward";
+            case "power":
+                if ("saver".equals(current)) return "battery";
+                if ("performance".equals(current)) return "cpu";
+                return "gauge";
+            case "interpolate_to":
+                return "0".equals(current) || "off".equals(current) ? "close" : "frame";
+            case "show_performance":
+                return onOff(current, "gauge");
+            case "show_building":
+                return onOff(current, "build");
+            case "show_saving":
+            case "save_states":
+                return onOff(current, "saves");
+            case "build_precache":
+                return onOff(current, "build");
+            case "buttons":
+            case "left_stick":
+            case "dpad":
+            case "right_stick":
+                return "controller";
+            case "panel-pad":
+                return "3".equals(current) ? "close" : "pause";
+            case "fast_forward_shortcut":
+                return "off".equals(current) ? "close" : "fast-forward";
+            case "shortcut_menu":
+            case "shortcut_quit":
+            case "shortcut_swap":
+            case "shortcut_one_screen":
+            case "shortcut_dpad":
+            case "shortcut_right_stick":
+                return "shortcut";
+            case "haptics":
+                return "true".equals(current) ? "rumble" : "close";
+            case "motion":
+            case "motion_enabled":
+                return "true".equals(current) ? "play" : "close";
+            case "menu_tones":
+                return onOff(current, "play");
+            case "popups_on":
+                return onOff(current, "info");
+            case "smooth_experience":
+            case "smooth_start_log":
+            case "smooth_warm":
+            case "smooth_skip":
+                return onOff(current, "awake");
+            case "library_view":
+                if ("row".equals(current)) return "screen-landscape";
+                if ("compact".equals(current)) return "list";
+                if ("carousel".equals(current)) return "display";
+                if ("covers".equals(current)) return "picture";
+                return "library";
+            case "language":
+                return "language";
+            case "region":
+                return "console";
+            case "local_wireless":
+                return "true".equals(current) ? "link" : "close";
+            case "room":
+                return "off".equals(current) ? "close" : "users";
+            case "amiibo_enabled":
+                return onOff(current, "mii");
+            case "camera_enabled":
+                return onOff(current, "picture");
             default:
                 break;
         }
+        if ("true".equals(current)) return "check";
+        if ("false".equals(current)) return "close";
+        return null;
+    }
+
+    private static String onOff(String current, String onIcon) {
+        if ("true".equals(current)) return onIcon;
+        if ("false".equals(current)) return "close";
         return null;
     }
 
