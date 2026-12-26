@@ -24,6 +24,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.SystemClock;
 import android.os.Looper;
 import android.os.ResultReceiver;
 import android.os.Environment;
@@ -298,6 +299,8 @@ public final class Launcher extends Activity {
     private boolean driverImportPending;
     private File driverImportGame;
     private String driverImportArea;
+    /** Keep the drivers page up while the file picker closes and for a moment after. */
+    private long driversHoldUntil;
     private final LibraryYPress libraryYPress = new LibraryYPress();
     private BuildsPage buildsPage;
     /** Game page to restore when Back leaves Builds; null returns to the library. */
@@ -2585,6 +2588,10 @@ public final class Launcher extends Activity {
     }
 
     private void closeDriversPage() {
+        if (holdingDriversPage()) {
+            restoreDriversPageIfHeld();
+            return;
+        }
         File game = driversReturnGame;
         String area = driversReturnArea;
         driversPageVisible = false;
@@ -5818,9 +5825,10 @@ public final class Launcher extends Activity {
     }
 
     private void startGpuDriverImport() {
-        driverImportPending = driversPageVisible;
+        driverImportPending = true;
         driverImportGame = driversReturnGame;
         driverImportArea = driversReturnArea;
+        driversHoldUntil = Long.MAX_VALUE;
         Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
         pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -5828,35 +5836,32 @@ public final class Launcher extends Activity {
             startActivityForResult(pick, IMPORT_GPU_DRIVER);
         } catch (ActivityNotFoundException error) {
             driverImportPending = false;
+            driversHoldUntil = 0;
             Popups.warning(this, "Could not open the picker: " + error.getMessage(), null);
         }
     }
 
     private void finishGpuDriverImport(Uri uri) {
-        boolean fromPage = driverImportPending || driversPageVisible;
-        File returnGame = driverImportPending ? driverImportGame : driversReturnGame;
-        String returnArea = driverImportPending ? driverImportArea : driversReturnArea;
+        File returnGame = driverImportGame;
+        String returnArea = driverImportArea;
         driverImportPending = false;
+        // The picker is only opened from the drivers page. Stay there.
+        driversHoldUntil = SystemClock.uptimeMillis() + 1500;
         try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
             if (in == null) throw new IOException("could not open it");
             String picked = displayName(uri);
             String name = GpuDrivers.install(gpuDriversDir(), in, picked);
             GpuDrivers.rememberOrigin(gpuDriversDir(), name, null, picked);
-            if (fromPage) {
-                if (!driversPageVisible || driversPage == null) {
-                    showDriversPage(returnGame, returnArea);
-                }
-                pickGpuDriver(name);
-                if (driversPage != null) {
-                    driversPage.showStatus("Installed " + GpuDrivers.label(gpuDriversDir(), name)
-                            + ". It applies from the next game start.", false);
-                }
-                return;
+            if (!driversPageVisible || driversPage == null) {
+                showDriversPage(returnGame, returnArea);
             }
-            applyDeviceSetting("gpu_driver", name);
-            showDevice(true);
+            pickGpuDriver(name);
+            if (driversPage != null) {
+                driversPage.showStatus("Installed " + GpuDrivers.label(gpuDriversDir(), name)
+                        + ". It applies from the next game start.", false);
+            }
         } catch (IOException | RuntimeException error) {
-            if (fromPage && (!driversPageVisible || driversPage == null)) {
+            if (!driversPageVisible || driversPage == null) {
                 showDriversPage(returnGame, returnArea);
             }
             Popups.warning(this, "Could not add that driver: " + error.getMessage(), "gpu-driver");
@@ -5864,11 +5869,21 @@ public final class Launcher extends Activity {
     }
 
     private void returnToDriversAfterImportCancel() {
-        if (!driverImportPending) return;
         File game = driverImportGame;
         String area = driverImportArea;
         driverImportPending = false;
+        driversHoldUntil = SystemClock.uptimeMillis() + 1500;
         if (!driversPageVisible || driversPage == null) showDriversPage(game, area);
+    }
+
+    private boolean holdingDriversPage() {
+        return driverImportPending || SystemClock.uptimeMillis() < driversHoldUntil;
+    }
+
+    private void restoreDriversPageIfHeld() {
+        if (!holdingDriversPage()) return;
+        if (driversPageVisible && driversPage != null) return;
+        showDriversPage(driverImportGame, driverImportArea);
     }
 
     private String displayName(Uri uri) {
@@ -7243,6 +7258,7 @@ public final class Launcher extends Activity {
         }
         RecentGames.refresh(this);
         resumedBefore = true;
+        restoreDriversPageIfHeld();
         ensureLauncherSecondDisplay();
         launcherSecondDisplay.resume();
         updateLauncherSecondDisplay();
@@ -7749,6 +7765,7 @@ public final class Launcher extends Activity {
                 return;
             }
             finishGpuDriverImport(data.getData());
+            restoreDriversPageIfHeld();
             return;
         }
         if (request == IMPORT_FILTERS) {
@@ -8254,6 +8271,10 @@ public final class Launcher extends Activity {
 
     /** Settings replaces the library; selecting Library always returns to it. */
     private void showDevice(boolean shown) {
+        if (shown && holdingDriversPage()) {
+            restoreDriversPageIfHeld();
+            return;
+        }
         if (!shown) {
             driversPageVisible = false;
             driversPage = null;
@@ -10312,10 +10333,13 @@ public final class Launcher extends Activity {
                 && gameSettingsFocusFolder != null
                 && (gameSettingsChoiceDialog == null || !gameSettingsChoiceDialog.isShowing())) {
             showGameSettings(gameSettingsFocusFolder);
-        } else if (driversPageVisible) {
+        } else if (driversPageVisible || holdingDriversPage()) {
             // The file picker and dual-screen layout changes rebuild Settings
             // when devicePage is visible. Keep the drivers page instead.
-            if (driversPage == null) showDriversPage(driversReturnGame, driversReturnArea);
+            if (driversPage == null || !driversPageVisible) {
+                showDriversPage(holdingDriversPage() ? driverImportGame : driversReturnGame,
+                        holdingDriversPage() ? driverImportArea : driversReturnArea);
+            }
         } else if (buildsPageVisible && buildsPage != null) {
             buildsPage.render();
         } else if (devicePage.getVisibility() == View.VISIBLE) {
@@ -10396,6 +10420,11 @@ public final class Launcher extends Activity {
         // Game details and Settings both host on devicePage: prefer the game stack.
         if (buildsPageVisible) {
             closeBuildsPage();
+            return true;
+        }
+        if (holdingDriversPage()) {
+            restoreDriversPageIfHeld();
+            if (driversPage != null && driversPage.consumeBack()) return true;
             return true;
         }
         if (driversPageVisible) {
