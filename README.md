@@ -77,7 +77,7 @@ save interop, and docs:
 | Controllers | Upstream pads | Peanuts-like **Select+Start** hold and QuickButton timing; controller-backed UI navigation haptics with phone fallback; **unbuffered joystick** dispatch so sticks are not a frame late |
 | In-game pause | Rust GPU overlay menu | Android **PocketUi pause Settings sheet** (Orchard Mist cards, MenuFeel); Rust overlay kept for Linux / fallback; stick + D-pad nav; settings kept across Restart/Quit |
 | Performance HUD | Upstream overlay / second-display stats | One **Performance HUD** toggle: Peanuts-style dark **pill** (FPS, level bars, 1%L, temp, battery, clock) while playing |
-| GPU rendering | Android GLES host path | An Adreno 6xx–8xx phone starts Vulkan with the bundled Turnip. Other devices use OpenGL ES 3.1 from Pocket Native 0.7.5. **Settings › GPU drivers** lists the drivers on the device, downloads a driver zip from a public release, or adds a zip already on the device. A game can keep that default or pick its own. The Android builds carry libadrenotools so that driver can load. A Vulkan crash falls back to OpenGL ES — see [GPU rendering](docs/gpu-backends.md) |
+| GPU rendering | Android GLES host path | An Adreno 6xx–8xx phone starts Vulkan with the bundled Turnip. Other devices use OpenGL ES 3.1 from Pocket Native 0.7.5. **Settings › GPU drivers** is the list where you pick the driver, download a driver zip from a public release, or add a zip already on the device. A game can keep that default or pick its own. The Android builds carry libadrenotools so that driver can load. A Vulkan crash falls back to OpenGL ES — see [GPU rendering](docs/gpu-backends.md) |
 | Advanced defaults | Per-game / profile only | **Global Advanced defaults** that each game inherits until overridden |
 | Zakuro GPU sources | Single Android-oriented GPU crate | Upstream **`zakuro-gpu-standard`** (Vulkan / OpenGL / JIT) is vendored separately; the app renderer uses `zakuro-gpu` + GLES |
 | Build UX | Upstream builder | Live cover progress (no flash), Building-only pin, **Builds** Now/History page, keep screen on while building, FGS opens Builds. Now can pause or stop the active build. A waiting game can build next, move up or down, or leave the queue. History can share or save a zip of that build's log. The game Build page can open Builds while that title is building |
@@ -140,7 +140,7 @@ keeps its own launcher, packs, and pause sheet.
 | Mic blow and tilt pad | Touch controls can add **Blow** and a **Tilt** pad. Tilting the device still works |
 | Shortcuts | **Settings › Controls** remaps the menu, quit, swap, one big screen, D-pad, right stick, and fast forward combos. A tap of FN still opens the menu |
 | Mods, cheats, texture packs | Game page **Mods, cheats, textures**. Texture packs load PNG pictures. Import, replace, and remove run in the background with progress. Opening a game checks whether a pack is installed without listing every picture |
-| Graphics API | An Adreno 6xx–8xx phone starts Vulkan with the bundled Turnip. Other devices use OpenGL ES. **Settings › GPU drivers**, and the same row on a game's Graphics page, can pick a driver, download one from a public release, or add a zip; a game can keep the app default or pick its own. The Android builds carry libadrenotools so that driver can load. A Vulkan crash falls back to OpenGL ES |
+| Graphics API | An Adreno 6xx–8xx phone starts Vulkan with the bundled Turnip. Other devices use OpenGL ES. The Graphics API row chooses OpenGL ES or Vulkan. **Settings › GPU drivers**, and the same row on a game's Graphics page, open the driver list: pick a driver, download one from a public release, or add a zip. A game can keep the app default or pick its own. The Android builds carry libadrenotools so that driver can load. A Vulkan crash falls back to OpenGL ES |
 | Bluetooth audio | After a headset disconnects, the Android audio stream reopens when the route comes back |
 | Dual-screen picture | GLES display transfers follow Pocket Native 0.7.5, including a transfer that draws only the fragments it covers |
 | Play Coins | Shared count on the library line and in **Settings › 3DS system**. A console that has not walked starts at 42 |
@@ -326,13 +326,13 @@ the global value. **Adaptive resolution** sits under the same Scaling group:
 a toggle, and a Downscale slider from 0% to 90% in 5% steps. **Settings › 3DS system › Play Coins** sets the shared
 count, from 0 to 300.
 
-**Settings › Screen & display › GPU drivers** lists System, the built-in
-Turnip when the build packed one, and any driver you added. Open a public
-release list to download a driver zip, or pick a zip or a 64-bit ARM library
-already on the device. Nothing is downloaded until you open a source. A
-game's Graphics page has the same **GPU drivers** row. The pick applies from
-the next game start, when Graphics API is Vulkan. See
-[GPU rendering](docs/gpu-backends.md).
+**Settings › Screen & display › GPU drivers** is where you pick the driver.
+The list shows System, the built-in Turnip when the build packed one, and
+any driver you added. Open a public release list to download a driver zip,
+or pick a zip or a 64-bit ARM library already on the device. Nothing is
+downloaded until you open a source. A game's Graphics page has the same
+**GPU drivers** row. The pick applies from the next game start, when
+Graphics API is Vulkan. See [GPU rendering](docs/gpu-backends.md).
 
 **Settings › About** shows the apricot artwork and the version line, with
 **Overview**, **Credits**, and **Licenses** tabs for the fork, the host, the

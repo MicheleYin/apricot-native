@@ -2855,6 +2855,10 @@ public final class Launcher extends Activity {
                         && (id.startsWith("button:") || id.startsWith("global:"))) {
                     continue;
                 }
+                if (GamePage.AREA_GRAPHICS.equals(areaId) && "gpu_driver".equals(id)) {
+                    includedRows.put(id, row);
+                    continue;
+                }
                 String sectionTitle = gameSettingsDisplaySection(areaId, sourceSection, id);
                 String sectionId = generatedByTitle.get(sectionTitle);
                 if (sectionId == null) {
@@ -2916,8 +2920,9 @@ public final class Launcher extends Activity {
                 List<PageModels.Item> picture = grouped.get("Picture");
                 if (picture != null) {
                     picture.add(new PageModels.Action("open-gpu-drivers", "GPU drivers",
-                            Copy.get("open-gpu-drivers"),
-                            "gpu drivers download turnip vulkan zip install remove", true));
+                            gameGpuDriverSummary(includedRows.get("gpu_driver")),
+                            "gpu driver drivers download turnip vulkan zip install remove system",
+                            true));
                 }
             }
 
@@ -5723,13 +5728,12 @@ public final class Launcher extends Activity {
         }
     }
 
-    private String gpuDriverChoices() {
-        StringBuilder packed = new StringBuilder();
-        for (String name : GpuDrivers.list(gpuDriversDir(), builtInTurnip())) {
-            if (packed.length() > 0) packed.append('\n');
-            packed.append(name).append('\t').append(GpuDrivers.label(gpuDriversDir(), name));
-        }
-        return packed.toString();
+    private String gameGpuDriverSummary(JSONObject row) {
+        if (row == null) return "Default";
+        String value = row.optString("value", "system");
+        String label = GpuDrivers.label(gpuDriversDir(), value);
+        if ("system".equals(value)) label = "System";
+        return row.optBoolean("followsDefault") ? "Default · " + label : label;
     }
 
     private boolean adrenoVulkanDefault() {
@@ -8439,7 +8443,6 @@ public final class Launcher extends Activity {
                 } else if (deviceSettingsPage != null) {
                     deviceSettingsPage.applySettingValue(
                             sectionId, settingId, value, "default".equals(value));
-                    refreshGpuDriverRow(settingId, value);
                 }
                 updateLauncherSecondDisplay();
             }
@@ -8562,7 +8565,6 @@ public final class Launcher extends Activity {
                         applyDeviceSetting(chosen.id, value);
                         if (deviceSettingsPage != null) {
                             deviceSettingsPage.applySettingValue(sectionId, chosen.id, value, false);
-                            refreshGpuDriverRow(chosen.id, value);
                             refreshAdaptiveRows(chosen.id, value);
                         }
                         updateLauncherSecondDisplay();
@@ -8597,7 +8599,6 @@ public final class Launcher extends Activity {
                         }
                         if (deviceSettingsPage != null) {
                             deviceSettingsPage.applySettingValue(sectionId, chosen.id, value, false);
-                            refreshGpuDriverRow(chosen.id, value);
                             refreshAdaptiveRows(chosen.id, value);
                             if (chosen.id.startsWith("advanced:")) {
                                 deviceSettingsPage.applyActionState("advanced", "advanced-reset",
@@ -8619,12 +8620,6 @@ public final class Launcher extends Activity {
             if (deviceSettingChoiceDialog == dialog) deviceSettingChoiceDialog = null;
         });
         deviceSettingChoiceDialog.show();
-    }
-
-    /** GPU driver selection follows the graphics API without leaving Settings. */
-    private void refreshGpuDriverRow(String settingId, String value) {
-        if (deviceSettingsPage == null || !"renderer".equals(settingId)) return;
-        deviceSettingsPage.applySettingEnabled("display", "gpu_driver", "vulkan".equals(value));
     }
 
     /** Adaptive resolution and its downscale slider stay in step on Display and Advanced. */
@@ -8779,9 +8774,10 @@ public final class Launcher extends Activity {
         values.put("smooth_skip", serializedSetting("smooth_skip", "true"));
         boolean vulkanDefault = adrenoVulkanDefault();
         values.put("renderer", serializedSetting("renderer", vulkanDefault ? "vulkan" : "gles"));
-        values.put("gpu_driver", serializedSetting("gpu_driver", vulkanDefault ? "turnip" : "system"));
+        String gpuDriver = serializedSetting("gpu_driver", vulkanDefault ? "turnip" : "system");
+        values.put("gpu_driver", gpuDriver);
+        values.put("gpu_driver_label", GpuDrivers.label(gpuDriversDir(), gpuDriver));
         values.put("filter_choices", filterChoices());
-        values.put("gpu_drivers", gpuDriverChoices());
         File config = new File(getFilesDir(), "config");
         if (new File(config, "vulkan.starting").exists() || new File(config, "vulkan.crashed").exists()) {
             values.put("renderer_note", "Vulkan crashed last time, using OpenGL ES.");

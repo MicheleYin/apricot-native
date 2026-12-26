@@ -612,7 +612,7 @@ final class PageModels {
                 choices("On", "true", "Off", "false"),
                 "blends pixels sharp scaling", true));
         display.add(new Subsection("display-api", "Graphics API",
-                "OpenGL ES or Vulkan, and the driver Vulkan draws with.",
+                "OpenGL ES or Vulkan.",
                 "graphics api renderer vulkan gpu driver"));
         String renderer = or(values.settingValue("renderer"), "gles");
         String rendererHelp = Copy.get("renderer");
@@ -621,13 +621,11 @@ final class PageModels {
         display.add(setting("renderer", "Graphics API", rendererHelp, renderer,
                 choices("OpenGL ES", "gles", "Vulkan", "vulkan"),
                 "graphics api renderer vulkan opengl gles driver", true));
-        List<Choice> driverChoices = driverChoices(values.settingValue("gpu_drivers"));
-        String driver = or(values.settingValue("gpu_driver"), "system");
-        display.add(shared("gpu_driver", "GPU driver", driver, driverChoices,
-                "gpu driver vulkan turnip system custom", "vulkan".equals(renderer)));
+        String driver = or(values.settingValue("gpu_driver_label"),
+                or(values.settingValue("gpu_driver"), "System"));
         display.add(new Action("open-gpu-drivers", "GPU drivers",
-                Copy.get("open-gpu-drivers"),
-                "gpu drivers download turnip vulkan zip install remove", true));
+                driver,
+                "gpu driver drivers download turnip vulkan zip install remove system", true));
         display.add(new Subsection("display-second", "Second screen",
                 "The companion screen, secondary display, and paused menu.",
                 "bottom screen secondary display paused menu"));
@@ -1096,20 +1094,6 @@ final class PageModels {
             choices.add(new Choice(line.substring(0, tab), line.substring(tab + 1)));
         }
         if (choices.isEmpty()) choices.add(new Choice("Off", "off"));
-        return Collections.unmodifiableList(choices);
-    }
-
-    static List<Choice> driverChoices(String packed) {
-        List<Choice> choices = new ArrayList<>();
-        choices.add(new Choice("System", "system"));
-        if (packed == null || packed.isEmpty()) return Collections.unmodifiableList(choices);
-        for (String line : packed.split("\n")) {
-            int tab = line.indexOf('\t');
-            if (tab <= 0) continue;
-            String name = line.substring(0, tab);
-            if ("system".equals(name)) continue;
-            choices.add(new Choice(line.substring(tab + 1), name));
-        }
         return Collections.unmodifiableList(choices);
     }
 
