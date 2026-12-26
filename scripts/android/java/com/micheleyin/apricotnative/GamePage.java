@@ -383,6 +383,18 @@ final class GamePage {
             percent.setTag(BUILD_PERCENT_TAG);
             percent.setVisibility(model.buildPercent >= 0 ? View.VISIBLE : View.GONE);
             page.addView(percent, PocketUi.gapTop(context, PocketUi.SPACE_1));
+            strip.setOnClickListener(v -> {
+                if (callbacks != null) callbacks.onOpenBuilds(model.id);
+            });
+            detail.setOnClickListener(v -> {
+                if (callbacks != null) callbacks.onOpenBuilds(model.id);
+            });
+            PocketUi.Action openBuilds = PocketUi.action(context, "ic_build", "Open Builds",
+                    PocketUi.Kind.TONAL, v -> {
+                        if (callbacks != null) callbacks.onOpenBuilds(model.id);
+                    });
+            watchAction(openBuilds, model.id, "open-builds", callbacks);
+            page.addView(openBuilds, PocketUi.gapTop(context, PocketUi.SPACE_2));
         }
         page.addView(buildSettings(context, model, callbacks),
                 PocketUi.gapTop(context, model.building

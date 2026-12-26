@@ -55,6 +55,7 @@ final class GameHelp {
         if ("save-restore".equals(id)) return "Restore the last in-app safety backup.";
         if ("save-clear".equals(id)) return "Back up, then clear this game's savedata.";
         if ("save-folder".equals(id)) return "Choose the folder used for this game's savedata.";
+        if ("open-builds".equals(id)) return "Open Builds to see this compile's stages and the queue.";
         return "";
     }
 
@@ -75,6 +76,7 @@ final class GameHelp {
         if ("save-restore".equals(id)) return "Restore save";
         if ("save-clear".equals(id)) return "Clear save";
         if ("save-folder".equals(id)) return "Save folder";
+        if ("open-builds".equals(id)) return "Open Builds";
         return "Game action";
     }
 }
