@@ -874,10 +874,13 @@ final class GamePage {
             if (index % cols == 0) {
                 row = PocketUi.row(context);
                 row.setGravity(Gravity.TOP);
+                // Narrow overview cards share a row height, same as Settings phone overview.
+                if (!wide) row.setBaselineAligned(false);
                 hub.addView(row, PocketUi.gapBottom(context, PocketUi.SPACE_2));
             }
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+                    0, wide ? ViewGroup.LayoutParams.WRAP_CONTENT
+                            : ViewGroup.LayoutParams.MATCH_PARENT, 1);
             if (index % cols > 0) params.leftMargin = PocketUi.dp(context, PocketUi.SPACE_2);
             row.addView(areaTile(context, model, callbacks, area, wide), params);
             index++;
