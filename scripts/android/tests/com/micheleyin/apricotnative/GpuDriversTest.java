@@ -20,6 +20,15 @@ public final class GpuDriversTest {
                             .getBytes("UTF-8"));
             check(GpuDrivers.label(dir, "mesa-25").equals("Mesa Turnip 25.1.0 (added)"),
                     "an added driver is named from its meta.json");
+            check(GpuDrivers.title(dir, "mesa-25").equals("Mesa Turnip"),
+                    "the phone list shows the driver name on its own");
+            check(GpuDrivers.detail(dir, "mesa-25").equals("25.1.0"),
+                    "the phone list puts the version under the name");
+            check(GpuDrivers.title(dir, "system").equals("System")
+                            && GpuDrivers.detail(dir, "system").equals("This device's own driver"),
+                    "System is named and explained separately");
+            check(GpuDrivers.detail(dir, "turnip").equals("Built in"),
+                    "the packed Turnip is marked built in");
             byte[] elf = new byte[64];
             elf[0] = 0x7f;
             elf[1] = 'E';
