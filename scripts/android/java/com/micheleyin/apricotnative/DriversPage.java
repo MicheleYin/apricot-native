@@ -213,25 +213,36 @@ final class DriversPage {
         String when = day(release.date);
         card.addView(PocketUi.label(context, release.title));
         card.addView(PocketUi.small(context, (release.prerelease ? "Pre-release, " : "") + when));
+        TextView notes = null;
+        Button toggle = null;
         if (!release.notes.trim().isEmpty()) {
-            TextView notes = PocketUi.small(context, shortNotes(release.notes));
+            notes = PocketUi.small(context, shortNotes(release.notes));
             notes.setVisibility(View.GONE);
-            Button toggle = PocketUi.button(context, "Notes", PocketUi.Kind.QUIET, null);
+            toggle = PocketUi.button(context, "Notes", PocketUi.Kind.QUIET, null);
+            TextView body = notes;
+            Button notesButton = toggle;
             toggle.setOnClickListener(view -> {
-                boolean open = notes.getVisibility() != View.VISIBLE;
-                notes.setVisibility(open ? View.VISIBLE : View.GONE);
-                toggle.setText(open ? "Hide notes" : "Notes");
+                boolean open = body.getVisibility() != View.VISIBLE;
+                body.setVisibility(open ? View.VISIBLE : View.GONE);
+                notesButton.setText(open ? "Hide notes" : "Notes");
             });
+        }
+        for (int i = 0; i < release.assets.size(); i++) {
+            // Notes sits beside the first Install so the release does not spend a row on it.
+            card.addView(fileRow(release.assets.get(i), phone, i == 0 ? toggle : null),
+                    PocketUi.gapTop(context, PocketUi.SPACE_2));
+            if (i == 0 && notes != null) {
+                card.addView(notes, PocketUi.gapTop(context, PocketUi.SPACE_1));
+            }
+        }
+        if (release.assets.isEmpty() && toggle != null) {
             card.addView(toggle, PocketUi.gapTop(context, PocketUi.SPACE_1));
             card.addView(notes, PocketUi.gapTop(context, PocketUi.SPACE_1));
-        }
-        for (DriverCatalog.Asset asset : release.assets) {
-            card.addView(fileRow(asset, phone), PocketUi.gapTop(context, PocketUi.SPACE_2));
         }
         return card;
     }
 
-    private View fileRow(DriverCatalog.Asset asset, String phone) {
+    private View fileRow(DriverCatalog.Asset asset, String phone, Button notes) {
         LinearLayout box = new LinearLayout(context);
         box.setOrientation(LinearLayout.VERTICAL);
         LinearLayout top = PocketUi.row(context);
@@ -246,6 +257,12 @@ final class DriversPage {
             col.addView(PocketUi.small(context, "Not made for this GPU."));
         }
         top.addView(col, PocketUi.weight());
+        if (notes != null) {
+            LinearLayout.LayoutParams notesParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            notesParams.rightMargin = PocketUi.dp(context, PocketUi.SPACE_1);
+            top.addView(notes, notesParams);
+        }
         if (GpuDrivers.hasAsset(host.driversDir(), asset.url, asset.name)) {
             top.addView(PocketUi.small(context, "Installed"));
         } else {
