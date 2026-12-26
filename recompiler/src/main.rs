@@ -143,7 +143,7 @@ fn main() {
         ["kit", rom, out] => {
             let kit_dir = options.kit.unwrap_or_else(|| PathBuf::from("."));
             let work = options.work.unwrap_or_else(|| build::cache_dir(0).with_file_name("kit"));
-            let kit = kit::Kit { rom: Path::new(rom), out: Path::new(out), kit: &kit_dir, work: &work, precache: options.precache, keys: options.keys.as_deref(), game_only: options.game_only, fetch: None, extras: None, on_card: false, moves: false };
+            let kit = kit::Kit { rom: Path::new(rom), out: Path::new(out), kit: &kit_dir, work: &work, precache: options.precache, keys: options.keys.as_deref(), game_only: options.game_only, fetch: None, extras: None, on_card: false, moves: false, pace: None };
             let done = match options.step {
                 Some("prepare") => kit::prepare(&kit, &print_event).and_then(|prepared| write_plan(&prepared, &work)),
                 Some(_) => kit::Prepared::load(&work).and_then(|prepared| kit::finish(&kit, &prepared, &print_event)),

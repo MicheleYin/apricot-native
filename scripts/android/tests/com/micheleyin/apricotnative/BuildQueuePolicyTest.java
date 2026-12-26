@@ -35,6 +35,23 @@ public final class BuildQueuePolicyTest {
         check(!BuildQueuePolicy.pageTargetChanged(false, "two",
                         Arrays.asList("two")),
                 "live ticks update the page in place rather than rebuilding it");
+
+        List<String> order = new java.util.ArrayList<>(
+                Arrays.asList("active", "one", "two", "three"));
+        Set<String> waiting = new HashSet<>();
+        check(BuildQueuePolicy.buildNext(order, "three", 0, waiting)
+                        && order.equals(Arrays.asList("active", "three", "one", "two")),
+                "build next moves a waiting game directly behind the active build");
+        check(BuildQueuePolicy.move(order, "one", 0, waiting, 1)
+                        && order.equals(Arrays.asList("active", "three", "two", "one")),
+                "move down swaps a waiting game with the next waiting game");
+        check(BuildQueuePolicy.move(order, "two", 0, waiting, -1)
+                        && order.equals(Arrays.asList("active", "two", "three", "one")),
+                "move up swaps a waiting game with the previous waiting game");
+        check(!BuildQueuePolicy.move(order, "active", 0, waiting, 1),
+                "the active build cannot be reordered");
+        check(!BuildQueuePolicy.buildNext(order, "two", 0, waiting),
+                "build next is a no-op when the game is already next");
         System.out.println("BuildQueuePolicyTest passed");
     }
 

@@ -113,7 +113,7 @@ pub fn add(folders: &Folders, rom: &Path, moves: bool, titles: &Path, events: &(
         }
     }
     let keys = [rom.with_file_name("aes_keys.txt"), folders.root().join("aes_keys.txt")].into_iter().find(|keys| keys.is_file());
-    let id = kit::translated(&Kit { rom, out: folders.root(), kit: &engine, work: &work, precache: true, keys: keys.as_deref(), game_only: true, fetch: None, extras: None, on_card: true, moves }, events)?;
+    let id = kit::translated(&Kit { rom, out: folders.root(), kit: &engine, work: &work, precache: true, keys: keys.as_deref(), game_only: true, fetch: None, extras: None, on_card: true, moves, pace: None }, events)?;
     // one it unpacked is in roms like that, its own file left
     if let (true, Ok(from), Ok(to)) = (moves, std::fs::metadata(rom), std::fs::metadata(folders.rom(&id))) {
         use std::os::unix::fs::MetadataExt;

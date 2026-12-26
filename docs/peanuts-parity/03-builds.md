@@ -49,4 +49,4 @@ Hard: existing `startBuilds` / FGS / cover progress. Soft: dump titles in queue.
 
 Heuristic stages from note + compile callback · weak ETA · no cancel API · dual queue truth (don’t fork `buildQueue`) · live update churn.
 
-The Builds page supports removing waiting jobs from Up next. The active build cannot be canceled; stage reporting remains note-derived and ETA is coarse.
+The Builds page can pause or stop the active build, and a waiting game can move next, up, or down, or leave the queue. History can share or save a zip of that build's log. Stage reporting remains note-derived and ETA is coarse. Pause waits until the current step finishes.
