@@ -220,11 +220,18 @@ final class SettingsPage {
     private View resetCategoryButton;
     private final List<Runnable> glances = new ArrayList<>();
     private final List<View> overviewEntries = new ArrayList<>();
+    private boolean scrollToSelectedSection = true;
 
     private SettingsPage(Context context, Model model, Callbacks callbacks) {
+        this(context, model, callbacks, true);
+    }
+
+    private SettingsPage(Context context, Model model, Callbacks callbacks,
+            boolean scrollToSelectedSection) {
         this.context = context;
         this.model = model;
         this.callbacks = callbacks;
+        this.scrollToSelectedSection = scrollToSelectedSection;
         this.query = model.searchQuery == null ? "" : model.searchQuery;
         android.content.res.Configuration config = context.getResources().getConfiguration();
         this.shell = SettingsShell.mode(model.hubNavigation,
@@ -432,6 +439,7 @@ final class SettingsPage {
         page.addView(stage, stageParams);
         selectedSection = model.selectedSectionId;
         filter(query);
+        scrollToSelectedSection = true;
         if (sectionsFirst()) {
             hubView = shell == SettingsShell.Mode.PAGE ? buildPhoneOverview() : buildHub();
             if (atHub) showHub(false);
@@ -507,7 +515,12 @@ final class SettingsPage {
     }
 
     static SettingsPage bind(Context context, Model model, Callbacks callbacks) {
-        return new SettingsPage(context, model, callbacks);
+        return bind(context, model, callbacks, true);
+    }
+
+    static SettingsPage bind(Context context, Model model, Callbacks callbacks,
+            boolean scrollToSelectedSection) {
+        return new SettingsPage(context, model, callbacks, scrollToSelectedSection);
     }
 
     static View create(Context context, Model model, Callbacks callbacks) {
@@ -1511,9 +1524,10 @@ final class SettingsPage {
         if (shell == SettingsShell.Mode.PAGE && atHub) {
             for (Runnable glance : glances) glance.run();
         }
+        boolean scrollNow = scrollToSelectedSection;
         scroll.post(() -> {
             LinearLayout group = sectionViews.get(sectionId);
-            if (group != null) {
+            if (scrollNow && group != null) {
                 int top = shell == SettingsShell.Mode.SIDEBAR
                         || shell == SettingsShell.Mode.PAGE || model.inlineSections
                         ? 0 : Math.max(0, group.getTop());

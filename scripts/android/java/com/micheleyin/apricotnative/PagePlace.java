@@ -1,5 +1,6 @@
 package com.micheleyin.apricotnative;
 
+import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewGroup;
@@ -18,6 +19,8 @@ import java.util.List;
  * (Peanuts {@code PagePlace}).
  */
 final class PagePlace {
+    private static final String K_Y = "place_y", K_WORD = "place_word",
+            K_NTH = "place_nth", K_INDEX = "place_index";
     private static final long SETTLE_MS = 1000;
 
     final int y;
@@ -108,6 +111,23 @@ final class PagePlace {
                         }
                     }
                 });
+    }
+
+    /** Activity save: the page's scroll position and focused row (Peanuts {@code PagePlace.save}). */
+    static void save(Bundle out, ScrollView s) {
+        PagePlace place = of(s);
+        if (out == null || place == null) return;
+        out.putInt(K_Y, place.y);
+        out.putString(K_WORD, place.word);
+        out.putInt(K_NTH, place.nth);
+        out.putInt(K_INDEX, place.index);
+    }
+
+    /** Activity create, after the page is built again: the place saved before it was made again. */
+    static void restore(Bundle saved, ScrollView s) {
+        if (saved == null || !saved.containsKey(K_Y)) return;
+        new PagePlace(saved.getInt(K_Y), saved.getString(K_WORD),
+                saved.getInt(K_NTH, -1), saved.getInt(K_INDEX, -1)).restore(s);
     }
 
     private static List<View> rows(ScrollView s) {

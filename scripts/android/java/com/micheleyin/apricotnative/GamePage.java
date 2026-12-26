@@ -36,6 +36,8 @@ final class GamePage {
     static final String AREA_FILES = GameAreas3ds.FILES;
     static final String AREA_HELP = GameAreas3ds.HELP;
     static final String AREA_ADVANCED = GameAreas3ds.ADVANCED;
+    /** The ScrollView this page scrolls, matching Settings {@code contentScroll}. */
+    private static final String PAGE_SCROLL_TAG = "game-page-scroll";
 
     enum FolderTarget { GAME, SAVE, BUILD }
 
@@ -306,6 +308,7 @@ final class GamePage {
         shell.setOrientation(LinearLayout.VERTICAL);
         shell.setLayoutParams(new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        shell.setTag(overviewTag(model.id));
 
         boolean wide = context.getResources().getConfiguration().screenWidthDp >= 600;
         Runnable onClose = callbacks == null ? null : callbacks::onClose;
@@ -317,8 +320,7 @@ final class GamePage {
             contentRow.addView(overviewPanel(context, model, callbacks, onClose),
                     new LinearLayout.LayoutParams(PocketUi.dp(context, 210),
                             ViewGroup.LayoutParams.MATCH_PARENT));
-            ScrollView scroll = new ScrollView(context);
-            scroll.setFillViewport(true);
+            ScrollView scroll = pageScrollView(context);
             LinearLayout pane = PocketUi.page(context);
             pane.setPadding(pane.getPaddingLeft(), pane.getPaddingTop(),
                     pane.getPaddingRight(), 0);
@@ -330,8 +332,7 @@ final class GamePage {
             contentRow.addView(scroll, new LinearLayout.LayoutParams(0,
                     ViewGroup.LayoutParams.MATCH_PARENT, 1));
         } else {
-            ScrollView scroll = new ScrollView(context);
-            scroll.setFillViewport(true);
+            ScrollView scroll = pageScrollView(context);
             LinearLayout page = PocketUi.page(context);
             page.setPadding(page.getPaddingLeft(), page.getPaddingTop(),
                     page.getPaddingRight(), 0);
@@ -357,6 +358,46 @@ final class GamePage {
         }
 
         return shell;
+    }
+
+    static String overviewTag(String gameId) {
+        return "game-overview:" + (gameId == null ? "" : gameId);
+    }
+
+    /** The page's ScrollView, so a rebuild can put the scroll and focus back. */
+    static ScrollView pageScroll(View root) {
+        ScrollView tagged = findPageScroll(root);
+        if (tagged != null) return tagged;
+        if (root instanceof ScrollView) return (ScrollView) root;
+        if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) root;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                ScrollView found = pageScroll(group.getChildAt(i));
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static ScrollView pageScrollView(Context context) {
+        ScrollView scroll = new ScrollView(context);
+        scroll.setFillViewport(true);
+        scroll.setTag(PAGE_SCROLL_TAG);
+        return scroll;
+    }
+
+    private static ScrollView findPageScroll(View root) {
+        if (root instanceof ScrollView && PAGE_SCROLL_TAG.equals(root.getTag())) {
+            return (ScrollView) root;
+        }
+        if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) root;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                ScrollView found = findPageScroll(group.getChildAt(i));
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     static View buildArea(Context context, Model model, Callbacks callbacks) {
@@ -524,8 +565,7 @@ final class GamePage {
         } else {
             // The outer page owns the gutters; area builders return padded pages themselves.
             content.setPadding(0, 0, 0, 0);
-            ScrollView scroll = new ScrollView(context);
-            scroll.setFillViewport(true);
+            ScrollView scroll = pageScrollView(context);
             scroll.setFocusable(false);
             LinearLayout body = PocketUi.page(context);
             body.setPadding(body.getPaddingLeft(), body.getPaddingTop(),
