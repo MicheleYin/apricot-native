@@ -123,6 +123,55 @@ final class GpuDrivers {
         }
     }
 
+    /** Remember which release file or picked file this driver came from. */
+    static void rememberOrigin(File drivers, String name, String url, String file) {
+        if (name == null || !NAME.matcher(name).matches()) return;
+        File folder = new File(drivers, name);
+        if (!new File(folder, "meta.json").isFile()) return;
+        StringBuilder text = new StringBuilder();
+        if (url != null && !url.isEmpty()) text.append("url=").append(url).append('\n');
+        if (file != null && !file.isEmpty()) text.append("file=").append(file).append('\n');
+        if (text.length() == 0) return;
+        try (FileOutputStream out = new FileOutputStream(new File(folder, "apricot-origin"))) {
+            out.write(text.toString().getBytes(StandardCharsets.UTF_8));
+        } catch (IOException ignored) {
+        }
+    }
+
+    /**
+     * True when an added driver came from this release address, or from a
+     * picked file with this name and no release address.
+     */
+    static boolean hasAsset(File drivers, String url, String file) {
+        File[] folders = drivers == null ? null : drivers.listFiles();
+        if (folders == null) return false;
+        for (File folder : folders) {
+            if (!new File(folder, "meta.json").isFile()) continue;
+            String origin;
+            try {
+                origin = new String(read(new File(folder, "apricot-origin"), 4096),
+                        StandardCharsets.UTF_8);
+            } catch (IOException ignored) {
+                continue;
+            }
+            String savedUrl = originValue(origin, "url");
+            String savedFile = originValue(origin, "file");
+            if (url != null && !url.isEmpty() && url.equals(savedUrl)) return true;
+            if (savedUrl.isEmpty() && file != null && !file.isEmpty() && file.equals(savedFile)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String originValue(String text, String key) {
+        String prefix = key + "=";
+        for (String line : text.split("\n")) {
+            if (line.startsWith(prefix)) return line.substring(prefix.length()).trim();
+        }
+        return "";
+    }
+
     static String folderName(String name) {
         String folder = name.replaceAll("[^A-Za-z0-9._-]+", "-").replaceAll("^[-.]+|-+$", "");
         return folder.length() > 64 ? folder.substring(0, 64) : folder;

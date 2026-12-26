@@ -32,6 +32,14 @@ public final class GpuDriversTest {
             List<String> listed = GpuDrivers.list(dir, false);
             check(listed.contains("vulkan_custom") && listed.get(0).equals("system"),
                     "an installed driver is listed");
+            GpuDrivers.rememberOrigin(dir, "vulkan_custom",
+                    "https://github.com/o/r/releases/download/v1/driver.zip", "driver.zip");
+            check(GpuDrivers.hasAsset(dir,
+                            "https://github.com/o/r/releases/download/v1/driver.zip", "driver.zip"),
+                    "a driver installed from a release is marked installed");
+            check(!GpuDrivers.hasAsset(dir,
+                            "https://github.com/o/r/releases/download/v2/other.zip", "other.zip"),
+                    "a different release file is not marked installed");
             try {
                 GpuDrivers.install(dir, new ByteArrayInputStream("nope".getBytes("UTF-8")), "notes.txt");
                 throw new AssertionError("a text file is not a driver");
@@ -39,6 +47,9 @@ public final class GpuDriversTest {
             }
             GpuDrivers.delete(dir, "vulkan_custom", null);
             check(!new File(dir, "vulkan_custom").exists(), "an added driver can be removed");
+            check(!GpuDrivers.hasAsset(dir,
+                            "https://github.com/o/r/releases/download/v1/driver.zip", "driver.zip"),
+                    "removing the driver clears its installed mark");
         } finally {
             GpuDrivers.deleteAll(dir);
         }
