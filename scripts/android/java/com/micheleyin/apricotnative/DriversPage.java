@@ -122,12 +122,13 @@ final class DriversPage {
         LinearLayout list = PocketUi.listCard(context);
         String chosen = host.chosen();
         if (host.forGame()) {
-            list.addView(choice("Default", "Follow the app's GPU driver.",
+            list.addView(choice("Default", "Follow the app's GPU driver",
                     chosen == null || chosen.isEmpty() || "default".equals(chosen), "default", false));
         }
         for (String name : host.drivers()) {
             boolean added = !"system".equals(name) && !GpuDrivers.BUILT_IN.equals(name);
-            list.addView(choice(host.label(name), added ? "Added driver." : "",
+            list.addView(choice(GpuDrivers.title(host.driversDir(), name),
+                    GpuDrivers.detail(host.driversDir(), name),
                     name.equals(chosen), name, added));
         }
         body.addView(list, PocketUi.gapTop(context, PocketUi.SPACE_2));
@@ -338,16 +339,27 @@ final class DriversPage {
 
     private View choice(String title, String line, boolean on, String name, boolean removable) {
         LinearLayout row = PocketUi.row(context);
-        row.setPadding(PocketUi.dp(context, 8), PocketUi.dp(context, 8),
-                PocketUi.dp(context, 8), PocketUi.dp(context, 8));
-        row.setMinimumHeight(PocketUi.dp(context, 52));
+        row.setPadding(PocketUi.dp(context, 12), PocketUi.dp(context, 10),
+                PocketUi.dp(context, 12), PocketUi.dp(context, 10));
+        row.setMinimumHeight(PocketUi.dp(context, 56));
         row.setFocusable(true);
         row.setClickable(true);
         LinearLayout col = new LinearLayout(context);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.addView(PocketUi.label(context, on ? title + "  ·  in use" : title));
-        if (line != null && !line.isEmpty()) col.addView(PocketUi.small(context, line));
+        TextView heading = PocketUi.label(context, title);
+        heading.setMaxLines(2);
+        heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        col.addView(heading);
+        String detail = line == null ? "" : line;
+        if (on) detail = detail.isEmpty() ? "In use" : "In use · " + detail;
+        if (!detail.isEmpty()) {
+            TextView sub = PocketUi.small(context, detail);
+            sub.setMaxLines(2);
+            sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            col.addView(sub, PocketUi.gapTop(context, PocketUi.SPACE_1));
+        }
         row.addView(col, PocketUi.weight());
+        row.setContentDescription(title + (detail.isEmpty() ? "" : ". " + detail));
         row.setOnClickListener(view -> {
             if (!busy) host.pick(name);
         });

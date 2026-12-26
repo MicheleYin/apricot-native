@@ -77,6 +77,34 @@ final class GpuDrivers {
         return label + " (added)";
     }
 
+    /** Driver name for the On this phone list, without the version or a status suffix. */
+    static String title(File drivers, String name) {
+        if ("system".equals(name)) return "System";
+        if (BUILT_IN.equals(name)) return "Turnip " + TURNIP;
+        String shown = meta(drivers, name, "name");
+        if (shown.isEmpty()) shown = name == null ? "" : name;
+        return shown.replaceAll("\\p{Cntrl}", " ").trim();
+    }
+
+    /** Second line under a driver name: what it is, or its version. */
+    static String detail(File drivers, String name) {
+        if ("system".equals(name)) return "This device's own driver";
+        if (BUILT_IN.equals(name)) return "Built in";
+        String version = meta(drivers, name, "driverVersion").replaceAll("\\p{Cntrl}", " ").trim();
+        return version.isEmpty() ? "Added driver" : version;
+    }
+
+    private static String meta(File drivers, String name, String key) {
+        if (drivers == null || name == null) return "";
+        try {
+            String text = new String(read(new File(new File(drivers, name), "meta.json"), 1 << 16),
+                    StandardCharsets.UTF_8);
+            return json(text, key);
+        } catch (IOException ignored) {
+            return "";
+        }
+    }
+
     static void delete(File drivers, String name, File settings) throws IOException {
         if ("system".equals(name) || BUILT_IN.equals(name) || !NAME.matcher(name).matches()) {
             throw new IOException("no driver " + name);
