@@ -18,7 +18,7 @@ final class GameHelp {
             return "Back up, import, restore, or clear this game's savedata.";
         }
         if (GameAreas3ds.contentArea(id)) {
-            return "Import mods, Citra or Azahar cheats, or a PNG texture pack. A mod without a title ID is matched by folder name. Code mods and code cheats need a rebuild. Only PNG pictures load, not DDS or KTX.";
+            return "Import mods, Citra or Azahar cheats, or a PNG texture pack. Texture import, replace, and remove run in the background and show progress. A mod without a title ID is matched by folder name. Code mods and code cheats need a rebuild. Only PNG pictures load, not DDS or KTX.";
         }
         if (GameAreas3ds.MULTIPLAYER.equals(id)) {
             return "Local wireless starts off. Nearby play works with Apricot Native and Pocket Native 0.7.5 on the same processor. Azahar rooms are experimental.";

@@ -139,7 +139,7 @@ keeps its own launcher, packs, and pause sheet.
 | Download Play | The library has **Download Play**. A built game keeps its child, and a nearby Apricot Native or Pocket Native 0.7.5 host can send one for the same processor |
 | Mic blow and tilt pad | Touch controls can add **Blow** and a **Tilt** pad. Tilting the device still works |
 | Shortcuts | **Settings › Controls** remaps the menu, quit, swap, one big screen, D-pad, right stick, and fast forward combos. A tap of FN still opens the menu |
-| Mods, cheats, texture packs | Game page **Mods, cheats, textures**. Texture packs load PNG pictures |
+| Mods, cheats, texture packs | Game page **Mods, cheats, textures**. Texture packs load PNG pictures. Import, replace, and remove run in the background with progress |
 | Graphics API | An Adreno 6xx–8xx phone starts Vulkan with the bundled Turnip. Other devices use OpenGL ES. Settings can switch the graphics API and import a GPU driver; a game can keep that default or pick its own. The Android builds carry libadrenotools so that driver can load. A Vulkan crash falls back to OpenGL ES |
 | Bluetooth audio | After a headset disconnects, the Android audio stream reopens when the route comes back |
 | Dual-screen picture | GLES display transfers follow Pocket Native 0.7.5, including a transfer that draws only the fragments it covers |
@@ -466,7 +466,9 @@ is small, it's shown by itself while you type.
 
 **Texture packs.** A Citra or Azahar texture pack goes in a `textures`
 folder in the game's `data` folder, next to its `log.txt`: what the pack
-puts in `load/textures/<title id>/`, its PNGs and `pack.json`. It needs
+puts in `load/textures/<title id>/`, its PNGs and `pack.json`. Import,
+replace, and remove copy or delete that pack in the background, with
+progress on the textures page and in a notification. It needs
 the GPU drawing, and its pictures take memory, so a big pack may be too
 much for a handheld with 1 GB.
 

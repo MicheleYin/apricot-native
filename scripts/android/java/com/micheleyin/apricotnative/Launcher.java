@@ -195,6 +195,9 @@ public final class Launcher extends Activity {
     private static final String PLAY_GAME = "com.micheleyin.apricotnative.PLAY";
     /** Builder FGS notification tap → open Builds (Now). */
     static final String EXTRA_OPEN_BUILDS = "open_builds";
+    /** Texture notification tap → that game's Mods, cheats, textures page. */
+    static final String EXTRA_OPEN_TEXTURES = "open_textures";
+    static final String EXTRA_TEXTURE_GAME = "texture_game";
 
     private final List<File> games = new ArrayList<>();
     /** Loose ROM dumps under originals, shown as Build needed covers. */
@@ -214,6 +217,10 @@ public final class Launcher extends Activity {
     private File selectedDump;
     private volatile boolean saveFlowActive;
     private volatile boolean storageMoveActive;
+    private final TextureQueue.Listener textureListener = this::onTextureQueue;
+    private final java.util.Map<String, Boolean> textureUnread = new java.util.HashMap<>();
+    private String textureProgressSignature = "";
+    private String announcedTextureJob = "";
     private File saveFlowGame;
     private SaveInterop.Kind saveFlowExportKind = SaveInterop.Kind.APRICOT_NATIVE;
     private File saveFlowImportSpool;
@@ -532,6 +539,11 @@ public final class Launcher extends Activity {
         }
         playShortcut(getIntent());
         openBuildsFromIntent(getIntent());
+        openTexturesFromIntent(getIntent());
+        TextureQueue.Job priorTexture = TextureQueue.shared().lastFinished();
+        if (priorTexture != null) announcedTextureJob = priorTexture.id;
+        TextureQueue.shared().addListener(textureListener);
+        if (TextureQueue.shared().busy()) watchTextureService();
     }
 
     /** OLED burn-in guard while a build runs: blank DEVICE screens, keep awake. */
@@ -591,6 +603,7 @@ public final class Launcher extends Activity {
         setIntent(intent);
         playShortcut(intent);
         openBuildsFromIntent(intent);
+        openTexturesFromIntent(intent);
         // the installer asks the person first, through the intent it sends back
         if ("installed".equals(intent.getAction())
                 && intent.getIntExtra(PackageInstaller.EXTRA_STATUS, 0) == PackageInstaller.STATUS_PENDING_USER_ACTION) {
@@ -606,6 +619,20 @@ public final class Launcher extends Activity {
         if (intent == null || !intent.getBooleanExtra(EXTRA_OPEN_BUILDS, false)) return;
         intent.removeExtra(EXTRA_OPEN_BUILDS);
         showBuildsPage(null);
+    }
+
+    private void openTexturesFromIntent(Intent intent) {
+        if (intent == null || !intent.getBooleanExtra(EXTRA_OPEN_TEXTURES, false)) return;
+        intent.removeExtra(EXTRA_OPEN_TEXTURES);
+        String gameId = intent.getStringExtra(EXTRA_TEXTURE_GAME);
+        intent.removeExtra(EXTRA_TEXTURE_GAME);
+        File folder = gameId == null ? null : findGame(gameId);
+        if (folder == null) {
+            Popups.warning(this, "That game is not here any more", "game-gone");
+            return;
+        }
+        showGameDetails(folder);
+        showGameContentPage(folder);
     }
 
     /** a game from a shortcut on the home screen, its folder in the extra. */
@@ -937,6 +964,7 @@ public final class Launcher extends Activity {
         if (selectedDump != null && !looseDumps.contains(selectedDump)) {
             selectedDump = null;
         }
+        recoverTextureFolders();
         updateGameList();
         GameShortcuts.refreshPinned(this);
         requestStorageUsageRefresh();
@@ -1967,8 +1995,10 @@ public final class Launcher extends Activity {
                 updateAvailable, livePercent, buildingGame && buildCurrentIndeterminate,
                 buildingGame ? (!buildProgressNote.isEmpty() ? buildProgressNote : buildCurrentStatus)
                         : "",
-                !titleIsRunning(folder) && !buildingGame,
-                !titleIsRunning(folder) && !buildingGame, !buildingGame,
+                !titleIsRunning(folder) && !buildingGame
+                        && !TextureQueue.shared().busyFor(folder.getName()),
+                !titleIsRunning(folder) && !buildingGame
+                        && !TextureQueue.shared().busyFor(folder.getName()), !buildingGame,
                 new File(folder, "icon.png").getPath(), gameAreaSummaries(folder),
                 ready && !buildingGame && originalDump != null && originalDump.isFile(),
                 playStats == null ? 0 : playStats.lastPlayed,
@@ -2127,9 +2157,12 @@ public final class Launcher extends Activity {
                 BuildTrace.mark(this, "Could not read game area summaries for " + id, error);
             }
         }
+        TextureQueue.Job textureJob = TextureQueue.shared().snapshot().forGame(folder.getName());
         summaries.put(GamePage.AREA_CONTENT, ContentFiles.modsSummary(folder)
                 + " · " + ContentFiles.cheatsSummary(folder)
-                + " · " + ContentFiles.texturesSummary(folder));
+                + " · " + (textureJob == null
+                        ? ContentFiles.texturesSummary(folder)
+                        : TextureQueue.progressLine(textureJob)));
         summaries.put(GamePage.AREA_MULTIPLAYER, multiplayerSummary());
         gameAreaSummaryCache = Collections.unmodifiableMap(summaries);
         return gameAreaSummaryCache;
@@ -3194,7 +3227,8 @@ public final class Launcher extends Activity {
     }
 
     private boolean folderChangesAllowed() {
-        if (gameIsRunning() || storageMoveActive || saveFlowActive || building || busyBuilding()) {
+        if (gameIsRunning() || storageMoveActive || saveFlowActive || building || busyBuilding()
+                || TextureQueue.shared().busy()) {
             Popups.warning(this, "Close the running game and finish other storage work before changing folders.", null);
             return false;
         }
@@ -4086,7 +4120,8 @@ public final class Launcher extends Activity {
             Popups.warning(this, "This is an older copy. Make its remembered folder available before moving it.", null);
             return;
         }
-        if (storageMoveActive || saveFlowActive || building || busyBuilding() || gameIsRunning()) {
+        if (storageMoveActive || saveFlowActive || building || busyBuilding() || gameIsRunning()
+                || TextureQueue.shared().busyFor(source.getName())) {
             Popups.warning(this, "Close the running game and finish other storage work first", null);
             return;
         }
@@ -4264,6 +4299,10 @@ public final class Launcher extends Activity {
             Popups.warning(this, "Finish managing the save first", null);
             return;
         }
+        if (folder != null && TextureQueue.shared().busyFor(folder.getName())) {
+            Popups.warning(this, "Wait for this game's texture job to finish", null);
+            return;
+        }
         if (building || busyBuilding()) {
             BuildTrace.mark(this, "rebuildGame abort: already building=" + building
                     + " busyBuilding=" + busyBuilding());
@@ -4406,6 +4445,10 @@ public final class Launcher extends Activity {
     private void startImmediateGameBuild(File folder) {
         BuildTrace.mark(this, "startImmediateGameBuild path="
                 + (folder == null ? "null" : folder.getPath()));
+        if (folder != null && TextureQueue.shared().busyFor(folder.getName())) {
+            Popups.warning(this, "Wait for this game's texture job to finish", null);
+            return;
+        }
         if (folder == null || !new File(folder, "game.3ds").isFile()) {
             BuildTrace.mark(this, "startImmediateGameBuild abort: no game.3ds");
             Popups.info(this, "This game has no game.3ds to build", null);
@@ -4544,6 +4587,10 @@ public final class Launcher extends Activity {
         if (folder == null) return;
         if (isLibraryGameBuilding(folder.getName()) || building) {
             Popups.warning(this, "Wait for the build to finish", null);
+            return;
+        }
+        if (TextureQueue.shared().busyFor(folder.getName())) {
+            Popups.warning(this, "Wait for this game's texture job to finish", null);
             return;
         }
         PocketUi.confirmDanger(this, "Clear build for " + name(folder) + "?",
@@ -4800,6 +4847,109 @@ public final class Launcher extends Activity {
         return true;
     }
 
+    private boolean contentEditable(File folder) {
+        if (!contentAllowed(folder)) return false;
+        if (TextureQueue.shared().busyFor(folder.getName())) {
+            Popups.warning(this, "Wait for this game's texture job to finish", null);
+            return false;
+        }
+        return true;
+    }
+
+    private void recoverTextureFolders() {
+        for (File folder : games) {
+            if (folder != null && !TextureQueue.shared().busyFor(folder.getName())) {
+                TextureQueue.recover(folder);
+            }
+        }
+    }
+
+    private void onTextureQueue(TextureQueue.Snapshot snapshot) {
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            TextureQueue.Job finished = TextureQueue.shared().lastFinished();
+            String signature = textureSignature(snapshot);
+            boolean changed = !signature.equals(textureProgressSignature);
+            textureProgressSignature = signature;
+            if (finished != null && !finished.id.equals(announcedTextureJob)
+                    && (finished.stage == TextureQueue.Stage.DONE
+                            || finished.stage == TextureQueue.Stage.FAILED)) {
+                announcedTextureJob = finished.id;
+                textureUnread.put(finished.gameId, finished.unread);
+                requestStorageUsageRefresh();
+                if (finished.stage == TextureQueue.Stage.FAILED) {
+                    Popups.warning(this, finished.error.isEmpty()
+                            ? "Texture job failed" : finished.error, null);
+                } else {
+                    Popups.success(this, finished.kind == TextureQueue.Kind.REMOVE
+                            ? "Texture pack removed" : "Texture pack installed", null);
+                }
+            }
+            if (!changed) return;
+            gameAreaSummaryId = "";
+            if (gameSettingsPageVisible && activeGamePageFolder != null
+                    && GamePage.AREA_CONTENT.equals(activeGameAreaId)) {
+                showGameContentPage(activeGamePageFolder);
+            } else if (gameOverviewVisible && activeGamePageFolder != null) {
+                renderGameOverview();
+            }
+        });
+    }
+
+    private static String textureSignature(TextureQueue.Snapshot snapshot) {
+        StringBuilder text = new StringBuilder(snapshot.busy ? "busy" : "idle");
+        for (TextureQueue.Job job : snapshot.jobs) {
+            text.append('|').append(job.id).append(':').append(job.stage)
+                    .append(':').append(job.filesDone).append('/').append(job.filesTotal);
+        }
+        TextureQueue.Job finished = TextureQueue.shared().lastFinished();
+        if (finished != null) text.append('|').append(finished.id).append(':').append(finished.stage);
+        return text.toString();
+    }
+
+    private void watchTextureService() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 0);
+        }
+        try {
+            startForegroundService(new Intent(this, TextureService.class)
+                    .setAction(TextureService.ACTION_WATCH));
+        } catch (RuntimeException error) {
+            Popups.warning(this, "Texture work continues, but progress may stop if you leave the app: "
+                    + error.getMessage(), null);
+        }
+    }
+
+    private void enqueueTexture(File folder, TextureQueue.Kind kind, File source) {
+        try {
+            TextureQueue.shared().enqueue(folder, name(folder), kind, source);
+            watchTextureService();
+            showGameContentPage(folder);
+        } catch (IOException error) {
+            Popups.warning(this, "Could not start texture work: " + error.getMessage(), null);
+        }
+    }
+
+    private void scanUnreadTextures(File folder) {
+        if (folder == null || textureUnread.containsKey(folder.getName())) return;
+        if (!ContentFiles.texturePackPresent(folder)) {
+            textureUnread.put(folder.getName(), false);
+            return;
+        }
+        File pack = folder;
+        new Thread(() -> {
+            boolean unread = ContentFiles.hasUnreadTextures(ContentFiles.texturesDir(pack));
+            runOnUiThread(() -> {
+                textureUnread.put(pack.getName(), unread);
+                if (gameSettingsPageVisible && pack.equals(activeGamePageFolder)
+                        && GamePage.AREA_CONTENT.equals(activeGameAreaId)) {
+                    showGameContentPage(pack);
+                }
+            });
+        }, "ApricotTextureCheck").start();
+    }
+
     private void showGameContentPage(File folder) {
         if (!contentAllowed(folder)) return;
         gameAreaSummaryId = "";
@@ -4827,6 +4977,7 @@ public final class Launcher extends Activity {
                             })).chevron(this).value(value);
             modsList.addView(row.view);
             PocketUi.Setting remove = PocketUi.setting(this, "delete", "Remove " + mod.name, v -> {
+                if (!contentEditable(folder)) return;
                 Launcher.deleteAll(mod.folder);
                 showGameContentPage(folder);
             });
@@ -4855,6 +5006,7 @@ public final class Launcher extends Activity {
                                     chosen -> {
                                         boolean on = "true".equals(chosen);
                                         if (on == cheat.on) return;
+                                        if (!contentEditable(folder)) return;
                                         try {
                                             ContentFiles.setCheatOn(folder, index, on);
                                             showGameContentPage(folder);
@@ -4874,28 +5026,54 @@ public final class Launcher extends Activity {
                 PocketUi.gapTop(this, PocketUi.SPACE_1));
 
         page.addView(PocketUi.section(this, "Textures"), PocketUi.gapTop(this, PocketUi.SECTION_GAP));
+        TextureQueue.Snapshot textureSnapshot = TextureQueue.shared().snapshot();
+        TextureQueue.Job textureJob = textureSnapshot.forGame(folder.getName());
+        boolean textureBusy = textureJob != null;
         boolean present = ContentFiles.texturePackPresent(folder);
         page.addView(PocketUi.small(this, present
                 ? "A new pack replaces the one this game has. Only PNG pictures load."
                 : "A Citra or Azahar texture pack folder. Only PNG pictures load, not DDS or KTX."),
                 PocketUi.gapTop(this, PocketUi.SPACE_1));
-        if (present && ContentFiles.hasUnreadTextures(ContentFiles.texturesDir(folder))) {
-            page.addView(PocketUi.small(this, "This pack has DDS or KTX pictures. Only PNG loads."),
+        if (textureBusy) {
+            page.addView(PocketUi.small(this, TextureQueue.progressLine(textureJob)),
                     PocketUi.gapTop(this, PocketUi.SPACE_1));
+            if (textureJob.stage == TextureQueue.Stage.QUEUED) {
+                page.addView(PocketUi.button(this, "Remove from queue", PocketUi.Kind.TONAL, v -> {
+                    TextureQueue.shared().dropWaiting(textureJob.id);
+                    showGameContentPage(folder);
+                }), PocketUi.gapTop(this, PocketUi.SPACE_1));
+            }
+        } else {
+            scanUnreadTextures(folder);
+            if (Boolean.TRUE.equals(textureUnread.get(folder.getName()))) {
+                page.addView(PocketUi.small(this, "This pack has DDS or KTX pictures. Only PNG loads."),
+                        PocketUi.gapTop(this, PocketUi.SPACE_1));
+            }
         }
-        page.addView(PocketUi.button(this, present ? "Replace texture pack" : "Import texture pack",
-                PocketUi.Kind.PRIMARY, v -> startContentImport(folder, IMPORT_TEXTURES)),
-                PocketUi.gapTop(this, PocketUi.SPACE_2));
+        if (textureSnapshot.jobs.size() > 1) {
+            for (TextureQueue.Job queued : textureSnapshot.jobs) {
+                page.addView(PocketUi.small(this, TextureQueue.summary(queued)),
+                        PocketUi.gapTop(this, PocketUi.SPACE_1));
+            }
+        }
+        Button textureAction = PocketUi.button(this, present ? "Replace texture pack" : "Import texture pack",
+                PocketUi.Kind.PRIMARY, v -> startContentImport(folder, IMPORT_TEXTURES));
+        textureAction.setEnabled(!textureBusy);
+        page.addView(textureAction, PocketUi.gapTop(this, PocketUi.SPACE_2));
         if (present) {
-            page.addView(PocketUi.button(this, "Remove texture pack", PocketUi.Kind.DANGER, v -> {
-                Launcher.deleteAll(ContentFiles.texturesDir(folder));
-                showGameContentPage(folder);
-            }), PocketUi.gapTop(this, PocketUi.SPACE_1));
+            Button removeTextures = PocketUi.button(this, "Remove texture pack", PocketUi.Kind.DANGER, v -> {
+                if (!contentEditable(folder)) return;
+                textureUnread.remove(folder.getName());
+                enqueueTexture(folder, TextureQueue.Kind.REMOVE, null);
+            });
+            removeTextures.setEnabled(!textureBusy);
+            page.addView(removeTextures, PocketUi.gapTop(this, PocketUi.SPACE_1));
         }
         showGameAreaPage(folder, GamePage.AREA_CONTENT, page);
     }
 
     private void toggleMod(File folder, ContentFiles.Mod mod) {
+        if (!contentEditable(folder)) return;
         try {
             ContentFiles.setModOn(mod, !mod.on);
             showGameContentPage(folder);
@@ -4905,6 +5083,7 @@ public final class Launcher extends Activity {
     }
 
     private void addCheats(File folder) {
+        if (!contentEditable(folder)) return;
         EditText codes = new EditText(this);
         codes.setHint("Cheat name, then Gateway codes");
         codes.setMinLines(4);
@@ -5256,7 +5435,7 @@ public final class Launcher extends Activity {
     }
 
     private void startContentImport(File folder, int request) {
-        if (!contentAllowed(folder)) return;
+        if (!contentEditable(folder)) return;
         contentPack = folder;
         contentImport = request;
         Intent pick = request == IMPORT_CHEATS
@@ -5274,7 +5453,7 @@ public final class Launcher extends Activity {
     private void finishContentImport(int request, Uri uri) {
         File folder = contentPack;
         contentPack = null;
-        if (folder == null || uri == null || !contentAllowed(folder)) return;
+        if (folder == null || uri == null || !contentEditable(folder)) return;
         try {
             if (request == IMPORT_CHEATS) {
                 byte[] bytes;
@@ -5301,15 +5480,10 @@ public final class Launcher extends Activity {
                     importMods(folder, source);
                     showGameContentPage(folder);
                 } else {
-                    File target = ContentFiles.texturesDir(folder);
-                    Launcher.deleteAll(target);
-                    copyTree(source, target);
-                    if (ContentFiles.hasUnreadTextures(target)) {
-                        Popups.warning(this, "Texture pack imported. Only PNG loads, not DDS or KTX", null);
-                    } else {
-                        Popups.success(this, "Texture pack imported", null);
-                    }
-                    showGameContentPage(folder);
+                    textureUnread.remove(folder.getName());
+                    TextureQueue.Kind kind = ContentFiles.texturePackPresent(folder)
+                            ? TextureQueue.Kind.REPLACE : TextureQueue.Kind.IMPORT;
+                    enqueueTexture(folder, kind, source);
                 }
             }
         } catch (IOException error) {
@@ -5650,6 +5824,10 @@ public final class Launcher extends Activity {
             Popups.warning(this, "Wait for the game storage copy to finish", "wait-storage-copy");
             return;
         }
+        if (folder != null && TextureQueue.shared().busyFor(folder.getName())) {
+            Popups.warning(this, "Wait for this game's texture job to finish", null);
+            return;
+        }
         if (!"download-play".equals(folder.getName()) && !isCanonicalLocation(folder)) {
             Popups.warning(this, "This is an older copy. Make the game's remembered folder available before playing it.", null);
             return;
@@ -5896,6 +6074,12 @@ public final class Launcher extends Activity {
             BuildTrace.mark(this, "startBuilds abort: storage move");
             Popups.warning(this, "Wait for the game storage copy to finish", "wait-storage-copy");
             return;
+        }
+        for (File entry : buildQueue) {
+            if (entry != null && TextureQueue.shared().busyFor(entry.getName())) {
+                Popups.warning(this, "Wait for " + name(entry) + "'s texture job to finish", null);
+                return;
+            }
         }
         ArrayList<String> uris = new ArrayList<>(), names = new ArrayList<>(), shaderDirs = new ArrayList<>();
         ArrayList<String> keys = new ArrayList<>();
@@ -6589,6 +6773,7 @@ public final class Launcher extends Activity {
         launcherSecondDisplaySignature = null;
         launcherSecondDisplayIconPath = null;
         launcherSecondDisplayIcon = null;
+        TextureQueue.shared().removeListener(textureListener);
         super.onDestroy();
     }
 
