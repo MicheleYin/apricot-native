@@ -289,6 +289,11 @@ public final class Launcher extends Activity {
     private Configuration lastGamePageConfiguration;
     /** Builds page (Now / History) covering the library body. */
     private boolean buildsPageVisible;
+    /** GPU drivers page covering Settings or a game's Graphics page. */
+    private boolean driversPageVisible;
+    private DriversPage driversPage;
+    private File driversReturnGame;
+    private String driversReturnArea;
     private final LibraryYPress libraryYPress = new LibraryYPress();
     private BuildsPage buildsPage;
     /** Game page to restore when Back leaves Builds; null returns to the library. */
@@ -1515,6 +1520,11 @@ public final class Launcher extends Activity {
 
     private LauncherSecondDisplay.State secondDisplayState() {
         boolean dimmed = secondDisplayDialogDimmed();
+        if (driversPageVisible) {
+            return LauncherSecondDisplay.State.explain("GPU drivers", "Settings",
+                    "Pick a driver, download one from a public release, or add a zip.",
+                    "", "", "Back", true, dimmed);
+        }
         if (gameSettingsDialog != null && gameSettingsDialog.isShowing()) {
             File folder = gameSettingsFocusFolder;
             GameSettingInfo focused = gameSettingsNavFocused
@@ -2459,6 +2469,170 @@ public final class Launcher extends Activity {
         }
     }
 
+    private void showDriversPage(File game, String area) {
+        driversReturnGame = game;
+        driversReturnArea = area;
+        driversPageVisible = true;
+        gameSettingsPageVisible = false;
+        gameOverviewVisible = false;
+        gamesPage.setVisibility(View.GONE);
+        devicePage.setVisibility(View.VISIBLE);
+        devicePage.requestApplyInsets();
+        hideToolbarChrome();
+        driversPage = new DriversPage(this, new DriversPage.Host() {
+            @Override public List<String> drivers() {
+                return GpuDrivers.list(gpuDriversDir(), builtInTurnip());
+            }
+
+            @Override public String label(String name) {
+                return GpuDrivers.label(gpuDriversDir(), name);
+            }
+
+            @Override public String chosen() {
+                if (driversReturnGame != null) {
+                    String encoded = GameSettingsBridge.snapshot(
+                            driversReturnGame.getAbsolutePath(), getFilesDir().getAbsolutePath());
+                    if (encoded == null) return "default";
+                    try {
+                        org.json.JSONArray rows = new org.json.JSONObject(encoded).getJSONArray("rows");
+                        for (int i = 0; i < rows.length(); i++) {
+                            org.json.JSONObject row = rows.getJSONObject(i);
+                            if ("gpu_driver".equals(row.optString("id"))) {
+                                return row.optBoolean("followsDefault")
+                                        ? "default" : row.optString("value", "default");
+                            }
+                        }
+                    } catch (org.json.JSONException ignored) {
+                    }
+                    return "default";
+                }
+                return serializedSetting("gpu_driver",
+                        adrenoVulkanDefault() ? GpuDrivers.BUILT_IN : "system");
+            }
+
+            @Override public boolean forGame() {
+                return driversReturnGame != null;
+            }
+
+            @Override public String gpu() {
+                return rememberedGpu();
+            }
+
+            @Override public File cacheDir() {
+                return getCacheDir();
+            }
+
+            @Override public File driversDir() {
+                return gpuDriversDir();
+            }
+
+            @Override public void pick(String name) {
+                pickGpuDriver(name);
+                if (driversPage != null) driversPage.render();
+            }
+
+            @Override public void remove(String name) {
+                confirmRemoveGpuDriver(name);
+            }
+
+            @Override public void pickZip() {
+                startGpuDriverImport();
+            }
+
+            @Override public void installed(String name) {
+                pickGpuDriver(name);
+            }
+
+            @Override public void failed(String message) {
+                Popups.warning(Launcher.this, message, "gpu-driver");
+            }
+
+            @Override public void onClose() {
+                closeDriversPage();
+            }
+        });
+        devicePage.removeAllViews();
+        devicePage.addView(driversPage.view(), new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        PocketUi.enter(driversPage.view());
+        updateLauncherSecondDisplay();
+    }
+
+    private void closeDriversPage() {
+        File game = driversReturnGame;
+        String area = driversReturnArea;
+        driversPageVisible = false;
+        driversPage = null;
+        driversReturnGame = null;
+        driversReturnArea = null;
+        if (game != null && area != null) {
+            showGameSettingsPage(game, area);
+            return;
+        }
+        showDevice(true);
+    }
+
+    private String rememberedGpu() {
+        try {
+            String gpu = new String(readAll(new File(new File(getFilesDir(), "config"), "gpu.txt")),
+                    StandardCharsets.UTF_8).trim();
+            return gpu.isEmpty() ? null : gpu;
+        } catch (IOException ignored) {
+            return null;
+        }
+    }
+
+    private void pickGpuDriver(String name) {
+        if (driversReturnGame != null) {
+            if (!GameSettingsBridge.set(driversReturnGame.getAbsolutePath(),
+                    getFilesDir().getAbsolutePath(), "gpu_driver", name)) {
+                Popups.warning(this, "Could not save this game's GPU driver", "gpu-driver");
+            }
+            return;
+        }
+        applyDeviceSetting("gpu_driver", name);
+    }
+
+    private void confirmRemoveGpuDriver(String name) {
+        PocketUi.dialog(this).setTitle("Remove " + GpuDrivers.label(gpuDriversDir(), name) + "?")
+                .setMessage("This deletes the app's copy of the driver. Games and saves stay.")
+                .setPositiveButton("Remove", (dialog, which) -> {
+                    try {
+                        GpuDrivers.delete(gpuDriversDir(), name, settingsFile());
+                        if (name.equals(serializedSetting("gpu_driver", "system"))) {
+                            applyDeviceSetting("gpu_driver", "system");
+                        }
+                        if (driversReturnGame != null) {
+                            String chosen = null;
+                            // A game still naming the removed driver follows the app default again.
+                            String encoded = GameSettingsBridge.snapshot(
+                                    driversReturnGame.getAbsolutePath(),
+                                    getFilesDir().getAbsolutePath());
+                            if (encoded != null) {
+                                org.json.JSONArray rows = new org.json.JSONObject(encoded)
+                                        .getJSONArray("rows");
+                                for (int i = 0; i < rows.length(); i++) {
+                                    org.json.JSONObject row = rows.getJSONObject(i);
+                                    if ("gpu_driver".equals(row.optString("id"))
+                                            && !row.optBoolean("followsDefault")) {
+                                        chosen = row.optString("value");
+                                    }
+                                }
+                            }
+                            if (name.equals(chosen)) {
+                                GameSettingsBridge.set(driversReturnGame.getAbsolutePath(),
+                                        getFilesDir().getAbsolutePath(), "gpu_driver", "default");
+                            }
+                        }
+                        if (driversPage != null) driversPage.render();
+                    } catch (IOException | org.json.JSONException error) {
+                        Popups.warning(this, "Could not remove that driver", "gpu-driver");
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
     private void closeBuildsPage() {
         BuildsReturn.Target back = buildsReturn;
         buildsReturn = null;
@@ -2705,6 +2879,14 @@ public final class Launcher extends Activity {
                     gameSettingsFirstRow.put("Controls", "game-button-mapping");
                 }
             }
+            if (GamePage.AREA_GRAPHICS.equals(areaId)) {
+                List<PageModels.Item> picture = grouped.get("Picture");
+                if (picture != null) {
+                    picture.add(new PageModels.Action("open-gpu-drivers", "GPU drivers",
+                            Copy.get("open-gpu-drivers"),
+                            "gpu drivers download turnip vulkan zip install remove", true));
+                }
+            }
 
             List<PageModels.Section> sections = new ArrayList<>();
             for (Map.Entry<String, List<PageModels.Item>> entry : grouped.entrySet()) {
@@ -2762,6 +2944,8 @@ public final class Launcher extends Activity {
                     } else if (actionId.startsWith(RESET_AMIIBO_DATA_ACTION)) {
                         resetAmiiboGameData(folder,
                                 actionId.substring(RESET_AMIIBO_DATA_ACTION.length()));
+                    } else if ("open-gpu-drivers".equals(actionId)) {
+                        showDriversPage(folder, areaId);
                     } else if ("game-button-mapping".equals(actionId)) {
                         if (titleIsRunning(folder)) {
                             Popups.warning(Launcher.this,
@@ -5622,6 +5806,14 @@ public final class Launcher extends Activity {
         try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
             if (in == null) throw new IOException("could not open it");
             String name = GpuDrivers.install(gpuDriversDir(), in, displayName(uri));
+            if (driversPageVisible) {
+                pickGpuDriver(name);
+                if (driversPage != null) {
+                    driversPage.showStatus("Installed " + GpuDrivers.label(gpuDriversDir(), name)
+                            + ". It applies from the next game start.", false);
+                }
+                return;
+            }
             applyDeviceSetting("gpu_driver", name);
             showDevice(true);
         } catch (IOException | RuntimeException error) {
@@ -7890,6 +8082,10 @@ public final class Launcher extends Activity {
         buildsPageVisible = false;
         buildsPage = null;
         buildsReturn = null;
+        driversPageVisible = false;
+        driversPage = null;
+        driversReturnGame = null;
+        driversReturnArea = null;
         gameSettingsPage = null;
         activeGamePageFolder = null;
         devicePage.setVisibility(View.GONE);
@@ -7995,6 +8191,8 @@ public final class Launcher extends Activity {
     /** Settings replaces the library; selecting Library always returns to it. */
     private void showDevice(boolean shown) {
         if (!shown) {
+            driversPageVisible = false;
+            driversPage = null;
             deviceAtHub = true;
             deviceSettingsPage = null;
             gameSettingsPage = null;
@@ -8005,6 +8203,8 @@ public final class Launcher extends Activity {
             showLibrary();
             return;
         }
+        driversPageVisible = false;
+        driversPage = null;
         PagePlace keep = deviceSettingsPage != null && !deviceSettingsPage.atHub()
                 ? PagePlace.of(deviceSettingsPage.contentScroll()) : null;
         activeGameAreaId = null;
@@ -8093,8 +8293,9 @@ public final class Launcher extends Activity {
                     editPlayCoins();
                 } else if ("add-console-keys".equals(actionId)) {
                     startActivityForResult(openable(), PICK_KEYS);
-                } else if ("import-gpu-driver".equals(actionId)) {
-                    startGpuDriverImport();
+                } else if ("open-gpu-drivers".equals(actionId)
+                        || "import-gpu-driver".equals(actionId)) {
+                    showDriversPage(null, null);
                 } else if ("import-filters".equals(actionId)) {
                     startFilterImport();
                 } else if ("remove-gpu-driver".equals(actionId)) {
@@ -10127,6 +10328,11 @@ public final class Launcher extends Activity {
             closeBuildsPage();
             return true;
         }
+        if (driversPageVisible) {
+            if (driversPage != null && driversPage.consumeBack()) return true;
+            closeDriversPage();
+            return true;
+        }
         if (gameSavesPageVisible && activeGamePageFolder != null) {
             showGameDetails(activeGamePageFolder);
             return true;
@@ -10266,7 +10472,7 @@ public final class Launcher extends Activity {
         return gamesPage != null && gamesPage.getVisibility() == View.VISIBLE
                 && devicePage.getVisibility() != View.VISIBLE
                 && !gameOverviewVisible && !gameSettingsPageVisible && !gameSavesPageVisible
-                && !buildsPageVisible;
+                && !buildsPageVisible && !driversPageVisible;
     }
 
     private static View findTagged(View root, Object tag) {

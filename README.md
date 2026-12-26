@@ -77,7 +77,7 @@ save interop, and docs:
 | Controllers | Upstream pads | Peanuts-like **Select+Start** hold and QuickButton timing; controller-backed UI navigation haptics with phone fallback; **unbuffered joystick** dispatch so sticks are not a frame late |
 | In-game pause | Rust GPU overlay menu | Android **PocketUi pause Settings sheet** (Orchard Mist cards, MenuFeel); Rust overlay kept for Linux / fallback; stick + D-pad nav; settings kept across Restart/Quit |
 | Performance HUD | Upstream overlay / second-display stats | One **Performance HUD** toggle: Peanuts-style dark **pill** (FPS, level bars, 1%L, temp, battery, clock) while playing |
-| GPU rendering | Android GLES host path | An Adreno 6xx–8xx phone starts Vulkan with the bundled Turnip. Other devices use OpenGL ES 3.1 from Pocket Native 0.7.5. Settings can switch the graphics API and import a GPU driver. The Android builds carry libadrenotools so that driver can load. A Vulkan crash falls back to OpenGL ES — see [GPU rendering](docs/gpu-backends.md) |
+| GPU rendering | Android GLES host path | An Adreno 6xx–8xx phone starts Vulkan with the bundled Turnip. Other devices use OpenGL ES 3.1 from Pocket Native 0.7.5. Settings › GPU drivers can pick, download, or remove a GPU driver. The Android builds carry libadrenotools so that driver can load. A Vulkan crash falls back to OpenGL ES — see [GPU rendering](docs/gpu-backends.md) |
 | Advanced defaults | Per-game / profile only | **Global Advanced defaults** that each game inherits until overridden |
 | Zakuro GPU sources | Single Android-oriented GPU crate | Upstream **`zakuro-gpu-standard`** (Vulkan / OpenGL / JIT) is vendored separately; the app renderer uses `zakuro-gpu` + GLES |
 | Build UX | Upstream builder | Live cover progress (no flash), Building-only pin, **Builds** Now/History page, keep screen on while building, FGS opens Builds |
@@ -140,7 +140,7 @@ keeps its own launcher, packs, and pause sheet.
 | Mic blow and tilt pad | Touch controls can add **Blow** and a **Tilt** pad. Tilting the device still works |
 | Shortcuts | **Settings › Controls** remaps the menu, quit, swap, one big screen, D-pad, right stick, and fast forward combos. A tap of FN still opens the menu |
 | Mods, cheats, texture packs | Game page **Mods, cheats, textures**. Texture packs load PNG pictures. Import, replace, and remove run in the background with progress |
-| Graphics API | An Adreno 6xx–8xx phone starts Vulkan with the bundled Turnip. Other devices use OpenGL ES. Settings can switch the graphics API and import a GPU driver; a game can keep that default or pick its own. The Android builds carry libadrenotools so that driver can load. A Vulkan crash falls back to OpenGL ES |
+| Graphics API | An Adreno 6xx–8xx phone starts Vulkan with the bundled Turnip. Other devices use OpenGL ES. Settings › GPU drivers can pick, download, or remove a GPU driver; a game can keep that default or pick its own. The Android builds carry libadrenotools so that driver can load. A Vulkan crash falls back to OpenGL ES |
 | Bluetooth audio | After a headset disconnects, the Android audio stream reopens when the route comes back |
 | Dual-screen picture | GLES display transfers follow Pocket Native 0.7.5, including a transfer that draws only the fragments it covers |
 | Play Coins | Shared count on the library line and in **Settings › 3DS system**. A console that has not walked starts at 42 |
