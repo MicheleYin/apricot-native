@@ -69,7 +69,15 @@ extern "system" fn Java_com_micheleyin_apricotnative_Builder_build<'a>(mut env: 
                 }
             }
         };
-        let events = |event: Event| match event {
+        let pace = || {
+            let Ok(mut env) = vm.attach_current_thread() else { return true };
+            env.call_method(listener.as_obj(), "pace", "()Z", &[])
+                .and_then(|value| value.z())
+                .unwrap_or(true)
+        };
+        let events = |event: Event| {
+            let _ = pace();
+            match event {
             Event::Generated { files, bytes, .. } => tell(format!("wrote {files} files, {} MiB of C", bytes >> 20)),
             Event::Note(note) => tell(note),
             Event::Compiled { done, total } => {
@@ -79,6 +87,7 @@ extern "system" fn Java_com_micheleyin_apricotnative_Builder_build<'a>(mut env: 
             }
             Event::Built { took, .. } => tell(format!("compiled in {took:.0?}")),
             Event::Installed(_) => {}
+            };
         };
         let fetch = |url: &str| -> Result<Vec<u8>, String> {
             let mut env = vm.attach_current_thread().map_err(|e| e.to_string())?;
@@ -105,6 +114,7 @@ extern "system" fn Java_com_micheleyin_apricotnative_Builder_build<'a>(mut env: 
             extras: None,
             on_card: false,
             moves: false,
+            pace: Some(&pace),
         };
         recomp3ds::kit::run(&kit, &events)
     })();

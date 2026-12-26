@@ -27,9 +27,15 @@ final class BuildHistory {
         final int stage;
         final int percent;
         final long endedAt;
+        final String log;
 
         Record(String id, String name, String result, String message, int stage, int percent,
                 long endedAt) {
+            this(id, name, result, message, stage, percent, endedAt, "");
+        }
+
+        Record(String id, String name, String result, String message, int stage, int percent,
+                long endedAt, String log) {
             this.id = id == null ? "" : id;
             this.name = name == null || name.isEmpty() ? this.id : name;
             this.result = result == null ? FAIL : result;
@@ -37,6 +43,7 @@ final class BuildHistory {
             this.stage = stage;
             this.percent = percent;
             this.endedAt = endedAt;
+            this.log = log == null ? "" : log;
         }
     }
 
@@ -60,7 +67,8 @@ final class BuildHistory {
                         o.optString("message"),
                         o.optInt("stage", -1),
                         o.optInt("percent", -1),
-                        o.optLong("ended", 0)));
+                        o.optLong("ended", 0),
+                        o.optString("log")));
             }
         } catch (JSONException ignored) {
         }
@@ -88,6 +96,7 @@ final class BuildHistory {
                 o.put("stage", r.stage);
                 o.put("percent", r.percent);
                 o.put("ended", r.endedAt);
+                o.put("log", r.log);
             } catch (JSONException ignored) {
             }
             arr.put(o);

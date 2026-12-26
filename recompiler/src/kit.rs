@@ -45,6 +45,17 @@ pub struct Kit<'a> {
     pub on_card: bool,
     /// the game's file is moved into it, not copied.
     pub moves: bool,
+    /// asked before each stage and after each compiled file. false stops the
+    /// build; the call may block while the build is paused.
+    pub pace: Option<&'a (dyn Fn() -> bool + Sync)>,
+}
+
+fn pace(kit: &Kit<'_>) -> Result<(), String> {
+    if kit.pace.is_some_and(|pace| !pace()) {
+        Err("stopped".to_owned())
+    } else {
+        Ok(())
+    }
 }
 
 impl Kit<'_> {
@@ -128,6 +139,7 @@ pub const UNTRANSLATED: &str = "could not translate the game";
 
 /// the build, saying how it goes through events as build::build does.
 pub fn run(kit: &Kit, events: &(dyn Fn(Event) + Sync)) -> Result<(), String> {
+    pace(kit)?;
     if std::env::var_os("RECOMP_C").is_none() {
         match translated(kit, events) {
             Ok(_) => return Ok(()),
@@ -138,17 +150,20 @@ pub fn run(kit: &Kit, events: &(dyn Fn(Event) + Sync)) -> Result<(), String> {
         }
     }
     crate::compile::check()?;
+    pace(kit)?;
     let prepared = prepare(kit, events)?;
+    pace(kit)?;
     let start = std::time::Instant::now();
     events(Event::Note(format!("compiling {} files, up to {} at a time, the longest part", prepared.sources.len(), crate::compile::jobs())));
     let progress = |done, total| {
         events(Event::Compiled { done, total });
-        true
+        kit.pace.map_or(true, |pace| pace())
     };
     crate::compile::compile(&prepared.dir, &prepared.sources, &prepared.library, &progress, &|text| events(Event::Note(text)))?;
     let (most, gave_way) = (crate::compile::MOST_AT_ONCE.load(std::sync::atomic::Ordering::Relaxed), crate::compile::GAVE_WAY.load(std::sync::atomic::Ordering::Relaxed));
     events(Event::Note(format!("compiled in {} s, at most {most} at once, {gave_way} gave way for memory", start.elapsed().as_secs())));
     events(Event::Built { library: prepared.library.clone(), took: start.elapsed() });
+    pace(kit)?;
     finish(kit, &prepared, events)?;
     let keys = kit.keys.map(decrypt::load_keys).transpose()?;
     let child = if abi::folders::is_child(&prepared.id) { Ok(None) } else { child_of(&prepared.game, kit.work, keys.as_ref()) };
@@ -169,6 +184,7 @@ pub fn run(kit: &Kit, events: &(dyn Fn(Event) + Sync)) -> Result<(), String> {
 /// a game translated without a compiler, keeping Apricot pack folders,
 /// baked updates and DLC. gives its title id.
 pub fn translated(kit: &Kit, events: &(dyn Fn(Event) + Sync)) -> Result<String, String> {
+    pace(kit)?;
     if kit.on_card {
         return translated_on_card(kit, events);
     }
@@ -1398,7 +1414,7 @@ mod tests {
             if url.starts_with("https://cdn.jsdelivr.net/") { Ok(b"font".to_vec()) } else { Err("blocked".to_owned()) }
         };
         let none = Path::new("/nonexistent-pocket-native-test");
-        let kit = Kit { rom: none, out: none, kit: none, work: none, precache: false, keys: None, game_only: true, fetch: Some(&fetch), extras: None, on_card: false, moves: false };
+        let kit = Kit { rom: none, out: none, kit: none, work: none, precache: false, keys: None, game_only: true, fetch: Some(&fetch), extras: None, on_card: false, moves: false, pace: None };
         assert_eq!(kit.get(FONT_URL).unwrap(), b"font");
         assert_eq!(asked.lock().unwrap()[1], "https://cdn.jsdelivr.net/gh/azahar-emu/azahar@c9e1e946a0b5d30a58ae14dee83c1f203a49622d/externals/open_source_archives/include/shared_font.app.romfs.h");
     }

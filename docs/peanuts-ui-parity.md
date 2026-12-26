@@ -32,7 +32,7 @@ Branch `feature/android-app-feature-parity` already landed banana chrome, cover 
 | Settings search sheet | `SettingsPage.openSearch` | **Close** |
 | Game page (`GamePage` + `GameAreas`) | `GamePage` | **Implemented in the parity worktree** — responsive panel/tile hub, nested settings/Build/Files/Help areas, Y release and L1/R1 stepping; Mods/Companion remain out of scope |
 | Per-game settings | Host-driven `SettingsPage` | **Closer** — icons on rows; value-dependent icons thin |
-| Build progress | Cover strip + Building pin + Builds page + notification | **Closer** — cover + Building-only pin + `BuildsPage` (Now/History, 3DS stages); FGS opens Builds |
+| Build progress | Cover strip + Building pin + Builds page + notification | **Closer** — cover + Building-only pin + `BuildsPage` (Now/History, 3DS stages, pause/stop, queue moves, History log zip); FGS opens Builds |
 | GameSheet / Manage | `showGameManageSheet` | **Closer** — Base + Update setting + Play/Build/Rebuild; missing DLC/companion/import-pack rows (3DS remap) |
 | Second / bottom screen | `LauncherSecondDisplay` | **Partial** — settings rosters/defaults and game-area explain added; Home focus explain remains out of scope |
 | Screens Off (build OLED guard) | `ScreensOff` + Home toolbar / pinned card | **Landed** — DEVICE displays only; auto-hide when idle |
@@ -167,7 +167,7 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 | D | Optional **Import pack** (prebuilt `Apricot Native/` folder from PC kit) as sheet action — copy/settle without recompile when `title.so` present | Closest to Peanuts Import pack |
 | E | Keep capability gate (`Builder.judge`) but surface it on the sheet like Peanuts keys/firmware warnings | Same refusal UX |
 | F | Update `START_HERE.md` / README Android section to match hub + sheet flow | Docs currently lag |
-| G | Builds queue cancel / remove from Up next; richer ETA | Peanuts queue management |
+| G | Builds pause, stop, and queue moves; History log zip; richer ETA | Peanuts queue management |
 
 **Non-goal:** replacing the recompiler. Peanuts “import” builds an `.nup` then prepares a pack; Pocket must still compile. The UX should hide the queue machinery for the common case.
 

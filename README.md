@@ -291,6 +291,8 @@ cover and under the **Building** filter; **Open Builds** (cover, pin, Manage,
 game page, the game Build page while that title is building, or the build
 notification) opens **Builds** with a Now tab (stages and Up next) and a
 History tab (Retry on failures). Back returns to the page that opened Builds.
+Now can pause or stop the active build, and a waiting game can move next, up,
+or down, or leave the queue. History can share or save a zip of that build's log.
 Build failures also show a launcher popup; full diagnostics remain in History. After a dump builds,
 **Settings › Library › Free up space** can delete the original to reclaim
 storage. Hold a tile or press **Y** for options, including **Pin shortcut**.

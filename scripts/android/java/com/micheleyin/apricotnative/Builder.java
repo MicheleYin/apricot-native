@@ -72,16 +72,39 @@ public final class Builder extends Service {
     private static final long LOG_LIMIT = 4 << 20;
     static final String ACTION_REMOVE_WAITING =
             "com.micheleyin.apricotnative.Builder.REMOVE_WAITING";
+    static final String ACTION_REORDER =
+            "com.micheleyin.apricotnative.Builder.REORDER";
+    static final String ACTION_PAUSE =
+            "com.micheleyin.apricotnative.Builder.PAUSE";
+    static final String ACTION_RESUME =
+            "com.micheleyin.apricotnative.Builder.RESUME";
+    static final String ACTION_STOP =
+            "com.micheleyin.apricotnative.Builder.STOP";
     static final String EXTRA_QUEUE_KEYS = "queue_keys";
     static final String EXTRA_QUEUE_KEY = "queue_key";
+    static final String EXTRA_QUEUE_MOVE = "queue_move";
+    static final int MOVE_NEXT = 0;
+    static final int MOVE_UP = -1;
+    static final int MOVE_DOWN = 1;
     static final int QUEUE_REMOVED = 4;
     static final int QUEUE_REMOVE_REJECTED = 5;
+    static final int QUEUE_REORDERED = 6;
+    static final int QUEUE_REORDER_REJECTED = 7;
+    static final int QUEUE_PAUSED = 8;
+    static final int QUEUE_RESUMED = 9;
 
     private static volatile boolean busy;
     private final Object queueLock = new Object();
-    private List<String> queueKeys = Collections.emptyList();
+    private List<String> queueKeys = new ArrayList<>();
+    private List<String> queueRoms = new ArrayList<>();
+    private List<String> queueNames = new ArrayList<>();
+    private List<String> queueShaders = new ArrayList<>();
     private final Set<String> removedQueueKeys = new HashSet<>();
     private int activeQueueIndex = -1;
+    private final Object controlLock = new Object();
+    private boolean paused;
+    private boolean stopCurrent;
+    private File buildLogDir;
     private Notification.Builder shown;
     private long lastShown;
     private Writer log;
@@ -114,6 +137,22 @@ public final class Builder extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && ACTION_REMOVE_WAITING.equals(intent.getAction())) {
             removeWaiting(intent);
+            return START_NOT_STICKY;
+        }
+        if (intent != null && ACTION_REORDER.equals(intent.getAction())) {
+            reorderWaiting(intent);
+            return START_NOT_STICKY;
+        }
+        if (intent != null && ACTION_PAUSE.equals(intent.getAction())) {
+            setPaused(true, intent);
+            return START_NOT_STICKY;
+        }
+        if (intent != null && ACTION_RESUME.equals(intent.getAction())) {
+            setPaused(false, intent);
+            return START_NOT_STICKY;
+        }
+        if (intent != null && ACTION_STOP.equals(intent.getAction())) {
+            stopCurrent(intent);
             return START_NOT_STICKY;
         }
         BuildTrace.mark(this, "builder onStartCommand begin startId=" + startId
@@ -173,9 +212,17 @@ public final class Builder extends Service {
             queueKeys = targetKeys != null && targetKeys.size() == queueSize
                     ? new ArrayList<>(targetKeys)
                     : new ArrayList<>(names);
+            queueRoms = new ArrayList<>(roms);
+            queueNames = names == null ? new ArrayList<>(queueKeys) : new ArrayList<>(names);
+            queueShaders = shaderDirs == null ? new ArrayList<>() : new ArrayList<>(shaderDirs);
             removedQueueKeys.clear();
             activeQueueIndex = -1;
         }
+        synchronized (controlLock) {
+            paused = false;
+            stopCurrent = false;
+        }
+        buildLogDir = new File(getFilesDir(), "build-logs");
         BuildTrace.mark(this, "builder work start count=" + count
                 + " games=" + gamesPath
                 + " first=" + roms.get(0)
@@ -198,7 +245,8 @@ public final class Builder extends Service {
             try {
                 try {
                     games.mkdirs();
-                    log = new FileWriter(new File(games, "build.log"));
+                    gamesLogFile = new File(games, "build.log");
+                    log = new FileWriter(gamesLogFile);
                 } catch (IOException ignored) {
                 }
                 File tools = null;
@@ -212,24 +260,41 @@ public final class Builder extends Service {
                     done.putString("error", error.getMessage());
                     tell(GAME_DONE, done);
                 }
-                for (int queueIndex = 0; tools != null && queueIndex < queueSize; queueIndex++) {
-                    boolean skip;
-                    synchronized (queueLock) {
-                        index = queueIndex;
-                        name = names.get(queueIndex);
-                        skip = removedQueueKeys.contains(queueKeys.get(queueIndex));
-                        if (!skip) activeQueueIndex = queueIndex;
+                int cursor = 0;
+                while (tools != null) {
+                    if (!pace()) {
+                        synchronized (controlLock) {
+                            stopCurrent = false;
+                        }
                     }
-                    if (skip) continue;
+                    int queueIndex;
+                    String rom;
+                    String shaderDir;
+                    synchronized (queueLock) {
+                        queueIndex = BuildQueuePolicy.next(queueKeys, removedQueueKeys, cursor);
+                        if (queueIndex >= queueKeys.size()) break;
+                        index = queueIndex;
+                        name = queueIndex < queueNames.size()
+                                ? queueNames.get(queueIndex) : queueKeys.get(queueIndex);
+                        rom = queueRoms.get(queueIndex);
+                        shaderDir = queueIndex < queueShaders.size()
+                                ? queueShaders.get(queueIndex) : "";
+                        activeQueueIndex = queueIndex;
+                        cursor = queueIndex + 1;
+                    }
                     addonWarning = "";
                     int position = queuePosition(queueIndex);
                     shown.setContentTitle("Building " + name
                             + (count > 1 ? " (" + position + " of " + count + ")" : ""));
                     note("== " + name);
-                    String shaderDir = shaderDirs == null || queueIndex >= shaderDirs.size()
-                            ? "" : shaderDirs.get(queueIndex);
-                    String error = run(Uri.parse(roms.get(queueIndex)), name, tools, keys, jobs,
+                    String error = run(Uri.parse(rom), name, tools, keys, jobs,
                             games, shaderDir, buildRoot);
+                    if ("stopped".equals(error)) error = "Build stopped";
+                    synchronized (controlLock) {
+                        stopCurrent = false;
+                    }
+                    String keptLog = keepGameLog(
+                            queueIndex < queueKeys.size() ? queueKeys.get(queueIndex) : name);
                     if (error == null) {
                         built++;
                     } else {
@@ -237,6 +302,7 @@ public final class Builder extends Service {
                     }
                     Bundle done = said();
                     done.putString("error", error);
+                    done.putString("log", keptLog);
                     if (addonWarning != null && !addonWarning.isEmpty()) {
                         done.putString("warning", addonWarning);
                     }
@@ -268,6 +334,118 @@ public final class Builder extends Service {
         }).start();
         BuildTrace.mark(this, "builder onStartCommand handed off to worker");
         return START_NOT_STICKY;
+    }
+
+    private void reorderWaiting(Intent intent) {
+        String key = intent.getStringExtra(EXTRA_QUEUE_KEY);
+        int move = intent.getIntExtra(EXTRA_QUEUE_MOVE, MOVE_NEXT);
+        ResultReceiver commandReceiver = intent.getParcelableExtra("receiver");
+        boolean moved = false;
+        ArrayList<String> order = new ArrayList<>();
+        synchronized (queueLock) {
+            if (busy) {
+                List<String> before = new ArrayList<>(queueKeys);
+                moved = move == MOVE_NEXT
+                        ? BuildQueuePolicy.buildNext(queueKeys, key, activeQueueIndex,
+                                removedQueueKeys)
+                        : BuildQueuePolicy.move(queueKeys, key, activeQueueIndex,
+                                removedQueueKeys, move);
+                if (moved) reorderParallel(before);
+            }
+            order.addAll(queueKeys);
+        }
+        if (commandReceiver != null) {
+            Bundle result = new Bundle();
+            result.putString(EXTRA_QUEUE_KEY, key);
+            result.putStringArrayList(EXTRA_QUEUE_KEYS, order);
+            commandReceiver.send(moved ? QUEUE_REORDERED : QUEUE_REORDER_REJECTED, result);
+        }
+    }
+
+    private void reorderParallel(List<String> before) {
+        queueRoms = reorderLike(before, queueKeys, queueRoms);
+        queueNames = reorderLike(before, queueKeys, queueNames);
+        queueShaders = reorderLike(before, queueKeys, queueShaders);
+    }
+
+    private static List<String> reorderLike(List<String> before, List<String> after,
+            List<String> values) {
+        List<String> next = new ArrayList<>();
+        for (String key : after) {
+            int at = before.indexOf(key);
+            next.add(at >= 0 && at < values.size() ? values.get(at) : "");
+        }
+        return next;
+    }
+
+    private void setPaused(boolean pause, Intent intent) {
+        ResultReceiver commandReceiver = intent.getParcelableExtra("receiver");
+        boolean changed = false;
+        synchronized (controlLock) {
+            if (busy && paused != pause) {
+                paused = pause;
+                controlLock.notifyAll();
+                changed = true;
+            }
+        }
+        if (changed) {
+            note(pause ? "Paused" : "Resumed");
+            if (shown != null) {
+                shown.setContentText(pause ? "Paused" : "Building…");
+                getSystemService(NotificationManager.class).notify(SHOWN, shown.build());
+            }
+        }
+        if (commandReceiver != null && changed) {
+            commandReceiver.send(pause ? QUEUE_PAUSED : QUEUE_RESUMED, new Bundle());
+        }
+    }
+
+    private void stopCurrent(Intent intent) {
+        synchronized (controlLock) {
+            if (busy) {
+                stopCurrent = true;
+                paused = false;
+                controlLock.notifyAll();
+            }
+        }
+        note("Stopping this build");
+    }
+
+    /** Hold while paused. False asks the compiler to stop this game. */
+    boolean pace() {
+        synchronized (controlLock) {
+            while (paused && !stopCurrent) {
+                try {
+                    controlLock.wait(500);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    return false;
+                }
+            }
+            return !stopCurrent;
+        }
+    }
+
+    private File gamesLogFile;
+
+    private String keepGameLog(String key) {
+        try {
+            if (log != null) log.flush();
+        } catch (IOException ignored) {
+        }
+        if (buildLogDir == null || gamesLogFile == null || !gamesLogFile.isFile()) return "";
+        if (!buildLogDir.isDirectory() && !buildLogDir.mkdirs()) return "";
+        String safe = key == null ? "build" : key.replaceAll("[^A-Za-z0-9._-]", "_");
+        File into = new File(buildLogDir, safe + "-" + System.currentTimeMillis() + ".log");
+        try (InputStream in = new java.io.FileInputStream(gamesLogFile);
+                OutputStream out = new FileOutputStream(into)) {
+            byte[] buffer = new byte[1 << 16];
+            int read;
+            while ((read = in.read(buffer)) > 0) out.write(buffer, 0, read);
+            return into.getName();
+        } catch (IOException ignored) {
+            return "";
+        }
     }
 
     private void removeWaiting(Intent intent) {
@@ -366,6 +544,7 @@ public final class Builder extends Service {
             long copied = 0;
             int read;
             while ((read = in.read(buffer)) > 0) {
+                if (!pace()) return "stopped";
                 to.write(buffer, 0, read);
                 copied += read;
                 show("Copying the game in", (int) (copied >> 20), (int) Math.max(1, size >> 20));

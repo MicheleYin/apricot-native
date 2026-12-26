@@ -1,5 +1,6 @@
 package com.micheleyin.apricotnative;
 
+import android.app.Activity;
 import android.content.Context;
 import android.view.Gravity;
 import android.view.View;
@@ -27,6 +28,13 @@ final class BuildsPage {
         void onRetry(String gameId);
         void onOpenGame(String gameId);
         void onRemoveWaiting(String gameId);
+        void onBuildNext(String gameId);
+        void onMoveWaiting(String gameId, int delta);
+        void onPause();
+        void onResume();
+        void onStop();
+        boolean paused();
+        void onShareLog(BuildHistory.Record record);
         void onClose();
     }
 
@@ -176,6 +184,27 @@ final class BuildsPage {
         List<BuildSteps.Waiting> waiting = host == null ? null : host.waiting();
         if (now != null) {
             body.addView(runningCard(now), PocketUi.fill());
+            LinearLayout controls = PocketUi.row(context);
+            boolean paused = host != null && host.paused();
+            Button pause = PocketUi.button(context, paused ? "Resume" : "Pause",
+                    PocketUi.Kind.TONAL, v -> {
+                        if (host == null) return;
+                        if (paused) host.onResume();
+                        else host.onPause();
+                    });
+            Button stop = PocketUi.button(context, "Stop", PocketUi.Kind.DANGER, v -> {
+                if (host != null) host.onStop();
+            });
+            controls.addView(pause, PocketUi.weight());
+            LinearLayout.LayoutParams stopParams = PocketUi.weight();
+            stopParams.leftMargin = PocketUi.dp(context, PocketUi.SPACE_2);
+            controls.addView(stop, stopParams);
+            body.addView(controls, PocketUi.gapTop(context, PocketUi.SPACE_2));
+            if (paused) {
+                body.addView(PocketUi.small(context,
+                        "Paused. The current step finishes, then the build waits."),
+                        PocketUi.gapTop(context, PocketUi.SPACE_1));
+            }
         } else {
             LinearLayout empty = PocketUi.card(context);
             empty.addView(PocketUi.heading(context, "Nothing builds now"));
@@ -194,16 +223,11 @@ final class BuildsPage {
             for (int i = 0; i < waiting.size(); i++) {
                 BuildSteps.Waiting w = waiting.get(i);
                 PocketUi.Setting row = PocketUi.setting(context, "ic_build", w.name, v -> {
-                    if (host != null) host.onOpenGame(w.id);
+                    if (host != null) showWaitingMenu(w);
                 }).value(BuildSteps.placeText(w.place, w.of)).chevron(context);
                 LinearLayout item = PocketUi.row(context);
                 item.setGravity(Gravity.CENTER_VERTICAL);
                 item.addView(row.view, PocketUi.weight());
-                Button remove = PocketUi.button(context, "Remove", PocketUi.Kind.QUIET, v -> {
-                    if (host != null) host.onRemoveWaiting(w.id);
-                });
-                remove.setContentDescription("Remove " + w.name + " from the build queue");
-                item.addView(remove, PocketUi.wrap());
                 if (i > 0) {
                     card.addView(item, PocketUi.gapTop(context, PocketUi.SPACE_2));
                 } else {
@@ -283,8 +307,7 @@ final class BuildsPage {
             PocketUi.Setting row = PocketUi.setting(context,
                     ok ? "check" : "ic_build", r.name, v -> {
                         if (host == null) return;
-                        if (ok) host.onOpenGame(r.id);
-                        else host.onRetry(r.id);
+                        showHistoryMenu(r, ok);
                     }).value(value).chevron(context);
             row.view.setContentDescription(ok
                     ? r.name + ", built. Open game."
@@ -296,6 +319,49 @@ final class BuildsPage {
             }
         }
         body.addView(card, PocketUi.fill());
+    }
+
+    private void showWaitingMenu(BuildSteps.Waiting waiting) {
+        Activity activity = PocketUi.activityOf(context);
+        if (activity == null || host == null) return;
+        LinearLayout box = new LinearLayout(context);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.addView(PocketUi.action(context, "ic_build", "Build next", PocketUi.Kind.TONAL, v -> {
+            host.onBuildNext(waiting.id);
+        }), PocketUi.fill());
+        box.addView(PocketUi.button(context, "Move up", PocketUi.Kind.QUIET, v -> {
+            host.onMoveWaiting(waiting.id, -1);
+        }), PocketUi.gapTop(context, PocketUi.SPACE_2));
+        box.addView(PocketUi.button(context, "Move down", PocketUi.Kind.QUIET, v -> {
+            host.onMoveWaiting(waiting.id, 1);
+        }), PocketUi.gapTop(context, PocketUi.SPACE_2));
+        box.addView(PocketUi.button(context, "Remove from queue", PocketUi.Kind.QUIET, v -> {
+            host.onRemoveWaiting(waiting.id);
+        }), PocketUi.gapTop(context, PocketUi.SPACE_2));
+        box.addView(PocketUi.button(context, "Open game", PocketUi.Kind.QUIET, v -> {
+            host.onOpenGame(waiting.id);
+        }), PocketUi.gapTop(context, PocketUi.SPACE_2));
+        PocketUi.sheet(activity, waiting.name, box).setNegativeButton("Close", null).show();
+    }
+
+    private void showHistoryMenu(BuildHistory.Record record, boolean ok) {
+        Activity activity = PocketUi.activityOf(context);
+        if (activity == null || host == null) return;
+        LinearLayout box = new LinearLayout(context);
+        box.setOrientation(LinearLayout.VERTICAL);
+        if (ok) {
+            box.addView(PocketUi.action(context, "ic_play", "Open game", PocketUi.Kind.PRIMARY, v -> {
+                host.onOpenGame(record.id);
+            }), PocketUi.fill());
+        } else {
+            box.addView(PocketUi.action(context, "ic_build", "Retry", PocketUi.Kind.PRIMARY, v -> {
+                host.onRetry(record.id);
+            }), PocketUi.fill());
+        }
+        box.addView(PocketUi.button(context, "Share build log", PocketUi.Kind.TONAL, v -> {
+            host.onShareLog(record);
+        }), PocketUi.gapTop(context, PocketUi.SPACE_2));
+        PocketUi.sheet(activity, record.name, box).setNegativeButton("Close", null).show();
     }
 
     private static String firstLine(String message) {

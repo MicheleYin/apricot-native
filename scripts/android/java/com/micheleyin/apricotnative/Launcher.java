@@ -99,6 +99,7 @@ public final class Launcher extends Activity {
     private static final int SAVE_IMPORT = 6;
     private static final int PICK_STORAGE_FOLDER = 7;
     private static final int SAVE_REPORT = 9;
+    private static final int SAVE_BUILD_LOG = 10;
     private static final int IMPORT_MOD = 20;
     private static final int IMPORT_CHEATS = 21;
     private static final int IMPORT_TEXTURES = 22;
@@ -2241,6 +2242,34 @@ public final class Launcher extends Activity {
                 removeWaitingBuild(gameId);
             }
 
+            @Override public void onBuildNext(String gameId) {
+                reorderWaitingBuild(gameId, Builder.MOVE_NEXT);
+            }
+
+            @Override public void onMoveWaiting(String gameId, int delta) {
+                reorderWaitingBuild(gameId, delta);
+            }
+
+            @Override public void onPause() {
+                sendBuildCommand(Builder.ACTION_PAUSE);
+            }
+
+            @Override public void onResume() {
+                sendBuildCommand(Builder.ACTION_RESUME);
+            }
+
+            @Override public void onStop() {
+                confirmStopBuild();
+            }
+
+            @Override public boolean paused() {
+                return buildPaused;
+            }
+
+            @Override public void onShareLog(BuildHistory.Record record) {
+                shareBuildLog(record);
+            }
+
             @Override public void onClose() {
                 closeBuildsPage();
             }
@@ -2253,6 +2282,158 @@ public final class Launcher extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         PocketUi.enter(buildsPage.view());
         updateLauncherSecondDisplay();
+    }
+
+    private boolean buildPaused;
+
+    private void reorderWaitingBuild(String gameId, int move) {
+        if (!isBuildProgressVisible() || gameId == null) return;
+        Intent request = new Intent(this, Builder.class)
+                .setAction(Builder.ACTION_REORDER)
+                .putExtra(Builder.EXTRA_QUEUE_KEY, gameId)
+                .putExtra(Builder.EXTRA_QUEUE_MOVE, move)
+                .putExtra("receiver", progress);
+        try {
+            if (startService(request) == null) {
+                Popups.warning(this, "Could not contact the build queue", null);
+            }
+        } catch (RuntimeException error) {
+            BuildTrace.mark(this, "could not reorder waiting build " + gameId, error);
+            Popups.warning(this, "Could not reorder the build queue: " + error.getMessage(), null);
+        }
+    }
+
+    private void sendBuildCommand(String action) {
+        if (!isBuildProgressVisible()) return;
+        Intent request = new Intent(this, Builder.class)
+                .setAction(action)
+                .putExtra("receiver", progress);
+        try {
+            if (startService(request) == null) {
+                Popups.warning(this, "Could not contact the build queue", null);
+            }
+        } catch (RuntimeException error) {
+            BuildTrace.mark(this, "build command failed " + action, error);
+            Popups.warning(this, "Could not update the build: " + error.getMessage(), null);
+        }
+    }
+
+    private void confirmStopBuild() {
+        PocketUi.dialog(this)
+                .setTitle("Stop this build?")
+                .setMessage("The game stays as it was. Waiting games stay in the queue.")
+                .setPositiveButton("Stop", (dialog, which) -> {
+                    buildPaused = false;
+                    sendBuildCommand(Builder.ACTION_STOP);
+                })
+                .setNegativeButton("Keep building", null)
+                .show();
+    }
+
+    private void shareBuildLog(BuildHistory.Record record) {
+        if (record == null) return;
+        File dir = new File(getFilesDir(), "build-logs");
+        File log = !BuildLogShare.keptName(record.log) ? BuildLogShare.newestLog(dir, record.id)
+                : new File(dir, record.log);
+        if (log == null || !log.isFile()) {
+            Popups.info(this, "No build log was kept for this build", null);
+            return;
+        }
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.addView(PocketUi.small(this,
+                "The zip holds this build's log and a short summary. No keys, game files, or saves."),
+                PocketUi.fill());
+        AlertDialog sheet = PocketUi.sheet(this, "Build log of " + record.name, box)
+                .setPositiveButton("Share", null)
+                .setNeutralButton("Save to a folder", null)
+                .setNegativeButton("Cancel", null)
+                .show();
+        sheet.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            sheet.dismiss();
+            writeBuildLogZip(record, log, null, true);
+        });
+        sheet.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
+            sheet.dismiss();
+            pendingBuildLog = log;
+            pendingBuildLogRecord = record;
+            Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("application/zip")
+                    .putExtra(Intent.EXTRA_TITLE, "apricot-build-" + BuildLogShare.safeId(record.id) + ".zip");
+            try {
+                startActivityForResult(create, SAVE_BUILD_LOG);
+            } catch (android.content.ActivityNotFoundException error) {
+                pendingBuildLog = null;
+                pendingBuildLogRecord = null;
+                Popups.warning(this, "No document picker is available to save the build log.",
+                        "save-build-log");
+            }
+        });
+    }
+
+    private File pendingBuildLog;
+    private BuildHistory.Record pendingBuildLogRecord;
+
+    private void writeBuildLogZip(BuildHistory.Record record, File log, Uri destination,
+            boolean share) {
+        final Uri[] shared = new Uri[1];
+        inBackground(share ? "Sharing build log" : "Saving build log", progress -> {
+            File zip = new File(getCacheDir(),
+                    "apricot-build-" + BuildLogShare.safeId(record.id) + ".zip");
+            String summary = BuildLogShare.summary(version(),
+                    Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE,
+                    record.name, record.id, BuildHistory.OK.equals(record.result), record.message);
+            BuildLogShare.writeZip(zip, summary, log);
+            if (destination != null) {
+                try (InputStream in = new FileInputStream(zip);
+                        OutputStream out = getContentResolver().openOutputStream(destination)) {
+                    if (out == null) {
+                        throw new IOException("the document provider did not open the log");
+                    }
+                    byte[] buffer = new byte[1 << 16];
+                    int read;
+                    while ((read = in.read(buffer)) > 0) out.write(buffer, 0, read);
+                }
+                return "Build log saved";
+            }
+            String filename = zip.getName();
+            android.content.ContentResolver resolver = getContentResolver();
+            Uri downloads = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+            try {
+                resolver.delete(downloads,
+                        android.provider.MediaStore.MediaColumns.DISPLAY_NAME + "=?",
+                        new String[] {filename});
+            } catch (SecurityException ignored) {
+            }
+            android.content.ContentValues values = new android.content.ContentValues();
+            values.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, filename);
+            values.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/zip");
+            Uri copy = resolver.insert(downloads, values);
+            if (copy == null) throw new IOException("Downloads took no new file");
+            try (InputStream in = new FileInputStream(zip);
+                    OutputStream out = resolver.openOutputStream(copy)) {
+                if (out == null) throw new IOException("Downloads did not open the log");
+                byte[] buffer = new byte[1 << 16];
+                int read;
+                while ((read = in.read(buffer)) > 0) out.write(buffer, 0, read);
+            }
+            shared[0] = copy;
+            return null;
+        }, () -> {
+            if (!share || shared[0] == null) return;
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType("application/zip");
+            send.putExtra(Intent.EXTRA_SUBJECT, "Apricot Native build log: " + record.name);
+            send.putExtra(Intent.EXTRA_STREAM, shared[0]);
+            send.setClipData(android.content.ClipData.newRawUri("Build log", shared[0]));
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            try {
+                startActivity(Intent.createChooser(send, "Share build log"));
+            } catch (android.content.ActivityNotFoundException error) {
+                Popups.info(this, "No app can share this build log", null);
+            }
+        });
     }
 
     private void removeWaitingBuild(String gameId) {
@@ -6257,7 +6438,8 @@ public final class Launcher extends Activity {
                 int done = data.getInt("done"), of = data.getInt("of");
                 buildActiveIndex = index;
                 int position = data.getInt("position", buildLogicalPosition(index));
-                buildCurrentStatus = "Building " + name
+                buildCurrentStatus = buildPaused ? "Paused"
+                        : "Building " + name
                         + (count > 1 ? " (" + position + " of " + count + ")" : "");
                 buildCurrentIndeterminate = of == 0;
                 if (of > 0) {
@@ -6301,8 +6483,9 @@ public final class Launcher extends Activity {
                 }
                 if (error != null) {
                     buildFailures += name + ": " + error + "\n";
-                    Popups.warning(Launcher.this,
-                            name + " failed to build. See Builds > History for details.", null);
+                    Popups.warning(Launcher.this, "Build stopped".equals(error)
+                            ? name + " was stopped. Waiting games stay in the queue."
+                            : name + " failed to build. See Builds > History for details.", null);
                 } else if (warning != null && !warning.isEmpty()) {
                     buildFailures += name + " (warning): " + warning + "\n";
                     buildProgressNote = warning;
@@ -6315,7 +6498,8 @@ public final class Launcher extends Activity {
                         error == null ? BuildHistory.OK : BuildHistory.FAIL,
                         error != null ? error : (warning == null ? "" : warning),
                         buildCurrentStage, liveBuildPercent(),
-                        System.currentTimeMillis()));
+                        System.currentTimeMillis(),
+                        data.getString("log", "")));
                 buildActiveIndex = nextBuildTargetIndex(index + 1);
                 buildCurrentStage = -1;
                 buildCurrentStagePercent = -1;
@@ -6328,6 +6512,7 @@ public final class Launcher extends Activity {
                         + " of " + count);
                 stopBuilderWatch();
                 building = false;
+                buildPaused = false;
                 buildProcessFailure = false;
                 syncKeepScreenOnForBuild();
                 int built = data.getInt("built");
@@ -6373,6 +6558,28 @@ public final class Launcher extends Activity {
                     }
                 }
                 updateGameList();
+                if (buildsPageVisible && buildsPage != null) buildsPage.render();
+                updateLauncherSecondDisplay();
+            } else if (code == Builder.QUEUE_REORDERED) {
+                ArrayList<String> order = data.getStringArrayList(Builder.EXTRA_QUEUE_KEYS);
+                if (order != null && !order.isEmpty()) {
+                    String active = activeBuildLibraryId();
+                    buildTargetKeys.clear();
+                    buildTargetKeys.addAll(order);
+                    buildActiveIndex = active == null ? buildActiveIndex : buildTargetIndex(active);
+                }
+                updateGameList();
+                if (buildsPageVisible && buildsPage != null) buildsPage.render();
+                updateLauncherSecondDisplay();
+            } else if (code == Builder.QUEUE_REORDER_REJECTED) {
+                Popups.info(Launcher.this, "That game cannot move in the queue now", null);
+            } else if (code == Builder.QUEUE_PAUSED) {
+                buildPaused = true;
+                buildCurrentStatus = "Paused";
+                if (buildsPageVisible && buildsPage != null) buildsPage.render();
+                updateLauncherSecondDisplay();
+            } else if (code == Builder.QUEUE_RESUMED) {
+                buildPaused = false;
                 if (buildsPageVisible && buildsPage != null) buildsPage.render();
                 updateLauncherSecondDisplay();
             } else if (code == Builder.QUEUE_REMOVE_REJECTED) {
@@ -7269,6 +7476,17 @@ public final class Launcher extends Activity {
             reportSavePending = false;
             if (result == RESULT_OK && data != null && data.getData() != null) {
                 writeDiagnosticReport(data.getData(), game);
+            }
+            return;
+        }
+        if (request == SAVE_BUILD_LOG) {
+            BuildHistory.Record record = pendingBuildLogRecord;
+            File log = pendingBuildLog;
+            pendingBuildLogRecord = null;
+            pendingBuildLog = null;
+            if (result == RESULT_OK && data != null && data.getData() != null
+                    && record != null && log != null) {
+                writeBuildLogZip(record, log, data.getData(), false);
             }
             return;
         }
