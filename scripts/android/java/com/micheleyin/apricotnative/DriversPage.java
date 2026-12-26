@@ -361,6 +361,26 @@ final class DriversPage {
         row.setMinimumHeight(PocketUi.dp(context, 56));
         row.setFocusable(true);
         row.setClickable(true);
+        row.setSelected(on);
+        android.widget.RadioButton mark = new android.widget.RadioButton(context);
+        mark.setChecked(on);
+        mark.setClickable(false);
+        mark.setFocusable(false);
+        mark.setFocusableInTouchMode(false);
+        mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        mark.setMinWidth(0);
+        mark.setMinHeight(0);
+        mark.setPadding(0, 0, PocketUi.dp(context, 8), 0);
+        mark.setButtonTintList(new android.content.res.ColorStateList(
+                new int[][] {
+                    new int[] { android.R.attr.state_checked },
+                    new int[] { -android.R.attr.state_checked }
+                },
+                new int[] {
+                    PocketUi.bananaColor(context),
+                    PocketUi.mutedColor(context)
+                }));
+        row.addView(mark);
         LinearLayout col = new LinearLayout(context);
         col.setOrientation(LinearLayout.VERTICAL);
         TextView heading = PocketUi.label(context, title);
