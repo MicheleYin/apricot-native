@@ -625,13 +625,9 @@ final class PageModels {
         String driver = or(values.settingValue("gpu_driver"), "system");
         display.add(shared("gpu_driver", "GPU driver", driver, driverChoices,
                 "gpu driver vulkan turnip system custom", "vulkan".equals(renderer)));
-        display.add(new Action("import-gpu-driver", "Import GPU driver",
-                Copy.get("import-gpu-driver"),
-                "import gpu driver vulkan zip library", true));
-        display.add(new Action("remove-gpu-driver", "Remove added GPU driver",
-                Copy.get("remove-gpu-driver"),
-                "remove delete gpu driver vulkan",
-                driverChoices.size() > 1));
+        display.add(new Action("open-gpu-drivers", "GPU drivers",
+                Copy.get("open-gpu-drivers"),
+                "gpu drivers download turnip vulkan zip install remove", true));
         display.add(new Subsection("display-second", "Second screen",
                 "The companion screen, secondary display, and paused menu.",
                 "bottom screen secondary display paused menu"));

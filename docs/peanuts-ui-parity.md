@@ -105,6 +105,7 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 | Home view under App; optional grouping in Sort | Home view is saved in App settings; the Sort sheet toggles build-state grouping (on by default) |
 | About with cracked peanut art + tabs | Apricot fruit artwork, version line, and Overview / Credits / Licenses tabs |
 | Value-dependent row icons | Display orientation and second-screen rows update; other mappings remain static |
+| GPU driver page with download | **Landed** — Settings › GPU drivers lists installed drivers and downloads a zip from a public release |
 | Help self-test / Q&A | Help copy thinner |
 
 **Plan:** keep 3DS section set; thicken About; extend `BY_VALUE` icons; second-screen explain on focused rows.

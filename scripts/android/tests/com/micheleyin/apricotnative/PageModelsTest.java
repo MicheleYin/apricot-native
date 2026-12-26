@@ -457,8 +457,8 @@ public final class PageModelsTest {
                 "Selected game folder", false, vulkanSettings));
         check(((PageModels.Setting) item(vulkanSections, "display", "gpu_driver")).enabled,
                 "GPU driver selection is available when Graphics API is Vulkan");
-        check(item(sections, "display", "import-gpu-driver") instanceof PageModels.Action,
-                "custom GPU driver import is a Settings action");
+        check(item(sections, "display", "open-gpu-drivers") instanceof PageModels.Action,
+                "GPU drivers opens the download and install page");
         check(SettingsDefaults.forItem(item(sections, "display", "renderer")).contains("Vulkan")
                         && SettingsDefaults.forItem(item(sections, "display", "gpu_driver"))
                                 .contains("Turnip"),

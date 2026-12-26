@@ -14,8 +14,13 @@ If Vulkan fails to start, the game draws with OpenGL ES and says so. If a
 start with Vulkan crashes before a picture is up, the next start uses
 OpenGL ES, including when Vulkan was the player's own choice.
 
-A custom driver is a zip or a 64-bit ARM library imported from Settings. It
-is kept in the app's `drivers` folder. The system driver stays available.
+Settings › Screen & display › GPU drivers lists the drivers on the device.
+From that page you can pick one, remove one you added, add a zip or a
+64-bit ARM library, or open a public GitHub release list and install a
+driver zip. Nothing is downloaded until you open a source. A game's
+Graphics page has the same GPU drivers row; a pick there applies to that
+game. The driver is kept in the app's `drivers` folder. The system driver
+stays available.
 The Android test and release builds carry libadrenotools and its hooks, so
 an imported driver can load. `ADRENOTOOLS` names the folder
 `kit/build-adrenotools.sh` writes. Those builds also carry Turnip from

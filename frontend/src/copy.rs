@@ -77,6 +77,10 @@ const ENTRIES: &[(&str, &str)] = &[
         "Remove a driver you added. The system driver and a built-in Turnip stay.",
     ),
     (
+        "open-gpu-drivers",
+        "List the drivers on this device, download one from a public release, or add a zip.",
+    ),
+    (
         "interpolate_to",
         "Fills in pictures halfway between a game's, up to 30 or 60 a second.",
     ),
