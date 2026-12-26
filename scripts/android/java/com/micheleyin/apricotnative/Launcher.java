@@ -290,6 +290,8 @@ public final class Launcher extends Activity {
     private boolean buildsPageVisible;
     private final LibraryYPress libraryYPress = new LibraryYPress();
     private BuildsPage buildsPage;
+    /** Game page to restore when Back leaves Builds; null returns to the library. */
+    private BuildsReturn.Target buildsReturn;
     /** Game page › Saves: export / import / clear / per-game save folder. */
     private boolean gameSavesPageVisible;
     private SettingsPage deviceSettingsPage;
@@ -2184,6 +2186,11 @@ public final class Launcher extends Activity {
 
     /** Peanuts Builds page: Now / History over the library body. */
     private void showBuildsPage(String focusId) {
+        if (!buildsPageVisible) {
+            buildsReturn = BuildsReturn.fromGamePage(gameSettingsPageVisible, gameOverviewVisible,
+                    activeGamePageFolder == null ? null : activeGamePageFolder.getName(),
+                    activeGameSettingsArea);
+        }
         buildsPageVisible = true;
         activeGameAreaId = null;
         gameOverviewVisible = false;
@@ -2272,8 +2279,18 @@ public final class Launcher extends Activity {
     }
 
     private void closeBuildsPage() {
+        BuildsReturn.Target back = buildsReturn;
+        buildsReturn = null;
         buildsPageVisible = false;
         buildsPage = null;
+        if (back != null) {
+            File folder = findGame(back.gameId);
+            if (folder != null) {
+                if (back.buildPage) showGameBuildPage(folder);
+                else showGameDetails(folder);
+                return;
+            }
+        }
         showLibrary();
     }
 
@@ -7654,6 +7671,7 @@ public final class Launcher extends Activity {
         gameSavesPageVisible = false;
         buildsPageVisible = false;
         buildsPage = null;
+        buildsReturn = null;
         gameSettingsPage = null;
         activeGamePageFolder = null;
         devicePage.setVisibility(View.GONE);
