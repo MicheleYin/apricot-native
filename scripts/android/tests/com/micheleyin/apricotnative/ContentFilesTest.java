@@ -42,12 +42,18 @@ public final class ContentFilesTest {
             check(textures.getPath().endsWith("data/textures") || textures.getPath().endsWith("data" + File.separator + "textures"),
                     "an empty textures folder does not hide the pack under data");
             check(!ContentFiles.texturePackPresent(pack), "empty pack has no textures");
+            check(!ContentFiles.hasEntries(emptyBeside), "an empty folder has no entries");
             File dataTextures = new File(new File(pack, "data"), "textures");
             if (!dataTextures.mkdirs()) throw new AssertionError("data textures");
             Files.write(new File(dataTextures, "tex1_1x1_0_0.png").toPath(), new byte[] {1});
             check(ContentFiles.texturesDir(pack).equals(dataTextures), "data textures win over an empty beside folder");
+            check(ContentFiles.texturePackPresent(pack), "one picture is enough to count as a pack");
+            check(ContentFiles.hasEntries(dataTextures), "a folder with a picture has an entry");
+            check(!ContentFiles.hasUnreadTextures(dataTextures), "PNG pictures are readable");
             Files.write(new File(dataTextures, "skip.dds").toPath(), new byte[] {1});
             check(ContentFiles.hasUnreadTextures(dataTextures), "DDS pictures are named as unread");
+            Files.write(new File(emptyBeside, "tex1_2x2_0_0.png").toPath(), new byte[] {1});
+            check(ContentFiles.texturesDir(pack).equals(emptyBeside), "a beside pack wins over data/textures");
             System.out.println("ContentFilesTest passed");
         } finally {
             delete(pack);

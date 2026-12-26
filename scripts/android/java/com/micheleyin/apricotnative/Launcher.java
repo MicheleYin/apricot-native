@@ -219,6 +219,7 @@ public final class Launcher extends Activity {
     private volatile boolean storageMoveActive;
     private final TextureQueue.Listener textureListener = this::onTextureQueue;
     private final java.util.Map<String, Boolean> textureUnread = new java.util.HashMap<>();
+    private final java.util.Set<String> textureUnreadScanning = new java.util.HashSet<>();
     private String textureLayoutSignature = "";
     private String announcedTextureJob = "";
     private TextView textureProgressView;
@@ -4962,14 +4963,15 @@ public final class Launcher extends Activity {
 
     private void scanUnreadTextures(File folder) {
         if (folder == null || textureUnread.containsKey(folder.getName())) return;
-        if (!ContentFiles.texturePackPresent(folder)) {
-            textureUnread.put(folder.getName(), false);
-            return;
-        }
+        if (!textureUnreadScanning.add(folder.getName())) return;
         File pack = folder;
+        // Name walk stays off the UI thread. Opening this page must not list
+        // every texture, and the pictures are not read until the game starts.
         new Thread(() -> {
-            boolean unread = ContentFiles.hasUnreadTextures(ContentFiles.texturesDir(pack));
+            boolean unread = ContentFiles.texturePackPresent(pack)
+                    && ContentFiles.hasUnreadTextures(ContentFiles.texturesDir(pack));
             runOnUiThread(() -> {
+                textureUnreadScanning.remove(pack.getName());
                 textureUnread.put(pack.getName(), unread);
                 if (unread && textureUnreadView != null && textureUnreadView.isAttachedToWindow()
                         && gameSettingsPageVisible && pack.equals(activeGamePageFolder)
