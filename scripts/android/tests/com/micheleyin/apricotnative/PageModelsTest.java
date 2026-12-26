@@ -305,6 +305,11 @@ public final class PageModelsTest {
                 "about-origins", "about-ui", "about-font", "about-crates", "about-credits",
                 "about-github")),
                 "About lists versions, credits, and the project link");
+        check(PageModels.ABOUT_OVERVIEW.equals(PageModels.aboutTab("about-app"))
+                        && PageModels.ABOUT_OVERVIEW.equals(PageModels.aboutTab("about-github"))
+                        && PageModels.ABOUT_CREDITS.equals(PageModels.aboutTab("about-credits"))
+                        && PageModels.ABOUT_LICENSES.equals(PageModels.aboutTab("about-crates")),
+                "About tabs keep versions, credits, and licenses apart");
         check(item(sections, "about", "about-github") instanceof PageModels.Action
                 && item(sections, "about", "about-github").description.toLowerCase()
                         .contains("github"),

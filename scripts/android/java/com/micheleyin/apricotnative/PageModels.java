@@ -13,6 +13,26 @@ final class PageModels {
     static final List<String> ROM_EXTENSIONS = Collections.unmodifiableList(
             Arrays.asList(".3ds", ".cci", ".cia", ".zcci", ".zcia"));
 
+    static final String ABOUT_OVERVIEW = "overview";
+    static final String ABOUT_CREDITS = "credits";
+    static final String ABOUT_LICENSES = "licenses";
+
+    /** Which About tab shows this row. Unknown rows stay on Overview. */
+    static String aboutTab(String itemId) {
+        if (itemId == null) return ABOUT_OVERVIEW;
+        switch (itemId) {
+            case "about-origins":
+            case "about-ui":
+            case "about-font":
+            case "about-credits":
+                return ABOUT_CREDITS;
+            case "about-crates":
+                return ABOUT_LICENSES;
+            default:
+                return ABOUT_OVERVIEW;
+        }
+    }
+
     /** Value-dependent Peanuts icons for global settings with a clear state mapping. */
     static String valueIcon(String sectionId, String settingId, String value) {
         if (!"display".equals(sectionId) || settingId == null) return null;
