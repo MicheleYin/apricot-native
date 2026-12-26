@@ -338,6 +338,10 @@ final class PageModels {
         final Map<String, String> serializedSettings;
         final String homeView;
         final List<ProfileOptionDefault> profileOptions;
+        /** Status line for installed game kits. */
+        final String kitSummary;
+        /** Whether the player allowed kit downloads. */
+        final boolean kitDownloads;
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
                 String screens, String pausedMenuScreen, String touchControls,
@@ -419,7 +423,8 @@ final class PageModels {
                     touchControls, storageSummary, storageUsageSummary, gameRootSummary,
                     originalsSummary, secondDisplayAvailable, bottomScreen, buildPrecache,
                     consoleKeysStatus, hiddenGamesSummary, serializedSettings, homeView,
-                    Collections.emptyList());
+                    Collections.emptyList(), "No game kit installed. Bundled fixes stay in use.",
+                    false);
         }
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
@@ -429,6 +434,21 @@ final class PageModels {
                 boolean buildPrecache, String consoleKeysStatus, String hiddenGamesSummary,
                 Map<String, String> serializedSettings, String homeView,
                 List<ProfileOptionDefault> profileOptions) {
+            this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
+                    storageSummary, storageUsageSummary, gameRootSummary, originalsSummary,
+                    secondDisplayAvailable, bottomScreen, buildPrecache, consoleKeysStatus,
+                    hiddenGamesSummary, serializedSettings, homeView, profileOptions,
+                    "No game kit installed. Bundled fixes stay in use.", false);
+        }
+
+        DeviceValues(String orientation, String aspect, String resolution, String smooth,
+                String screens, String pausedMenuScreen, String touchControls,
+                String storageSummary, String storageUsageSummary, String gameRootSummary,
+                String originalsSummary, boolean secondDisplayAvailable, boolean bottomScreen,
+                boolean buildPrecache, String consoleKeysStatus, String hiddenGamesSummary,
+                Map<String, String> serializedSettings, String homeView,
+                List<ProfileOptionDefault> profileOptions, String kitSummary,
+                boolean kitDownloads) {
             this.orientation = or(orientation, "auto");
             this.aspect = or(aspect, "Original");
             this.resolution = or(resolution, "1.0");
@@ -453,6 +473,8 @@ final class PageModels {
                     serializedSettings == null ? Collections.emptyMap() : serializedSettings));
             this.homeView = HomeViews.key(HomeViews.fromKey(homeView));
             this.profileOptions = immutable(profileOptions);
+            this.kitSummary = or(kitSummary, "No game kit installed. Bundled fixes stay in use.");
+            this.kitDownloads = kitDownloads;
         }
 
         String settingValue(String serializedKey) {
@@ -867,6 +889,22 @@ final class PageModels {
         app.add(new Action("check-app-update", "Check for update",
                 Copy.get("app.check_update"),
                 "update app apk github release download install self update", true));
+        app.add(new Info("kits-summary", "Game kits", values.kitSummary,
+                "game kits fixes profile patches shaders overrides"));
+        app.add(setting("kits_download", "Download game kits",
+                Copy.get("app.kits_download"),
+                values.kitDownloads ? "true" : "false",
+                choices("On", "true", "Off", "false"),
+                "download game kits feed fixes", true));
+        app.add(new Action("check-game-kits", "Check for game kits",
+                Copy.get("app.check_kits"),
+                "check game kits feed download fixes", values.kitDownloads));
+        app.add(new Action("import-game-kit", "Import a game kit",
+                Copy.get("app.import_kit"),
+                "import game kit file ank", true));
+        app.add(new Action("manage-game-kits", "Manage game kits",
+                Copy.get("app.manage_kits"),
+                "manage game kits go back remove", true));
         app.add(new Action("theme", "Theme",
                 ThemeIds.name(themeKey) + " · " + Copy.get("app.theme"),
                 "theme look classic orchard mist wallpaper contrast", true));

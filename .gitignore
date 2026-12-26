@@ -11,6 +11,8 @@ build/
 *.cxi
 aes_keys.txt
 /apricot-release.keystore
+apricot-kit-signing.key
+*.kit-key
 .DS_Store
 .old/
 .update/

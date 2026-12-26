@@ -22,10 +22,12 @@ public final class JniPackageSymbolsTest {
 
     public static void main(String[] args) throws Exception {
         Path lib = Paths.get("android/src/lib.rs");
-        if (!Files.isRegularFile(lib)) {
-            throw new AssertionError("android/src/lib.rs missing from cwd; run from repo root");
+        Path kits = Paths.get("android/src/kits.rs");
+        if (!Files.isRegularFile(lib) || !Files.isRegularFile(kits)) {
+            throw new AssertionError("android JNI sources missing from cwd; run from repo root");
         }
-        String text = new String(Files.readAllBytes(lib), StandardCharsets.UTF_8);
+        String text = new String(Files.readAllBytes(lib), StandardCharsets.UTF_8)
+                + new String(Files.readAllBytes(kits), StandardCharsets.UTF_8);
         Matcher matcher = JNI_EXPORT.matcher(text);
         List<String> found = new ArrayList<>();
         List<String> bad = new ArrayList<>();
@@ -42,6 +44,8 @@ public final class JniPackageSymbolsTest {
                 "Game JNI bindings present");
         check(found.stream().anyMatch(s -> s.contains("GameSettingsBridge_")),
                 "GameSettingsBridge JNI bindings present");
+        check(found.stream().anyMatch(s -> s.contains("GameKits_")),
+                "GameKits JNI bindings present");
         System.out.println("JniPackageSymbolsTest passed (" + found.size() + " symbols)");
     }
 

@@ -104,6 +104,7 @@ public final class Launcher extends Activity {
     private static final int IMPORT_TEXTURES = 22;
     private static final int IMPORT_GPU_DRIVER = 23;
     private static final int IMPORT_FILTERS = 24;
+    private static final int IMPORT_GAME_KIT = 25;
     private static final String[] DEVICE_SECTIONS = {
         "Library & storage", "Screen & display", "Performance", "Advanced", "Controls",
         "3DS system", "App", "Help", "About"
@@ -5855,11 +5856,16 @@ public final class Launcher extends Activity {
      */
     private final List<File> dumpsBuiltThisRun = new ArrayList<>();
 
-    /** True when this pack was built with a different Apricot Native than the one installed. */
+    /** True when this pack was built with a different Apricot Native, or its kit changed the build. */
     private boolean gameNeedsAppUpdate(File folder) {
         if (folder == null || !new File(folder, "game.3ds").isFile()) return false;
         String built = builtWith(folder);
-        return !built.isEmpty() && !version().equals(built);
+        if (!built.isEmpty() && !version().equals(built)) return true;
+        try {
+            return GameKits.needsRebuild(folder, new File(getFilesDir(), "titles"));
+        } catch (LinkageError | RuntimeException error) {
+            return false;
+        }
     }
 
     /** Value line for the per-game App version setting (Build area). */
@@ -5870,11 +5876,17 @@ public final class Launcher extends Activity {
                     ? "Build version not recorded. Rebuild to stamp this Apricot Native."
                     : "Not built yet — use Build below.";
         }
-        if (version().equals(built)) {
-            return "Up to date · Apricot Native " + built;
+        if (!version().equals(built)) {
+            return "Rebuild available · built with Apricot Native " + built
+                    + ". Tap to rebuild with " + version() + ".";
         }
-        return "Rebuild available · built with Apricot Native " + built
-                + ". Tap to rebuild with " + version() + ".";
+        try {
+            if (GameKits.needsRebuild(folder, new File(getFilesDir(), "titles"))) {
+                return "Rebuild available · a game kit changed this game's shaders or overrides.";
+            }
+        } catch (LinkageError | RuntimeException ignored) {
+        }
+        return "Up to date · Apricot Native " + built;
     }
 
     /** the version of Apricot Native that built a game here, empty when it wasn't noted. */
@@ -5941,6 +5953,10 @@ public final class Launcher extends Activity {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             BuildTrace.mark(this, "startBuilds requesting POST_NOTIFICATIONS");
             requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 0);
+        }
+        try {
+            GameKits.prepare(getFilesDir());
+        } catch (LinkageError | RuntimeException ignored) {
         }
         Intent build = new Intent(this, Builder.class)
                 .putStringArrayListExtra("roms", uris)
@@ -7032,6 +7048,11 @@ public final class Launcher extends Activity {
             }
             return;
         }
+        if (request == IMPORT_GAME_KIT) {
+            if (result != RESULT_OK || data == null || data.getData() == null) return;
+            finishGameKitImport(data.getData());
+            return;
+        }
         if (request == IMPORT_GPU_DRIVER) {
             if (result != RESULT_OK || data == null || data.getData() == null) return;
             finishGpuDriverImport(data.getData());
@@ -7345,18 +7366,21 @@ public final class Launcher extends Activity {
         return (bytes[0] & 0xFFL) | ((bytes[1] & 0xFFL) << 8) | ((bytes[2] & 0xFFL) << 16) | ((bytes[3] & 0xFFL) << 24);
     }
 
-    /** the profiles in the app, unpacked into its own storage once a version. */
+    /** Bundled titles refresh with the app. Installed kits stay, and are laid over them. */
     private void unpackProfiles() {
-        File titles = new File(getFilesDir(), "titles");
+        File bundled = new File(getFilesDir(), "titles-bundled");
         String version = version();
-        if (version.equals(prefs().getString("profiles", "")) && titles.isDirectory()) {
-            return;
+        if (!version.equals(prefs().getString("profiles", "")) || !bundled.isDirectory()) {
+            deleteAll(bundled);
+            try {
+                unpackAssets("titles", bundled);
+                prefs().edit().putString("profiles", version).apply();
+            } catch (IOException ignored) {
+            }
         }
-        deleteAll(titles);
         try {
-            unpackAssets("titles", titles);
-            prefs().edit().putString("profiles", version).apply();
-        } catch (IOException ignored) {
+            GameKits.prepare(getFilesDir());
+        } catch (LinkageError | RuntimeException ignored) {
         }
     }
 
@@ -7587,7 +7611,9 @@ public final class Launcher extends Activity {
                 LibraryExclusionIds.summary(hiddenCount),
                 serializedSettings,
                 prefs().getString("library_view", HomeViews.KEYS[0]),
-                settingsData.profileOptions);
+                settingsData.profileOptions,
+                GameKits.summary(getFilesDir()),
+                prefs().getBoolean("kits_download", false));
         SettingsPage.Model model = SettingsPage.Model.device(values,
                 deviceSectionId(), deviceSearchText, version(), deviceAtHub, games.size());
         SettingsPage.Callbacks callbacks = new SettingsPage.Callbacks() {
@@ -7642,6 +7668,12 @@ public final class Launcher extends Activity {
                     removeGpuDriver();
                 } else if ("check-app-update".equals(actionId)) {
                     update();
+                } else if ("check-game-kits".equals(actionId)) {
+                    checkGameKits();
+                } else if ("import-game-kit".equals(actionId)) {
+                    startGameKitImport();
+                } else if ("manage-game-kits".equals(actionId)) {
+                    manageGameKits();
                 } else if ("about-github".equals(actionId)) {
                     try {
                         startActivity(new Intent(Intent.ACTION_VIEW,
@@ -8160,6 +8192,9 @@ public final class Launcher extends Activity {
             prefs().edit().putString("orientation", value).apply();
         } else if ("build_precache".equals(id)) {
             prefs().edit().putBoolean("build_precache", "true".equals(value)).apply();
+        } else if ("kits_download".equals(id)) {
+            prefs().edit().putBoolean("kits_download", "true".equals(value)).apply();
+            showDevice(true);
         } else if ("aspect".equals(id)) {
             putSetting("aspect", "\"" + value + "\"");
         } else if ("widescreen".equals(id) || "layout".equals(id)
@@ -9942,5 +9977,179 @@ public final class Launcher extends Activity {
             }
             return null;
         });
+    }
+
+    private void startGameKitImport() {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivityForResult(pick, IMPORT_GAME_KIT);
+        } catch (ActivityNotFoundException error) {
+            Popups.warning(this, "Could not open the picker: " + error.getMessage(), null);
+        }
+    }
+
+    private void finishGameKitImport(Uri uri) {
+        byte[] bytes;
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            if (in == null) throw new IOException("could not open it");
+            bytes = readStream(in, 16 * 1024 * 1024);
+        } catch (IOException error) {
+            Popups.warning(this, "Could not read that kit: " + error.getMessage(), "game-kit");
+            return;
+        }
+        String seen;
+        try {
+            seen = GameKits.inspect(bytes);
+        } catch (LinkageError | RuntimeException error) {
+            Popups.warning(this, "Could not read that kit.", "game-kit");
+            return;
+        }
+        if (seen == null || !seen.startsWith("ok\t")) {
+            Popups.warning(this, seen == null ? "That file is not a game kit." : seen, "game-kit");
+            return;
+        }
+        String[] parts = seen.split("\t", -1);
+        boolean signed = parts.length > 3 && "signed".equals(parts[3]);
+        String label = parts.length > 4 && !parts[4].isEmpty() ? parts[4] : parts[1];
+        if (parts.length > 5 && !parts[5].isEmpty()) {
+            Popups.warning(this, "This kit needs " + parts[5] + ", which this app does not have.", "game-kit");
+            return;
+        }
+        if (signed) {
+            installGameKit(bytes, true, label);
+            return;
+        }
+        PocketUi.dialog(this).setTitle("Trust this kit?")
+                .setMessage(label + " is not signed. It can change this game's profile or shader list. Patches and overrides stay off.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("I trust this file", (dialog, which) -> installGameKit(bytes, true, label))
+                .show();
+    }
+
+    private void installGameKit(byte[] bytes, boolean trusted, String label) {
+        try {
+            String result = GameKits.install(getFilesDir(), bytes, trusted);
+            if (result != null && result.startsWith("ok\t")) {
+                Popups.info(this, label + " kit installed.", null);
+                showDevice(true);
+            } else {
+                Popups.warning(this, result == null ? "Could not install that kit." : result, "game-kit");
+            }
+        } catch (LinkageError | RuntimeException error) {
+            Popups.warning(this, "Could not install that kit.", "game-kit");
+        }
+    }
+
+    private void checkGameKits() {
+        if (!prefs().getBoolean("kits_download", false)) {
+            Popups.info(this, "Turn on Download game kits first.", null);
+            return;
+        }
+        Popups.info(this, "Looking for game kits...", null);
+        new Thread(() -> {
+            String message;
+            try {
+                String feed = new String(downloadBytes(BuildInfo.KITS_FEED, 1024 * 1024), StandardCharsets.UTF_8);
+                String offers = GameKits.offers(getFilesDir(), feed);
+                if (offers != null && !offers.isEmpty() && !offers.contains("\t")) {
+                    message = offers;
+                } else if (offers == null || offers.isEmpty()) {
+                    message = "No newer game kit is available.";
+                } else {
+                    int installed = 0;
+                    for (String line : offers.split("\n")) {
+                        String[] parts = line.split("\t", -1);
+                        if (parts.length < 4) continue;
+                        byte[] kit = downloadBytes(parts[2], 16 * 1024 * 1024);
+                        if (!parts[3].equalsIgnoreCase(GameKits.sha256(kit))) {
+                            throw new IOException("a kit did not match its digest");
+                        }
+                        String result = GameKits.install(getFilesDir(), kit, false);
+                        if (result == null || !result.startsWith("ok\t")) {
+                            throw new IOException(result == null ? "could not install a kit" : result);
+                        }
+                        installed++;
+                    }
+                    message = installed == 1 ? "1 game kit installed." : installed + " game kits installed.";
+                }
+            } catch (Exception error) {
+                message = "Could not check game kits: " + error.getMessage();
+            }
+            String shown = message;
+            runOnUiThread(() -> {
+                Popups.info(this, shown, null);
+                if (devicePage.getVisibility() == View.VISIBLE) showDevice(true);
+            });
+        }).start();
+    }
+
+    private void manageGameKits() {
+        List<String> kits;
+        try {
+            kits = GameKits.installed(getFilesDir());
+        } catch (LinkageError | RuntimeException error) {
+            Popups.warning(this, "Could not read installed kits.", "game-kit");
+            return;
+        }
+        if (kits.isEmpty()) {
+            Popups.info(this, "No game kit is installed.", null);
+            return;
+        }
+        String[] labels = new String[kits.size()];
+        for (int i = 0; i < kits.size(); i++) {
+            String[] parts = kits.get(i).split("\t", -1);
+            labels[i] = (parts.length > 3 && !parts[3].isEmpty() ? parts[3] : parts[0])
+                    + " · kit " + (parts.length > 1 ? parts[1] : "");
+        }
+        PocketUi.dialog(this).setTitle("Game kits")
+                .setItems(labels, (dialog, which) -> kitActions(kits.get(which)))
+                .setNegativeButton("Close", null)
+                .show();
+    }
+
+    private void kitActions(String line) {
+        String[] parts = line.split("\t", -1);
+        String title = parts[0];
+        String name = parts.length > 3 && !parts[3].isEmpty() ? parts[3] : title;
+        PocketUi.dialog(this).setTitle(name)
+                .setItems(new String[] {"Go back to the previous kit", "Remove this kit"}, (dialog, which) -> {
+                    String error = which == 0
+                            ? GameKits.goBack(getFilesDir(), title)
+                            : GameKits.remove(getFilesDir(), title);
+                    if (error != null && !error.isEmpty()) {
+                        Popups.warning(this, error, "game-kit");
+                    } else {
+                        Popups.info(this, which == 0 ? "Previous kit restored." : "Kit removed.", null);
+                    }
+                    showDevice(true);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private static byte[] downloadBytes(String url, int limit) throws IOException {
+        if (url == null || !url.startsWith("https://")) throw new IOException("kit downloads use https");
+        HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
+        connection.setRequestProperty("User-Agent", "apricot-native");
+        connection.setConnectTimeout(15000);
+        connection.setReadTimeout(30000);
+        try (InputStream in = connection.getInputStream()) {
+            return readStream(in, limit);
+        } finally {
+            connection.disconnect();
+        }
+    }
+
+    private static byte[] readStream(InputStream in, int limit) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buffer = new byte[8192];
+        int read;
+        while ((read = in.read(buffer)) > 0) {
+            if (out.size() + read > limit) throw new IOException("the download is too large");
+            out.write(buffer, 0, read);
+        }
+        return out.toByteArray();
     }
 }

@@ -138,7 +138,7 @@ final class Copy {
   "room_password": "Password for the Azahar room. Leave it empty for a room with no password.",
   "wireless_port": "The first port local play listens on. The usual port is 24880.",
   "play_coins": "Play Coins for every game, 0 to 300. A 3DS that has never walked starts at 42. Some games need a restart.",
-  "app.section_summary": "Theme, updates, haptics, motion, pop-ups, Smooth Experience, menu tones, and how the launcher feels",
+  "app.section_summary": "Theme, updates, game kits, haptics, motion, pop-ups, Smooth Experience, menu tones, and how the launcher feels",
   "app.theme": "Classic is Orchard Mist. Pick Black, Paper, Contours, Game art, or Custom.",
   "smooth_experience": "Hide selected startup and graphics notices while the game keeps working normally.",
   "smooth_start_log": "Hide a startup log cover when Apricot Native provides one. No separate log cover is shown yet.",
@@ -149,6 +149,10 @@ final class Copy {
   "advanced.section_summary": "Speed hacks for every game unless overridden",
   "about.github": "Open the Apricot Native project on GitHub.",
   "app.check_update": "Look on GitHub for a newer Apricot Native APK and install it. Games and saves stay.",
+  "app.kits_download": "Allow Apricot Native to download signed game kits. Off until you turn it on.",
+  "app.check_kits": "Look for newer signed kits for your games. A profile change applies the next time the game starts. Shaders and overrides need that game built again.",
+  "app.import_kit": "Install a kit file. A signed kit can change patches and overrides. An unsigned kit can change a profile or shader list after you trust that file.",
+  "app.manage_kits": "Go back to the kit a game had before, or remove a kit and use the fixes bundled with the app.",
   "haptics": "A light tap when you move or choose in the launcher.",
   "motion": "Soft motion when pages open and when focus moves.",
   "menu_tones": "Soft, optional tones for in-game menu focus and choices. Off by default.",
@@ -340,7 +344,7 @@ final class Copy {
         map.put("room_password", "Password for the Azahar room. Leave it empty for a room with no password.");
         map.put("wireless_port", "The first port local play listens on. The usual port is 24880.");
         map.put("play_coins", "Play Coins for every game, 0 to 300. A 3DS that has never walked starts at 42. Some games need a restart.");
-        map.put("app.section_summary", "Theme, updates, haptics, motion, pop-ups, Smooth Experience, menu tones, and how the launcher feels");
+        map.put("app.section_summary", "Theme, updates, game kits, haptics, motion, pop-ups, Smooth Experience, menu tones, and how the launcher feels");
         map.put("app.theme", "Classic is Orchard Mist. Pick Black, Paper, Contours, Game art, or Custom.");
         map.put("smooth_experience", "Hide selected startup and graphics notices while the game keeps working normally.");
         map.put("smooth_start_log", "Hide a startup log cover when Apricot Native provides one. No separate log cover is shown yet.");
@@ -351,6 +355,10 @@ final class Copy {
         map.put("advanced.section_summary", "Speed hacks for every game unless overridden");
         map.put("about.github", "Open the Apricot Native project on GitHub.");
         map.put("app.check_update", "Look on GitHub for a newer Apricot Native APK and install it. Games and saves stay.");
+        map.put("app.kits_download", "Allow Apricot Native to download signed game kits. Off until you turn it on.");
+        map.put("app.check_kits", "Look for newer signed kits for your games. A profile change applies the next time the game starts. Shaders and overrides need that game built again.");
+        map.put("app.import_kit", "Install a kit file. A signed kit can change patches and overrides. An unsigned kit can change a profile or shader list after you trust that file.");
+        map.put("app.manage_kits", "Go back to the kit a game had before, or remove a kit and use the fixes bundled with the app.");
         map.put("haptics", "A light tap when you move or choose in the launcher.");
         map.put("motion", "Soft motion when pages open and when focus moves.");
         map.put("menu_tones", "Soft, optional tones for in-game menu focus and choices. Off by default.");

@@ -68,6 +68,7 @@ final class SettingsDefaults {
             case "haptics": return "On";
             case "motion": return "On";
             case "menu_tones": return "Off";
+            case "kits_download": return "Off";
             case "popups_on": return "On";
             case "popups_place": return PopupQueue.PLACES[0];
             case "popups_time": return PopupQueue.TIMES[1];

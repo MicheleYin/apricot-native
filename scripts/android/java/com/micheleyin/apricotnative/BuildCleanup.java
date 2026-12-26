@@ -19,6 +19,7 @@ final class BuildCleanup {
         removed += deleteFile(TitleCode.inApp(filesDir, id));
         removed += deleteFile(new File(gameFolder, "title.so"));
         removed += deleteFile(new File(gameFolder, "built.txt"));
+        removed += deleteFile(new File(gameFolder, "kit.txt"));
         // Part files from an interrupted install
         removed += deleteFile(new File(TitleCode.inApp(filesDir, id).getPath() + ".part"));
         removed += deleteFile(new File(gameFolder, "title.so.part"));

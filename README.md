@@ -66,6 +66,7 @@ save interop, and docs:
 | App brand / package | Pocket Native | **Apricot Native**, `com.micheleyin.apricotnative`, Orchard Mist light+dark, brand plate launcher icon |
 | Version line | 0.7.5 | **0.9.4** (fork line; records Pocket Native 0.7.5 as base) |
 | Updates | Upstream release channel | **Self-update** from MicheleYin/apricot-native (Settings › Update) |
+| Game fixes | Profiles and patches ship inside the app | **Game kits**: a signed kit can update one game without a new app version ([docs/kits.md](docs/kits.md)) |
 | Test hardware (this fork) | R36S and others upstream | **AYN Thor** primary; RG DS and phones also in scope |
 | Library model | Game folders / build flow as upstream | **Packs** (settled `game.3ds` titles) + **originals** (loose dumps) |
 | Loose dumps | Not shown as library covers the same way | **Build needed** covers → Manage → Build into packs; **hide dump covers** once a pack exists |

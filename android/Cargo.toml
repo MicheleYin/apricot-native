@@ -16,6 +16,7 @@ crate-type = ["cdylib"]
 pocket-native = { path = "../frontend" }
 # building a game on the phone
 recomp3ds = { path = "../recompiler", default-features = false }
+apricot-kits = { path = "../kits" }
 zakuro-gpu = { workspace = true, features = ["vulkan"] }
 log.workspace = true
 android-activity = { version = "0.6.1", features = ["native-activity"] }
