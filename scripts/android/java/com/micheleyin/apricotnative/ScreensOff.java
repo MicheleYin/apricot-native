@@ -145,6 +145,7 @@ final class ScreensOff {
         try {
             d.show();
             root.requestFocus();
+            SystemBars.hide(d.getWindow());
         } catch (RuntimeException e) {
             Log.w(TAG, "screens off: " + e);
         }
