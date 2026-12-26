@@ -15,6 +15,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
+import android.widget.Button;
 import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.ImageView;
@@ -210,6 +211,8 @@ final class SettingsPage {
     private boolean atHub;
     private String selectedSection;
     private String query;
+    private String aboutTab = PageModels.ABOUT_OVERVIEW;
+    private LinearLayout aboutTabRow;
     private AlertDialog searchDialog;
     private View resetCategoryButton;
     private final List<Runnable> glances = new ArrayList<>();
@@ -448,6 +451,9 @@ final class SettingsPage {
         List<SectionBlock> blocks = new ArrayList<>();
         LinearLayout card = null;
         SectionBlock current = null;
+        if ("about".equals(section.id)) {
+            group.addView(aboutHeader(), leadCardParams(group, addTopGap, tightLead));
+        }
         for (PageModels.Item item : section.items) {
             if (item instanceof PageModels.Subsection) {
                 if (current != null && current.container == card && !current.items.isEmpty()) {
@@ -1547,6 +1553,10 @@ final class SettingsPage {
                         view.setVisibility(View.VISIBLE);
                     } else {
                         boolean matches = subsectionMatched || matches(item, needle);
+                        if (matches && needle.isEmpty() && "about".equals(section.id)
+                                && !aboutTab.equals(PageModels.aboutTab(item.id))) {
+                            matches = false;
+                        }
                         view.setVisibility(matches ? View.VISIBLE : View.GONE);
                         blockHasMatch |= matches;
                     }
@@ -1554,6 +1564,7 @@ final class SettingsPage {
                 block.container.setVisibility(blockHasMatch ? View.VISIBLE : View.GONE);
                 sectionHasMatch |= blockHasMatch;
             }
+            if ("about".equals(section.id) && needle.isEmpty()) sectionHasMatch = true;
             if (!model.inlineSections) group.setVisibility(sectionHasMatch ? View.VISIBLE : View.GONE);
             if (sectionHasMatch) visibleSectionIds.add(section.id);
             if (model.inlineSections) {
@@ -1627,6 +1638,55 @@ final class SettingsPage {
         row.view.setBackground(PocketUi.ripple(context, PocketUi.round(context,
                 PocketUi.col(context, ThemeIds.Role.TINT), PocketUi.RADIUS_CONTROL,
                 PocketUi.outlineColor(context), 1)));
+    }
+
+    private View aboutHeader() {
+        LinearLayout card = PocketUi.card(context);
+        ImageView art = new ImageView(context);
+        int artId = context.getResources().getIdentifier(
+                "ic_apricot_happy", "drawable", context.getPackageName());
+        if (artId != 0) art.setImageResource(artId);
+        art.setAdjustViewBounds(true);
+        art.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        art.setContentDescription("Apricot Native");
+        LinearLayout.LayoutParams artParams = new LinearLayout.LayoutParams(
+                PocketUi.dp(context, 120), PocketUi.dp(context, 120));
+        artParams.gravity = Gravity.CENTER_HORIZONTAL;
+        card.addView(art, artParams);
+        TextView name = PocketUi.heading(context, "Apricot Native");
+        name.setGravity(Gravity.CENTER_HORIZONTAL);
+        card.addView(name, PocketUi.gapTop(context, PocketUi.SPACE_2));
+        String version = model.appVersion;
+        TextView line = PocketUi.small(context, version.isEmpty()
+                ? "Ahead-of-time 3DS recompiler"
+                : version + " · Ahead-of-time 3DS recompiler");
+        line.setGravity(Gravity.CENTER_HORIZONTAL);
+        card.addView(line, PocketUi.gapTop(context, PocketUi.SPACE_1));
+        aboutTabRow = PocketUi.row(context);
+        aboutTabRow.setGravity(Gravity.CENTER_HORIZONTAL);
+        paintAboutTabs();
+        card.addView(aboutTabRow, PocketUi.gapTop(context, PocketUi.SPACE_3));
+        return card;
+    }
+
+    private void paintAboutTabs() {
+        if (aboutTabRow == null) return;
+        aboutTabRow.removeAllViews();
+        aboutTabRow.addView(aboutTabButton("Overview", PageModels.ABOUT_OVERVIEW), PocketUi.wrap());
+        LinearLayout.LayoutParams credits = PocketUi.wrap();
+        credits.leftMargin = PocketUi.dp(context, PocketUi.SPACE_2);
+        aboutTabRow.addView(aboutTabButton("Credits", PageModels.ABOUT_CREDITS), credits);
+        LinearLayout.LayoutParams licenses = PocketUi.wrap();
+        licenses.leftMargin = PocketUi.dp(context, PocketUi.SPACE_2);
+        aboutTabRow.addView(aboutTabButton("Licenses", PageModels.ABOUT_LICENSES), licenses);
+    }
+
+    private Button aboutTabButton(String label, String tab) {
+        return PocketUi.filterButton(context, label, tab.equals(aboutTab), view -> {
+            aboutTab = tab;
+            paintAboutTabs();
+            filter(query);
+        });
     }
 
     private static String rowIcon(String sectionId, String itemId, String value) {

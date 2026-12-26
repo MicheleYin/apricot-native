@@ -37,7 +37,7 @@ Branch `feature/android-app-feature-parity` already landed banana chrome, cover 
 | Second / bottom screen | `LauncherSecondDisplay` | **Partial** — settings rosters/defaults and game-area explain added; Home focus explain remains out of scope |
 | Screens Off (build OLED guard) | `ScreensOff` + Home toolbar / pinned card | **Landed** — DEVICE displays only; auto-hide when idle |
 | In-game quick / game menu | Android `PauseMenu` + Rust `menu.rs` fallback | **Closer on Android** — `pis_*` icons, focus ticks, optional tones; Rust fallback remains text-only |
-| About / credits / cracked peanut | About section text | **Missing / thin** |
+| About / credits / cracked peanut | About section text | **Closer** — fruit artwork, version line, and Overview / Credits / Licenses tabs |
 | Keyboard | `GameKeyboard` + Rust | **Closer** — PocketUi dialog with B/Back, PadFocus, sheet spacing, banana confirmation; Rust fallback uses Orchard Mist palette |
 
 ---
@@ -103,7 +103,7 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 | 10 sections (Library…About) | 9 3DS-mapped sections |
 | Feel + Smooth Experience under App | Haptics / Motion plus the Smooth Experience master and nested notice controls; the preparing notice can be hidden |
 | Home view under App; optional grouping in Sort | Home view is saved in App settings; the Sort sheet toggles build-state grouping (on by default) |
-| About with cracked peanut art + tabs | Version / short blurb |
+| About with cracked peanut art + tabs | Apricot fruit artwork, version line, and Overview / Credits / Licenses tabs |
 | Value-dependent row icons | Display orientation and second-screen rows update; other mappings remain static |
 | Help self-test / Q&A | Help copy thinner |
 
@@ -284,6 +284,6 @@ Icon drawables already match (`pi_*` 94 / `pis_*` 17). Remaining divergences are
 
 ### 12.6 Remaining optional work
 
-The six core feel-gap slices are implemented or present as stacked PRs. Optional later work includes Import pack, Not Supported / Sort, and About artwork; these are outside the current feel-gap stack.
+The six core feel-gap slices are implemented or present as stacked PRs. About now has fruit artwork and Overview, Credits, and Licenses tabs. Optional later work includes Import pack and Not Supported / Sort.
 
 **Out of scope here:** Mods/Cheats tiles, Companion area, Miis/Users, Switch-only settings, replacing the recompiler.
