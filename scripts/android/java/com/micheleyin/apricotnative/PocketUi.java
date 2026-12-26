@@ -56,6 +56,10 @@ final class PocketUi {
     static final int SPACE_8 = 32;
     static final int GAP = SPACE_3;
     static final int SECTION_GAP = SPACE_6;
+    /** Shared page inset above the first row. */
+    static final int PAGE_TOP = SPACE_1;
+    /** Shared page inset below the last row, before the system bar. */
+    static final int PAGE_BOTTOM = SPACE_5;
 
     static final float TEXT_TITLE = 24f;
     static final float TEXT_HEADING = 18f;
@@ -96,8 +100,8 @@ final class PocketUi {
         Context context = view.getContext();
         int side = context.getResources().getConfiguration().screenWidthDp < 360
                 ? SPACE_4 : SPACE_5;
-        view.setPadding(dp(context, side), dp(context, SPACE_2),
-                dp(context, side), dp(context, SPACE_6));
+        view.setPadding(dp(context, side), dp(context, PAGE_TOP),
+                dp(context, side), dp(context, PAGE_BOTTOM));
     }
 
     static void padBottomForSystemBars(View view, int extraDp) {

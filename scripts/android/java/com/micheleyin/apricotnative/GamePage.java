@@ -326,7 +326,7 @@ final class GamePage {
             pane.addView(areaHub(context, model, callbacks, true),
                     PocketUi.gapTop(context, PocketUi.SPACE_2));
             scroll.addView(pane);
-            PocketUi.padBottomForSystemBars(scroll, PocketUi.SPACE_6);
+            PocketUi.padBottomForSystemBars(scroll, PocketUi.PAGE_BOTTOM);
             contentRow.addView(scroll, new LinearLayout.LayoutParams(0,
                     ViewGroup.LayoutParams.MATCH_PARENT, 1));
         } else {
@@ -351,7 +351,7 @@ final class GamePage {
             page.addView(areaHub(context, model, callbacks, false),
                     PocketUi.gapTop(context, PocketUi.SPACE_2));
             scroll.addView(page);
-            PocketUi.padBottomForSystemBars(scroll, PocketUi.SPACE_6);
+            PocketUi.padBottomForSystemBars(scroll, PocketUi.PAGE_BOTTOM);
             shell.addView(scroll, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         }
@@ -523,7 +523,7 @@ final class GamePage {
             body.addView(header, headerParams);
             body.addView(content, PocketUi.fill());
             scroll.addView(body);
-            PocketUi.padBottomForSystemBars(scroll, PocketUi.SPACE_6);
+            PocketUi.padBottomForSystemBars(scroll, PocketUi.PAGE_BOTTOM);
             pane.addView(scroll, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         }

@@ -840,8 +840,11 @@ final class LauncherSecondDisplay {
             scroll.setVerticalScrollBarEnabled(false);
             scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
             FrameLayout frame = new FrameLayout(context);
-            int pad = PocketUi.dp(context, wide ? 24 : 16);
-            frame.setPadding(pad, pad, pad, pad + PocketUi.dp(context, 56));
+            int side = PocketUi.dp(context,
+                    context.getResources().getConfiguration().screenWidthDp < 360
+                            ? PocketUi.SPACE_4 : PocketUi.SPACE_5);
+            frame.setPadding(side, PocketUi.dp(context, PocketUi.PAGE_TOP),
+                    side, PocketUi.dp(context, PocketUi.PAGE_BOTTOM) + PocketUi.dp(context, 56));
             FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                     Gravity.CENTER);

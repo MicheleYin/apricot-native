@@ -78,8 +78,8 @@ public final class ThemePage extends Activity {
                             ? PocketUi.SPACE_4 : PocketUi.SPACE_5);
             int side = Math.max(gutter,
                     (width - safe.left - safe.right - PocketUi.dp(this, 900)) / 2);
-            view.setPadding(side + safe.left, safe.top + PocketUi.dp(this, PocketUi.SPACE_2),
-                    side + safe.right, safe.bottom + PocketUi.dp(this, PocketUi.SPACE_6));
+            view.setPadding(side + safe.left, safe.top + PocketUi.dp(this, PocketUi.PAGE_TOP),
+                    side + safe.right, safe.bottom + PocketUi.dp(this, PocketUi.PAGE_BOTTOM));
             ViewGroup.LayoutParams scrimParams = statusScrim.getLayoutParams();
             if (scrimParams.height != safe.top) {
                 scrimParams.height = safe.top;
