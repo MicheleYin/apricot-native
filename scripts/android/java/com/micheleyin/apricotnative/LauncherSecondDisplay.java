@@ -13,6 +13,8 @@ import android.os.Looper;
 import android.util.DisplayMetrics;
 import android.view.Display;
 import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -526,7 +528,8 @@ final class LauncherSecondDisplay {
 
         @SuppressWarnings("deprecation")
         Panel(Activity owner, Display display, Actions actions) {
-            super(owner, display);
+            super(owner, display, R.style.Theme_Pocket);
+            setOwnerActivity(owner);
             this.actions = actions;
             DisplayMetrics metrics = new DisplayMetrics();
             display.getRealMetrics(metrics);
@@ -548,8 +551,13 @@ final class LauncherSecondDisplay {
             Themes.apply(getContext());
             Window window = getWindow();
             if (window != null) {
-                window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+                // Focusable so this display's bars can hide. Android ignores a
+                // hide request from a FLAG_NOT_FOCUSABLE window. Keys go to the
+                // launcher, so the pad stays with the library.
+                window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
                 window.setDecorFitsSystemWindows(false);
+                window.setLayout(WindowManager.LayoutParams.MATCH_PARENT,
+                        WindowManager.LayoutParams.MATCH_PARENT);
                 window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(
                         PocketUi.background(getContext())));
             }
@@ -568,6 +576,7 @@ final class LauncherSecondDisplay {
             scrim.setVisibility(View.GONE);
             root.addView(scrim, fill());
             setContentView(root);
+            SystemBars.watch(window);
             build();
             Display ownerDisplay = null;
             try {
@@ -580,6 +589,28 @@ final class LauncherSecondDisplay {
             if (ownerDisplay != null && self != null) {
                 BackgroundFlow.field(ownerDisplay, self);
             }
+        }
+
+        @Override
+        protected void onStart() {
+            super.onStart();
+            SystemBars.watch(getWindow());
+        }
+
+        @Override
+        public boolean dispatchKeyEvent(KeyEvent event) {
+            Activity owner = getOwnerActivity();
+            if (owner != null && !owner.isFinishing()) return owner.dispatchKeyEvent(event);
+            return super.dispatchKeyEvent(event);
+        }
+
+        @Override
+        public boolean dispatchGenericMotionEvent(MotionEvent event) {
+            Activity owner = getOwnerActivity();
+            if (owner != null && !owner.isFinishing()) {
+                return owner.dispatchGenericMotionEvent(event);
+            }
+            return super.dispatchGenericMotionEvent(event);
         }
 
         @Override

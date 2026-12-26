@@ -94,7 +94,8 @@ public final class SecondScreen implements SurfaceHolder.Callback, View.OnTouchL
                     return;
                 }
                 dismissShown();
-                Presentation presentation = new Presentation(activity, target);
+                Presentation presentation = new Presentation(activity, target,
+                        android.R.style.Theme_Black_NoTitleBar_Fullscreen);
                 SurfaceView view = new SurfaceView(presentation.getContext());
                 SecondScreen screen = new SecondScreen();
                 view.getHolder().addCallback(screen);
@@ -103,17 +104,18 @@ public final class SecondScreen implements SurfaceHolder.Callback, View.OnTouchL
                 presentation.setCancelable(false);
                 Window window = presentation.getWindow();
                 if (window != null) {
-                    // touchable, but never taking the buttons from the game
+                    // Touchable, but never taking the buttons from the game.
                     window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                             | WindowManager.LayoutParams.FLAG_FULLSCREEN
                             | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                    window.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN
-                            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                            | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+                    window.setDecorFitsSystemWindows(false);
+                    window.setLayout(WindowManager.LayoutParams.MATCH_PARENT,
+                            WindowManager.LayoutParams.MATCH_PARENT);
                 }
                 try {
                     presentation.show();
                     shown = presentation;
+                    SystemBars.hide(presentation.getWindow());
                     state.markPresented(true);
                 } catch (WindowManager.InvalidDisplayException error) {
                     Log.w("PocketNative", "could not show the second screen", error);
