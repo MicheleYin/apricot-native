@@ -421,8 +421,26 @@ public final class PageModelsTest {
         check("screen-rotate".equals(PageModels.valueIcon("display", "orientation", "auto"))
                 && "screen-landscape".equals(
                         PageModels.valueIcon("display", "orientation", "landscape"))
-                && PageModels.valueIcon("display", "orientation", "portrait") == null,
+                && "display".equals(PageModels.valueIcon("display", "orientation", "portrait")),
                 "orientation uses value-specific icons where matching assets exist");
+        check("scale".equals(PageModels.valueIcon("display", "smooth", "true"))
+                && "clarity".equals(PageModels.valueIcon("display", "smooth", "false")),
+                "smooth scaling icon follows the current value");
+        check("driver".equals(PageModels.valueIcon("display", "renderer", "vulkan"))
+                && "gpu".equals(PageModels.valueIcon("display", "renderer", "gles")),
+                "graphics API icon follows the renderer");
+        check("battery".equals(PageModels.valueIcon("performance", "power", "Saver"))
+                && "cpu".equals(PageModels.valueIcon("performance", "power", "Performance")),
+                "power icon follows saver and performance");
+        check("rumble".equals(PageModels.valueIcon("app", "haptics", "true"))
+                && "close".equals(PageModels.valueIcon("app", "haptics", "false")),
+                "haptics icon follows on and off");
+        check("check".equals(PageModels.valueIcon("advanced", "advanced:skip_bottom", "true"))
+                && "close".equals(PageModels.valueIcon("game-section-0", "skip_bottom", "false")),
+                "other on and off settings use a check or a close icon");
+        check("picture".equals(PageModels.valueIcon("app", "library_view", "covers"))
+                && "list".equals(PageModels.valueIcon("app", "library_view", "compact")),
+                "home view icon follows the chosen library layout");
         setting(sections, "display", "aspect", "SixteenNine",
                 "Original", "Integer", "FourThree", "SixteenTen", "SixteenNine", "Stretch");
         setting(sections, "display", "widescreen", "Auto", "Auto", "On", "Off");

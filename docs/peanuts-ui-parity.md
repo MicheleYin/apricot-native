@@ -62,7 +62,7 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 | --- | --- | --- |
 | In-game menu icons | Rust overlay still text-only | Android PauseMenu now uses `pis_*` icons; Rust fallback remains text-only |
 | MenuFeel | Android has haptics; Rust fallback has no sound | Optional focus / choice tones are now available in Android Settings › App, off by default |
-| Value-dependent settings icons | Peanuts `BY_VALUE` swaps icons with live state | Display orientation and second-screen rows now update icons live; extend the mapping to other applicable rows |
+| Value-dependent settings icons | Peanuts `BY_VALUE` swaps icons with live state | Row icons follow the current value, including orientation, screens, power, and On/Off |
 | Game areas incomplete | No Mods/Cheats/Companion tiles | Add 3DS-appropriate areas + `pi_mods` / companion |
 | Keyboard Material | Native EditText/IME inside a dialog | PocketUi spacing, controller focus, banana confirmation, and Orchard Mist Rust fallback are in place |
 | Stats overlay | Still has `⚙` emoji row | Swap to `pi_*` / `pis_*` |
@@ -104,7 +104,7 @@ Drawable sets match (`pi_*` 94, `pis_*` 17, banana art). Gaps are **wiring and c
 | Feel + Smooth Experience under App | Haptics / Motion plus the Smooth Experience master and nested notice controls; the preparing notice can be hidden |
 | Home view under App; optional grouping in Sort | Home view is saved in App settings; the Sort sheet toggles build-state grouping (on by default) |
 | About with cracked peanut art + tabs | Apricot fruit artwork, version line, and Overview / Credits / Licenses tabs |
-| Value-dependent row icons | Display orientation and second-screen rows update; other mappings remain static |
+| Value-dependent row icons | Row icons follow the current value, including orientation, screens, power, and On/Off |
 | Help self-test / Q&A | Help copy thinner |
 
 **Plan:** keep 3DS section set; thicken About; extend `BY_VALUE` icons; second-screen explain on focused rows.
@@ -257,22 +257,13 @@ Icon drawables already match (`pi_*` 94 / `pis_*` 17). Remaining divergences are
 
 **Peanuts:** App › Feel (Haptics/Motion) + Extras › Smooth Experience master + nested `start_log` / `warm` / `skip`. `SettingsSections.BY_VALUE` swaps `pi_*` from value line / switch.
 
-**Pocket today:** App includes Haptics, Motion, and Smooth Experience. `PageModels.valueIcon` covers orientation, Bottom screen, Secondary display, and Paused menu screen; `SettingsPage` refreshes those row icons in place after a value change. Other rows still use their static icons. Display also has unrelated “Smooth scaling”.
+**Pocket today:** App includes Haptics, Motion, and Smooth Experience. `PageModels.valueIcon` follows the current value for orientation, screen layout, graphics, power, home view, and On/Off rows. `SettingsPage` refreshes the row icon in place after a value change. Display also has unrelated “Smooth scaling”.
 
 **Landed in this stack:** The Smooth Experience master reveals nested Start screen, Preparing graphics notice, and Graphics driver notice controls. The Preparing graphics notice option hides only the shader-preparation overlay; shader work continues. Apricot Native does not currently show separate startup-log or in-game driver notices, so those saved preferences have no surface to affect yet. The master defaults Off; its parts default On.
 
 **Still open**
 
-1. Extend value-dependent icons to other applicable 3DS settings rows (no Companion rows):
-
-   | Row | Mapping |
-   | --- | --- |
-   | Bottom screen | On → `companion` icon name if used for second display, Off → `screens-android` / landscape |
-   | Screen rotation / orientation | Auto → `screen-rotate`, Landscape → `screen-landscape` |
-   | Keep screen on / power-adjacent | on → `awake`, off → `sleep` (if such a row exists) |
-   | Any On/Off switch in scope | on/off pair when listed |
-
-2. Refresh hub/sidebar section icons when second-display availability changes while Settings is open.
+1. Refresh hub/sidebar section icons when second-display availability changes while Settings is open.
 
 ---
 
