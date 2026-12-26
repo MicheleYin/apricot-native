@@ -268,6 +268,11 @@ public final class Launcher extends Activity {
     private String deviceSearchText = "";
     private static final String STATE_DEVICE_SETTINGS_VISIBLE = "device_settings_visible";
     private static final String STATE_DEVICE_SETTINGS_SCROLL_Y = "device_settings_scroll_y";
+    private static final String STATE_GAME_PAGE_VISIBLE = "game_page_visible";
+    private static final String STATE_GAME_PAGE_ID = "game_page_id";
+    private static final String STATE_GAME_PAGE_OVERVIEW = "game_page_overview";
+    private static final String STATE_GAME_PAGE_AREA = "game_page_area";
+    private static final String STATE_GAME_PAGE_SCROLL_Y = "game_page_scroll_y";
     private String gameSettingsFocusId = "";
     private String gameSettingsSectionName = "";
     private File gameSettingsFocusFolder;
@@ -351,6 +356,14 @@ public final class Launcher extends Activity {
             deviceSettingFocusLabel = state.getString("device_focus_label", "");
             restoredDeviceSettingsScrollY = state.getInt(STATE_DEVICE_SETTINGS_SCROLL_Y, 0);
         }
+        boolean restoreGamePage = state != null && !restoreDriversPage && !restoreDeviceSettings
+                && state.getBoolean(STATE_GAME_PAGE_VISIBLE, false);
+        String restoredGamePageId = restoreGamePage ? state.getString(STATE_GAME_PAGE_ID, "") : "";
+        boolean restoredGameOverview = restoreGamePage
+                && state.getBoolean(STATE_GAME_PAGE_OVERVIEW, true);
+        String restoredGameArea = restoreGamePage ? state.getString(STATE_GAME_PAGE_AREA, "") : "";
+        int restoredGamePageScrollY = restoreGamePage
+                ? state.getInt(STATE_GAME_PAGE_SCROLL_Y, 0) : 0;
         BuildTrace.installCrashHook(this);
         BuildTrace.mark(this, "launcher onCreate sdk=" + Build.VERSION.SDK_INT
                 + " app=" + version());
@@ -571,6 +584,17 @@ public final class Launcher extends Activity {
             if (restoredPage != null && scrollY > 0) {
                 restoredPage.contentScroll().post(
                         () -> restoredPage.contentScroll().scrollTo(0, scrollY));
+            }
+        } else if (restoreGamePage) {
+            File folder = findGame(restoredGamePageId);
+            if (folder != null) {
+                if (restoredGameOverview || restoredGameArea == null || restoredGameArea.isEmpty()) {
+                    showGameDetails(folder);
+                } else {
+                    activeGamePageFolder = folder;
+                    routeGameArea(folder, restoredGameArea);
+                }
+                restoreGamePagePlace(state, restoredGamePageScrollY);
             }
         }
         playShortcut(getIntent());
@@ -2052,10 +2076,9 @@ public final class Launcher extends Activity {
             keep.restore(GamePage.pageScroll(page));
         } else {
             PocketUi.enter(page);
-            page.post(() -> {
+            focusGamePageIfIdle(page, () -> {
                 View focus = GamePage.firstAreaTile(page);
-                if (focus == null) focus = firstFocusable(page);
-                if (focus != null) focus.requestFocus();
+                return focus != null ? focus : firstFocusable(page);
             });
         }
     }
@@ -3132,7 +3155,11 @@ public final class Launcher extends Activity {
                 PocketUi.enter(settings);
                 // A new page takes focus. A rebuild that kept its place lets
                 // PagePlace put the same row back, matching device Settings.
-                settings.post(() -> restoreGameSettingsFocus(settings, areaId));
+                // Peanuts leaves that row alone when it already has the focus.
+                settings.post(() -> {
+                    if (gamePageHasFocus(settings)) return;
+                    restoreGameSettingsFocus(settings, areaId);
+                });
             }
             updateLauncherSecondDisplay();
         } catch (org.json.JSONException | IllegalArgumentException error) {
@@ -4754,11 +4781,10 @@ public final class Launcher extends Activity {
             areaKeep.restore(GamePage.pageScroll(page));
         } else if (focusInitialContent) {
             PocketUi.enter(page);
-            page.post(() -> {
+            focusGamePageIfIdle(page, () -> {
                 View contentRoot = GamePage.areaContent(page);
                 View focus = contentRoot == null ? null : firstFocusable(contentRoot);
-                if (focus == null) focus = firstFocusable(page);
-                if (focus != null) focus.requestFocus();
+                return focus != null ? focus : firstFocusable(page);
             });
         }
         updateLauncherSecondDisplay();
@@ -7800,6 +7826,17 @@ public final class Launcher extends Activity {
             outState.putInt(STATE_DEVICE_SETTINGS_SCROLL_Y,
                     deviceSettingsPage.contentScroll().getScrollY());
         }
+        boolean gamePageVisible = gamePageShowing();
+        outState.putBoolean(STATE_GAME_PAGE_VISIBLE, gamePageVisible);
+        if (gamePageVisible) {
+            outState.putString(STATE_GAME_PAGE_ID, activeGamePageFolder.getName());
+            outState.putBoolean(STATE_GAME_PAGE_OVERVIEW, gameOverviewVisible);
+            outState.putString(STATE_GAME_PAGE_AREA,
+                    activeGameAreaId == null ? "" : activeGameAreaId);
+            ScrollView scroll = visibleGamePageScroll();
+            outState.putInt(STATE_GAME_PAGE_SCROLL_Y, scroll == null ? 0 : scroll.getScrollY());
+            PagePlace.save(outState, scroll);
+        }
         super.onSaveInstanceState(outState);
     }
 
@@ -10377,16 +10414,10 @@ public final class Launcher extends Activity {
                     + " layoutChanged=" + gamePageLayoutChanged
                     + " area=" + activeGameSettingsArea);
         }
-        if (gameSettingsPageVisible && activeGamePageFolder != null) {
-            if (gamePageLayoutChanged) {
-                routeGameArea(activeGamePageFolder, activeGameSettingsArea);
-            }
-        } else if (activeGameAreaId != null && activeGamePageFolder != null) {
-            if (gamePageLayoutChanged) {
-                routeGameArea(activeGamePageFolder, activeGameAreaId);
-            }
-        } else if (gameOverviewVisible) {
-            if (gamePageLayoutChanged) renderGameOverview();
+        if (gamePageShowing()) {
+            // Device Settings and Peanuts rebuild the open page on every
+            // configuration change, then put the saved place back.
+            rebuildVisibleGamePageKeepingPlace();
         } else if (gameSettingsDialog != null && gameSettingsDialog.isShowing()
                 && gameSettingsFocusFolder != null
                 && (gameSettingsChoiceDialog == null || !gameSettingsChoiceDialog.isShowing())) {
@@ -10407,12 +10438,77 @@ public final class Launcher extends Activity {
         }
     }
 
+    private boolean gamePageShowing() {
+        return devicePage != null
+                && devicePage.getVisibility() == View.VISIBLE
+                && !driversPageVisible && !holdingDriversPage() && !buildsPageVisible
+                && activeGamePageFolder != null
+                && (gameOverviewVisible || gameSettingsPageVisible || activeGameAreaId != null);
+    }
+
+    /** The open game page's ScrollView, the same role as Settings {@code contentScroll}. */
+    private ScrollView visibleGamePageScroll() {
+        if (gameSettingsPageVisible && gameSettingsPage != null) {
+            return gameSettingsPage.contentScroll();
+        }
+        if (devicePage == null || devicePage.getChildCount() == 0) return null;
+        return GamePage.pageScroll(devicePage.getChildAt(0));
+    }
+
     /**
-     * Whether the game page / game settings shell must be rebuilt for this
-     * configuration. Height and small width jitter (common on dual-screen Thor
-     * when a themed second-display Presentation reconciles) must not tear down
-     * the page — that was clearing controller focus every few seconds.
+     * Peanuts {@code onConfigurationChanged} and device Settings {@code showDevice}:
+     * take the place, build the same page again, put the place back.
      */
+    private void rebuildVisibleGamePageKeepingPlace() {
+        ScrollView scroll = visibleGamePageScroll();
+        int y = scroll == null ? 0 : scroll.getScrollY();
+        PagePlace place = PagePlace.of(scroll);
+        if (gameSettingsPageVisible) {
+            routeGameArea(activeGamePageFolder, activeGameSettingsArea);
+        } else if (activeGameAreaId != null) {
+            routeGameArea(activeGamePageFolder, activeGameAreaId);
+        } else {
+            renderGameOverview();
+        }
+        restoreGamePagePlace(place, y);
+    }
+
+    private void restoreGamePagePlace(Bundle saved, int y) {
+        ScrollView scroll = visibleGamePageScroll();
+        PagePlace.restore(saved, scroll);
+        scrollGamePageTo(scroll, y);
+    }
+
+    private void restoreGamePagePlace(PagePlace place, int y) {
+        ScrollView scroll = visibleGamePageScroll();
+        if (place != null) place.restore(scroll);
+        scrollGamePageTo(scroll, y);
+    }
+
+    /** Peanuts scrolls the game page back to the saved Y after it is built again. */
+    private static void scrollGamePageTo(ScrollView scroll, int y) {
+        if (scroll != null && y > 0) scroll.post(() -> scroll.scrollTo(0, y));
+    }
+
+    /**
+     * Peanuts {@code build}: a controller's first focus is applied only when
+     * the rebuilt page does not already have the restored row.
+     */
+    private void focusGamePageIfIdle(View page, java.util.function.Supplier<View> first) {
+        page.post(() -> {
+            if (gamePageHasFocus(page)) return;
+            View focus = first.get();
+            if (focus != null) focus.requestFocus();
+        });
+    }
+
+    private boolean gamePageHasFocus(View page) {
+        if (page == null || page.isInTouchMode()) return true;
+        View focused = getCurrentFocus();
+        return focused != null && page.hasFocus();
+    }
+
+    /** Records the configuration and notes whether the wide or turned layout changed. */
     private boolean gamePageLayoutChanged(Configuration changed) {
         Configuration previous = lastGamePageConfiguration;
         lastGamePageConfiguration = new Configuration(changed);
