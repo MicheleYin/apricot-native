@@ -76,7 +76,7 @@ public final class TouchControlsActivity extends Activity {
         edit.view.setContentDescription("Edit touch controls. "
                 + Copy.get("edit_controls"));
         controls.addView(edit.view, top(PocketUi.SPACE_2));
-        page.addView(controls, top(PocketUi.SPACE_4));
+        page.addView(controls, top(PocketUi.SPACE_2));
 
         LinearLayout cursorCard = PocketUi.card(this);
         cursorCard.addView(PocketUi.text(this, "Touch cursor",
@@ -85,7 +85,7 @@ public final class TouchControlsActivity extends Activity {
                 this::chooseSpeed, speed);
         cursorRow = choiceRow(cursorCard, "Cursor visibility", "Show or hide the touch cursor",
                 this::chooseCursor, cursor);
-        page.addView(cursorCard, top(PocketUi.SPACE_4));
+        page.addView(cursorCard, top(PocketUi.SPACE_2));
     }
 
     private PocketUi.Setting choiceRow(LinearLayout card, String title, String description,

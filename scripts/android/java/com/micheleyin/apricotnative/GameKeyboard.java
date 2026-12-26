@@ -166,10 +166,7 @@ final class GameKeyboard {
         field.setText(initial);
         field.setSelection(field.getText().length());
         FrameLayout box = new FrameLayout(activity);
-        box.setPadding(PocketUi.dp(activity, PocketUi.SPACE_5),
-                PocketUi.dp(activity, PocketUi.SPACE_2),
-                PocketUi.dp(activity, PocketUi.SPACE_5),
-                PocketUi.dp(activity, PocketUi.SPACE_4));
+        PocketUi.padDialog(box);
         box.addView(field);
 
         AlertDialog.Builder builder = PocketUi.dialog(activity)

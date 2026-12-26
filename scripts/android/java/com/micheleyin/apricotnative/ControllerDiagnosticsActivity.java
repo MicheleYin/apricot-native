@@ -387,7 +387,7 @@ public final class ControllerDiagnosticsActivity extends Activity
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         deviceCard.addView(selectorHeading);
         deviceCard.addView(deviceScroll, top(PocketUi.SPACE_2));
-        page.addView(deviceCard, top(PocketUi.SPACE_3));
+        page.addView(deviceCard, top(PocketUi.SPACE_2));
 
         LinearLayout liveCard = compactCard();
         selectedName = PocketUi.heading(this, "No controller connected");
@@ -468,22 +468,19 @@ public final class ControllerDiagnosticsActivity extends Activity
         gyroTestReadout.setVisibility(View.GONE);
         motionCard.addView(gyroTestReadout, top(PocketUi.SPACE_2));
 
-        page.addView(liveCard, top(PocketUi.SPACE_3));
-        page.addView(setupCard, top(PocketUi.SPACE_3));
-        page.addView(motionCard, top(PocketUi.SPACE_3));
+        page.addView(liveCard, top(PocketUi.SPACE_2));
+        page.addView(setupCard, top(PocketUi.SPACE_2));
+        page.addView(motionCard, top(PocketUi.SPACE_2));
         updateGyroSourceSummary();
     }
 
     private LinearLayout compactCard() {
-        LinearLayout card = PocketUi.card(this);
-        int inset = PocketUi.dp(this, 14);
-        card.setPadding(inset, inset, inset, inset);
-        return card;
+        return PocketUi.card(this);
     }
 
     private void addAction(LinearLayout row, Button action) {
         LinearLayout.LayoutParams params = PocketUi.weight();
-        if (row.getChildCount() > 0) params.leftMargin = PocketUi.dp(this, PocketUi.SPACE_1);
+        if (row.getChildCount() > 0) params.leftMargin = PocketUi.dp(this, PocketUi.SPACE_2);
         row.addView(action, params);
     }
 
@@ -1112,9 +1109,7 @@ public final class ControllerDiagnosticsActivity extends Activity
     private void captureButton(String target) {
         FrameLayout content = new FrameLayout(this);
         TextView prompt = PocketUi.body(this, "Press the controller button for 3DS " + target + ".");
-        content.setPadding(PocketUi.dp(this, PocketUi.SPACE_3),
-                PocketUi.dp(this, PocketUi.SPACE_3), PocketUi.dp(this, PocketUi.SPACE_3),
-                PocketUi.dp(this, PocketUi.SPACE_3));
+        PocketUi.padDialog(content);
         content.addView(prompt);
         content.setFocusable(true);
         content.setFocusableInTouchMode(true);
@@ -1255,9 +1250,7 @@ public final class ControllerDiagnosticsActivity extends Activity
     }
 
     private View paddedDialogContent(LinearLayout content) {
-        int horizontal = PocketUi.dp(this, PocketUi.SPACE_6);
-        int vertical = PocketUi.dp(this, PocketUi.SPACE_5);
-        content.setPadding(horizontal, vertical, horizontal, vertical);
+        PocketUi.padDialog(content);
         ScrollView scroll = new ScrollView(this);
         scroll.addView(content, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));

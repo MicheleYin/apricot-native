@@ -47,6 +47,7 @@ Versions shown in Settings › About come from `BuildInfo.java` /
 | Claimed Peanuts 0.1.10 plans (resume) | [`docs/peanuts-parity/`](docs/peanuts-parity/README.md) |
 | Pocket Native 0.7.1 plan (history) | [`docs/pocket-native-0.7.1-plan.md`](docs/pocket-native-0.7.1-plan.md) |
 | Orchard Mist brand tokens | [`design/apricot-native/README.md`](design/apricot-native/README.md) |
+| Launcher padding and gaps | [`docs/ui-spacing.md`](docs/ui-spacing.md) |
 | Credits / fork wording | [`CREDITS.md`](CREDITS.md) |
 
 ## Android identifiers

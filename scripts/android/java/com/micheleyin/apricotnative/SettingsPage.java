@@ -435,7 +435,8 @@ final class SettingsPage {
         PocketUi.padBottomForSystemBars(scroll, bottomSpace);
         LinearLayout.LayoutParams stageParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
-        stageParams.topMargin = PocketUi.dp(context, PocketUi.GAP);
+        // Game-area pages already place their own header. Device Settings keeps the gap under its chrome.
+        stageParams.topMargin = model.inlineSections ? 0 : PocketUi.dp(context, PocketUi.GAP);
         page.addView(stage, stageParams);
         selectedSection = model.selectedSectionId;
         filter(query);
@@ -552,6 +553,11 @@ final class SettingsPage {
     /** Scrollable rows; used by game-area pages to place their heading in the same canvas. */
     LinearLayout scrollContent() {
         return content;
+    }
+
+    /** Search control for a game-area header. The area page owns the title. */
+    ImageView searchButton() {
+        return searchButton;
     }
 
     void addScrollableContent(View view, LinearLayout.LayoutParams params) {

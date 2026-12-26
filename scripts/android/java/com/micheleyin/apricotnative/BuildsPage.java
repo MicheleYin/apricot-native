@@ -77,7 +77,7 @@ final class BuildsPage {
                 }), "Builds", null));
         LinearLayout.LayoutParams tabsParams = PocketUi.wrap();
         tabsParams.topMargin = PocketUi.dp(context, PocketUi.SPACE_2);
-        tabsParams.bottomMargin = PocketUi.dp(context, 14);
+        tabsParams.bottomMargin = PocketUi.dp(context, PocketUi.SPACE_2);
         body.addView(tabs, tabsParams);
         scroll.addView(body);
         root.addView(scroll, new LinearLayout.LayoutParams(

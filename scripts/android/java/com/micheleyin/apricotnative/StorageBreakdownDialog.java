@@ -23,7 +23,7 @@ final class StorageBreakdownDialog {
     static AlertDialog show(Context context, StorageUsage.Report report) {
         LinearLayout content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(context, 20), dp(context, 12), dp(context, 20), dp(context, 16));
+        PocketUi.padDialog(content);
 
         TextView total = text(context,
                 (report.complete ? "Installed usage  ·  " : "Installed usage (partial)  ·  ")
@@ -32,14 +32,16 @@ final class StorageBreakdownDialog {
         if (!report.complete) {
             content.addView(text(context,
                     "Some locations could not be read. Their values are shown as unavailable, not zero.",
-                    false), top(context, 4));
+                    false), PocketUi.gapTop(context, PocketUi.SPACE_1));
         }
         for (String error : report.errors) {
-            content.addView(text(context, "Unavailable · " + error, false), top(context, 5));
+            content.addView(text(context, "Unavailable · " + error, false),
+                    PocketUi.gapTop(context, PocketUi.SPACE_1));
         }
 
         if (report.games.isEmpty()) {
-            content.addView(text(context, "No installed games found.", false), top(context, 12));
+            content.addView(text(context, "No installed games found.", false),
+                    PocketUi.gapTop(context, PocketUi.SPACE_2));
         } else {
             for (StorageUsage.GameBreakdown game : report.games) {
                 addGame(context, content, game);
@@ -49,16 +51,16 @@ final class StorageBreakdownDialog {
         if (!report.originals.isEmpty()) {
             content.addView(text(context,
                     "Loose originals · reclaimable  ·  " + StorageUsage.format(report.reclaimableBytes),
-                    true), top(context, 18));
+                    true), PocketUi.gapTop(context, PocketUi.SECTION_GAP));
             content.addView(text(context,
                     "Original dumps are separate from installed game usage and can be removed after a successful build.",
-                    false), top(context, 3));
+                    false), PocketUi.gapTop(context, PocketUi.SPACE_1));
             for (StorageUsage.OriginalBreakdown original : report.originals) {
                 String value = original.available()
                         ? StorageUsage.format(original.bytes)
                         : "Unavailable · " + original.error;
                 content.addView(text(context, original.name + "  ·  " + value, false),
-                        top(context, 6));
+                        PocketUi.gapTop(context, PocketUi.SPACE_1));
             }
         }
 
@@ -73,24 +75,20 @@ final class StorageBreakdownDialog {
 
     private static void addGame(Context context, LinearLayout parent,
             StorageUsage.GameBreakdown game) {
-        LinearLayout card = new LinearLayout(context);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(context, 12), dp(context, 10), dp(context, 12), dp(context, 10));
-        card.setBackground(PocketUi.round(context, PocketUi.background(context),
-                PocketUi.RADIUS_CARD, PocketUi.outlineColor(context), 1));
+        LinearLayout card = PocketUi.card(context);
         String title = game.displayName;
         card.addView(text(context,
                 title + "  ·  " + (game.complete() ? "" : "at least ")
                         + StorageUsage.format(game.bytes), true));
         if (!game.complete()) {
             card.addView(text(context, "One or more categories are unavailable.", false),
-                    top(context, 2));
+                    PocketUi.gapTop(context, PocketUi.SPACE_1));
         }
 
-        card.addView(meter(context, game), top(context, 5));
+        card.addView(meter(context, game), PocketUi.gapTop(context, PocketUi.SPACE_1));
 
-        card.addView(legend(context, game), top(context, 5));
-        parent.addView(card, top(context, 10));
+        card.addView(legend(context, game), PocketUi.gapTop(context, PocketUi.SPACE_1));
+        parent.addView(card, PocketUi.gapTop(context, PocketUi.SPACE_2));
     }
 
     static View legend(Context context, StorageUsage.GameBreakdown game) {
@@ -102,13 +100,13 @@ final class StorageBreakdownDialog {
                     ? StorageUsage.format(category.bytes)
                     : "Unavailable · " + category.error;
             TextView line = text(context, category.name + "  ·  " + value, false);
-            line.setCompoundDrawablePadding(dp(context, 8));
+            line.setCompoundDrawablePadding(PocketUi.dp(context, PocketUi.SPACE_2));
             GradientDrawable swatch = new GradientDrawable();
             swatch.setColor(METER_COLORS[i % METER_COLORS.length]);
-            swatch.setCornerRadius(dp(context, 3));
-            swatch.setSize(dp(context, 10), dp(context, 10));
+            swatch.setCornerRadius(PocketUi.dp(context, 3));
+            swatch.setSize(PocketUi.dp(context, 10), PocketUi.dp(context, 10));
             line.setCompoundDrawablesWithIntrinsicBounds(swatch, null, null, null);
-            legend.addView(line, top(context, 4));
+            legend.addView(line, PocketUi.gapTop(context, PocketUi.SPACE_1));
         }
         return legend;
     }
@@ -126,12 +124,12 @@ final class StorageBreakdownDialog {
                 View segmentView = new View(context);
                 GradientDrawable drawable = new GradientDrawable();
                 drawable.setColor(METER_COLORS[i % METER_COLORS.length]);
-                drawable.setCornerRadius(dp(context, 4));
+                drawable.setCornerRadius(PocketUi.dp(context, 4));
                 segmentView.setBackground(drawable);
                 segmentView.setContentDescription(category.name + ": "
                         + StorageUsage.format(category.bytes));
                 meter.addView(segmentView, new LinearLayout.LayoutParams(
-                        0, dp(context, 5), (float) category.bytes / (float) total));
+                        0, PocketUi.dp(context, 5), (float) category.bytes / (float) total));
             }
         }
         return meter;
@@ -146,17 +144,5 @@ final class StorageBreakdownDialog {
         view.setGravity(Gravity.CENTER_VERTICAL);
         view.setContentDescription(value);
         return view;
-    }
-
-    private static LinearLayout.LayoutParams top(Context context, int dp) {
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        params.topMargin = dp(context, dp);
-        return params;
-    }
-
-    private static int dp(Context context, int value) {
-        return PocketUi.dp(context, value);
     }
 }
