@@ -522,6 +522,7 @@ public final class Launcher extends Activity {
         ScreensOff.setAfterHide(() -> runOnUiThread(this::updateLauncherSecondDisplay));
 
         setContentView(root);
+        SystemBars.watch(this);
         root.requestApplyInsets();
         lastGamePageConfiguration = new Configuration(getResources().getConfiguration());
         if (getWindow() != null) PadFocus.watch(getWindow());
@@ -6760,6 +6761,7 @@ public final class Launcher extends Activity {
                             ? "null" : activeGamePageFolder.getName()));
         }
         launcherResumed = true;
+        SystemBars.fit(this);
         checkBuilderProcess();
         showPendingBuilderFailure();
         syncKeepScreenOnForBuild();
@@ -9783,6 +9785,7 @@ public final class Launcher extends Activity {
     @Override
     public void onConfigurationChanged(Configuration changed) {
         super.onConfigurationChanged(changed);
+        SystemBars.fit(this);
         String previousConfiguration = gamePageConfigurationLabel(lastGamePageConfiguration);
         boolean gamePageLayoutChanged = gamePageLayoutChanged(changed);
         if (gameSettingsPageVisible) {
