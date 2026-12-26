@@ -450,6 +450,21 @@ public final class PageModelsTest {
                 "GPU driver selection lives on the GPU drivers page");
         check(item(sections, "display", "open-gpu-drivers") instanceof PageModels.Action,
                 "GPU drivers opens the page that picks, downloads, and installs a driver");
+        check("System".equals(item(sections, "display", "open-gpu-drivers").description),
+                "GPU drivers shows System when no driver is saved");
+        Map<String, String> driverSettings = new LinkedHashMap<>(serializedSettings);
+        driverSettings.put("gpu_driver", "turnip");
+        driverSettings.put("gpu_driver_label", "Turnip 26.3.2 (built in)");
+        List<PageModels.Section> driverSections = PageModels.deviceSettings(
+                new PageModels.DeviceValues(
+                        "auto", "Original", "1.0", "true", "bottom", "main", "auto",
+                        "No packs folder", "No game data measured yet", "Packs folder",
+                        "Originals folder", false, true, true, "No console keys",
+                        "No games hidden", driverSettings, "grid",
+                        Arrays.asList(titleDefault)));
+        check("Turnip 26.3.2 (built in)".equals(
+                        item(driverSections, "display", "open-gpu-drivers").description),
+                "GPU drivers shows the driver currently in use");
         check(SettingsDefaults.forItem(item(sections, "display", "renderer")).contains("Vulkan"),
                 "graphics defaults name Vulkan on Adreno phones");
         setting(sections, "display", "bottom-screen", "true", "true", "false");

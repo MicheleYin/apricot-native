@@ -5736,15 +5736,6 @@ public final class Launcher extends Activity {
         return row.optBoolean("followsDefault") ? "Default · " + label : label;
     }
 
-    private String gpuDriverChoices() {
-        StringBuilder packed = new StringBuilder();
-        for (String name : GpuDrivers.list(gpuDriversDir(), builtInTurnip())) {
-            if (packed.length() > 0) packed.append('\n');
-            packed.append(name).append('\t').append(GpuDrivers.label(gpuDriversDir(), name));
-        }
-        return packed.toString();
-    }
-
     private boolean adrenoVulkanDefault() {
         if (!builtInTurnip()) return false;
         File note = new File(new File(getFilesDir(), "config"), "vulkan.crashed");
@@ -8787,7 +8778,6 @@ public final class Launcher extends Activity {
         values.put("gpu_driver", gpuDriver);
         values.put("gpu_driver_label", GpuDrivers.label(gpuDriversDir(), gpuDriver));
         values.put("filter_choices", filterChoices());
-        values.put("gpu_drivers", gpuDriverChoices());
         File config = new File(getFilesDir(), "config");
         if (new File(config, "vulkan.starting").exists() || new File(config, "vulkan.crashed").exists()) {
             values.put("renderer_note", "Vulkan crashed last time, using OpenGL ES.");

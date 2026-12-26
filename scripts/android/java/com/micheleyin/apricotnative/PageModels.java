@@ -1097,20 +1097,6 @@ final class PageModels {
         return Collections.unmodifiableList(choices);
     }
 
-    static List<Choice> driverChoices(String packed) {
-        List<Choice> choices = new ArrayList<>();
-        choices.add(new Choice("System", "system"));
-        if (packed == null || packed.isEmpty()) return Collections.unmodifiableList(choices);
-        for (String line : packed.split("\n")) {
-            int tab = line.indexOf('\t');
-            if (tab <= 0) continue;
-            String name = line.substring(0, tab);
-            if ("system".equals(name)) continue;
-            choices.add(new Choice(line.substring(tab + 1), name));
-        }
-        return Collections.unmodifiableList(choices);
-    }
-
     static List<Choice> choices(String... labelValuePairs) {
         if (labelValuePairs == null || labelValuePairs.length == 0
                 || labelValuePairs.length % 2 != 0) {
