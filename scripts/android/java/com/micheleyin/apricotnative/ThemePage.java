@@ -16,10 +16,10 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.widget.FrameLayout;
-import android.widget.GridLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
+import android.widget.Space;
 import android.widget.TextView;
 import android.window.OnBackInvokedDispatcher;
 
@@ -99,20 +99,38 @@ public final class ThemePage extends Activity {
                 "Theme", "The background and the colours. Games never change.", null));
         String now = Themes.current(this);
         boolean wide = getResources().getConfiguration().screenWidthDp >= 600;
-        GridLayout grid = new GridLayout(this);
-        grid.setColumnCount(wide ? 4 : 1);
+        int cols = wide ? 4 : 1;
+        LinearLayout grid = new LinearLayout(this);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout row = null;
         View selected = null;
+        int index = 0;
+        int margin = PocketUi.dp(this, 6);
         for (String k : ThemeIds.ALL) {
+            if (index % cols == 0) {
+                row = PocketUi.row(this);
+                row.setGravity(Gravity.TOP);
+                // Cards on the same row share a height, same as Settings and the game area hub.
+                row.setBaselineAligned(false);
+                grid.addView(row);
+            }
             boolean inUse = k.equals(now);
             View themeCard = card(k, inUse, !wide);
-            GridLayout.LayoutParams lp = new GridLayout.LayoutParams(
-                    GridLayout.spec(GridLayout.UNDEFINED),
-                    GridLayout.spec(GridLayout.UNDEFINED, 1f));
-            lp.width = 0;
-            int margin = PocketUi.dp(this, 6);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
             lp.setMargins(margin, margin, margin, margin);
-            grid.addView(themeCard, lp);
+            row.addView(themeCard, lp);
             if (inUse) selected = themeCard;
+            index++;
+        }
+        int trailing = index % cols;
+        if (trailing != 0 && row != null) {
+            for (int i = trailing; i < cols; i++) {
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+                lp.setMargins(margin, margin, margin, margin);
+                row.addView(new Space(this), lp);
+            }
         }
         page.addView(grid, PocketUi.gapTop(this, PocketUi.SPACE_2));
         if (selected != null) selected.setFocusedByDefault(true);
