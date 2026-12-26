@@ -306,6 +306,7 @@ final class GamePage {
         shell.setOrientation(LinearLayout.VERTICAL);
         shell.setLayoutParams(new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        shell.setTag(overviewTag(model.id));
 
         boolean wide = context.getResources().getConfiguration().screenWidthDp >= 600;
         Runnable onClose = callbacks == null ? null : callbacks::onClose;
@@ -357,6 +358,23 @@ final class GamePage {
         }
 
         return shell;
+    }
+
+    static String overviewTag(String gameId) {
+        return "game-overview:" + (gameId == null ? "" : gameId);
+    }
+
+    /** The page's ScrollView, so a rebuild can put the scroll and focus back. */
+    static ScrollView pageScroll(View root) {
+        if (root instanceof ScrollView) return (ScrollView) root;
+        if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) root;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                ScrollView found = pageScroll(group.getChildAt(i));
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     static View buildArea(Context context, Model model, Callbacks callbacks) {

@@ -1993,16 +1993,24 @@ public final class Launcher extends Activity {
         activeGamePageModel = model;
         GamePage.Callbacks callbacks = gamePageCallbacks(folder);
         activeGamePageCallbacks = callbacks;
+        View showing = devicePage.getChildCount() == 0 ? null : devicePage.getChildAt(0);
+        PagePlace keep = showing != null
+                && GamePage.overviewTag(folder.getName()).equals(showing.getTag())
+                ? PagePlace.of(GamePage.pageScroll(showing)) : null;
         View page = GamePage.create(this, model, callbacks);
         devicePage.removeAllViews();
         devicePage.addView(page, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        PocketUi.enter(page);
-        page.post(() -> {
-            View focus = GamePage.firstAreaTile(page);
-            if (focus == null) focus = firstFocusable(page);
-            if (focus != null) focus.requestFocus();
-        });
+        if (keep != null) {
+            keep.restore(GamePage.pageScroll(page));
+        } else {
+            PocketUi.enter(page);
+            page.post(() -> {
+                View focus = GamePage.firstAreaTile(page);
+                if (focus == null) focus = firstFocusable(page);
+                if (focus != null) focus.requestFocus();
+            });
+        }
     }
 
     private GamePage.Model gamePageModel(File folder) {
@@ -3052,7 +3060,7 @@ public final class Launcher extends Activity {
                     updateLauncherSecondDisplay();
                     confirmResetCategory(folder, areaId);
                 }
-            });
+            }, !samePage);
             View settings = gameSettingsPage.view();
             for (Map.Entry<String, JSONObject> entry : includedRows.entrySet()) {
                 GameSettingInfo info = gameSettingsRows.get(entry.getKey());
@@ -3075,10 +3083,10 @@ public final class Launcher extends Activity {
                 keep.restore(gameSettingsPage.contentScroll());
             } else {
                 PocketUi.enter(settings);
+                // A new page takes focus. A rebuild that kept its place lets PagePlace
+                // put the same row back, the same way device Settings does.
+                settings.post(() -> restoreGameSettingsFocus(settings, areaId));
             }
-            // Always re-apply focus by id after a rebuild. PagePlace alone misses
-            // touch-mode captures and theme/config rebuilds that detach the row.
-            settings.post(() -> restoreGameSettingsFocus(settings, areaId));
             updateLauncherSecondDisplay();
         } catch (org.json.JSONException | IllegalArgumentException error) {
             gameSettingsPage = null;
@@ -4638,6 +4646,14 @@ public final class Launcher extends Activity {
     private void showGameAreaPage(File folder, String areaId, View content,
             boolean focusInitialContent) {
         if (folder == null || areaId == null || content == null) return;
+        boolean settingsContent = gameSettingsPage != null && content == gameSettingsPage.view();
+        boolean sameArea = gameSettingsPageVisible && activeGamePageFolder != null
+                && folder.getName().equals(activeGamePageFolder.getName())
+                && (areaId.equals(activeGameAreaId) || areaId.equals(activeGameSettingsArea));
+        View showing = devicePage.getChildCount() == 0 ? null : devicePage.getChildAt(0);
+        PagePlace areaKeep = !settingsContent && sameArea
+                ? PagePlace.of(GamePage.pageScroll(showing)) : null;
+        if (areaKeep != null) focusInitialContent = false;
         if (gameSettingsPage != null || GamePage.AREA_GRAPHICS.equals(areaId)
                 || GamePage.AREA_PROFILE_OPTIONS.equals(areaId)
                 || GamePage.AREA_CONTROLS.equals(areaId)
@@ -4687,10 +4703,10 @@ public final class Launcher extends Activity {
         devicePage.removeAllViews();
         devicePage.addView(page, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        if (focusInitialContent) {
+        if (areaKeep != null) {
+            areaKeep.restore(GamePage.pageScroll(page));
+        } else if (focusInitialContent) {
             PocketUi.enter(page);
-        }
-        if (focusInitialContent) {
             page.post(() -> {
                 View contentRoot = GamePage.areaContent(page);
                 View focus = contentRoot == null ? null : firstFocusable(contentRoot);
