@@ -9750,15 +9750,31 @@ public final class Launcher extends Activity {
     public void onConfigurationChanged(Configuration changed) {
         super.onConfigurationChanged(changed);
         String previousConfiguration = gamePageConfigurationLabel(lastGamePageConfiguration);
+        int previousOrientation = lastGamePageConfiguration == null
+                ? -1 : lastGamePageConfiguration.orientation;
+        int previousWidthDp = lastGamePageConfiguration == null
+                ? -1 : lastGamePageConfiguration.screenWidthDp;
         boolean gamePageLayoutChanged = gamePageLayoutChanged(changed);
+        boolean gameSettingsRelayout = GameSettingsPageLayout.needsRelayout(
+                previousOrientation, changed.orientation, previousWidthDp, changed.screenWidthDp);
+        boolean gameSettingsList = gameSettingsPageVisible
+                && GameSettingsPageLayout.settingsArea(activeGameSettingsArea);
         if (gameSettingsPageVisible) {
             android.util.Log.i(GAME_SETTINGS_TRACE_TAG, "configuration changed"
                     + " previous=" + previousConfiguration
                     + " current=" + gamePageConfigurationLabel(changed)
                     + " layoutChanged=" + gamePageLayoutChanged
+                    + " settingsRelayout=" + gameSettingsRelayout
                     + " area=" + activeGameSettingsArea);
         }
-        if (gameSettingsPageVisible && activeGamePageFolder != null) {
+        if (gameSettingsList && activeGamePageFolder != null) {
+            // The settings list stays up through screenLayout churn. Custom
+            // theme wallpaper on the second screen can report that without
+            // changing the 600 dp shell this page was built for.
+            if (gameSettingsRelayout) {
+                routeGameArea(activeGamePageFolder, activeGameSettingsArea);
+            }
+        } else if (gameSettingsPageVisible && activeGamePageFolder != null) {
             if (gamePageLayoutChanged) {
                 routeGameArea(activeGamePageFolder, activeGameSettingsArea);
             }
@@ -9780,10 +9796,11 @@ public final class Launcher extends Activity {
     }
 
     /**
-     * Whether the game page / game settings shell must be rebuilt for this
-     * configuration. Height and small width jitter (common on dual-screen Thor
-     * when a themed second-display Presentation reconciles) must not tear down
-     * the page — that was clearing controller focus every few seconds.
+     * Whether the game overview or a non-settings game area must be rebuilt
+     * for this configuration. Height and small width jitter (common on
+     * dual-screen Thor when a themed second-display Presentation reconciles)
+     * must not tear down the page — that was clearing controller focus every
+     * few seconds. The game settings page uses {@link GameSettingsPageLayout}.
      */
     private boolean gamePageLayoutChanged(Configuration changed) {
         Configuration previous = lastGamePageConfiguration;
