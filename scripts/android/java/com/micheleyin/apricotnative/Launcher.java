@@ -219,8 +219,11 @@ public final class Launcher extends Activity {
     private volatile boolean storageMoveActive;
     private final TextureQueue.Listener textureListener = this::onTextureQueue;
     private final java.util.Map<String, Boolean> textureUnread = new java.util.HashMap<>();
-    private String textureProgressSignature = "";
+    private String textureLayoutSignature = "";
     private String announcedTextureJob = "";
+    private TextView textureProgressView;
+    private TextView textureUnreadView;
+    private LinearLayout textureQueueSummary;
     private File saveFlowGame;
     private SaveInterop.Kind saveFlowExportKind = SaveInterop.Kind.APRICOT_NATIVE;
     private File saveFlowImportSpool;
@@ -4868,9 +4871,9 @@ public final class Launcher extends Activity {
         runOnUiThread(() -> {
             if (isFinishing() || isDestroyed()) return;
             TextureQueue.Job finished = TextureQueue.shared().lastFinished();
-            String signature = textureSignature(snapshot);
-            boolean changed = !signature.equals(textureProgressSignature);
-            textureProgressSignature = signature;
+            String signature = textureLayoutSignature(snapshot);
+            boolean layoutChanged = !signature.equals(textureLayoutSignature);
+            textureLayoutSignature = signature;
             if (finished != null && !finished.id.equals(announcedTextureJob)
                     && (finished.stage == TextureQueue.Stage.DONE
                             || finished.stage == TextureQueue.Stage.FAILED)) {
@@ -4885,26 +4888,51 @@ public final class Launcher extends Activity {
                             ? "Texture pack removed" : "Texture pack installed", null);
                 }
             }
-            if (!changed) return;
-            gameAreaSummaryId = "";
             if (gameSettingsPageVisible && activeGamePageFolder != null
                     && GamePage.AREA_CONTENT.equals(activeGameAreaId)) {
-                showGameContentPage(activeGamePageFolder);
-            } else if (gameOverviewVisible && activeGamePageFolder != null) {
+                boolean busyHere = snapshot.forGame(activeGamePageFolder.getName()) != null;
+                if (layoutChanged || (busyHere && !updateTextureProgress(snapshot))) {
+                    gameAreaSummaryId = "";
+                    showGameContentPage(activeGamePageFolder);
+                }
+            } else if (layoutChanged && gameOverviewVisible && activeGamePageFolder != null) {
+                gameAreaSummaryId = "";
                 renderGameOverview();
             }
         });
     }
 
-    private static String textureSignature(TextureQueue.Snapshot snapshot) {
+    /** Job identity and whether a queued job still shows Remove from queue. */
+    private static String textureLayoutSignature(TextureQueue.Snapshot snapshot) {
         StringBuilder text = new StringBuilder(snapshot.busy ? "busy" : "idle");
         for (TextureQueue.Job job : snapshot.jobs) {
-            text.append('|').append(job.id).append(':').append(job.stage)
-                    .append(':').append(job.filesDone).append('/').append(job.filesTotal);
+            text.append('|').append(job.id).append(':')
+                    .append(job.stage == TextureQueue.Stage.QUEUED ? "queued" : "running");
         }
         TextureQueue.Job finished = TextureQueue.shared().lastFinished();
         if (finished != null) text.append('|').append(finished.id).append(':').append(finished.stage);
         return text.toString();
+    }
+
+    private boolean updateTextureProgress(TextureQueue.Snapshot snapshot) {
+        if (activeGamePageFolder == null || textureProgressView == null
+                || !textureProgressView.isAttachedToWindow()) {
+            return false;
+        }
+        TextureQueue.Job job = snapshot.forGame(activeGamePageFolder.getName());
+        if (job == null) return false;
+        textureProgressView.setText(TextureQueue.progressLine(job));
+        if (textureQueueSummary != null && textureQueueSummary.isAttachedToWindow()) {
+            int count = Math.min(textureQueueSummary.getChildCount(), snapshot.jobs.size());
+            for (int i = 0; i < count; i++) {
+                View child = textureQueueSummary.getChildAt(i);
+                if (child instanceof TextView) {
+                    ((TextView) child).setText(TextureQueue.summary(snapshot.jobs.get(i)));
+                }
+            }
+            if (textureQueueSummary.getChildCount() != snapshot.jobs.size()) return false;
+        }
+        return true;
     }
 
     private void watchTextureService() {
@@ -4942,9 +4970,10 @@ public final class Launcher extends Activity {
             boolean unread = ContentFiles.hasUnreadTextures(ContentFiles.texturesDir(pack));
             runOnUiThread(() -> {
                 textureUnread.put(pack.getName(), unread);
-                if (gameSettingsPageVisible && pack.equals(activeGamePageFolder)
+                if (unread && textureUnreadView != null && textureUnreadView.isAttachedToWindow()
+                        && gameSettingsPageVisible && pack.equals(activeGamePageFolder)
                         && GamePage.AREA_CONTENT.equals(activeGameAreaId)) {
-                    showGameContentPage(pack);
+                    textureUnreadView.setVisibility(View.VISIBLE);
                 }
             });
         }, "ApricotTextureCheck").start();
@@ -4953,6 +4982,9 @@ public final class Launcher extends Activity {
     private void showGameContentPage(File folder) {
         if (!contentAllowed(folder)) return;
         gameAreaSummaryId = "";
+        textureProgressView = null;
+        textureUnreadView = null;
+        textureQueueSummary = null;
         LinearLayout page = PocketUi.page(this);
         page.addView(PocketUi.section(this, "Mods"));
         page.addView(PocketUi.small(this,
@@ -5035,8 +5067,8 @@ public final class Launcher extends Activity {
                 : "A Citra or Azahar texture pack folder. Only PNG pictures load, not DDS or KTX."),
                 PocketUi.gapTop(this, PocketUi.SPACE_1));
         if (textureBusy) {
-            page.addView(PocketUi.small(this, TextureQueue.progressLine(textureJob)),
-                    PocketUi.gapTop(this, PocketUi.SPACE_1));
+            textureProgressView = PocketUi.small(this, TextureQueue.progressLine(textureJob));
+            page.addView(textureProgressView, PocketUi.gapTop(this, PocketUi.SPACE_1));
             if (textureJob.stage == TextureQueue.Stage.QUEUED) {
                 page.addView(PocketUi.button(this, "Remove from queue", PocketUi.Kind.TONAL, v -> {
                     TextureQueue.shared().dropWaiting(textureJob.id);
@@ -5045,16 +5077,18 @@ public final class Launcher extends Activity {
             }
         } else {
             scanUnreadTextures(folder);
-            if (Boolean.TRUE.equals(textureUnread.get(folder.getName()))) {
-                page.addView(PocketUi.small(this, "This pack has DDS or KTX pictures. Only PNG loads."),
-                        PocketUi.gapTop(this, PocketUi.SPACE_1));
-            }
+            textureUnreadView = PocketUi.small(this, "This pack has DDS or KTX pictures. Only PNG loads.");
+            textureUnreadView.setVisibility(Boolean.TRUE.equals(textureUnread.get(folder.getName()))
+                    ? View.VISIBLE : View.GONE);
+            page.addView(textureUnreadView, PocketUi.gapTop(this, PocketUi.SPACE_1));
         }
         if (textureSnapshot.jobs.size() > 1) {
+            textureQueueSummary = PocketUi.column(this);
             for (TextureQueue.Job queued : textureSnapshot.jobs) {
-                page.addView(PocketUi.small(this, TextureQueue.summary(queued)),
+                textureQueueSummary.addView(PocketUi.small(this, TextureQueue.summary(queued)),
                         PocketUi.gapTop(this, PocketUi.SPACE_1));
             }
+            page.addView(textureQueueSummary);
         }
         Button textureAction = PocketUi.button(this, present ? "Replace texture pack" : "Import texture pack",
                 PocketUi.Kind.PRIMARY, v -> startContentImport(folder, IMPORT_TEXTURES));
