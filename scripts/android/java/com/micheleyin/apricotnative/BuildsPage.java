@@ -60,7 +60,7 @@ final class BuildsPage {
         scroll = new ScrollView(context);
         scroll.setFillViewport(true);
         scroll.setFocusable(false);
-        PocketUi.padBottomForSystemBars(scroll, PocketUi.SPACE_6);
+        PocketUi.padBottomForSystemBars(scroll, PocketUi.PAGE_BOTTOM);
         body = new LinearLayout(context);
         body.setOrientation(LinearLayout.VERTICAL);
         body.addView(PocketUi.header(context,

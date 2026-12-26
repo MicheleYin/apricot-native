@@ -356,7 +356,9 @@ public final class ControllerDiagnosticsActivity extends Activity
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(PocketUi.background(this));
         page = PocketUi.page(this);
-        PocketUi.padBottomForSystemBars(scroll, PocketUi.SPACE_5);
+        page.setPadding(page.getPaddingLeft(), page.getPaddingTop(),
+                page.getPaddingRight(), 0);
+        PocketUi.padBottomForSystemBars(scroll, PocketUi.PAGE_BOTTOM);
         FrameLayout centered = new FrameLayout(this);
         centered.addView(page, new FrameLayout.LayoutParams(
                 PocketUi.dp(this, Math.min(960,

@@ -339,7 +339,7 @@ final class SettingsPage {
                 && config.screenWidthDp >= SettingsShell.WIDE_DP) {
             scroll.setClipToPadding(false);
             scroll.setPadding(scroll.getPaddingLeft(), scroll.getPaddingTop(),
-                    scroll.getPaddingRight(), PocketUi.dp(context, PocketUi.SPACE_6));
+                    scroll.getPaddingRight(), PocketUi.dp(context, PocketUi.PAGE_BOTTOM));
         }
         scroll.addView(content);
         LinearLayout detail = new LinearLayout(context);
@@ -414,7 +414,7 @@ final class SettingsPage {
                     ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         }
         detailBody = detail;
-        int bottomSpace = PocketUi.SPACE_6;
+        int bottomSpace = PocketUi.PAGE_BOTTOM;
         if (model.inlineSections
                 && config.screenWidthDp >= SettingsShell.WIDE_DP) {
             bottomSpace += PocketUi.SPACE_6;
@@ -684,7 +684,7 @@ final class SettingsPage {
         sideScroll.setVerticalScrollBarEnabled(false);
         sideScroll.addView(sideCol, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        PocketUi.padBottomForSystemBars(sideScroll, PocketUi.SPACE_4);
+        PocketUi.padBottomForSystemBars(sideScroll, PocketUi.PAGE_BOTTOM);
         LinearLayout.LayoutParams sideParams = new LinearLayout.LayoutParams(
                 PocketUi.dp(context, SettingsShell.SIDEBAR_DP), ViewGroup.LayoutParams.MATCH_PARENT);
         sideParams.rightMargin = PocketUi.dp(context, 18);
@@ -894,7 +894,7 @@ final class SettingsPage {
         ScrollView hubScroll = new ScrollView(context);
         hubScroll.setFillViewport(true);
         hubScroll.addView(col);
-        PocketUi.padBottomForSystemBars(hubScroll, PocketUi.SPACE_6);
+        PocketUi.padBottomForSystemBars(hubScroll, PocketUi.PAGE_BOTTOM);
         LinearLayout wrap = new LinearLayout(context);
         wrap.setOrientation(LinearLayout.VERTICAL);
         wrap.addView(hubScroll, new LinearLayout.LayoutParams(
@@ -1098,7 +1098,7 @@ final class SettingsPage {
         ScrollView hubScroll = new ScrollView(context);
         hubScroll.setFillViewport(true);
         hubScroll.addView(col);
-        PocketUi.padBottomForSystemBars(hubScroll, PocketUi.SPACE_6);
+        PocketUi.padBottomForSystemBars(hubScroll, PocketUi.PAGE_BOTTOM);
         LinearLayout wrap = new LinearLayout(context);
         wrap.setOrientation(LinearLayout.VERTICAL);
         wrap.addView(hubScroll, new LinearLayout.LayoutParams(

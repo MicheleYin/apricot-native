@@ -51,8 +51,11 @@ public final class TouchControlsActivity extends Activity {
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(PocketUi.background(this));
         LinearLayout page = PocketUi.page(this);
+        page.setPadding(page.getPaddingLeft(), page.getPaddingTop(),
+                page.getPaddingRight(), 0);
         scroll.addView(page, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        PocketUi.padBottomForSystemBars(scroll, PocketUi.PAGE_BOTTOM);
         setContentView(scroll);
 
         page.addView(PocketUi.header(this, PocketUi.back(this, view -> finish()),

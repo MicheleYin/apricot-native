@@ -332,9 +332,6 @@ final class LibraryPage {
         root.setClipToPadding(false);
         page = PocketUi.page(context);
         page.setOrientation(LinearLayout.VERTICAL);
-        // Slightly tighter than the shared page inset: 8→4 dp above, 24→20 dp below.
-        page.setPadding(page.getPaddingLeft(), PocketUi.dp(context, PocketUi.SPACE_1),
-                page.getPaddingRight(), PocketUi.dp(context, PocketUi.SPACE_5));
         pageBottomPadding = page.getPaddingBottom();
         pageContainer = new FrameLayout(context);
         pageContainer.setClipChildren(false);
