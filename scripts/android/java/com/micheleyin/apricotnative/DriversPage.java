@@ -245,24 +245,28 @@ final class DriversPage {
             col.addView(PocketUi.small(context, "Not made for this GPU."));
         }
         top.addView(col, PocketUi.weight());
-        Button install = PocketUi.button(context, "Install",
-                other ? PocketUi.Kind.TONAL : PocketUi.Kind.PRIMARY, view -> {
-                    if (busy) return;
-                    if (!other) {
-                        download(asset);
-                        return;
-                    }
-                    PocketUi.dialog(context)
-                            .setTitle("Install " + asset.name + "?")
-                            .setMessage("This file is made for " + gpus
-                                    + ". This device's GPU is " + host.gpu()
-                                    + ". You can pick System again at any time.")
-                            .setPositiveButton("Install", (dialog, which) -> download(asset))
-                            .setNegativeButton("Cancel", null)
-                            .show();
-                });
-        install.setEnabled(!busy);
-        top.addView(install);
+        if (GpuDrivers.hasAsset(host.driversDir(), asset.url, asset.name)) {
+            top.addView(PocketUi.small(context, "Installed"));
+        } else {
+            Button install = PocketUi.button(context, "Install",
+                    other ? PocketUi.Kind.TONAL : PocketUi.Kind.PRIMARY, view -> {
+                        if (busy) return;
+                        if (!other) {
+                            download(asset);
+                            return;
+                        }
+                        PocketUi.dialog(context)
+                                .setTitle("Install " + asset.name + "?")
+                                .setMessage("This file is made for " + gpus
+                                        + ". This device's GPU is " + host.gpu()
+                                        + ". You can pick System again at any time.")
+                                .setPositiveButton("Install", (dialog, which) -> download(asset))
+                                .setNegativeButton("Cancel", null)
+                                .show();
+                    });
+            install.setEnabled(!busy);
+            top.addView(install);
+        }
         box.addView(top);
         if (asset.url.equals(jobUrl)) {
             jobBar = new ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal);
@@ -296,6 +300,7 @@ final class DriversPage {
                 try (FileInputStream in = new FileInputStream(zip)) {
                     installed = GpuDrivers.install(host.driversDir(), in, asset.name);
                 }
+                GpuDrivers.rememberOrigin(host.driversDir(), installed, asset.url, asset.name);
                 message = "Installed " + host.label(installed) + ". It applies from the next game start.";
             } catch (IOException | RuntimeException error) {
                 message = "Not installed: " + reason(error) + ".";

@@ -5839,7 +5839,9 @@ public final class Launcher extends Activity {
         driverImportPending = false;
         try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
             if (in == null) throw new IOException("could not open it");
-            String name = GpuDrivers.install(gpuDriversDir(), in, displayName(uri));
+            String picked = displayName(uri);
+            String name = GpuDrivers.install(gpuDriversDir(), in, picked);
+            GpuDrivers.rememberOrigin(gpuDriversDir(), name, null, picked);
             if (fromPage) {
                 if (!driversPageVisible || driversPage == null) {
                     showDriversPage(returnGame, returnArea);
