@@ -274,10 +274,11 @@ settings cannot be edited or reset while that title is running. Use the
 D-pad and A/Enter to navigate and choose; Android Back returns to the game
 list, and returning from a setting choice restores the focused row.
 
-**Settings > Storage** shows the chosen game folder, free space there, and
-storage used (total plus a per-game breakdown). **Choose folders** sets the
-scanned game folder plus optional save and build/shader roots; save and build
-data use a title-ID subfolder, and per-game choices take precedence. The
+**Settings › Library & storage** shows the chosen game folder and free space
+there. **Storage breakdown** lists how much space each game uses.
+**Choose folders** sets the scanned game folder plus optional save and
+build/shader roots; save and build data use a title-ID subfolder, and
+per-game choices take precedence. The
 library is filled by scanning the game folder — there is no separate Add game
 copy step. Changing the save root copies existing saves into empty per-title
 folders when possible, keeping the originals. Shader lists are copied when

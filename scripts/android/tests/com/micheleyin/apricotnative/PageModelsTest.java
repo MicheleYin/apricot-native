@@ -76,7 +76,7 @@ public final class PageModelsTest {
         serializedSettings.put("button:A", "default");
         List<PageModels.Section> sections = PageModels.deviceSettings(new PageModels.DeviceValues(
                 "portrait", "SixteenNine", "2.5", "false", "bottom", "bottom",
-                "false", "/storage/games", "Total  ·  1.2 GB\n00040000  ·  800 MB",
+                "false", "/storage/games",
                 "Selected game folder", false, serializedSettings));
         PageModels.ProfileOptionDefault titleDefault = new PageModels.ProfileOptionDefault(
                 "profile_option:0004000001234567:test_option", "Example game", "Test option",
@@ -86,7 +86,7 @@ public final class PageModelsTest {
         List<PageModels.Section> profileDefaultSections = PageModels.deviceSettings(
                 new PageModels.DeviceValues(
                         "auto", "Original", "1.0", "true", "bottom", "main", "auto",
-                        "No packs folder", "No game data measured yet", "Packs folder",
+                        "No packs folder", "Packs folder",
                         "Originals folder", false, true, true, "No console keys",
                         "No games hidden", new LinkedHashMap<>(), "grid",
                         Arrays.asList(titleDefault)));
@@ -172,9 +172,11 @@ public final class PageModelsTest {
         check(itemIds(sections, "library").equals(Arrays.asList(
                 "library-list", "rescan-games", "free-up-space",
                 "hidden-games-summary", "manage-hidden-games", "build_precache", "storage-list",
-                "packs-summary", "originals-summary", "storage-usage", "choose-packs-folder",
+                "packs-summary", "originals-summary", "choose-packs-folder",
                 "choose-originals-folder", "show-storage-usage")),
                 "Library and storage settings share one group with separate subsections");
+        check(itemOrNull(sections, "library", "storage-usage") == null,
+                "Storage used is omitted because Storage breakdown already lists the totals");
         check(item(sections, "library", "rescan-games") instanceof PageModels.Action
                 && item(sections, "library", "rescan-games").description.contains("without building"),
                 "library rescan lists games without building");
@@ -195,9 +197,8 @@ public final class PageModelsTest {
                 && item(sections, "library", "choose-originals-folder") instanceof PageModels.Action
                 && item(sections, "library", "show-storage-usage") instanceof PageModels.Action
                 && item(sections, "library", "packs-summary") instanceof PageModels.Info
-                && item(sections, "library", "originals-summary") instanceof PageModels.Info
-                && item(sections, "library", "storage-usage") instanceof PageModels.Info,
-                "storage exposes packs + originals folders and utilization");
+                && item(sections, "library", "originals-summary") instanceof PageModels.Info,
+                "storage exposes packs and originals folders plus Storage breakdown");
         check(item(sections, "help", "help-shortcuts") instanceof PageModels.Info
                 && item(sections, "help", "help-shortcuts").description.toLowerCase()
                         .contains("c-stick"),
@@ -235,14 +236,14 @@ public final class PageModelsTest {
         menuToneSettings.put("menu_tones", "true");
         List<PageModels.Section> withMenuTone = PageModels.deviceSettings(
                 new PageModels.DeviceValues("auto", "Original", "1.0", "true", "off",
-                        "main", "true", "Chosen folder", "Chosen folder discovery",
+                        "main", "true", "Chosen folder",
                         "Selected game folder", true, menuToneSettings));
         setting(withMenuTone, "app", "menu_tones", "true", "true", "false");
         Map<String, String> toneSettings = new LinkedHashMap<>(serializedSettings);
         toneSettings.put("menu_tones", "true");
         List<PageModels.Section> withMenuTones = PageModels.deviceSettings(
                 new PageModels.DeviceValues("auto", "Original", "1.0", "true", "off",
-                        "main", "true", "Chosen folder", "Chosen folder discovery",
+                        "main", "true", "Chosen folder",
                         "Selected game folder", true, toneSettings));
         setting(withMenuTones, "app", "menu_tones", "true", "true", "false");
         setting(sections, "app", "smooth_experience", "false", "true", "false");
@@ -259,7 +260,7 @@ public final class PageModelsTest {
                 "App settings expose the saved home view and all supported layouts");
         PageModels.DeviceValues selectedHomeView = new PageModels.DeviceValues(
                 "auto", "Original", "1.0", "true", "off", "main", "true",
-                "Chosen folder", "Chosen folder discovery", "Selected game folder", "",
+                "Chosen folder", "Selected game folder", "",
                 true, true, true, "No console keys", "No hidden games", serializedSettings,
                 HomeViews.key(HomeViews.COUNT - 1));
         List<PageModels.Section> selectedHomeSections =
@@ -271,7 +272,7 @@ public final class PageModelsTest {
         smoothSettings.put("smooth_experience", "true");
         List<PageModels.Section> smoothSections = PageModels.deviceSettings(
                 new PageModels.DeviceValues("auto", "Original", "1.0", "true", "off",
-                        "main", "true", "Chosen folder", "Chosen folder discovery",
+                        "main", "true", "Chosen folder",
                         "Selected game folder", true, smoothSettings));
         check(itemIds(smoothSections, "app").containsAll(Arrays.asList(
                         "smooth_experience", "smooth_start_log", "smooth_warm", "smooth_skip")),
@@ -332,7 +333,7 @@ public final class PageModelsTest {
                 "every settings section has a second-display summary");
         check("search".equals(PageModels.itemIcon("library", "rescan-games"))
                         && "trash".equals(PageModels.itemIcon("library", "free-up-space"))
-                        && "storage".equals(PageModels.itemIcon("library", "storage-usage"))
+                        && "pie".equals(PageModels.itemIcon("library", "show-storage-usage"))
                         && "gauge".equals(PageModels.itemIcon("performance", "frame_cap"))
                         && "check".equals(PageModels.itemIcon("help", "help-ready"))
                         && "share".equals(PageModels.itemIcon("help", "share-report"))
@@ -340,7 +341,7 @@ public final class PageModelsTest {
                                 "free-up-space", "hidden-games-summary", "manage-hidden-games",
                                 "build_precache")
                         && uniqueIcons("library", "packs-summary", "originals-summary",
-                                "storage-usage", "choose-packs-folder", "choose-originals-folder",
+                                "choose-packs-folder", "choose-originals-folder",
                                 "show-storage-usage")
                         && uniqueIcons("performance", "frame_cap", "power", "interpolate_to",
                                 "show_performance", "show_building", "show_saving")
@@ -391,7 +392,7 @@ public final class PageModelsTest {
         List<PageModels.Section> coinSections = PageModels.deviceSettings(
                 new PageModels.DeviceValues(
                         "auto", "Original", "1.0", "true", "bottom", "main", "auto",
-                        "No packs folder", "No game data measured yet", "Packs folder",
+                        "No packs folder", "Packs folder",
                         "Originals folder", false, true, true, "No console keys",
                         "No games hidden", coinSettings, "grid",
                         Arrays.asList(titleDefault)));
@@ -458,7 +459,7 @@ public final class PageModelsTest {
         List<PageModels.Section> driverSections = PageModels.deviceSettings(
                 new PageModels.DeviceValues(
                         "auto", "Original", "1.0", "true", "bottom", "main", "auto",
-                        "No packs folder", "No game data measured yet", "Packs folder",
+                        "No packs folder", "Packs folder",
                         "Originals folder", false, true, true, "No console keys",
                         "No games hidden", driverSettings, "grid",
                         Arrays.asList(titleDefault)));
