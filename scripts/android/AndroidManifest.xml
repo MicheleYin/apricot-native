@@ -89,6 +89,11 @@
             android:exported="false"
             android:process=":builder"
             android:foregroundServiceType="dataSync" />
+        <!-- Texture import, replace, and remove stay up while the launcher is away. -->
+        <service
+            android:name="com.micheleyin.apricotnative.TextureService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
         <!-- Default process only — applies Classic Orchard Mist before Launcher. -->
         <provider
             android:name="com.micheleyin.apricotnative.ThemeStart"
