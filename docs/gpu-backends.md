@@ -16,7 +16,7 @@ start with Vulkan crashes before a picture is up, the next start uses
 OpenGL ES, including when Vulkan was the player's own choice.
 
 Settings › Screen & display › GPU drivers lists the drivers on the device.
-That list is where you pick the driver. From the same page you can remove
+That list is where you pick the driver, and a radio marks the one in use. From the same page you can remove
 one you added, add a zip or a 64-bit ARM library, or open a public GitHub
 release list and install a driver zip. Nothing is downloaded until you
 open a source. A game's Graphics page has the same GPU drivers row; a pick
