@@ -70,7 +70,6 @@ final class PageModels {
             case "library/build_precache": return "build";
             case "library/packs-summary": return "pack-in";
             case "library/originals-summary": return "cartridge";
-            case "library/storage-usage": return "storage";
             case "library/choose-packs-folder": return "folder";
             case "library/choose-originals-folder": return "external";
             case "library/show-storage-usage": return "pie";
@@ -364,7 +363,6 @@ final class PageModels {
         final String pausedMenuScreen;
         final String touchControls;
         final String storageSummary;
-        final String storageUsageSummary;
         final String gameRootSummary;
         final String originalsSummary;
         final boolean secondDisplayAvailable;
@@ -385,7 +383,7 @@ final class PageModels {
                 String screens, String pausedMenuScreen, String touchControls,
                 String storageSummary, String gameRootSummary, boolean secondDisplayAvailable) {
             this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
-                    storageSummary, "No game data measured yet", gameRootSummary, "",
+                    storageSummary, gameRootSummary, "",
                     secondDisplayAvailable, true, true, null, null, Collections.emptyMap());
         }
 
@@ -394,71 +392,71 @@ final class PageModels {
                 String storageSummary, String gameRootSummary, boolean secondDisplayAvailable,
                 boolean bottomScreen) {
             this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
-                    storageSummary, "No game data measured yet", gameRootSummary, "",
+                    storageSummary, gameRootSummary, "",
                     secondDisplayAvailable, bottomScreen, true, null, null, Collections.emptyMap());
         }
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
                 String screens, String pausedMenuScreen, String touchControls,
-                String storageSummary, String storageUsageSummary, String gameRootSummary,
+                String storageSummary, String gameRootSummary,
                 boolean secondDisplayAvailable, Map<String, String> serializedSettings) {
             this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
-                    storageSummary, storageUsageSummary, gameRootSummary, "",
+                    storageSummary, gameRootSummary, "",
                     secondDisplayAvailable, true, true, null, null, serializedSettings);
         }
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
                 String screens, String pausedMenuScreen, String touchControls,
-                String storageSummary, String storageUsageSummary, String gameRootSummary,
+                String storageSummary, String gameRootSummary,
                 boolean secondDisplayAvailable, boolean bottomScreen,
                 Map<String, String> serializedSettings) {
             this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
-                    storageSummary, storageUsageSummary, gameRootSummary, "",
+                    storageSummary, gameRootSummary, "",
                     secondDisplayAvailable, bottomScreen, true, null, null, serializedSettings);
         }
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
                 String screens, String pausedMenuScreen, String touchControls,
-                String storageSummary, String storageUsageSummary, String gameRootSummary,
+                String storageSummary, String gameRootSummary,
                 String originalsSummary, boolean secondDisplayAvailable, boolean bottomScreen,
                 Map<String, String> serializedSettings) {
             this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
-                    storageSummary, storageUsageSummary, gameRootSummary, originalsSummary,
+                    storageSummary, gameRootSummary, originalsSummary,
                     secondDisplayAvailable, bottomScreen, true, null, null, serializedSettings);
         }
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
                 String screens, String pausedMenuScreen, String touchControls,
-                String storageSummary, String storageUsageSummary, String gameRootSummary,
+                String storageSummary, String gameRootSummary,
                 String originalsSummary, boolean secondDisplayAvailable, boolean bottomScreen,
                 boolean buildPrecache, String consoleKeysStatus,
                 Map<String, String> serializedSettings) {
             this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
-                    storageSummary, storageUsageSummary, gameRootSummary, originalsSummary,
+                    storageSummary, gameRootSummary, originalsSummary,
                     secondDisplayAvailable, bottomScreen, buildPrecache, consoleKeysStatus, null,
                     serializedSettings);
         }
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
                 String screens, String pausedMenuScreen, String touchControls,
-                String storageSummary, String storageUsageSummary, String gameRootSummary,
+                String storageSummary, String gameRootSummary,
                 String originalsSummary, boolean secondDisplayAvailable, boolean bottomScreen,
                 boolean buildPrecache, String consoleKeysStatus, String hiddenGamesSummary,
                 Map<String, String> serializedSettings) {
             this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen, touchControls,
-                    storageSummary, storageUsageSummary, gameRootSummary, originalsSummary,
+                    storageSummary, gameRootSummary, originalsSummary,
                     secondDisplayAvailable, bottomScreen, buildPrecache, consoleKeysStatus,
                     hiddenGamesSummary, serializedSettings, HomeViews.KEYS[HomeViews.GRID]);
         }
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
                 String screens, String pausedMenuScreen, String touchControls,
-                String storageSummary, String storageUsageSummary, String gameRootSummary,
+                String storageSummary, String gameRootSummary,
                 String originalsSummary, boolean secondDisplayAvailable, boolean bottomScreen,
                 boolean buildPrecache, String consoleKeysStatus, String hiddenGamesSummary,
                 Map<String, String> serializedSettings, String homeView) {
             this(orientation, aspect, resolution, smooth, screens, pausedMenuScreen,
-                    touchControls, storageSummary, storageUsageSummary, gameRootSummary,
+                    touchControls, storageSummary, gameRootSummary,
                     originalsSummary, secondDisplayAvailable, bottomScreen, buildPrecache,
                     consoleKeysStatus, hiddenGamesSummary, serializedSettings, homeView,
                     Collections.emptyList());
@@ -466,7 +464,7 @@ final class PageModels {
 
         DeviceValues(String orientation, String aspect, String resolution, String smooth,
                 String screens, String pausedMenuScreen, String touchControls,
-                String storageSummary, String storageUsageSummary, String gameRootSummary,
+                String storageSummary, String gameRootSummary,
                 String originalsSummary, boolean secondDisplayAvailable, boolean bottomScreen,
                 boolean buildPrecache, String consoleKeysStatus, String hiddenGamesSummary,
                 Map<String, String> serializedSettings, String homeView,
@@ -479,7 +477,6 @@ final class PageModels {
             this.pausedMenuScreen = or(pausedMenuScreen, "main");
             this.touchControls = or(touchControls, "true");
             this.storageSummary = or(storageSummary, "No packs folder chosen yet");
-            this.storageUsageSummary = or(storageUsageSummary, "No game data measured yet");
             this.gameRootSummary = or(gameRootSummary,
                     "Choose a packs folder. Apricot Native lists settled games there without building.");
             this.originalsSummary = or(originalsSummary,
@@ -555,8 +552,6 @@ final class PageModels {
                 "packs settled title folders game.3ds library"));
         library.add(new Info("originals-summary", "Original dumps", values.originalsSummary,
                 "loose originals dumps roms 3ds cia build queue"));
-        library.add(new Info("storage-usage", "Storage used", values.storageUsageSummary,
-                "storage utilization total per game breakdown size"));
         library.add(new Action("choose-packs-folder", "Choose packs folder",
                 Copy.get("storage.choose_packs"),
                 "packs folder settled games library game.3ds", true));

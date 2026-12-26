@@ -17,7 +17,7 @@ public final class SettingsGlanceTest {
         List<PageModels.Section> sections = PageModels.deviceSettings(
                 new PageModels.DeviceValues(
                         "portrait", "Original", "1.0", "true", "bottom", "main",
-                        "auto", "No packs folder", "No game data measured yet",
+                        "auto", "No packs folder",
                         "Packs folder", "Originals folder", false, true, true,
                         "Added — needed for .cia files and encrypted games",
                         "No games hidden", serialized, "grid",
@@ -70,7 +70,7 @@ public final class SettingsGlanceTest {
         List<PageModels.Section> missingKeys = PageModels.deviceSettings(
                 new PageModels.DeviceValues(
                         "auto", "Original", "1.0", "true", "off", "main",
-                        "auto", "No packs folder", "No game data measured yet",
+                        "auto", "No packs folder",
                         "Packs folder", "Originals folder", false, true, true,
                         "Not added — needed for .cia files and encrypted games.",
                         "No games hidden", new LinkedHashMap<>(), "grid",

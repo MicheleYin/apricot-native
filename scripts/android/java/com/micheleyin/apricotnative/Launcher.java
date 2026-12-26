@@ -8340,7 +8340,6 @@ public final class Launcher extends Activity {
                 "true".equals(setting("menu_bottom_screen", "false")) ? "bottom" : "main",
                 PageModels.touchControlsValue(setting("touch_controls", "\"auto\"")),
                 storageSummary(),
-                storageUsageSummary(),
                 gameRoot == null
                         ? "Choose a packs folder. Settled title folders appear in the library without building."
                         : "Packs: " + gameRoot.getPath() + ". Listed automatically; build from originals when you want.",
@@ -9276,9 +9275,6 @@ public final class Launcher extends Activity {
         TextView originalsSummaryView = PocketUi.body(this, originalsSummaryText());
         originalsSummaryView.setTextColor(PocketUi.mutedColor(this));
         addSearchable(storageGroup, originalsSummaryView, "original dumps loose roms folder");
-        TextView usageSummaryView = PocketUi.body(this, storageUsageSummary());
-        usageSummaryView.setTextColor(PocketUi.mutedColor(this));
-        addSearchable(storageGroup, usageSummaryView, "storage utilization total per game breakdown size");
         Button choosePacks = button("Choose packs folder", v -> requestFolderSelection("game_root", null));
         choosePacks.setMinimumHeight(dp(PocketUi.CONTROL_MIN));
         addSearchable(storageGroup, choosePacks, "packs folder settled games library game.3ds");
@@ -9788,22 +9784,6 @@ public final class Launcher extends Activity {
                 }
             });
         }, "ApricotStorageUsage").start();
-    }
-
-    private String storageUsageSummary() {
-        StorageUsage.Report report = storageUsageReport;
-        if (report == null) {
-            if (!storageScanInFlight) requestStorageUsageRefresh();
-            return "Measuring game storage…";
-        }
-        String summary = report.games.isEmpty()
-                ? "No installed game data measured yet"
-                : StorageUsage.summarize(report, 4);
-        if (!report.errors.isEmpty()) summary += "\nUnavailable: " + report.errors.get(0);
-        return report.reclaimableBytes > 0
-                ? summary + "\nLoose originals · reclaimable  ·  "
-                        + StorageUsage.format(report.reclaimableBytes)
-                : summary;
     }
 
     private void showStorageUsage() {
