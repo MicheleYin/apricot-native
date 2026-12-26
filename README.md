@@ -73,14 +73,14 @@ save interop, and docs:
 | Library manage | Upstream options | **Clear build**, **Remove from list**, rebuild / update stamps, **show / unhide hidden titles** |
 | Saves | Upstream save folder | Per-game **export / import / clear**, custom save folders, and **Citra/Azahar/Checkpoint ZIP interop** ([docs/save-interop.md](docs/save-interop.md)) |
 | Pack resilience | — | **`title.so` kept in the pack** so a reinstall can adopt code without rebuilding |
-| Settings shell | Upstream Android settings | **Peanuts-inspired hub**, sidebar, sheets, icons, motion; second screen **explains the focused row** |
+| Settings shell | Upstream Android settings | **Peanuts-inspired hub**, sidebar, sheets, icons, motion; a phone opens on a section overview; second screen **explains the focused row** |
 | Controllers | Upstream pads | Peanuts-like **Select+Start** hold and QuickButton timing; controller-backed UI navigation haptics with phone fallback; **unbuffered joystick** dispatch so sticks are not a frame late |
 | In-game pause | Rust GPU overlay menu | Android **PocketUi pause Settings sheet** (Orchard Mist cards, MenuFeel); Rust overlay kept for Linux / fallback; stick + D-pad nav; settings kept across Restart/Quit |
 | Performance HUD | Upstream overlay / second-display stats | One **Performance HUD** toggle: Peanuts-style dark **pill** (FPS, level bars, 1%L, temp, battery, clock) while playing |
-| GPU rendering | Android GLES host path | An Adreno 6xx–8xx phone starts Vulkan with the bundled Turnip. Other devices use OpenGL ES 3.1 from Pocket Native 0.7.5. Settings › GPU drivers can pick, download, or remove a GPU driver. The Android builds carry libadrenotools so that driver can load. A Vulkan crash falls back to OpenGL ES — see [GPU rendering](docs/gpu-backends.md) |
+| GPU rendering | Android GLES host path | An Adreno 6xx–8xx phone starts Vulkan with the bundled Turnip. Other devices use OpenGL ES 3.1 from Pocket Native 0.7.5. **Settings › GPU drivers** lists the drivers on the device, downloads a driver zip from a public release, or adds a zip already on the device. A game can keep that default or pick its own. The Android builds carry libadrenotools so that driver can load. A Vulkan crash falls back to OpenGL ES — see [GPU rendering](docs/gpu-backends.md) |
 | Advanced defaults | Per-game / profile only | **Global Advanced defaults** that each game inherits until overridden |
 | Zakuro GPU sources | Single Android-oriented GPU crate | Upstream **`zakuro-gpu-standard`** (Vulkan / OpenGL / JIT) is vendored separately; the app renderer uses `zakuro-gpu` + GLES |
-| Build UX | Upstream builder | Live cover progress (no flash), Building-only pin, **Builds** Now/History page, keep screen on while building, FGS opens Builds |
+| Build UX | Upstream builder | Live cover progress (no flash), Building-only pin, **Builds** Now/History page, keep screen on while building, FGS opens Builds. Now can pause or stop the active build. A waiting game can build next, move up or down, or leave the queue. History can share or save a zip of that build's log. The game Build page can open Builds while that title is building |
 | Title updates | — | **Stage matching update CIAs from the configured Originals folder** during builds and rebuilds; update code is recompiled, so applying an update requires a rebuild ([docs/title-updates.md](docs/title-updates.md)) |
 | DLC | — | **Stage and bake matching DLC CIAs from Originals**; expose DLC content metadata and RomFS at runtime. Ticket/license queries remain unsupported ([docs/title-updates.md](docs/title-updates.md)) |
 | Camera / microphone | — | Android camera and microphone capture can feed the guest services when enabled; Android permissions are required |
@@ -90,7 +90,7 @@ save interop, and docs:
 | Storage / folders | Upstream paths | **Choose folders** for packs root, optional save and build/shader roots; per-game folder overrides; **Move game** copies a pack elsewhere |
 | Play Coins | Device Play Coins count | Library line shows the shared count; **Settings › 3DS system › Play Coins** sets 0 to 300 for every game |
 | Resolution | Radio choices | Ticked slider in 0.25 steps in general settings, game settings, and in-game settings; a game can stay on **Default** |
-| Docs / About | Pocket Native README | Fork notice, **AOT** wording, credits for Pocket Native + Peanuts + Zakuro versions (no upstream Ko-fi links) |
+| Docs / About | Pocket Native README | **Settings › About** shows the apricot artwork, the version line, and **Overview**, **Credits**, and **Licenses** tabs. Fork notice, **AOT** wording, and credits for Pocket Native, Peanuts, and Zakuro (no upstream Ko-fi links) |
 
 Inherited from Pocket Native 0.7.5 (see
 [0.7.0 notes](https://github.com/whovian64/pocket-native/releases/tag/v0.7.0),
@@ -139,8 +139,8 @@ keeps its own launcher, packs, and pause sheet.
 | Download Play | The library has **Download Play**. A built game keeps its child, and a nearby Apricot Native or Pocket Native 0.7.5 host can send one for the same processor |
 | Mic blow and tilt pad | Touch controls can add **Blow** and a **Tilt** pad. Tilting the device still works |
 | Shortcuts | **Settings › Controls** remaps the menu, quit, swap, one big screen, D-pad, right stick, and fast forward combos. A tap of FN still opens the menu |
-| Mods, cheats, texture packs | Game page **Mods, cheats, textures**. Texture packs load PNG pictures. Import, replace, and remove run in the background with progress |
-| Graphics API | An Adreno 6xx–8xx phone starts Vulkan with the bundled Turnip. Other devices use OpenGL ES. Settings › GPU drivers can pick, download, or remove a GPU driver; a game can keep that default or pick its own. The Android builds carry libadrenotools so that driver can load. A Vulkan crash falls back to OpenGL ES |
+| Mods, cheats, texture packs | Game page **Mods, cheats, textures**. Texture packs load PNG pictures. Import, replace, and remove run in the background with progress. Opening a game checks whether a pack is installed without listing every picture |
+| Graphics API | An Adreno 6xx–8xx phone starts Vulkan with the bundled Turnip. Other devices use OpenGL ES. **Settings › GPU drivers**, and the same row on a game's Graphics page, can pick a driver, download one from a public release, or add a zip; a game can keep the app default or pick its own. The Android builds carry libadrenotools so that driver can load. A Vulkan crash falls back to OpenGL ES |
 | Bluetooth audio | After a headset disconnects, the Android audio stream reopens when the route comes back |
 | Dual-screen picture | GLES display transfers follow Pocket Native 0.7.5, including a transfer that draws only the fragments it covers |
 | Play Coins | Shared count on the library line and in **Settings › 3DS system**. A console that has not walked starts at 42 |
@@ -291,9 +291,11 @@ cover and under the **Building** filter; **Open Builds** (cover, pin, Manage,
 game page, the game Build page while that title is building, or the build
 notification) opens **Builds** with a Now tab (stages and Up next) and a
 History tab (Retry on failures). Back returns to the page that opened Builds.
-Now can pause or stop the active build, and a waiting game can move next, up,
-or down, or leave the queue. History can share or save a zip of that build's log.
-Build failures also show a launcher popup; full diagnostics remain in History. After a dump builds,
+Now can pause or stop the active build. Pause finishes the current step, then
+waits. Stop ends only that game; games still waiting stay in the queue. A
+waiting game can **Build next**, **Move up**, **Move down**, or leave the queue.
+History can share or save a zip of that build's log. Build failures also show a
+launcher popup; full diagnostics remain in History. After a dump builds,
 **Settings › Library › Free up space** can delete the original to reclaim
 storage. Hold a tile or press **Y** for options, including **Pin shortcut**.
 **Settings > Library** has **Rescan game packs**. **Settings > Storage ›
@@ -323,6 +325,18 @@ settings, and the in-game settings. A game can choose **Default** to follow
 the global value. **Adaptive resolution** sits under the same Scaling group:
 a toggle, and a Downscale slider from 0% to 90% in 5% steps. **Settings › 3DS system › Play Coins** sets the shared
 count, from 0 to 300.
+
+**Settings › Screen & display › GPU drivers** lists System, the built-in
+Turnip when the build packed one, and any driver you added. Open a public
+release list to download a driver zip, or pick a zip or a 64-bit ARM library
+already on the device. Nothing is downloaded until you open a source. A
+game's Graphics page has the same **GPU drivers** row. The pick applies from
+the next game start, when Graphics API is Vulkan. See
+[GPU rendering](docs/gpu-backends.md).
+
+**Settings › About** shows the apricot artwork and the version line, with
+**Overview**, **Credits**, and **Licenses** tabs for the fork, the host, the
+recompiler, and the licenses that ship with the app.
 
 **Title updates and DLC** are read from the configured Originals (ROMs)
 folder during first builds and pack rebuilds. Keep each CIA beside its base
@@ -473,9 +487,11 @@ is small, it's shown by itself while you type.
 folder in the game's `data` folder, next to its `log.txt`: what the pack
 puts in `load/textures/<title id>/`, its PNGs and `pack.json`. Import,
 replace, and remove copy or delete that pack in the background, with
-progress on the textures page and in a notification. It needs
-the GPU drawing, and its pictures take memory, so a big pack may be too
-much for a handheld with 1 GB.
+progress on the textures page and in a notification. The textures page stays
+on the pack you are looking at while that work runs. Opening a game or its
+mods page only checks whether a pack is installed, and does not list every
+picture. It needs the GPU drawing, and its pictures take memory, so a big
+pack may be too much for a handheld with 1 GB.
 
 ## For developers
 
