@@ -217,6 +217,7 @@ public final class ControllerDiagnosticsActivity extends Activity
     @Override
     public void onConfigurationChanged(android.content.res.Configuration configuration) {
         super.onConfigurationChanged(configuration);
+        SystemBars.fit(this);
         if (page == null) return;
         FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) page.getLayoutParams();
         params.width = PocketUi.dp(this, Math.min(960, configuration.screenWidthDp));
@@ -367,6 +368,7 @@ public final class ControllerDiagnosticsActivity extends Activity
         scroll.addView(centered, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         setContentView(scroll);
+        SystemBars.watch(this);
 
         deviceCount = PocketUi.chip(this, "0 connected");
         page.addView(PocketUi.header(this, PocketUi.back(this, view -> finish()),

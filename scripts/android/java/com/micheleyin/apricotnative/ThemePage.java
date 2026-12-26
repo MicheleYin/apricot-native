@@ -88,6 +88,7 @@ public final class ThemePage extends Activity {
             return insets;
         });
         setContentView(frame);
+        SystemBars.watch(this);
         frame.requestApplyInsets();
         if (Build.VERSION.SDK_INT >= 33) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(

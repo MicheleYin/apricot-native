@@ -57,6 +57,7 @@ public final class TouchControlsActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         PocketUi.padBottomForSystemBars(scroll, PocketUi.PAGE_BOTTOM);
         setContentView(scroll);
+        SystemBars.watch(this);
 
         page.addView(PocketUi.header(this, PocketUi.back(this, view -> finish()),
                 "Touch controls", "On-screen controls and touch cursor behavior.", null));

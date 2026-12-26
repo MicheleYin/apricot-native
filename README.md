@@ -267,7 +267,9 @@ report.
 
 ## Android launcher
 
-The app opens to the library. When there are multiple library states, Home
+The app opens to the library. In landscape the launcher hides Android's
+status and navigation bars, as a game does; a swipe from the edge shows them
+for a moment. Portrait keeps the bars. When there are multiple library states, Home
 shows Peanuts-style **All**, **Building**, **Ready**, and **Build needed**
 tabs. Choose **Grid**, **Row**, **Compact**, **Carousel**, or **Covers**; sort
 by last played, name, recently added, or play time. On portrait phones,
