@@ -3,7 +3,9 @@ package com.micheleyin.apricotnative;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -55,9 +57,18 @@ final class ContentFiles {
         return new File(new File(pack, "data"), "textures");
     }
 
+    /**
+     * True when the folder has at least one entry. Stops at the first name so a
+     * texture pack with thousands of pictures is not listed just to see whether
+     * a pack is installed. The pictures themselves are read only when a game starts.
+     */
     static boolean hasEntries(File dir) {
-        File[] files = dir.listFiles();
-        return files != null && files.length > 0;
+        if (dir == null || !dir.isDirectory()) return false;
+        try (DirectoryStream<Path> entries = Files.newDirectoryStream(dir.toPath())) {
+            return entries.iterator().hasNext();
+        } catch (IOException error) {
+            return false;
+        }
     }
 
     /** A mod with no title ID folder is matched by its folder name. */
@@ -212,10 +223,7 @@ final class ContentFiles {
     }
 
     static boolean texturePackPresent(File pack) {
-        File dir = texturesDir(pack);
-        if (!dir.isDirectory()) return false;
-        File[] files = dir.listFiles();
-        return files != null && files.length > 0;
+        return hasEntries(texturesDir(pack));
     }
 
     static String modsSummary(File pack) {
@@ -273,16 +281,20 @@ final class ContentFiles {
     }
 
     private static boolean unreadTextures(File dir, int depth) {
-        if (dir == null || depth > 8) return false;
-        File[] files = dir.listFiles();
-        if (files == null) return false;
-        for (File file : files) {
-            if (file.isDirectory()) {
-                if (unreadTextures(file, depth + 1)) return true;
-            } else {
-                String name = file.getName().toLowerCase(Locale.ROOT);
+        return unreadTextures(dir == null ? null : dir.toPath(), depth);
+    }
+
+    private static boolean unreadTextures(Path dir, int depth) {
+        if (dir == null || depth > 8 || !Files.isDirectory(dir)) return false;
+        try (DirectoryStream<Path> entries = Files.newDirectoryStream(dir)) {
+            for (Path entry : entries) {
+                String name = entry.getFileName().toString().toLowerCase(Locale.ROOT);
                 if (name.endsWith(".dds") || name.endsWith(".ktx")) return true;
+                if (name.endsWith(".png")) continue;
+                if (Files.isDirectory(entry) && unreadTextures(entry, depth + 1)) return true;
             }
+        } catch (IOException error) {
+            return false;
         }
         return false;
     }
