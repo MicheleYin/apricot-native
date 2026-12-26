@@ -299,6 +299,28 @@ final class PageModels {
         return true;
     }
 
+    /**
+     * Game Graphics keeps GPU drivers with the Graphics API choice, the same
+     * pairing Screen & display uses.
+     */
+    static void insertGameGpuDrivers(List<Item> pictureItems, Action drivers) {
+        if (pictureItems == null || drivers == null) return;
+        int at = pictureItems.size();
+        int afterApiHeading = -1;
+        for (int i = 0; i < pictureItems.size(); i++) {
+            Item item = pictureItems.get(i);
+            if ("renderer".equals(item.id)) {
+                at = i + 1;
+                break;
+            }
+            if (item instanceof Subsection && "Graphics API".equals(item.title)) {
+                afterApiHeading = i + 1;
+            }
+        }
+        if (at == pictureItems.size() && afterApiHeading >= 0) at = afterApiHeading;
+        pictureItems.add(at, drivers);
+    }
+
     static final class Section {
         final String id;
         final String title;
