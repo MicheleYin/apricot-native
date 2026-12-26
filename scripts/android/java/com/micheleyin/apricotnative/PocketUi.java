@@ -325,6 +325,17 @@ final class PocketUi {
         return view;
     }
 
+    /** Restyle an existing filter chip so tab switches can keep controller focus. */
+    static void paintFilterButton(Button view, boolean selected, View.OnClickListener listener) {
+        Kind kind = selected ? Kind.PRIMARY : Kind.TONAL;
+        view.setTypeface(face(selected ? 700 : 600));
+        view.setTextColor(buttonText(view.getContext(), kind));
+        styleButton(view.getContext(), view, kind, RADIUS_CONTROL);
+        view.setSelected(selected);
+        view.setOnClickListener(kind == Kind.PRIMARY || kind == Kind.DANGER
+                ? Feel.heavy(listener) : Feel.button(listener));
+    }
+
     static TextView status(Context context, CharSequence text, boolean ready) {
         return status(context, text, ready ? leafColor(context) : accentColor(context));
     }

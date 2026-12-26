@@ -213,6 +213,9 @@ final class SettingsPage {
     private String query;
     private String aboutTab = PageModels.ABOUT_OVERVIEW;
     private LinearLayout aboutTabRow;
+    private Button aboutOverviewTab;
+    private Button aboutCreditsTab;
+    private Button aboutLicensesTab;
     private AlertDialog searchDialog;
     private View resetCategoryButton;
     private final List<Runnable> glances = new ArrayList<>();
@@ -1553,9 +1556,8 @@ final class SettingsPage {
                         view.setVisibility(View.VISIBLE);
                     } else {
                         boolean matches = subsectionMatched || matches(item, needle);
-                        if (matches && needle.isEmpty() && "about".equals(section.id)
-                                && !aboutTab.equals(PageModels.aboutTab(item.id))) {
-                            matches = false;
+                        if ("about".equals(section.id)) {
+                            matches = visibleAboutItem(item, matches, needle);
                         }
                         view.setVisibility(matches ? View.VISIBLE : View.GONE);
                         blockHasMatch |= matches;
@@ -1592,6 +1594,45 @@ final class SettingsPage {
         if (selectedSection != null) selectSection(selectedSection, false, false);
         else if (shell == SettingsShell.Mode.SIDEBAR || shell == SettingsShell.Mode.PAGE) {
             refreshSectionChrome();
+        }
+    }
+
+    /** About tabs hide rows that belong to another tab when search is empty. */
+    private boolean visibleAboutItem(PageModels.Item item, boolean matches, String needle) {
+        return matches && (!needle.isEmpty() || aboutTab.equals(PageModels.aboutTab(item.id)));
+    }
+
+    /**
+     * Show the About rows for the current tab without refiltering other sections.
+     * {@link #filter(String)} rebuilds section visibility and can move controller
+     * focus to Library & storage.
+     */
+    private void applyAboutRows() {
+        List<SectionBlock> blocks = sectionBlocks.get("about");
+        if (blocks == null) return;
+        String needle = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+        for (SectionBlock block : blocks) {
+            boolean subsectionMatched = false;
+            for (PageModels.Item item : block.items) {
+                if (item instanceof PageModels.Subsection && matches(item, needle)) {
+                    subsectionMatched = true;
+                    break;
+                }
+            }
+            boolean blockHasMatch = false;
+            for (PageModels.Item item : block.items) {
+                View view = itemViews.get(key("about", item.id));
+                if (view == null) continue;
+                if (item instanceof PageModels.Subsection) {
+                    view.setVisibility(View.VISIBLE);
+                } else {
+                    boolean matches = visibleAboutItem(item,
+                            subsectionMatched || matches(item, needle), needle);
+                    view.setVisibility(matches ? View.VISIBLE : View.GONE);
+                    blockHasMatch |= matches;
+                }
+            }
+            block.container.setVisibility(blockHasMatch ? View.VISIBLE : View.GONE);
         }
     }
 
@@ -1671,22 +1712,40 @@ final class SettingsPage {
 
     private void paintAboutTabs() {
         if (aboutTabRow == null) return;
-        aboutTabRow.removeAllViews();
-        aboutTabRow.addView(aboutTabButton("Overview", PageModels.ABOUT_OVERVIEW), PocketUi.wrap());
-        LinearLayout.LayoutParams credits = PocketUi.wrap();
-        credits.leftMargin = PocketUi.dp(context, PocketUi.SPACE_2);
-        aboutTabRow.addView(aboutTabButton("Credits", PageModels.ABOUT_CREDITS), credits);
-        LinearLayout.LayoutParams licenses = PocketUi.wrap();
-        licenses.leftMargin = PocketUi.dp(context, PocketUi.SPACE_2);
-        aboutTabRow.addView(aboutTabButton("Licenses", PageModels.ABOUT_LICENSES), licenses);
+        if (aboutOverviewTab == null) {
+            aboutOverviewTab = aboutTabButton("Overview", PageModels.ABOUT_OVERVIEW);
+            aboutCreditsTab = aboutTabButton("Credits", PageModels.ABOUT_CREDITS);
+            aboutLicensesTab = aboutTabButton("Licenses", PageModels.ABOUT_LICENSES);
+            aboutTabRow.addView(aboutOverviewTab, PocketUi.wrap());
+            LinearLayout.LayoutParams credits = PocketUi.wrap();
+            credits.leftMargin = PocketUi.dp(context, PocketUi.SPACE_2);
+            aboutTabRow.addView(aboutCreditsTab, credits);
+            LinearLayout.LayoutParams licenses = PocketUi.wrap();
+            licenses.leftMargin = PocketUi.dp(context, PocketUi.SPACE_2);
+            aboutTabRow.addView(aboutLicensesTab, licenses);
+            return;
+        }
+        paintAboutTab(aboutOverviewTab, PageModels.ABOUT_OVERVIEW);
+        paintAboutTab(aboutCreditsTab, PageModels.ABOUT_CREDITS);
+        paintAboutTab(aboutLicensesTab, PageModels.ABOUT_LICENSES);
+    }
+
+    private void paintAboutTab(Button button, String tab) {
+        if (button == null) return;
+        PocketUi.paintFilterButton(button, tab.equals(aboutTab), view -> selectAboutTab(tab, view));
     }
 
     private Button aboutTabButton(String label, String tab) {
-        return PocketUi.filterButton(context, label, tab.equals(aboutTab), view -> {
-            aboutTab = tab;
-            paintAboutTabs();
-            filter(query);
-        });
+        return PocketUi.filterButton(context, label, tab.equals(aboutTab),
+                view -> selectAboutTab(tab, view));
+    }
+
+    /** Switch About rows in place and keep controller focus on the pressed tab. */
+    private void selectAboutTab(String tab, View focused) {
+        aboutTab = tab;
+        paintAboutTabs();
+        applyAboutRows();
+        if (focused != null && !focused.isInTouchMode()) focused.requestFocus();
     }
 
     private static String rowIcon(String sectionId, String itemId, String value) {
