@@ -446,23 +446,12 @@ public final class PageModelsTest {
                 resolutionValues.toArray(new String[0]));
         setting(sections, "display", "smooth", "false", "true", "false");
         setting(sections, "display", "renderer", "gles", "gles", "vulkan");
-        setting(sections, "display", "gpu_driver", "system", "system");
-        check(!((PageModels.Setting) item(sections, "display", "gpu_driver")).enabled,
-                "GPU driver selection is disabled while Graphics API is OpenGL ES");
-        Map<String, String> vulkanSettings = new LinkedHashMap<>(serializedSettings);
-        vulkanSettings.put("renderer", "vulkan");
-        List<PageModels.Section> vulkanSections = PageModels.deviceSettings(new PageModels.DeviceValues(
-                "portrait", "SixteenNine", "2.5", "false", "bottom", "bottom",
-                "false", "/storage/games", "Total  ·  1.2 GB\n00040000  ·  800 MB",
-                "Selected game folder", false, vulkanSettings));
-        check(((PageModels.Setting) item(vulkanSections, "display", "gpu_driver")).enabled,
-                "GPU driver selection is available when Graphics API is Vulkan");
+        check(itemOrNull(sections, "display", "gpu_driver") == null,
+                "GPU driver selection lives on the GPU drivers page");
         check(item(sections, "display", "open-gpu-drivers") instanceof PageModels.Action,
-                "GPU drivers opens the download and install page");
-        check(SettingsDefaults.forItem(item(sections, "display", "renderer")).contains("Vulkan")
-                        && SettingsDefaults.forItem(item(sections, "display", "gpu_driver"))
-                                .contains("Turnip"),
-                "graphics defaults name Vulkan and Turnip on Adreno phones");
+                "GPU drivers opens the page that picks, downloads, and installs a driver");
+        check(SettingsDefaults.forItem(item(sections, "display", "renderer")).contains("Vulkan"),
+                "graphics defaults name Vulkan on Adreno phones");
         setting(sections, "display", "bottom-screen", "true", "true", "false");
         check("companion".equals(PageModels.valueIcon("display", "bottom-screen", "true"))
                 && "screens-android".equals(
@@ -568,6 +557,13 @@ public final class PageModelsTest {
     }
 
     private static PageModels.Item item(List<PageModels.Section> sections, String sectionId, String id) {
+        PageModels.Item found = itemOrNull(sections, sectionId, id);
+        if (found == null) throw new AssertionError("missing " + sectionId + "/" + id);
+        return found;
+    }
+
+    private static PageModels.Item itemOrNull(List<PageModels.Section> sections, String sectionId,
+            String id) {
         for (PageModels.Section section : sections) {
             if (section.id.equals(sectionId)) {
                 for (PageModels.Item item : section.items) {
@@ -575,7 +571,7 @@ public final class PageModelsTest {
                 }
             }
         }
-        throw new AssertionError("missing " + sectionId + "/" + id);
+        return null;
     }
 
     private static List<String> sectionIds(List<PageModels.Section> sections) {

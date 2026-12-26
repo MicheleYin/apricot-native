@@ -29,7 +29,7 @@ final class Copy {
   "gpu_driver": "The driver Vulkan draws with. System uses the device driver. Needs a restart.",
   "import-gpu-driver": "Add a Vulkan driver from a zip or a 64-bit ARM library. It stays in the app's drivers folder.",
   "remove-gpu-driver": "Remove a driver you added. The system driver and a built-in Turnip stay.",
-  "open-gpu-drivers": "List the drivers on this device, download one from a public release, or add a zip.",
+  "open-gpu-drivers": "Pick the driver Vulkan draws with, download one from a public release, or add a zip.",
   "interpolate_to": "Fills in pictures halfway between a game's, up to 30 or 60 a second.",
   "orientation": "How games are held. Auto turns with the device.",
   "screens": "Off keeps both screens on the main panel (layouts apply). Bottom or Top sends that screen to the companion display.",
@@ -232,7 +232,7 @@ final class Copy {
         map.put("gpu_driver", "The driver Vulkan draws with. System uses the device driver. Needs a restart.");
         map.put("import-gpu-driver", "Add a Vulkan driver from a zip or a 64-bit ARM library. It stays in the app's drivers folder.");
         map.put("remove-gpu-driver", "Remove a driver you added. The system driver and a built-in Turnip stay.");
-        map.put("open-gpu-drivers", "List the drivers on this device, download one from a public release, or add a zip.");
+        map.put("open-gpu-drivers", "Pick the driver Vulkan draws with, download one from a public release, or add a zip.");
         map.put("interpolate_to", "Fills in pictures halfway between a game's, up to 30 or 60 a second.");
         map.put("orientation", "How games are held. Auto turns with the device.");
         map.put("screens", "Off keeps both screens on the main panel (layouts apply). Bottom or Top sends that screen to the companion display.");

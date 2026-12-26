@@ -78,7 +78,7 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "open-gpu-drivers",
-        "List the drivers on this device, download one from a public release, or add a zip.",
+        "Pick the driver Vulkan draws with, download one from a public release, or add a zip.",
     ),
     (
         "interpolate_to",

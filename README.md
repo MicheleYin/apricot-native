@@ -326,13 +326,13 @@ the global value. **Adaptive resolution** sits under the same Scaling group:
 a toggle, and a Downscale slider from 0% to 90% in 5% steps. **Settings › 3DS system › Play Coins** sets the shared
 count, from 0 to 300.
 
-**Settings › Screen & display › GPU drivers** lists System, the built-in
-Turnip when the build packed one, and any driver you added. Open a public
-release list to download a driver zip, or pick a zip or a 64-bit ARM library
-already on the device. Nothing is downloaded until you open a source. A
-game's Graphics page has the same **GPU drivers** row. The pick applies from
-the next game start, when Graphics API is Vulkan. See
-[GPU rendering](docs/gpu-backends.md).
+**Settings › Screen & display › GPU drivers** is where you pick the driver.
+The list shows System, the built-in Turnip when the build packed one, and
+any driver you added. Open a public release list to download a driver zip,
+or pick a zip or a 64-bit ARM library already on the device. Nothing is
+downloaded until you open a source. A game's Graphics page has the same
+**GPU drivers** row. The pick applies from the next game start, when
+Graphics API is Vulkan. See [GPU rendering](docs/gpu-backends.md).
 
 **Settings › About** shows the apricot artwork and the version line, with
 **Overview**, **Credits**, and **Licenses** tabs for the fork, the host, the
