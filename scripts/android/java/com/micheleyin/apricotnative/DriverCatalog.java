@@ -151,6 +151,12 @@ final class DriverCatalog {
                 || host.endsWith(".githubusercontent.com");
     }
 
+    /** The releases document is read from GitHub's API, not from a download host. */
+    static boolean allowedApiUrl(String url) {
+        if (url == null || !url.startsWith("https://")) return false;
+        return "api.github.com".equals(hostOf(url));
+    }
+
     static String hostOf(String url) {
         int start = url.indexOf("://");
         if (start < 0) return "";
