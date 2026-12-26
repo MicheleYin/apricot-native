@@ -294,6 +294,10 @@ public final class Launcher extends Activity {
     private DriversPage driversPage;
     private File driversReturnGame;
     private String driversReturnArea;
+    /** File picker opened from the drivers page; restore that page when it returns. */
+    private boolean driverImportPending;
+    private File driverImportGame;
+    private String driverImportArea;
     private final LibraryYPress libraryYPress = new LibraryYPress();
     private BuildsPage buildsPage;
     /** Game page to restore when Back leaves Builds; null returns to the library. */
@@ -317,7 +321,21 @@ public final class Launcher extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().setDecorFitsSystemWindows(false);
-        boolean restoreDeviceSettings = state != null
+        boolean restoreDriversPage = state != null
+                && (state.getBoolean("drivers_page_visible", false)
+                || state.getBoolean("driver_import_pending", false));
+        File restoredDriversGame = null;
+        String restoredDriversArea = null;
+        if (restoreDriversPage) {
+            String gamePath = state.getString("drivers_return_game", "");
+            if (gamePath != null && !gamePath.isEmpty()) restoredDriversGame = new File(gamePath);
+            restoredDriversArea = state.getString("drivers_return_area", null);
+            driverImportPending = state.getBoolean("driver_import_pending", false);
+            String importGame = state.getString("driver_import_game", "");
+            if (importGame != null && !importGame.isEmpty()) driverImportGame = new File(importGame);
+            driverImportArea = state.getString("driver_import_area", null);
+        }
+        boolean restoreDeviceSettings = state != null && !restoreDriversPage
                 && state.getBoolean(STATE_DEVICE_SETTINGS_VISIBLE, false);
         int restoredDeviceSettingsScrollY = 0;
         if (restoreDeviceSettings) {
@@ -541,7 +559,9 @@ public final class Launcher extends Activity {
         // activity. Register so Settings / game details pop to the library.
         registerLauncherBackCallback();
         refresh();
-        if (restoreDeviceSettings) {
+        if (restoreDriversPage) {
+            showDriversPage(restoredDriversGame, restoredDriversArea);
+        } else if (restoreDeviceSettings) {
             showDevice(true);
             SettingsPage restoredPage = deviceSettingsPage;
             int scrollY = restoredDeviceSettingsScrollY;
@@ -1347,6 +1367,12 @@ public final class Launcher extends Activity {
                             && activeGamePageFolder != null) {
                         // "Play" / "Build"
                         playOrBuild(activeGamePageFolder);
+                    } else if (driversPageVisible) {
+                        if (driversPage != null && driversPage.consumeBack()) {
+                            updateLauncherSecondDisplay();
+                        } else {
+                            closeDriversPage();
+                        }
                     } else if (devicePage.getVisibility() == View.VISIBLE) {
                         secondDisplaySettingsPrimary();
                     } else if (selectedBuild != null) {
@@ -5792,21 +5818,32 @@ public final class Launcher extends Activity {
     }
 
     private void startGpuDriverImport() {
+        driverImportPending = driversPageVisible;
+        driverImportGame = driversReturnGame;
+        driverImportArea = driversReturnArea;
         Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
         pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try {
             startActivityForResult(pick, IMPORT_GPU_DRIVER);
         } catch (ActivityNotFoundException error) {
+            driverImportPending = false;
             Popups.warning(this, "Could not open the picker: " + error.getMessage(), null);
         }
     }
 
     private void finishGpuDriverImport(Uri uri) {
+        boolean fromPage = driverImportPending || driversPageVisible;
+        File returnGame = driverImportPending ? driverImportGame : driversReturnGame;
+        String returnArea = driverImportPending ? driverImportArea : driversReturnArea;
+        driverImportPending = false;
         try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
             if (in == null) throw new IOException("could not open it");
             String name = GpuDrivers.install(gpuDriversDir(), in, displayName(uri));
-            if (driversPageVisible) {
+            if (fromPage) {
+                if (!driversPageVisible || driversPage == null) {
+                    showDriversPage(returnGame, returnArea);
+                }
                 pickGpuDriver(name);
                 if (driversPage != null) {
                     driversPage.showStatus("Installed " + GpuDrivers.label(gpuDriversDir(), name)
@@ -5817,8 +5854,19 @@ public final class Launcher extends Activity {
             applyDeviceSetting("gpu_driver", name);
             showDevice(true);
         } catch (IOException | RuntimeException error) {
+            if (fromPage && (!driversPageVisible || driversPage == null)) {
+                showDriversPage(returnGame, returnArea);
+            }
             Popups.warning(this, "Could not add that driver: " + error.getMessage(), "gpu-driver");
         }
+    }
+
+    private void returnToDriversAfterImportCancel() {
+        if (!driverImportPending) return;
+        File game = driverImportGame;
+        String area = driverImportArea;
+        driverImportPending = false;
+        if (!driversPageVisible || driversPage == null) showDriversPage(game, area);
     }
 
     private String displayName(Uri uri) {
@@ -7623,7 +7671,18 @@ public final class Launcher extends Activity {
 
     @Override
     protected void onSaveInstanceState(Bundle outState) {
-        boolean settingsVisible = devicePage != null
+        outState.putBoolean("drivers_page_visible", driversPageVisible);
+        outState.putBoolean("driver_import_pending", driverImportPending);
+        if (driversPageVisible || driverImportPending) {
+            File game = driverImportPending ? driverImportGame : driversReturnGame;
+            String area = driverImportPending ? driverImportArea : driversReturnArea;
+            outState.putString("drivers_return_game", game == null ? "" : game.getAbsolutePath());
+            outState.putString("drivers_return_area", area);
+            outState.putString("driver_import_game",
+                    driverImportGame == null ? "" : driverImportGame.getAbsolutePath());
+            outState.putString("driver_import_area", driverImportArea);
+        }
+        boolean settingsVisible = !driversPageVisible && devicePage != null
                 && devicePage.getVisibility() == View.VISIBLE && deviceSettingsPage != null;
         outState.putBoolean(STATE_DEVICE_SETTINGS_VISIBLE, settingsVisible);
         if (settingsVisible) {
@@ -7683,7 +7742,10 @@ public final class Launcher extends Activity {
             return;
         }
         if (request == IMPORT_GPU_DRIVER) {
-            if (result != RESULT_OK || data == null || data.getData() == null) return;
+            if (result != RESULT_OK || data == null || data.getData() == null) {
+                returnToDriversAfterImportCancel();
+                return;
+            }
             finishGpuDriverImport(data.getData());
             return;
         }
@@ -10248,6 +10310,12 @@ public final class Launcher extends Activity {
                 && gameSettingsFocusFolder != null
                 && (gameSettingsChoiceDialog == null || !gameSettingsChoiceDialog.isShowing())) {
             showGameSettings(gameSettingsFocusFolder);
+        } else if (driversPageVisible) {
+            // The file picker and dual-screen layout changes rebuild Settings
+            // when devicePage is visible. Keep the drivers page instead.
+            if (driversPage == null) showDriversPage(driversReturnGame, driversReturnArea);
+        } else if (buildsPageVisible && buildsPage != null) {
+            buildsPage.render();
         } else if (devicePage.getVisibility() == View.VISIBLE) {
             showDevice(true);
         } else if (isHomeScreen() && libraryPage != null) {

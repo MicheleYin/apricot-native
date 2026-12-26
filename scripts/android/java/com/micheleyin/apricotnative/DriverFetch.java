@@ -25,7 +25,7 @@ final class DriverFetch {
     static List<DriverCatalog.Release> releases(String repo) throws IOException {
         HttpsURLConnection connection = open(
                 "https://api.github.com/repos/" + repo + "/releases?per_page=30",
-                "application/vnd.github+json");
+                "application/vnd.github+json", true);
         try (InputStream in = connection.getInputStream()) {
             return DriverCatalog.releases(read(in, 4 << 20));
         } finally {
@@ -36,7 +36,7 @@ final class DriverFetch {
     static void download(String url, File to, long expected, Progress progress) throws IOException {
         if (!DriverCatalog.allowedUrl(url)) throw new IOException("that download is not a GitHub file");
         if (expected > MOST) throw new IOException("the file is larger than a driver should be");
-        HttpsURLConnection connection = open(url, "application/octet-stream");
+        HttpsURLConnection connection = open(url, "application/octet-stream", false);
         long total = connection.getContentLengthLong();
         if (total <= 0) total = expected;
         try (InputStream in = connection.getInputStream();
@@ -61,30 +61,46 @@ final class DriverFetch {
         }
     }
 
-    private static HttpsURLConnection open(String url, String accept) throws IOException {
-        URL parsed = new URL(url);
-        if (!"https".equals(parsed.getProtocol())) throw new IOException("not an https address");
-        HttpsURLConnection connection = (HttpsURLConnection) parsed.openConnection();
-        connection.setRequestProperty("User-Agent", "ApricotNative-driver-page");
-        connection.setRequestProperty("Accept", accept);
-        connection.setConnectTimeout(15000);
-        connection.setReadTimeout(30000);
-        connection.setInstanceFollowRedirects(true);
-        int code = connection.getResponseCode();
-        String landed = connection.getURL() == null ? url : connection.getURL().toString();
-        if (!DriverCatalog.allowedUrl(landed)) {
-            connection.disconnect();
-            throw new IOException("the download left GitHub");
+    private static HttpsURLConnection open(String url, String accept, boolean api) throws IOException {
+        String current = url;
+        for (int hop = 0; hop < 6; hop++) {
+            if (!(api ? DriverCatalog.allowedApiUrl(current) : DriverCatalog.allowedUrl(current))) {
+                throw new IOException(api ? "the release list is not a GitHub address"
+                        : "that download is not a GitHub file");
+            }
+            URL parsed = new URL(current);
+            if (!"https".equals(parsed.getProtocol())) throw new IOException("not an https address");
+            HttpsURLConnection connection = (HttpsURLConnection) parsed.openConnection();
+            connection.setRequestProperty("User-Agent", "ApricotNative-driver-page");
+            connection.setRequestProperty("Accept", accept);
+            connection.setConnectTimeout(15000);
+            connection.setReadTimeout(30000);
+            // Follow each hop here so the next address is checked before it is opened.
+            connection.setInstanceFollowRedirects(false);
+            int code = connection.getResponseCode();
+            if (code == HttpURLConnection.HTTP_MOVED_PERM
+                    || code == HttpURLConnection.HTTP_MOVED_TEMP
+                    || code == HttpURLConnection.HTTP_SEE_OTHER
+                    || code == 307 || code == 308) {
+                String next = connection.getHeaderField("Location");
+                connection.disconnect();
+                if (next == null || next.isEmpty()) {
+                    throw new IOException("GitHub redirected without an address");
+                }
+                current = new URL(parsed, next).toString();
+                continue;
+            }
+            if (code == 403 || code == 429) {
+                connection.disconnect();
+                throw new IOException("GitHub's limit for this hour is reached");
+            }
+            if (code != HttpURLConnection.HTTP_OK) {
+                connection.disconnect();
+                throw new IOException("GitHub answered " + code);
+            }
+            return connection;
         }
-        if (code == 403 || code == 429) {
-            connection.disconnect();
-            throw new IOException("GitHub's limit for this hour is reached");
-        }
-        if (code != HttpURLConnection.HTTP_OK) {
-            connection.disconnect();
-            throw new IOException("GitHub answered " + code);
-        }
-        return connection;
+        throw new IOException("GitHub redirected too many times");
     }
 
     private static String read(InputStream in, int most) throws IOException {

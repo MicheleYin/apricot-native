@@ -34,6 +34,12 @@ public final class DriverCatalogTest {
                 "a 7xx file matches a 7xx phone");
         check(!DriverCatalog.allowedUrl("https://example.com/driver.zip"),
                 "a download outside GitHub is refused");
+        check(!DriverCatalog.allowedUrl("https://api.github.com/repos/o/r/releases"),
+                "the releases API is not a driver download");
+        check(DriverCatalog.allowedApiUrl("https://api.github.com/repos/o/r/releases?per_page=30"),
+                "the releases list is read from the GitHub API");
+        check(!DriverCatalog.allowedApiUrl("https://github.com/o/r/releases"),
+                "a release page is not the releases API");
         List<String[]> maliFirst = DriverCatalog.sourcesFor("mali");
         check("mali".equals(maliFirst.get(0)[2]), "Mali sources come first on a Mali GPU");
         Set<String> both = DriverCatalog.gpusIn("Turnip_A6xx_A7xx.zip");

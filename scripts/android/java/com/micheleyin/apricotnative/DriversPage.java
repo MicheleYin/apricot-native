@@ -6,6 +6,7 @@ import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
@@ -378,6 +379,13 @@ final class DriversPage {
         col.addView(PocketUi.label(context, title));
         if (line != null && !line.isEmpty()) col.addView(PocketUi.small(context, line));
         row.addView(col, PocketUi.weight());
+        ImageView chevron = new ImageView(context);
+        android.graphics.drawable.Drawable drawable =
+                PocketUi.icon(context, "ic_chevron", PocketUi.mutedColor(context));
+        if (drawable != null) chevron.setImageDrawable(drawable);
+        chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        row.addView(chevron, new LinearLayout.LayoutParams(
+                PocketUi.dp(context, 20), PocketUi.dp(context, 20)));
         return row;
     }
 
