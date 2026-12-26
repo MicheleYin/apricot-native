@@ -609,14 +609,11 @@ public final class Launcher extends Activity {
         }
     }
 
-    /** Hotplug: redraw Home / Game page face-button footers. */
+    /** Hotplug: redraw Home and second-screen face-button glyphs. */
     private void refreshPadChrome() {
         runOnUiThread(() -> {
             if (libraryPage != null) libraryPage.refreshKeyBar();
             if (launcherSecondDisplay != null) launcherSecondDisplay.refreshPadGlyphs();
-            if (gameOverviewVisible && activeGamePageFolder != null) {
-                renderGameOverview();
-            }
         });
     }
 
@@ -1004,12 +1001,62 @@ public final class Launcher extends Activity {
         updateGameList();
         GameShortcuts.refreshPinned(this);
         requestStorageUsageRefresh();
-        if (gameOverviewVisible && devicePage.getVisibility() == View.VISIBLE
-                && activeGamePageFolder != null) {
-            File current = findGame(activeGamePageFolder.getName());
-            if (current != null) activeGamePageFolder = current;
-            renderGameOverview();
+        refreshVisibleGameOverview();
+    }
+
+    /**
+     * Library refresh leaves an open game overview on screen, matching device
+     * Settings and the Peanuts game page. Rebuild when the page's own facts
+     * changed; the rebuild keeps the scroll and focus.
+     */
+    private void refreshVisibleGameOverview() {
+        if (!gameOverviewVisible || devicePage == null
+                || devicePage.getVisibility() != View.VISIBLE
+                || activeGamePageFolder == null) {
+            return;
         }
+        File current = findGame(activeGamePageFolder.getName());
+        if (current != null) activeGamePageFolder = current;
+        GamePage.Model next = gamePageModel(activeGamePageFolder);
+        if (sameOverview(activeGamePageModel, next)) {
+            if (next.building) updateGameOverviewBuildProgress();
+            return;
+        }
+        renderGameOverview();
+    }
+
+    /** Live build percent is painted in place, so it does not force a rebuild. */
+    private static boolean sameOverview(GamePage.Model previous, GamePage.Model next) {
+        if (previous == null || next == null) return false;
+        if (!previous.id.equals(next.id)
+                || previous.ready != next.ready
+                || previous.building != next.building
+                || previous.updateAvailable != next.updateAvailable
+                || previous.settingsEnabled != next.settingsEnabled
+                || previous.foldersEnabled != next.foldersEnabled
+                || previous.moveEnabled != next.moveEnabled
+                || previous.originalDumpAvailable != next.originalDumpAvailable
+                || previous.lastPlayed != next.lastPlayed
+                || previous.playTime != next.playTime) {
+            return false;
+        }
+        if (!previous.title.equals(next.title)
+                || !previous.fileSize.equals(next.fileSize)
+                || !previous.location.equals(next.location)
+                || !previous.buildStatus.equals(next.buildStatus)
+                || !previous.updateStatus.equals(next.updateStatus)
+                || !previous.contentBase.equals(next.contentBase)
+                || !previous.contentGameUpdate.equals(next.contentGameUpdate)
+                || !previous.contentDlc.equals(next.contentDlc)
+                || !java.util.Objects.equals(previous.iconPath, next.iconPath)
+                || !previous.areaSummaries.equals(next.areaSummaries)) {
+            return false;
+        }
+        if (previous.building && next.building) return true;
+        return previous.launchStatus.equals(next.launchStatus)
+                && previous.buildPercent == next.buildPercent
+                && previous.buildIndeterminate == next.buildIndeterminate
+                && previous.buildDetail.equals(next.buildDetail);
     }
 
     /** Build the Home view model from readiness, search, history, and saved sort choices. */
@@ -3083,8 +3130,8 @@ public final class Launcher extends Activity {
                 keep.restore(gameSettingsPage.contentScroll());
             } else {
                 PocketUi.enter(settings);
-                // A new page takes focus. A rebuild that kept its place lets PagePlace
-                // put the same row back, the same way device Settings does.
+                // A new page takes focus. A rebuild that kept its place lets
+                // PagePlace put the same row back, matching device Settings.
                 settings.post(() -> restoreGameSettingsFocus(settings, areaId));
             }
             updateLauncherSecondDisplay();
