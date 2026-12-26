@@ -2885,8 +2885,11 @@ public final class Launcher extends Activity {
                     List<PageModels.Item> sectionItems = grouped.get(sectionTitle);
                     String headingId = sectionId + "-" + group.toLowerCase(Locale.ROOT).replace(' ', '-');
                     if (PageModels.needsGroupHeading(sectionItems, headingId)) {
+                        String headingHelp = "Graphics API".equals(group)
+                                ? "OpenGL ES or Vulkan."
+                                : group + ".";
                         sectionItems.add(new PageModels.Subsection(
-                                headingId, group, group + ".", group));
+                                headingId, group, headingHelp, group));
                     }
                 }
                 String help = row.optString("help", "").trim();
@@ -2919,7 +2922,8 @@ public final class Launcher extends Activity {
             if (GamePage.AREA_GRAPHICS.equals(areaId)) {
                 List<PageModels.Item> picture = grouped.get("Picture");
                 if (picture != null) {
-                    picture.add(new PageModels.Action("open-gpu-drivers", "GPU drivers",
+                    PageModels.insertGameGpuDrivers(picture, new PageModels.Action(
+                            "open-gpu-drivers", "GPU drivers",
                             gameGpuDriverSummary(includedRows.get("gpu_driver")),
                             "gpu driver drivers download turnip vulkan zip install remove system",
                             true));
@@ -4413,6 +4417,21 @@ public final class Launcher extends Activity {
                     gameSettingsPage.applyActionState(sectionId, "game-button-mapping",
                             true, ButtonMapUi.label(folder.getAbsolutePath(),
                                     getFilesDir().getAbsolutePath()));
+                }
+            }
+            if (GamePage.AREA_GRAPHICS.equals(activeGameSettingsArea)) {
+                String sectionId = sectionIdByTitle.get("Picture");
+                JSONObject driverRow = null;
+                for (int i = 0; i < rows.length(); i++) {
+                    JSONObject row = rows.getJSONObject(i);
+                    if ("gpu_driver".equals(row.optString("id"))) {
+                        driverRow = row;
+                        break;
+                    }
+                }
+                if (sectionId != null) {
+                    gameSettingsPage.applyActionState(sectionId, "open-gpu-drivers",
+                            true, gameGpuDriverSummary(driverRow));
                 }
             }
             gameSettingsPage.setResetCategoryEnabled(

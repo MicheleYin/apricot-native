@@ -556,6 +556,30 @@ public final class PageModelsTest {
         }
         check(headings.equals(Arrays.asList("Screen", "Scaling", "Performance")),
                 "game settings show each group heading once");
+        List<String> displayIds = itemIds(sections, "display");
+        check(displayIds.indexOf("renderer") + 1 == displayIds.indexOf("open-gpu-drivers"),
+                "Screen and display keeps GPU drivers next to Graphics API");
+        List<PageModels.Item> gamePicture = new java.util.ArrayList<>();
+        gamePicture.add(new PageModels.Subsection(
+                "game-section-0-graphics-api", "Graphics API", "OpenGL ES or Vulkan.",
+                "Graphics API"));
+        gamePicture.add(new PageModels.Setting("renderer", "Graphics API", "", "renderer",
+                "default", PageModels.choices("Default", "default", "Vulkan", "vulkan"),
+                true, true));
+        gamePicture.add(new PageModels.Subsection(
+                "game-section-0-performance", "Performance", "Performance.", "Performance"));
+        gamePicture.add(new PageModels.Setting("interpolate_to", "Frame interpolation", "",
+                "interpolate_to", "default", PageModels.choices("Default", "default"),
+                true, true));
+        PageModels.insertGameGpuDrivers(gamePicture, new PageModels.Action(
+                "open-gpu-drivers", "GPU drivers", "Default · System",
+                "gpu driver", true));
+        java.util.ArrayList<String> gamePictureIds = new java.util.ArrayList<>();
+        for (PageModels.Item item : gamePicture) gamePictureIds.add(item.id);
+        check(gamePictureIds.equals(Arrays.asList(
+                        "game-section-0-graphics-api", "renderer", "open-gpu-drivers",
+                        "game-section-0-performance", "interpolate_to")),
+                "game Graphics keeps GPU drivers with Graphics API, matching general settings");
         System.out.println("PageModelsTest passed");
     }
 
