@@ -2436,15 +2436,12 @@ public final class Launcher extends Activity {
     }
 
     private void confirmStopBuild() {
-        PocketUi.dialog(this)
-                .setTitle("Stop this build?")
-                .setMessage("The game stays as it was. Waiting games stay in the queue.")
-                .setPositiveButton("Stop", (dialog, which) -> {
+        PocketUi.confirmDanger(this, "Stop this build?",
+                "The game stays as it was. Waiting games stay in the queue.",
+                "Stop", "Keep building", () -> {
                     buildPaused = false;
                     sendBuildCommand(Builder.ACTION_STOP);
-                })
-                .setNegativeButton("Keep building", null)
-                .show();
+                }, null);
     }
 
     private void shareBuildLog(BuildHistory.Record record) {
@@ -2705,9 +2702,9 @@ public final class Launcher extends Activity {
     }
 
     private void confirmRemoveGpuDriver(String name) {
-        PocketUi.dialog(this).setTitle("Remove " + GpuDrivers.label(gpuDriversDir(), name) + "?")
-                .setMessage("This deletes the app's copy of the driver. Games and saves stay.")
-                .setPositiveButton("Remove", (dialog, which) -> {
+        PocketUi.confirmDanger(this, "Remove " + GpuDrivers.label(gpuDriversDir(), name) + "?",
+                "This deletes the app's copy of the driver. Games and saves stay.",
+                "Remove", () -> {
                     try {
                         GpuDrivers.delete(gpuDriversDir(), name, settingsFile());
                         if (name.equals(serializedSetting("gpu_driver", "system"))) {
@@ -2736,12 +2733,11 @@ public final class Launcher extends Activity {
                             }
                         }
                         if (driversPage != null) driversPage.render();
+                        else refreshDeviceSettingsIfVisible();
                     } catch (IOException | org.json.JSONException error) {
                         Popups.warning(this, "Could not remove that driver", "gpu-driver");
                     }
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
+                });
     }
 
     private void closeBuildsPage() {
@@ -3337,12 +3333,11 @@ public final class Launcher extends Activity {
             BuildTrace.mark(this, "Could not identify the Amiibo selected for reset", error);
         }
         String amiiboName = name;
-        gameSettingsConfirmDialog = PocketUi.dialog(this)
-                .setTitle("Reset Amiibo game data?")
-                .setMessage("Delete " + saved.areaCount + " saved game area"
+        gameSettingsConfirmDialog = PocketUi.confirmDanger(this, "Reset Amiibo game data?",
+                "Delete " + saved.areaCount + " saved game area"
                         + (saved.areaCount == 1 ? "" : "s") + " for " + amiiboName
-                        + " in this game pack? Other games and the Amiibo source are unchanged.")
-                .setPositiveButton("Reset", (dialog, which) -> {
+                        + " in this game pack? Other games and the Amiibo source are unchanged.",
+                "Reset", () -> {
                     if (titleIsRunning(folder)) {
                         Popups.warning(this,
                                 "Close this game before resetting its Amiibo game data",
@@ -3363,12 +3358,9 @@ public final class Launcher extends Activity {
                         Popups.warning(this, "Could not reset this Amiibo's game data: "
                                 + error.getMessage(), "amiibo-data-reset");
                     }
-                })
-                .setNegativeButton("Cancel", null)
-                .create();
+                });
         gameSettingsConfirmDialog.setOnKeyListener((dialog, keyCode, event) ->
                 handleSettingsControllerKey(gameSettingsConfirmDialog, keyCode, event));
-        gameSettingsConfirmDialog.show();
     }
 
     private AmiiboGameData.Saved findSavedAmiibo(File folder, String key) throws IOException {
@@ -3417,12 +3409,7 @@ public final class Launcher extends Activity {
         TextView resultCount = PocketUi.small(this, compatible.size() + " Amiibo listed for "
                 + (gameName == null ? name(folder) : gameName) + ".");
         page.addView(resultCount);
-        EditText search = new EditText(this);
-        search.setSingleLine(true);
-        search.setHint("Search by name or Amiibo ID");
-        search.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
-        PocketUi.halfScreenKeyboard(search);
+        EditText search = PocketUi.searchField(this, "Search by name or Amiibo ID", "");
         page.addView(search, PocketUi.gapTop(this, PocketUi.SPACE_2));
 
         ArrayAdapter<Amiibo3dsDb.Amiibo> adapter =
@@ -3460,7 +3447,7 @@ public final class Launcher extends Activity {
         AlertDialog dialog = PocketUi.dialog(this)
                 .setTitle("Compatible Amiibo")
                 .setView(page)
-                .setPositiveButton("Done", null)
+                .setPositiveButton("Close", null)
                 .create();
         PocketUi.onShow(dialog, ignored -> {
             MenuFeel.open(page);
@@ -3586,17 +3573,15 @@ public final class Launcher extends Activity {
     private void confirmResetGameFolders(File folder) {
         if (folder == null || !folderChangesAllowed()) return;
         String id = folder.getName();
-        PocketUi.dialog(this).setTitle("Reset folder overrides?")
-                .setMessage("Existing save and shader data stay where they are and are not moved.")
-                .setPositiveButton("Reset", (dialog, which) -> {
+        PocketUi.confirmDanger(this, "Reset folder overrides?",
+                "Existing save and shader data stay where they are and are not moved.",
+                "Reset", () -> {
                     prefs().edit()
                             .remove(FolderLocations.saveKey(id))
                             .remove(FolderLocations.buildKey(id))
                             .apply();
                     showGameFilesPage(folder);
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
+                });
     }
 
     private void showStorageFolders() {
@@ -3614,9 +3599,9 @@ public final class Launcher extends Activity {
                         which == 0 ? "game_root" : "originals_root", null))
                 .setNeutralButton("Reset folders", (dialog, which) -> {
                     if (!folderChangesAllowed()) return;
-                    PocketUi.dialog(this).setTitle("Reset storage folders?")
-                            .setMessage("The library will stop using these folders until you choose them again. Existing files stay where they are and are not moved.")
-                            .setPositiveButton("Reset", (confirm, action) -> {
+                    PocketUi.confirmDanger(this, "Reset storage folders?",
+                            "The library will stop using these folders until you choose them again. Existing files stay where they are and are not moved.",
+                            "Reset", () -> {
                                 prefs().edit()
                                         .remove(FolderLocations.PACKS_ROOT)
                                         .remove(FolderLocations.ORIGINALS_ROOT)
@@ -3626,9 +3611,7 @@ public final class Launcher extends Activity {
                                         .remove("build_folder")
                                         .apply();
                                 refresh();
-                            })
-                            .setNegativeButton("Cancel", null)
-                            .show();
+                            });
                 })
                 .setNegativeButton("Close", null)
                 .show();
@@ -4207,7 +4190,7 @@ public final class Launcher extends Activity {
             gameSettingsDialog = PocketUi.dialog(this)
                     .setTitle(name(folder) + " settings")
                     .setView(page)
-                    .setPositiveButton("Done", null)
+                    .setPositiveButton("Close", null)
                     .create();
             gameSettingsDialog.setOnKeyListener((dialog, keyCode, event) ->
                     handleSettingsControllerKey(gameSettingsDialog, keyCode, event));
@@ -4528,12 +4511,12 @@ public final class Launcher extends Activity {
             return;
         }
         String areaTitle = gameSettingsAreaTitle(areaId);
-        gameSettingsConfirmDialog = PocketUi.dialog(this)
-                .setTitle("Reset " + areaTitle + " settings only?")
-                .setMessage("This clears this game's " + areaTitle
+        gameSettingsConfirmDialog = PocketUi.confirmDanger(this,
+                "Reset " + areaTitle + " settings only?",
+                "This clears this game's " + areaTitle
                         + " overrides so they follow the global setting, this game's profile, "
-                        + "or built-in defaults. Other categories and global settings are unchanged.")
-                .setPositiveButton("Reset " + areaTitle, (dialog, which) -> {
+                        + "or built-in defaults. Other categories and global settings are unchanged.",
+                "Reset " + areaTitle, () -> {
                     if (titleIsRunning(folder)) {
                         Popups.warning(this, "Close this game before resetting its settings", null);
                     } else if (!GameSettingsBridge.resetCategory(
@@ -4545,12 +4528,9 @@ public final class Launcher extends Activity {
                         refreshGameSettingsRowsInPlace(folder);
                         updateLauncherSecondDisplay();
                     }
-                })
-                .setNegativeButton("Cancel", null)
-                .create();
+                });
         gameSettingsConfirmDialog.setOnKeyListener((dialog, keyCode, event) ->
                 handleSettingsControllerKey(gameSettingsConfirmDialog, keyCode, event));
-        gameSettingsConfirmDialog.show();
     }
 
     private String gameSettingsResetCategory(String areaId) {
@@ -4653,7 +4633,7 @@ public final class Launcher extends Activity {
         }
         File target = new File(parent, source.getName());
         TextView message = text("Copying the whole game folder and verifying every file. The original will be kept.",
-                (int) PocketUi.TEXT_BODY, Color.WHITE);
+                (int) PocketUi.TEXT_BODY, PocketUi.textColor(this));
         PocketUi.padDialog(message);
         AlertDialog dialog = PocketUi.dialog(this).setTitle("Moving " + name(source))
                 .setView(message).setCancelable(false).show();
@@ -4679,11 +4659,11 @@ public final class Launcher extends Activity {
                             .setMessage("The library now uses " + target.getPath()
                                     + ". The original folder remains unchanged at " + source.getPath()
                                     + "; remove it yourself only after confirming the game and its saves work.")
-                            .setPositiveButton("OK", null).show();
+                            .setPositiveButton("Close", null).show();
                 } else {
                     PocketUi.dialog(this).setTitle("Game was not moved")
                             .setMessage(result + "\n\nThe original game folder was not changed.")
-                            .setPositiveButton("OK", null).show();
+                            .setPositiveButton("Close", null).show();
                 }
             });
         }).start();
@@ -4876,7 +4856,7 @@ public final class Launcher extends Activity {
         if ("blocked".equals(verdict[0])) {
             PocketUi.dialog(this).setTitle("This phone can't build games")
                     .setMessage(why + ".\n\nBuild them on a PC with Apricot Native's kit, with \"Build games only\" ticked, then put the game folder under your configured games folder. Apricot Native discovers it automatically.")
-                    .setPositiveButton("OK", null).show();
+                    .setPositiveButton("Close", null).show();
         } else if ("warned".equals(verdict[0])) {
             PocketUi.dialog(this).setTitle("This phone may struggle to build games").setMessage(why + ".")
                     .setPositiveButton("Build anyway", (dialog, which) -> proceed.run())
@@ -4947,7 +4927,7 @@ public final class Launcher extends Activity {
         }
         if (configuredGameRoot() == null) {
             PocketUi.dialog(this).setTitle("Packs folder needed")
-                    .setMessage("Choose a packs folder under Settings > Storage before building.")
+                    .setMessage("Choose a packs folder under Settings › Storage before building.")
                     .setPositiveButton("Open Storage", (dialog, which) -> {
                         deviceSection = sectionIndex("Library & storage");
                         showDevice(true);
@@ -4990,7 +4970,7 @@ public final class Launcher extends Activity {
         if (configuredGameRoot() == null) {
             BuildTrace.mark(this, "startImmediateGameBuild abort: no packs root");
             PocketUi.dialog(this).setTitle("Packs folder needed")
-                    .setMessage("Build uses this title's pack folder (game.3ds). Choose a packs folder under Settings > Storage first. An originals folder is only for loose dumps you have not settled yet.")
+                    .setMessage("Build uses this title's pack folder (game.3ds). Choose a packs folder under Settings › Storage first. An originals folder is only for loose dumps you have not settled yet.")
                     .setPositiveButton("Open Storage", (d, w) -> {
                         deviceSection = sectionIndex("Library & storage");
                         showDevice(true);
@@ -5068,7 +5048,7 @@ public final class Launcher extends Activity {
         if (configuredGameRoot() == null) {
             BuildTrace.mark(this, "startImmediateDumpBuild abort: no packs root");
             PocketUi.dialog(this).setTitle("Packs folder needed")
-                    .setMessage("Choose a packs folder under Settings > Storage first. Built games settle there after the dump is compiled.")
+                    .setMessage("Choose a packs folder under Settings › Storage first. Built games settle there after the dump is compiled.")
                     .setPositiveButton("Open Storage", (d, w) -> {
                         deviceSection = sectionIndex("Library & storage");
                         showDevice(true);
@@ -5319,15 +5299,13 @@ public final class Launcher extends Activity {
         if (customFolder) {
             folderCard.addView(PocketUi.setting(this, "undo", "Use default save folder", v -> {
                 if (!folderChangesAllowed()) return;
-                PocketUi.dialog(this).setTitle("Reset save folder?")
-                        .setMessage("This game will use the global or pack default save location again. Files in the custom folder stay where they are and are not moved.")
-                        .setPositiveButton("Reset", (d, w) -> {
+                PocketUi.confirmDanger(this, "Reset save folder?",
+                        "This game will use the global or pack default save location again. Files in the custom folder stay where they are and are not moved.",
+                        "Reset", () -> {
                             prefs().edit().remove(FolderLocations.saveKey(folder.getName())).apply();
                             Popups.success(this, "Save folder reset to default", null);
                             showGameSavesPage(folder);
-                        })
-                        .setNegativeButton("Cancel", null)
-                        .show();
+                        });
             }).chevron(this).value("Clear the per-game override").view,
                     PocketUi.gapTop(this, PocketUi.SPACE_1));
         }
@@ -5774,16 +5752,7 @@ public final class Launcher extends Activity {
 
     /** Same inset field box as the console-name dialog. */
     private LinearLayout paddedDialogField(EditText field) {
-        field.setTextColor(PocketUi.textColor(this));
-        field.setHintTextColor(PocketUi.mutedColor(this));
-        PocketUi.padField(field);
-        field.setMinHeight(dp(PocketUi.CONTROL_MIN));
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(PocketUi.SPACE_6), dp(PocketUi.SPACE_2), dp(PocketUi.SPACE_6),
-                dp(PocketUi.SPACE_2));
-        box.addView(field, PocketUi.fill());
-        return box;
+        return PocketUi.dialogFieldBox(this, field);
     }
 
     /** Choice dialog used by game-page settings, matching device and per-game settings. */
@@ -6023,16 +5992,7 @@ public final class Launcher extends Activity {
         PocketUi.dialog(this).setTitle("Remove added GPU driver")
                 .setItems(labels, (dialog, which) -> {
                     if (which < 0 || which >= added.size()) return;
-                    String name = added.get(which);
-                    try {
-                        GpuDrivers.delete(gpuDriversDir(), name, settingsFile());
-                        if (name.equals(serializedSetting("gpu_driver", "system"))) {
-                            applyDeviceSetting("gpu_driver", "system");
-                        }
-                        showDevice(true);
-                    } catch (IOException error) {
-                        Popups.warning(this, "Could not remove that driver", "gpu-driver");
-                    }
+                    confirmRemoveGpuDriver(added.get(which));
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
@@ -6295,12 +6255,11 @@ public final class Launcher extends Activity {
         String checkpointNote = detected.kind == SaveInterop.Kind.CHECKPOINT
                 ? " Checkpoint-style ZIPs are assumed to belong to this game."
                 : "";
-        PocketUi.dialog(this)
-                .setTitle("Restore save?")
-                .setMessage("Detected " + detected.detail + ". Replace only data/user/savedata/"
+        PocketUi.confirmDanger(this, "Restore save?",
+                "Detected " + detected.detail + ". Replace only data/user/savedata/"
                         + folder.getName() + " with this backup? The current save is backed up inside "
-                        + "Apricot Native first." + checkpointNote)
-                .setPositiveButton("Back up and restore", (dialog, which) -> runSaveWork("Restoring save", progress -> {
+                        + "Apricot Native first." + checkpointNote,
+                "Back up and restore", "Cancel", () -> runSaveWork("Restoring save", progress -> {
                     if (gameIsRunning()) {
                         throw new IOException("close the running game before restoring its save");
                     }
@@ -6320,10 +6279,7 @@ public final class Launcher extends Activity {
                         spool.delete();
                         saveFlowImportSpool = null;
                     }
-                }))
-                .setNegativeButton("Cancel", (dialog, which) -> cancelSaveFlow())
-                .setOnCancelListener(dialog -> cancelSaveFlow())
-                .show();
+                }), this::cancelSaveFlow);
     }
 
     private void confirmSafetyRestore(File folder, File backup) {
@@ -6332,21 +6288,17 @@ public final class Launcher extends Activity {
         }
         saveFlowGame = folder;
         saveFlowActive = true;
-        PocketUi.dialog(this)
-                .setTitle("Restore safety backup?")
-                .setMessage("Replace this game's current savedata with the last safety backup? "
-                        + "The current save will first be backed up too.")
-                .setPositiveButton("Back up and restore", (dialog, which) -> runSaveWork("Restoring save", progress -> {
+        PocketUi.confirmDanger(this, "Restore safety backup?",
+                "Replace this game's current savedata with the last safety backup? "
+                        + "The current save will first be backed up too.",
+                "Back up and restore", "Cancel", () -> runSaveWork("Restoring save", progress -> {
                     if (gameIsRunning()) {
                         throw new IOException("close the running game before restoring its save");
                     }
                     checkedSaveDirectory(folder);
                     SaveArchive.restoreBackup(backup, folder, saveDirectory(folder), getFilesDir());
                     return "Safety backup restored. The previous save is kept as another safety backup.";
-                }))
-                .setNegativeButton("Cancel", (dialog, which) -> cancelSaveFlow())
-                .setOnCancelListener(dialog -> cancelSaveFlow())
-                .show();
+                }), this::cancelSaveFlow);
     }
 
     private void confirmSaveDelete(File folder) {
@@ -6361,22 +6313,18 @@ public final class Launcher extends Activity {
             }
             saveFlowGame = folder;
             saveFlowActive = true;
-            PocketUi.dialog(this)
-                    .setTitle("Delete save?")
-                    .setMessage("Delete only this game's selected savedata folder? "
+            PocketUi.confirmDanger(this, "Delete save?",
+                    "Delete only this game's selected savedata folder? "
                             + "A safety backup is made first and can be restored from Saves. "
-                            + "Logs and other data are not changed.")
-                    .setPositiveButton("Back up and delete", (dialog, which) -> runSaveWork("Deleting save", progress -> {
+                            + "Logs and other data are not changed.",
+                    "Back up and delete", "Cancel", () -> runSaveWork("Deleting save", progress -> {
                         if (gameIsRunning()) {
                             throw new IOException("close the running game before deleting its save");
                         }
                         checkedSaveDirectory(folder);
                         SaveArchive.delete(folder, saveDirectory(folder), getFilesDir());
                         return "Save deleted. Its safety backup is available under Saves.";
-                    }))
-                    .setNegativeButton("Cancel", (dialog, which) -> cancelSaveFlow())
-                    .setOnCancelListener(dialog -> cancelSaveFlow())
-                    .show();
+                    }), this::cancelSaveFlow);
         } catch (IOException error) {
             Popups.warning(this, "Could not locate this game's save: " + error.getMessage(), null);
         }
@@ -6462,14 +6410,13 @@ public final class Launcher extends Activity {
             String other = running == null ? "Another game"
                     : "touch-editor".equals(running) ? "The touch controls editor"
                     : name(new File(running));
-            PocketUi.dialog(this)
-                    .setMessage(other + " is still running. End it and play " + name(folder) + "? Anything not saved in it is lost.")
-                    .setPositiveButton("End it", (dialog, which) -> {
+            PocketUi.confirmDanger(this, "End the running game?",
+                    other + " is still running. End it and play " + name(folder)
+                            + "? Anything not saved in it is lost.",
+                    "End it", () -> {
                         android.os.Process.killProcess(pid);
                         playAgain(folder);
-                    })
-                    .setNegativeButton("Cancel", null)
-                    .show();
+                    });
         }
     }
 
@@ -6713,8 +6660,8 @@ public final class Launcher extends Activity {
             BuildTrace.mark(this, "startBuilds abort: cia without keys");
             PocketUi.dialog(this).setTitle("Console keys needed")
                     .setMessage(cia + (cia == 1 ? " of these is an encrypted .cia" : " of these are encrypted .cia files")
-                            + ", which can't be built without your console's keys. Add them under Settings > 3DS system > Console keys. A decrypted .cia builds without them.")
-                    .setPositiveButton("OK", null).show();
+                            + ", which can't be built without your console's keys. Add them under Settings › 3DS system › Console keys. A decrypted .cia builds without them.")
+                    .setPositiveButton("Close", null).show();
             return;
         }
         File gameRoot;
@@ -6723,7 +6670,7 @@ public final class Launcher extends Activity {
         } catch (IOException error) {
             BuildTrace.mark(this, "startBuilds abort: games unavailable", error);
             PocketUi.dialog(this).setTitle("Game storage unavailable")
-                    .setMessage(error.getMessage()).setPositiveButton("OK", null).show();
+                    .setMessage(error.getMessage()).setPositiveButton("Close", null).show();
             return;
         }
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -7594,7 +7541,7 @@ public final class Launcher extends Activity {
             }), PocketUi.gapTop(this, PocketUi.SPACE_2));
         }
         dialog[0] = PocketUi.sheet(this, "Hidden games", box)
-                .setPositiveButton("Done", null)
+                .setPositiveButton("Close", null)
                 .show();
         updateLauncherSecondDisplay();
     }
@@ -7677,7 +7624,7 @@ public final class Launcher extends Activity {
                     PocketUi.gapBottom(this, PocketUi.SPACE_2));
         }
         dialog[0] = PocketUi.sheet(this, "Free up space", box)
-                .setPositiveButton("Done", null)
+                .setPositiveButton("Close", null)
                 .show();
         updateLauncherSecondDisplay();
     }
@@ -9152,17 +9099,12 @@ public final class Launcher extends Activity {
         coins.setContentDescription("Play Coins");
         coins.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         PocketUi.halfScreenKeyboard(coins);
-        coins.setTextColor(PocketUi.textColor(this));
-        coins.setHintTextColor(PocketUi.mutedColor(this));
         coins.setText(Integer.toString(currentPlayCoins()));
         coins.setSelection(coins.length());
-        LinearLayout box = new LinearLayout(this);
-        box.setPadding(dp(PocketUi.SPACE_6), dp(PocketUi.SPACE_2), dp(PocketUi.SPACE_6), 0);
-        box.addView(coins, PocketUi.fill());
         PocketUi.dialog(this)
                 .setTitle("Play Coins")
                 .setMessage(Copy.get("play_coins"))
-                .setView(box)
+                .setView(paddedDialogField(coins))
                 .setPositiveButton("Save", (dialog, which) -> {
                     int next = PlayCoins.parse(coins.getText().toString());
                     putSetting("play_coins", Integer.toString(next));
@@ -9185,16 +9127,11 @@ public final class Launcher extends Activity {
         name.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         PocketUi.halfScreenKeyboard(name);
-        name.setTextColor(PocketUi.textColor(this));
-        name.setHintTextColor(PocketUi.mutedColor(this));
         name.setText(serializedSetting("name", "\"\""));
         name.setSelection(name.length());
-        LinearLayout box = new LinearLayout(this);
-        box.setPadding(dp(PocketUi.SPACE_6), dp(PocketUi.SPACE_2), dp(PocketUi.SPACE_6), 0);
-        box.addView(name, PocketUi.fill());
         PocketUi.dialog(this)
                 .setTitle("Console name")
-                .setView(box)
+                .setView(paddedDialogField(name))
                 .setPositiveButton("Save", (dialog, which) -> {
                     putSetting("name", JSONObject.quote(name.getText().toString()));
                     deviceSection = deviceSectionIndex("system");
@@ -9281,7 +9218,7 @@ public final class Launcher extends Activity {
         open[0] = PocketUi.dialog(this)
                 .setTitle(blocked ? "Blocked players" : "Favorite players")
                 .setView(page)
-                .setPositiveButton("Done", null)
+                .setPositiveButton("Close", null)
                 .show();
     }
 
@@ -9890,8 +9827,7 @@ public final class Launcher extends Activity {
         AlertDialog loading = PocketUi.dialog(this).setTitle("Storage breakdown")
                 .setMessage("Measuring installed game data and loose originals…")
                 .setNegativeButton("Cancel", null)
-                .create();
-        loading.show();
+                .show();
         requestStorageUsageRefresh(report -> {
             boolean stillShowing = loading.isShowing();
             if (stillShowing) loading.dismiss();

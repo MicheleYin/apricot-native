@@ -609,12 +609,9 @@ final class PauseMenu {
         field.setHint(hint);
         field.setText(current);
         field.setSelection(field.length());
-        field.setTextColor(PocketUi.textColor(activity));
-        field.setHintTextColor(PocketUi.mutedColor(activity));
-        PocketUi.halfScreenKeyboard(field);
-        PocketUi.padField(field);
         AlertDialog parent = openDialog;
-        AlertDialog editor = PocketUi.dialog(activity).setTitle(title).setView(field)
+        AlertDialog editor = PocketUi.dialog(activity).setTitle(title)
+                .setView(PocketUi.dialogFieldBox(activity, field))
                 .setPositiveButton("Save", (dialog, which) -> applyMultiplayerSetting(activity,
                         folder, key, field.getText().toString(), action, done))
                 .setNegativeButton("Cancel", null)
@@ -626,7 +623,7 @@ final class PauseMenu {
     private static void showPauseSheet(Game activity, String title, LinearLayout page) {
         AlertDialog parent = openDialog;
         AlertDialog sheet = PocketUi.sheet(activity, title, page)
-                .setPositiveButton("Done", null)
+                .setPositiveButton("Close", null)
                 .create();
         trackChildDialog(sheet, parent);
         sheet.setOnDismissListener(ignored -> {
@@ -751,7 +748,7 @@ final class PauseMenu {
 
         AlertDialog parent = openDialog;
         AlertDialog sheet = PocketUi.sheet(activity, "Amiibo", page)
-                .setPositiveButton("Done", null)
+                .setPositiveButton("Close", null)
                 .create();
         sheet.setOnDismissListener(ignored -> {
             if (openDialog == sheet) openDialog = parent;
@@ -819,7 +816,7 @@ final class PauseMenu {
         page.addView(PocketUi.small(activity, areas + " for this game. Data is stored in this "
                 + "game pack and does not change the Amiibo or its source dump."));
         page.addView(PocketUi.small(activity,
-                "To reset this data, close the game and use Game Settings > NFC / Amiibo."),
+                "To reset this data, close the game and use Game Settings › NFC / Amiibo."),
                 PocketUi.gapTop(activity, PocketUi.SPACE_2));
 
         final AlertDialog[] sheetRef = new AlertDialog[1];
@@ -834,7 +831,7 @@ final class PauseMenu {
 
         AlertDialog parent = openDialog;
         AlertDialog sheet = PocketUi.sheet(activity, title, page)
-                .setPositiveButton("Done", null)
+                .setPositiveButton("Close", null)
                 .create();
         sheetRef[0] = sheet;
         trackChildDialog(sheet, parent);
@@ -1243,7 +1240,7 @@ final class PauseMenu {
 
             AlertDialog parent = openDialog;
             AlertDialog sheet = PocketUi.sheet(activity, "Game settings", page)
-                    .setPositiveButton("Done", null)
+                    .setPositiveButton("Close", null)
                     .create();
             sheet.setOnDismissListener(ignored -> {
                 if (openDialog == sheet) openDialog = parent;
@@ -1317,7 +1314,7 @@ final class PauseMenu {
             return;
         }
         AlertDialog sheet = PocketUi.sheet(activity, title, page)
-                .setPositiveButton("Done", null)
+                .setPositiveButton("Close", null)
                 .create();
         sheet.setOnDismissListener(ignored -> {
             if (openDialog == sheet) openDialog = parent;
@@ -1427,7 +1424,7 @@ final class PauseMenu {
                     }), PocketUi.gapTop(activity, PocketUi.SPACE_4));
             AlertDialog parent = openDialog;
             AlertDialog sheet = PocketUi.sheet(activity, "Advanced", page)
-                    .setPositiveButton("Done", null)
+                    .setPositiveButton("Close", null)
                     .create();
             sheet.setOnDismissListener(ignored -> {
                 if (openDialog == sheet) openDialog = parent;

@@ -751,14 +751,14 @@ final class PocketUi {
         @Override public AlertDialog create() {
             AlertDialog dialog = super.create();
             bindControllerBack(dialog);
+            // Chrome has to wait until buttons exist. Callers that replace
+            // OnShowListener should use {@link PocketUi#onShow}.
+            dialog.setOnShowListener(ignored -> applyDialogChrome(dialog));
             return dialog;
         }
 
         @Override public AlertDialog show() {
             AlertDialog dialog = create();
-            // Apply mist chrome after buttons exist; callers using create() +
-            // setOnShowListener should call applyDialogChrome themselves.
-            dialog.setOnShowListener(ignored -> applyDialogChrome(dialog));
             dialog.show();
             return dialog;
         }
@@ -878,28 +878,44 @@ final class PocketUi {
     static EditText searchField(Context context, String hint, String initial) {
         EditText field = new EditText(context);
         field.setSingleLine(true);
-        field.setTextColor(textColor(context));
-        field.setHintTextColor(mutedColor(context));
         field.setHint(hint);
         field.setContentDescription(hint);
         field.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         field.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
-        halfScreenKeyboard(field);
-        padField(field);
-        field.setBackground(round(context, tonalSurfaceColor(context),
-                RADIUS_CONTROL, outlineColor(context), 1));
-        field.setMinHeight(dp(context, CONTROL_MIN));
+        styleDialogField(field);
         String text = initial == null ? "" : initial;
         field.setText(text);
         field.setSelection(text.length());
         return field;
     }
 
+    /** Same mist field chrome as search sheets, for Save / Cancel editors. */
+    static void styleDialogField(EditText field) {
+        Context context = field.getContext();
+        field.setTextColor(textColor(context));
+        field.setHintTextColor(mutedColor(context));
+        halfScreenKeyboard(field);
+        padField(field);
+        field.setBackground(round(context, tonalSurfaceColor(context),
+                RADIUS_CONTROL, outlineColor(context), 1));
+        field.setMinHeight(dp(context, CONTROL_MIN));
+    }
+
+    /** Padded field box used by launcher and pause text editors. */
+    static LinearLayout dialogFieldBox(Context context, EditText field) {
+        styleDialogField(field);
+        LinearLayout box = column(context);
+        box.setPadding(dp(context, SPACE_6), dp(context, SPACE_2),
+                dp(context, SPACE_6), dp(context, SPACE_2));
+        box.addView(field, fill());
+        return box;
+    }
+
     /** Soft keyboard visible and panned; B / Back dismisses like peanuts sheets. */
     static void prepareSearchSheet(AlertDialog dialog, EditText field) {
         bindControllerBack(dialog);
-        dialog.setOnShowListener(ignored -> {
+        onShow(dialog, ignored -> {
             Window window = dialog.getWindow();
             if (window != null) {
                 window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
@@ -932,12 +948,21 @@ final class PocketUi {
 
     static AlertDialog confirmDanger(Activity activity, String title, CharSequence message,
             String yes, Runnable action) {
+        return confirmDanger(activity, title, message, yes, "Cancel", action, null);
+    }
+
+    static AlertDialog confirmDanger(Activity activity, String title, CharSequence message,
+            String yes, String no, Runnable action, Runnable cancelled) {
         AlertDialog dialog = dialog(activity)
                 .setTitle(title)
                 .setMessage(message)
                 .setPositiveButton(yes, (ignored, which) -> action.run())
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(no, cancelled == null ? null
+                        : (ignored, which) -> cancelled.run())
                 .create();
+        if (cancelled != null) {
+            dialog.setOnCancelListener(ignored -> cancelled.run());
+        }
         onShow(dialog, ignored -> {
             Button positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
             if (positive != null) positive.setTextColor(dangerColor(activity));

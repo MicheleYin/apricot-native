@@ -589,7 +589,7 @@ public final class ControllerDiagnosticsActivity extends Activity
                 "Phone first · controller fallback"
         };
         int selectedChoice = ControllerPrefs.gyroSource(this) == GyroSource.PHONE_FIRST ? 1 : 0;
-        AlertDialog dialog = new AlertDialog.Builder(PocketUi.dialogContext(this))
+        PocketUi.dialog(this)
                 .setTitle("Preferred gyro source")
                 .setSingleChoiceItems(choices, selectedChoice, (shown, which) -> {
                     ControllerPrefs.gyroSource(this, which == 1
@@ -598,9 +598,7 @@ public final class ControllerDiagnosticsActivity extends Activity
                     shown.dismiss();
                 })
                 .setNegativeButton("Cancel", null)
-                .create();
-        dialog.setOnShowListener(ignored -> PocketUi.applyDialogChrome(dialog));
-        dialog.show();
+                .show();
     }
 
     private void toggleGyroTest() {
@@ -912,7 +910,7 @@ public final class ControllerDiagnosticsActivity extends Activity
         rightRangeLabel.setText(String.format(Locale.ROOT, "Right stick range: %d%%",
                 Math.round(controllerSetup.rightRange * 100f)));
 
-        AlertDialog dialog = new AlertDialog.Builder(PocketUi.dialogContext(this))
+        AlertDialog dialog = PocketUi.dialog(this)
                 .setTitle("Stick calibration")
                 .setView(paddedDialogContent(content))
                 .setPositiveButton("Save", (shown, which) -> saveControllerSetup())
@@ -925,7 +923,6 @@ public final class ControllerDiagnosticsActivity extends Activity
         dialog.setOnDismissListener(dismissed -> {
             if (setupDialog == dialog) setupDialog = null;
         });
-        dialog.setOnShowListener(ignored -> PocketUi.applyDialogChrome(dialog));
         dialog.setOnCancelListener(ignored -> {
             controllerSetup = original;
             renderControllerSetup();
@@ -970,7 +967,7 @@ public final class ControllerDiagnosticsActivity extends Activity
                 PocketUi.Kind.TONAL, view -> testRumble(controllerSetup.rumble)),
                 top(PocketUi.SPACE_4));
 
-        AlertDialog dialog = new AlertDialog.Builder(PocketUi.dialogContext(this))
+        AlertDialog dialog = PocketUi.dialog(this)
                 .setTitle("Navigation haptics")
                 .setView(paddedDialogContent(content))
                 .setPositiveButton("Save", (shown, which) -> saveControllerSetup())
@@ -983,7 +980,6 @@ public final class ControllerDiagnosticsActivity extends Activity
         dialog.setOnDismissListener(dismissed -> {
             if (setupDialog == dialog) setupDialog = null;
         });
-        dialog.setOnShowListener(ignored -> PocketUi.applyDialogChrome(dialog));
         dialog.setOnCancelListener(ignored -> {
             controllerSetup = original;
             renderControllerSetup();
@@ -1054,19 +1050,18 @@ public final class ControllerDiagnosticsActivity extends Activity
                 ViewGroup.LayoutParams.MATCH_PARENT, dialogHeight));
         renderButtonMappingRows();
 
-        AlertDialog dialog = new AlertDialog.Builder(PocketUi.dialogContext(this))
+        AlertDialog dialog = PocketUi.dialog(this)
                 .setTitle("Button mapping")
                 .setView(scroll)
                 .setNeutralButton("Reset", null)
-                .setPositiveButton("Done", null)
+                .setPositiveButton("Close", null)
                 .create();
         buttonMappingsDialog = dialog;
         dialog.setOnDismissListener(ignored -> {
             if (buttonMappingsDialog == dialog) buttonMappingsDialog = null;
             buttonMappingRows = null;
         });
-        dialog.setOnShowListener(ignored -> {
-            PocketUi.applyDialogChrome(dialog);
+        PocketUi.onShow(dialog, ignored -> {
             dialog.getButton(DialogInterface.BUTTON_NEUTRAL)
                     .setOnClickListener(view -> confirmResetButtonMappings());
         });
@@ -1097,16 +1092,14 @@ public final class ControllerDiagnosticsActivity extends Activity
     }
 
     private void chooseButtonMapping(String target) {
-        AlertDialog dialog = new AlertDialog.Builder(PocketUi.dialogContext(this))
+        PocketUi.dialog(this)
                 .setTitle("3DS " + target)
                 .setItems(new String[] {"Press a button", "Use default"}, (shown, which) -> {
                     if (which == 0) captureButton(target);
                     else clearButtonMapping(target);
                 })
                 .setNegativeButton("Cancel", null)
-                .create();
-        dialog.setOnShowListener(ignored -> PocketUi.applyDialogChrome(dialog));
-        dialog.show();
+                .show();
     }
 
     private void captureButton(String target) {
@@ -1118,13 +1111,18 @@ public final class ControllerDiagnosticsActivity extends Activity
         content.addView(prompt);
         content.setFocusable(true);
         content.setFocusableInTouchMode(true);
-        AlertDialog dialog = new AlertDialog.Builder(PocketUi.dialogContext(this))
+        AlertDialog dialog = PocketUi.dialog(this)
                 .setTitle("Map 3DS " + target)
                 .setView(content)
                 .setNegativeButton("Cancel", null)
                 .create();
         buttonCaptureDialog = dialog;
         dialog.setOnKeyListener((shown, keyCode, event) -> {
+            if (PocketUi.isBack(keyCode)) {
+                PocketUi.markBackConsumed(event);
+                if (event.getAction() == KeyEvent.ACTION_UP) shown.cancel();
+                return true;
+            }
             if (!belongsToSelection(event.getDeviceId())
                     || ControllerDiagnosticsModel.buttonName(keyCode) == null) return false;
             if (event.getAction() == KeyEvent.ACTION_UP) {
@@ -1136,10 +1134,7 @@ public final class ControllerDiagnosticsActivity extends Activity
         dialog.setOnDismissListener(ignored -> {
             if (buttonCaptureDialog == dialog) buttonCaptureDialog = null;
         });
-        dialog.setOnShowListener(ignored -> {
-            PocketUi.applyDialogChrome(dialog);
-            content.requestFocus();
-        });
+        PocketUi.onShow(dialog, ignored -> content.requestFocus());
         dialog.show();
     }
 
@@ -1168,11 +1163,9 @@ public final class ControllerDiagnosticsActivity extends Activity
     }
 
     private void confirmResetButtonMappings() {
-        AlertDialog dialog = new AlertDialog.Builder(PocketUi.dialogContext(this))
-                .setTitle("Reset button mappings?")
-                .setMessage("Only this controller’s custom buttons will be cleared.")
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Reset", (shown, which) -> {
+        PocketUi.confirmDanger(this, "Reset button mappings?",
+                "Only this controller’s custom buttons will be cleared.",
+                "Reset", () -> {
                     if (selected == null || controllerSetup == null) return;
                     controllerSetup = controllerSetup.copy();
                     controllerSetup.buttonMap.clear();
@@ -1181,10 +1174,7 @@ public final class ControllerDiagnosticsActivity extends Activity
                     renderControllerSetup();
                     renderButtonMappingRows();
                     Toast.makeText(this, "Button mappings reset.", Toast.LENGTH_SHORT).show();
-                })
-                .create();
-        dialog.setOnShowListener(ignored -> PocketUi.applyDialogChrome(dialog));
-        dialog.show();
+                });
     }
 
     private void dismissSetupDialog() {

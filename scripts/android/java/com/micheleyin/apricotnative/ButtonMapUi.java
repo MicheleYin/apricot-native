@@ -180,7 +180,7 @@ final class ButtonMapUi {
             }
             return true;
         });
-        d.setOnShowListener(x -> f.requestFocus());
+        PocketUi.onShow(d, ignored -> f.requestFocus());
         d.show();
     }
 
