@@ -3,9 +3,12 @@ package com.micheleyin.apricotnative;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.os.BatteryManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
@@ -19,12 +22,11 @@ import java.io.File;
 import java.io.FileReader;
 
 /**
- * Peanuts-style pause-hosted performance card: FPS, frame graph, metric tiles,
- * layout gear, quick frame-cap, and CTA into Peanuts-style game settings.
+ * Pause-hosted performance card: FPS, frame graph, metric tiles, power,
+ * battery time left, layout gear, and a quick frame-cap.
  */
 final class StatsView {
     interface Host {
-        void openGameSettings();
         void setFrameCap(int fps);
         void onDismissed(boolean settingsChanged);
     }
@@ -75,13 +77,8 @@ final class StatsView {
 
         LinearLayout actions = new LinearLayout(activity);
         actions.setOrientation(LinearLayout.VERTICAL);
-        actions.addView(PocketUi.button(activity, "Game settings", PocketUi.Kind.PRIMARY,
-                view -> {
-                    if (host != null) host.openGameSettings();
-                }));
-        actions.addView(PocketUi.button(activity, "Frame cap", PocketUi.Kind.TONAL,
-                view -> showFrameCapPicker(activity, host)),
-                PocketUi.gapTop(activity, PocketUi.SPACE_2));
+        actions.addView(PocketUi.button(activity, "Frame cap", PocketUi.Kind.PRIMARY,
+                view -> showFrameCapPicker(activity, host)));
         actions.addView(PocketUi.button(activity, "Stats layout", PocketUi.Kind.QUIET,
                 view -> showLayoutSheet(activity, config.preset, chosen -> {
                     StatsConfig.save(activity, chosen);
@@ -94,12 +91,6 @@ final class StatsView {
         final boolean[] changed = {false};
         Host live = new Host() {
             @Override
-            public void openGameSettings() {
-                if (host != null) host.openGameSettings();
-                changed[0] = true;
-            }
-
-            @Override
             public void setFrameCap(int fps) {
                 if (host != null) host.setFrameCap(fps);
                 changed[0] = true;
@@ -111,8 +102,7 @@ final class StatsView {
                 if (host != null) host.onDismissed(settingsChanged || changed[0]);
             }
         };
-        ((View) actions.getChildAt(0)).setOnClickListener(view -> live.openGameSettings());
-        ((View) actions.getChildAt(1)).setOnClickListener(view ->
+        ((View) actions.getChildAt(0)).setOnClickListener(view ->
                 showFrameCapPicker(activity, live));
 
         Runnable tick = new Runnable() {
@@ -170,9 +160,19 @@ final class StatsView {
             }
         }
         if (config.battery) {
-            String battery = readBattery();
+            String battery = readBattery(context);
             if (battery != null) {
                 tiles.addView(tile(context, "Battery", battery),
+                        PocketUi.gapTop(context, PocketUi.SPACE_2));
+            }
+            String power = readPower(context);
+            if (power != null) {
+                tiles.addView(tile(context, "Power", power),
+                        PocketUi.gapTop(context, PocketUi.SPACE_2));
+            }
+            String left = readTimeLeft(context);
+            if (left != null) {
+                tiles.addView(tile(context, left.startsWith("Charg") ? "Charge" : "Time left", left),
                         PocketUi.gapTop(context, PocketUi.SPACE_2));
             }
         }
@@ -238,7 +238,12 @@ final class StatsView {
         }
     }
 
-    private static String readBattery() {
+    private static String readBattery(Context context) {
+        BatteryManager manager = context.getSystemService(BatteryManager.class);
+        if (manager != null) {
+            int percent = manager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+            if (percent >= 0 && percent <= 100) return percent + "%";
+        }
         File supply = new File("/sys/class/power_supply");
         File[] entries = supply.listFiles();
         if (entries == null) return null;
@@ -250,6 +255,97 @@ final class StatsView {
             return capacity.trim() + "%";
         }
         return null;
+    }
+
+    private static String readPower(Context context) {
+        int[] sample = batterySample(context);
+        if (sample == null) return sysfsPower();
+        return DevicePower.wattsLabel(DevicePower.watts(sample[0], sample[1]));
+    }
+
+    private static String readTimeLeft(Context context) {
+        Intent battery = context.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        if (battery != null) {
+            int status = battery.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
+            if (status == BatteryManager.BATTERY_STATUS_CHARGING
+                    || status == BatteryManager.BATTERY_STATUS_FULL) {
+                return status == BatteryManager.BATTERY_STATUS_FULL ? "Full" : "Charging";
+            }
+        }
+        BatteryManager manager = context.getSystemService(BatteryManager.class);
+        int[] sample = batterySample(context);
+        if (manager != null && sample != null) {
+            long charge = manager.getLongProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER);
+            Integer minutes = DevicePower.minutesLeft(charge, sample[0]);
+            String label = DevicePower.timeLeftLabel(minutes);
+            if (label != null) return label;
+        }
+        return sysfsTimeLeft();
+    }
+
+    /** current and voltageMv, or null */
+    private static int[] batterySample(Context context) {
+        BatteryManager manager = context.getSystemService(BatteryManager.class);
+        Intent battery = context.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        if (manager == null || battery == null) return null;
+        int current = manager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);
+        int voltage = battery.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0);
+        if (current == 0 || current == Integer.MIN_VALUE || voltage <= 0) return null;
+        return new int[] {current, voltage};
+    }
+
+    private static String sysfsPower() {
+        File battery = batterySupply();
+        if (battery == null) return null;
+        Long power = parseLong(readFirstLine(new File(battery, "power_now")));
+        if (power != null && power != 0L) {
+            return DevicePower.wattsLabel(Math.abs(power) / 1_000_000f);
+        }
+        Long current = parseLong(readFirstLine(new File(battery, "current_now")));
+        Long voltage = parseLong(readFirstLine(new File(battery, "voltage_now")));
+        if (current == null || voltage == null) return null;
+        int voltageMv = (int) (Math.abs(voltage) > 100_000 ? Math.abs(voltage) / 1000L : Math.abs(voltage));
+        return DevicePower.wattsLabel(DevicePower.watts(current.intValue(), voltageMv));
+    }
+
+    private static String sysfsTimeLeft() {
+        File battery = batterySupply();
+        if (battery == null) return null;
+        String status = readFirstLine(new File(battery, "status"));
+        if (status != null) {
+            status = status.trim();
+            if ("Charging".equalsIgnoreCase(status) || "Full".equalsIgnoreCase(status)) {
+                return "Full".equalsIgnoreCase(status) ? "Full" : "Charging";
+            }
+        }
+        Long energy = parseLong(readFirstLine(new File(battery, "energy_now")));
+        Long power = parseLong(readFirstLine(new File(battery, "power_now")));
+        if (energy != null && power != null) {
+            return DevicePower.timeLeftLabel(DevicePower.minutesFromEnergy(Math.abs(energy), Math.abs(power)));
+        }
+        Long charge = parseLong(readFirstLine(new File(battery, "charge_now")));
+        Long current = parseLong(readFirstLine(new File(battery, "current_now")));
+        if (charge == null || current == null) return null;
+        return DevicePower.timeLeftLabel(DevicePower.minutesLeft(Math.abs(charge), current.intValue()));
+    }
+
+    private static File batterySupply() {
+        File[] entries = new File("/sys/class/power_supply").listFiles();
+        if (entries == null) return null;
+        for (File entry : entries) {
+            String type = readFirstLine(new File(entry, "type"));
+            if (type != null && type.trim().equalsIgnoreCase("Battery")) return entry;
+        }
+        return null;
+    }
+
+    private static Long parseLong(String raw) {
+        if (raw == null) return null;
+        try {
+            return Long.parseLong(raw.trim());
+        } catch (NumberFormatException error) {
+            return null;
+        }
     }
 
     private static String readRam() {

@@ -1,21 +1,11 @@
 package com.micheleyin.apricotnative;
 
-import android.app.AlertDialog;
-import android.widget.LinearLayout;
-
-import org.json.JSONArray;
-import org.json.JSONObject;
-
 import java.io.File;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Pause-hosted stats + Peanuts-style game settings for the running NativeActivity.
+ * Pause-hosted performance card for the running NativeActivity.
  * Kept for JNI callers; the in-game Speed menu uses the toggleable Performance HUD.
  */
 final class InGameStats {
@@ -58,15 +48,6 @@ final class InGameStats {
                 File folder = gameFolder(activity);
                 StatsView.show(activity, title, new StatsView.Host() {
                     @Override
-                    public void openGameSettings() {
-                        if (folder == null) {
-                            Popups.warning(activity, "Game folder unavailable", null);
-                            return;
-                        }
-                        showGameSettings(activity, folder, changed);
-                    }
-
-                    @Override
                     public void setFrameCap(int fps) {
                         if (folder == null) return;
                         boolean ok = GameSettingsBridge.set(folder.getAbsolutePath(),
@@ -97,101 +78,6 @@ final class InGameStats {
             OPEN.set(false);
         }
         return changed.get();
-    }
-
-    private static void showGameSettings(Game activity, File folder, AtomicBoolean changed) {
-        String encoded = GameSettingsBridge.snapshot(
-                folder.getAbsolutePath(), activity.getFilesDir().getAbsolutePath());
-        if (encoded == null) {
-            Popups.warning(activity, "Could not read this game's settings", null);
-            return;
-        }
-        try {
-            JSONObject snapshot = new JSONObject(encoded);
-            JSONArray rows = snapshot.getJSONArray("rows");
-            Map<String, List<JSONObject>> grouped = new LinkedHashMap<>();
-            for (int i = 0; i < rows.length(); i++) {
-                JSONObject row = rows.getJSONObject(i);
-                String section = row.getString("section");
-                if (!("Picture".equals(section) || "Speed".equals(section)
-                        || "Display".equals(section) || "Performance".equals(section)
-                        || "Profile".equals(section) || "Profile options".equals(section)
-                        || "Controls".equals(section))) {
-                    continue;
-                }
-                grouped.computeIfAbsent(section, key -> new ArrayList<>()).add(row);
-            }
-            if (grouped.isEmpty()) {
-                Popups.info(activity, "No settings in Graphics / options", null);
-                return;
-            }
-
-            LinearLayout page = PocketUi.page(activity);
-            // Dialog title is already "Game settings".
-            page.addView(PocketUi.small(activity,
-                    "Picture / Speed match Peanuts Graphics. Edits write the same TOML as the menu."));
-
-            for (Map.Entry<String, List<JSONObject>> entry : grouped.entrySet()) {
-                page.addView(PocketUi.section(activity, entry.getKey()),
-                        PocketUi.gapTop(activity, PocketUi.SECTION_GAP));
-                LinearLayout card = PocketUi.listCard(activity);
-                for (JSONObject row : entry.getValue()) {
-                    String id = row.getString("id");
-                    String label = row.getString("label");
-                    String value = row.getString("value");
-                    boolean follows = row.optBoolean("followsDefault", false);
-                    JSONArray choices = row.getJSONArray("choices");
-                    List<String> choiceLabels = new ArrayList<>();
-                    List<String> choiceValues = new ArrayList<>();
-                    int selectedIndex = 0;
-                    for (int c = 0; c < choices.length(); c++) {
-                        JSONObject choice = choices.getJSONObject(c);
-                        choiceLabels.add(choice.getString("label"));
-                        String choiceValue = choice.getString("value");
-                        choiceValues.add(choiceValue);
-                        if (choiceValue.equals(value)
-                                || (follows && "default".equals(choiceValue))) {
-                            selectedIndex = c;
-                        }
-                    }
-                    final int[] selected = { selectedIndex };
-                    boolean needsRestart = row.optBoolean("requiresRestart", false);
-                    String shown = follows ? "Default" : choiceLabels.get(selected[0]);
-                    PocketUi.Setting[] hold = new PocketUi.Setting[1];
-                    hold[0] = PocketUi.setting(activity, "settings", label, view -> {
-                        PocketUi.choose(activity, label, choiceLabels.toArray(new String[0]),
-                                selected[0], which -> {
-                                    boolean ok = GameSettingsBridge.set(
-                                            folder.getAbsolutePath(),
-                                            activity.getFilesDir().getAbsolutePath(),
-                                            id,
-                                            choiceValues.get(which));
-                                    if (ok) {
-                                        changed.set(true);
-                                        selected[0] = which;
-                                        String labelNow = choiceLabels.get(which);
-                                        hold[0].value(needsRestart
-                                                ? PocketUi.joined(labelNow, "Restart to apply")
-                                                : labelNow);
-                                        if (needsRestart) {
-                                            Popups.success(activity, "Restart the game to apply — unsaved progress will be lost", null);
-                                        }
-                                    } else {
-                                        Popups.warning(activity, "Could not save setting", "save-setting");
-                                    }
-                                });
-                    }).chevron(activity).value(shown);
-                    card.addView(hold[0].view);
-                }
-                page.addView(card, PocketUi.gapTop(activity, PocketUi.SPACE_2));
-            }
-
-            PocketUi.sheet(activity, "Game settings", page)
-                    .setPositiveButton("Close", null)
-                    .show();
-        } catch (Exception error) {
-            Popups.warning(activity, "Could not open game settings", null);
-        }
     }
 
     private static File gameFolder(Game activity) {

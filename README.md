@@ -75,8 +75,8 @@ save interop, and docs:
 | Pack resilience | — | **`title.so` kept in the pack** so a reinstall can adopt code without rebuilding |
 | Settings shell | Upstream Android settings | **Peanuts-inspired hub**, sidebar, sheets, icons, motion; a phone opens on a section overview; second screen **explains the focused row** |
 | Controllers | Upstream pads | Peanuts-like **Select+Start** hold and QuickButton timing; controller-backed UI navigation haptics with phone fallback; **unbuffered joystick** dispatch so sticks are not a frame late |
-| In-game pause | Rust GPU overlay menu | Android **PocketUi pause Settings sheet** (Orchard Mist cards, MenuFeel); Rust overlay kept for Linux / fallback; stick + D-pad nav; settings kept across Restart/Quit |
-| Performance HUD | Upstream overlay / second-display stats | One **Performance HUD** toggle: Peanuts-style dark **pill** (FPS, level bars, 1%L, temp, battery, clock) while playing |
+| In-game pause | Rust GPU overlay menu | Android **Peanuts-style session menu**: Back to the game, Save with pictures, Controls, Multiplayer, Performance, Amiibo, Mods/Cheats when present, Restart, Stop. Graphics and Advanced stay on the Game page. Rust overlay kept for Linux / fallback |
+| Performance HUD | Upstream overlay / second-display stats | One **Performance HUD** toggle: Peanuts-style dark **pill** (FPS, level bars, 1%L, temp, battery, power, time left, clock) while playing |
 | GPU rendering | Android GLES host path | An Adreno 6xx–8xx phone starts Vulkan with the bundled Turnip. Other devices use OpenGL ES 3.1 from Pocket Native 0.7.5. **Settings › GPU drivers** is the list where you pick the driver, download a driver zip from a public release, or add a zip already on the device. A game can keep that default or pick its own. The Android builds carry libadrenotools so that driver can load. A Vulkan crash falls back to OpenGL ES — see [GPU rendering](docs/gpu-backends.md) |
 | Advanced defaults | Per-game / profile only | **Global Advanced defaults** that each game inherits until overridden |
 | Zakuro GPU sources | Single Android-oriented GPU crate | Upstream **`zakuro-gpu-standard`** (Vulkan / OpenGL / JIT) is vendored separately; the app renderer uses `zakuro-gpu` + GLES |
@@ -89,7 +89,7 @@ save interop, and docs:
 | Second display | Upstream companion | Launcher companion card (cover, Play/Details), paused menu on bottom screen, and handoff so the game can own both panels (Thor-oriented) |
 | Storage / folders | Upstream paths | **Choose folders** for packs root, optional save and build/shader roots; per-game folder overrides; **Move game** copies a pack elsewhere |
 | Play Coins | Device Play Coins count | Library line shows the shared count; **Settings › 3DS system › Play Coins** sets 0 to 300 for every game |
-| Resolution | Radio choices | Ticked slider in 0.25 steps in general settings, game settings, and in-game settings; a game can stay on **Default** |
+| Resolution | Radio choices | Ticked slider in 0.25 steps in general settings and game settings; a game can stay on **Default** |
 | Docs / About | Pocket Native README | **Settings › About** shows the apricot artwork, the version line, and **Overview**, **Credits**, and **Licenses** tabs. Fork notice, **AOT** wording, and credits for Pocket Native, Peanuts, and Zakuro (no upstream Ko-fi links) |
 
 Inherited from Pocket Native 0.7.5 (see
@@ -315,13 +315,16 @@ Native** ZIP or a **Citra / Azahar**-shaped ZIP; import auto-detects Apricot,
 Citra/Azahar, and Checkpoint-style ZIPs. Raw DISA `.sav` dumps are recognized
 but not unpacked yet — see [docs/save-interop.md](docs/save-interop.md).
 
-**Game settings** mirror the in-game menu (Default follows global / profile /
-built-in). Inherited boolean values show their effective state (for example,
-**Default · On**) in the row and its details. On dual-screen devices, general
+**Game settings** on the launcher edit per-game values (Default follows global /
+profile / built-in). Inherited boolean values show their effective state (for example,
+**Default · On**) in the row and its details. The in-game menu keeps session
+actions: resume, save states with a picture, controls, multiplayer, performance,
+Amiibo, and stop. Graphics, Advanced, and other game options stay on the Game
+page. On dual-screen devices, general
 settings edited from either display update the same shared setting.
 Advanced rows inherit **global Advanced defaults** until you override them.
-**Resolution** is a ticked slider in 0.25 steps in general settings, game
-settings, and the in-game settings. A game can choose **Default** to follow
+**Resolution** is a ticked slider in 0.25 steps in general settings and game
+settings. A game can choose **Default** to follow
 the global value. **Adaptive resolution** sits under the same Scaling group:
 a toggle, and a Downscale slider from 0% to 90% in 5% steps. **Settings › 3DS system › Play Coins** sets the shared
 count, from 0 to 300.
