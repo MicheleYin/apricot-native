@@ -9,7 +9,6 @@ import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.content.Context;
-import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 
@@ -156,6 +155,7 @@ final class GameKeyboard {
         field.setImeOptions(EditorInfo.IME_ACTION_DONE);
         PocketUi.halfScreenKeyboard(field);
         field.setHint(request.hint);
+        PocketUi.styleDialogField(field);
         if (request.maxLength > 0) {
             field.setFilters(new InputFilter[] {new InputFilter.LengthFilter(request.maxLength)});
         }
@@ -206,13 +206,6 @@ final class GameKeyboard {
                 window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
                         | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN);
                 PadFocus.watch(window);
-            }
-            Button confirmButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-            if (confirmButton != null) {
-                confirmButton.setBackground(PocketUi.ripple(activity,
-                        PocketUi.round(activity, PocketUi.col(activity, ThemeIds.Role.BANANA),
-                                PocketUi.RADIUS_CONTROL, 0, 0)));
-                confirmButton.setTextColor(PocketUi.col(activity, ThemeIds.Role.ON_BANANA));
             }
             InputMethodManager input = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
             if (input != null) input.showSoftInput(field, InputMethodManager.SHOW_IMPLICIT);

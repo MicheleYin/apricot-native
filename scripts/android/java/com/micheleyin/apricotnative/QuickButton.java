@@ -110,7 +110,7 @@ final class QuickButton {
             setUp(a, done);
             return;
         }
-        new AlertDialog.Builder(a)
+        PocketUi.dialog(a)
                 .setTitle("Quick menu button: " + name(k))
                 .setItems(new CharSequence[] {"Change the button", "Remove it"}, (d, w) -> {
                     if (w == 0) setUp(a, done);
@@ -124,7 +124,7 @@ final class QuickButton {
     }
 
     static void setUp(Activity a, Runnable done) {
-        AlertDialog d = new AlertDialog.Builder(a)
+        AlertDialog d = PocketUi.dialog(a)
                 .setTitle("Press a button")
                 .setMessage("Press the controller button that should open the pause menu. Back cancels.")
                 .setNegativeButton("Cancel", null)
@@ -146,7 +146,7 @@ final class QuickButton {
     }
 
     private static void warn(Activity a, int k, Runnable done) {
-        new AlertDialog.Builder(a)
+        PocketUi.dialog(a)
                 .setTitle(name(k) + " is a button games use")
                 .setMessage("While it opens the pause menu, the game no longer gets this button.")
                 .setPositiveButton("Use it anyway", (x, w) -> take(a, k, done))

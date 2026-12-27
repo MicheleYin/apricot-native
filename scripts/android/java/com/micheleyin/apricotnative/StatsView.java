@@ -125,7 +125,7 @@ final class StatsView {
         handler.post(tick);
 
         AlertDialog dialog = PocketUi.sheet(activity, "Performance monitor", root)
-                .setPositiveButton("Close", (d, which) -> {})
+                .setNegativeButton("Close", null)
                 .setOnDismissListener(d -> {
                     if (openDialog == d) openDialog = null;
                     handler.removeCallbacksAndMessages(null);

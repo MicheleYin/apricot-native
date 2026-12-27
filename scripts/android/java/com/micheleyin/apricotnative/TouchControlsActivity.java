@@ -2,7 +2,6 @@ package com.micheleyin.apricotnative;
 
 import android.app.Activity;
 import android.app.ActivityManager;
-import android.app.AlertDialog;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.Display;
@@ -130,16 +129,14 @@ public final class TouchControlsActivity extends Activity {
 
     private void choose(String title, String[] labels, String[] values,
             int selected, ValueSelected callback) {
-        AlertDialog dialog = new AlertDialog.Builder(PocketUi.dialogContext(this))
+        PocketUi.dialog(this)
                 .setTitle(title)
                 .setSingleChoiceItems(labels, selected, (shown, which) -> {
                     callback.selected(values[which]);
                     shown.dismiss();
                 })
                 .setNegativeButton("Cancel", null)
-                .create();
-        dialog.setOnShowListener(ignored -> PocketUi.applyDialogChrome(dialog));
-        dialog.show();
+                .show();
     }
 
     private void openEditor() {

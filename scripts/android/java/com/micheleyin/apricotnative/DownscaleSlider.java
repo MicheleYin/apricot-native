@@ -84,10 +84,7 @@ final class DownscaleSlider {
             });
         }
         AlertDialog dialog = builder.create();
-        dialog.setOnShowListener(shownDialog -> {
-            PocketUi.applyDialogChrome(dialog);
-            slider.requestFocus();
-        });
+        PocketUi.onShow(dialog, ignored -> slider.requestFocus());
         dialog.show();
         return dialog;
     }

@@ -187,7 +187,7 @@ final class InGameStats {
             }
 
             PocketUi.sheet(activity, "Game settings", page)
-                    .setPositiveButton("Done", null)
+                    .setPositiveButton("Close", null)
                     .show();
         } catch (Exception error) {
             Popups.warning(activity, "Could not open game settings", null);

@@ -67,7 +67,7 @@ final class StorageBreakdownDialog {
         scroll.addView(content);
         return PocketUi.dialog(context).setTitle("Storage breakdown")
                 .setView(scroll)
-                .setPositiveButton("Done", null)
+                .setPositiveButton("Close", null)
                 .show();
     }
 
