@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Apricot Native in-game menu mock</title>
+  <title>Apricot Native in-game overlay mock</title>
   <style>
     :root {
       color-scheme: light;
@@ -16,30 +16,31 @@
       --orange: #ff6b35;
       --orange-soft: #ffe0d0;
       --green: #2f6b4f;
-      --scrim: #101512a8;
+      --danger: #b83a12;
+      --scrim: #00000099;
       --shadow: 0 24px 70px #080c0a55;
       font: 14px/1.45 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     }
-
     * { box-sizing: border-box; }
     body { margin: 0; background: #e4e9e6; color: var(--ink); }
-    button { color: inherit; font: inherit; cursor: pointer; }
-    .page { max-width: 1180px; margin: auto; padding: 28px clamp(16px, 4vw, 48px) 48px; }
+    button, input, select { color: inherit; font: inherit; }
+    button { cursor: pointer; }
+    .page { max-width: 1240px; margin: auto; padding: 12px clamp(16px, 4vw, 48px) 32px; }
     .eyebrow { color: var(--green); font-size: 11px; font-weight: 850; letter-spacing: .13em; text-transform: uppercase; }
-    h1 { margin: 7px 0 5px; font-size: clamp(24px, 4vw, 34px); letter-spacing: -.04em; }
-    .intro { max-width: 700px; margin: 0; color: var(--muted); }
-    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 20px 0 14px; }
-    .toolbar button {
+    h1 { margin: 4px 0 4px; font-size: clamp(22px, 3.4vw, 30px); letter-spacing: -.04em; }
+    .intro { max-width: 760px; margin: 0; color: var(--muted); }
+    .toolbar, .scenarios { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0 0; }
+    .toolbar button, .scenarios button, .chip {
       padding: 8px 13px; border: 1px solid #cbd6cf; border-radius: 999px;
       background: var(--sheet); font-size: 12px; font-weight: 750;
     }
-    .toolbar button.active { border-color: var(--green); background: var(--green); color: #fff; }
+    .toolbar button.active, .scenarios button.active { border-color: var(--green); background: var(--green); color: #fff; }
     .toolbar .theme { margin-left: auto; }
-    .layout { display: grid; grid-template-columns: minmax(320px, 420px) minmax(240px, 1fr); gap: 24px; align-items: center; }
+    .layout { display: grid; grid-template-columns: minmax(320px, 430px) minmax(260px, 1fr); gap: 24px; align-items: start; margin-top: 12px; }
     .device {
-      position: relative; width: min(100%, 420px); height: 760px; max-height: calc(100dvh - 190px);
-      min-height: 590px; margin: auto; overflow: hidden; border: 8px solid #202622;
-      border-radius: 34px; background: #18221b; box-shadow: var(--shadow);
+      position: sticky; top: 8px; width: min(100%, 430px); height: 640px;
+      max-height: calc(100dvh - 16px); min-height: 520px; margin: auto; overflow: hidden;
+      border: 8px solid #202622; border-radius: 34px; background: #18221b; box-shadow: var(--shadow);
     }
     .game-screen { display: grid; width: 100%; height: 100%; grid-template-rows: 1fr .58fr; gap: 5px; padding: 7px; }
     .play-area, .lower-area { position: relative; overflow: hidden; border-radius: 13px; }
@@ -50,91 +51,125 @@
         linear-gradient(155deg, transparent 0 35%, #557858 35.5% 46%, transparent 46.5%),
         linear-gradient(20deg, #203b39 0 30%, #41664e 30.5% 52%, #91a76e 52.5% 72%, #d7bc82 72.5%);
     }
-    .play-area::before {
-      position: absolute; inset: 45% -15% -25%;
-      background: linear-gradient(145deg, transparent 0 22%, #263f36 22.5% 39%, transparent 39.5%),
-        linear-gradient(25deg, transparent 0 42%, #395647 42.5% 64%, transparent 64.5%);
-      content: "";
-    }
     .game-title {
-      position: absolute; top: 16px; left: 16px; color: #fff;
+      position: absolute; top: 52px; left: 16px; color: #fff;
       font-size: 11px; font-weight: 800; letter-spacing: .14em; text-shadow: 0 1px 5px #101812;
     }
-    .game-hud { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 6px; }
-    .game-hud span { padding: 5px 8px; border: 1px solid #ffffff40; border-radius: 8px; background: #10181266; color: #fff; font-size: 10px; }
+    .hud {
+      position: absolute; top: 10px; right: 10px; left: 10px; display: flex; flex-wrap: wrap;
+      justify-content: flex-end; align-items: center; gap: 5px;
+      padding: 6px 8px; border: 1px solid #ffffff40; border-radius: 10px;
+      background: #101812c4; color: #fff; font-size: 10px; font-weight: 750;
+    }
+    .hud .dot { width: 8px; height: 8px; border-radius: 50%; background: #4caf50; }
+    .hud .bars { display: flex; align-items: flex-end; gap: 2px; height: 14px; }
+    .hud .bars i { display: block; width: 3px; background: #bdbdbd; }
+    .hud .muted { color: #d6cdc2; font-weight: 650; }
     .lower-area {
       display: grid; place-items: center;
       background-color: #536e51;
       background-image: linear-gradient(30deg, #718768 12%, transparent 12.5%, transparent 87%, #718768 87.5%),
-        linear-gradient(150deg, #718768 12%, transparent 12.5%, transparent 87%, #718768 87.5%),
-        linear-gradient(30deg, #718768 12%, transparent 12.5%, transparent 87%, #718768 87.5%),
         linear-gradient(150deg, #718768 12%, transparent 12.5%, transparent 87%, #718768 87.5%);
-      background-size: 35px 60px; background-position: 0 0, 0 0, 17px 30px, 17px 30px;
+      background-size: 35px 60px;
     }
     .map { display: grid; width: 104px; height: 76px; place-items: center; border: 1px solid #dfe4b9; border-radius: 45% 55% 52% 48%; background: #b7c58c; color: #4a6848; font-size: 10px; font-weight: 850; transform: rotate(-12deg); }
-    .scrim { position: absolute; inset: 0; display: flex; align-items: stretch; justify-content: flex-start; padding: 0; background: var(--scrim); }
-    .dialog {
-      display: flex; width: min(88%, 380px); height: 100%; max-height: 100%; flex-direction: column;
-      overflow: hidden; border: 1px solid #ffffff65; border-left: 0; border-radius: 0 22px 22px 0;
-      background: var(--sheet); box-shadow: 12px 0 42px #0004;
+    .scrim { position: absolute; inset: 0; display: flex; align-items: stretch; background: var(--scrim); }
+    .drawer {
+      display: flex; width: min(88%, 380px); height: 100%; flex-direction: column;
+      overflow: hidden; background: var(--ground); box-shadow: 12px 0 42px #0004;
     }
-    .dialog-head { display: flex; min-height: 86px; align-items: center; gap: 11px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
-    .cover-art { display: grid; width: 52px; height: 52px; flex: 0 0 52px; place-items: center; border-radius: 12px; background: linear-gradient(145deg, #f8b25e, #527957 58%, #263f36); color: #fff; font-size: 11px; font-weight: 900; box-shadow: inset 0 0 0 1px #ffffff45; }
-    .back {
-      display: none; width: 30px; height: 30px; border: 0; border-radius: 50%;
-      background: transparent; color: var(--green); font-size: 22px; line-height: 1;
-    }
-    .back.visible { display: block; }
+    .dialog-head { display: flex; min-height: 76px; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+    .cover-art { display: grid; width: 56px; height: 56px; flex: 0 0 56px; place-items: center; background: linear-gradient(145deg, #f8b25e, #527957 58%, #263f36); color: #fff; font-size: 11px; font-weight: 900; }
     .game-info { min-width: 0; flex: 1; }
-    .dialog-title { display: block; overflow: hidden; font-size: 16px; font-weight: 850; letter-spacing: -.02em; text-overflow: ellipsis; white-space: nowrap; }
-    .paused-tag { color: var(--muted); font-size: 10px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
-    .dialog-body { overflow: auto; flex: 1; padding: 11px 12px 14px; }
-    .game-label { margin: 0 0 15px; color: var(--muted); font-size: 12px; }
-    .section-label { margin: 15px 2px 7px; color: var(--muted); font-size: 10px; font-weight: 850; letter-spacing: .12em; text-transform: uppercase; }
-    .section-label:first-child { margin-top: 0; }
-    .card { overflow: hidden; border: 1px solid var(--line); border-radius: 15px; background: var(--card); }
+    .dialog-title { display: block; overflow: hidden; font-size: 17px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+    .session { color: var(--muted); font-size: 12px; }
+    .dialog-body { overflow: auto; flex: 1; padding: 8px 10px; }
+    .note { margin: 8px 4px; color: var(--muted); font-size: 12px; }
+    .section-label { margin: 18px 4px 8px; color: var(--muted); font-size: 12px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+    .card { overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
     .row {
-      display: grid; width: 100%; min-height: 58px; grid-template-columns: 35px minmax(0, 1fr) auto 14px;
-      align-items: center; gap: 10px; padding: 9px 11px; border: 0; border-bottom: 1px solid #edf1ee;
+      display: grid; width: 100%; min-height: 48px; grid-template-columns: 36px minmax(0, 1fr) auto 14px;
+      align-items: center; gap: 10px; padding: 8px 12px; border: 0; border-bottom: 1px solid #edf1ee;
       background: transparent; text-align: left;
     }
     .row:last-child { border-bottom: 0; }
-    .row:hover { background: #f8fbf9; }
-    .icon { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 11px; background: #eaf1ec; color: var(--green); font-size: 15px; font-weight: 850; }
-    .copy { min-width: 0; }
-    .title { display: block; font-size: 13px; font-weight: 800; }
-    .summary { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; line-height: 1.35; }
-    .value { color: var(--muted); font-size: 11px; font-weight: 750; text-align: right; }
-    .chevron { color: #8b9b90; font-size: 19px; }
-    .danger .icon { background: #fff0ec; color: #b94a2a; }
-    .danger .title { color: #7d2c19; }
-    .detail-note { margin: 0 2px 12px; color: var(--muted); font-size: 12px; }
-    .dialog-footer { padding: 10px 12px max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--sheet); }
-    .stop-confirm { display: grid; gap: 8px; }
-    .stop-confirm p { margin: 0 2px 3px; color: var(--muted); font-size: 12px; }
-    .stop-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .menu-row { min-height: 54px; }
-    .screen[hidden], [hidden] { display: none !important; }
-    .primary, .secondary, .danger-button {
-      min-height: 46px; border: 0; border-radius: 13px; font-weight: 850;
+    .row:hover, .row:focus-visible { background: #f3f7f4; outline: 2px solid var(--orange); outline-offset: -2px; }
+    .icon { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 11px; background: #eaf1ec; color: var(--ink); font-size: 14px; font-weight: 850; }
+    .title { display: block; font-size: 14px; font-weight: 700; }
+    .value { color: var(--muted); font-size: 12px; font-weight: 650; text-align: right; }
+    .chevron { color: #8b9b90; font-size: 18px; }
+    .stop-area { padding: 8px 10px 12px; border-top: 1px solid var(--line); }
+    .preview {
+      width: 100%; height: 108px; margin-top: 8px; border: 0; object-fit: cover;
+      background:
+        radial-gradient(ellipse at 68% 32%, #ffd17a 0 3%, transparent 3.5%),
+        linear-gradient(20deg, #203b39 0 30%, #41664e 30.5% 52%, #91a76e 52.5% 72%, #d7bc82 72.5%);
     }
-    .primary { width: 100%; background: var(--orange); color: #21130d; box-shadow: 0 5px 14px #ff6b3530; }
-    .secondary { width: 100%; background: #eaf1ec; color: var(--green); }
-    .danger-button { width: 100%; background: #b74427; color: #fff; }
-    .confirm-copy { padding: 10px 2px 17px; color: var(--muted); font-size: 13px; }
-    .confirm-actions { display: grid; gap: 8px; }
-    .screen[hidden] { display: none; }
-    .notes {
-      padding: 22px; border: 1px solid #d5ddd8; border-radius: 19px; background: #f7f9f8;
-      box-shadow: 0 12px 34px #27392e12;
+    .preview.empty { background: var(--orange-soft); }
+    .slot-title { margin: 10px 2px 0; font-size: 16px; font-weight: 800; }
+    .slots { display: flex; gap: 8px; overflow-x: auto; padding: 12px 0 4px; }
+    .slot {
+      flex: 0 0 108px; padding: 6px 4px; border: 0; border-radius: 10px; background: transparent;
+      text-align: center; font-size: 11px; line-height: 1.25;
     }
-    .notes h2 { margin: 0 0 8px; font-size: 17px; }
-    .notes p { margin: 0; color: var(--muted); font-size: 13px; }
-    .notes ul { margin: 14px 0 0; padding-left: 18px; color: var(--muted); font-size: 12px; }
-    .notes li + li { margin-top: 8px; }
-    .notice { margin-top: 16px; padding: 10px 12px; border-radius: 11px; background: #eaf1ec; color: var(--green); font-size: 11px; font-weight: 700; }
-    .toast { position: absolute; bottom: 24px; left: 50%; z-index: 3; padding: 9px 13px; border-radius: 999px; background: #202722; color: #fff; font-size: 12px; opacity: 0; transform: translate(-50%, 10px); transition: .18s ease; pointer-events: none; }
+    .slot.selected { background: var(--orange-soft); }
+    .slot-label, .slot-when { display: block; }
+    .slot-when { color: var(--muted); }
+    .thumb { display: block; width: 96px; height: 56px; margin: 0 auto 4px; background: #c9d5cc; }
+    .thumb.live { background: linear-gradient(20deg, #203b39, #91a76e 70%, #d7bc82); }
+    .thumb.saved { background: linear-gradient(160deg, #355c4a, #d7bc82); }
+    .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+    .primary, .tonal, .quiet, .danger-button, .soft {
+      min-height: 44px; border: 0; border-radius: 13px; font-weight: 800;
+    }
+    .primary { background: var(--orange); color: #1a100c; }
+    .tonal { background: #eaf1ec; color: var(--green); }
+    .quiet { background: transparent; color: var(--green); }
+    .soft { background: #eaf1ec; color: var(--ink); }
+    .danger-button { background: var(--danger); color: #fff; }
+    .sheet {
+      position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: center;
+      padding: 18px 12px; background: #0006;
+    }
+    .sheet[hidden], .picker[hidden], [hidden] { display: none !important; }
+    .sheet-card {
+      display: flex; width: min(100%, 400px); max-height: 92%; flex-direction: column;
+      overflow: hidden; border-radius: 20px; background: var(--sheet); box-shadow: var(--shadow);
+    }
+    .sheet-head { padding: 16px 16px 8px; font-size: 18px; font-weight: 800; }
+    .sheet-body { overflow: auto; padding: 4px 12px 12px; }
+    .sheet-foot { padding: 8px 12px 12px; }
+    #sheet-actions:empty { display: none; }
+    #sheet-actions .actions { margin-top: 0; margin-bottom: 8px; }
+    #sheet-actions .primary, #sheet-actions .quiet { width: 100%; margin-top: 8px; }
+    .picker {
+      position: absolute; inset: 0; display: grid; place-items: center; padding: 18px; background: #0007; z-index: 4;
+    }
+    .picker-card { width: min(100%, 320px); padding: 16px; border-radius: 18px; background: var(--sheet); }
+    .picker-card h2 { margin: 0 0 10px; font-size: 16px; }
+    .choice { display: block; width: 100%; margin-top: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); text-align: left; }
+    .choice.selected { border-color: var(--orange); background: var(--orange-soft); }
+    .field { width: 100%; margin: 8px 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+    .graph {
+      display: flex; align-items: flex-end; gap: 2px; height: 72px; margin-top: 12px; padding: 8px;
+      border-radius: 12px; background: #1c1610;
+    }
+    .graph i { flex: 1; background: #4caf50; }
+    .fps { margin: 8px 0 0; text-align: center; font-size: 22px; font-weight: 800; }
+    .pace { display: inline-block; margin: 8px auto 0; padding: 4px 10px; border-radius: 999px; background: #e4f3ea; color: var(--green); font-size: 11px; font-weight: 800; }
+    .pace-row { text-align: center; }
+    .toast {
+      position: absolute; bottom: 22px; left: 50%; z-index: 6; padding: 9px 13px; border-radius: 999px;
+      background: #202722; color: #fff; font-size: 12px; opacity: 0; transform: translate(-50%, 10px);
+      transition: .18s ease; pointer-events: none;
+    }
     .toast.visible { opacity: 1; transform: translate(-50%, 0); }
+    .notes { padding: 22px; border: 1px solid #d5ddd8; border-radius: 19px; background: #f7f9f8; }
+    .notes h2 { margin: 0 0 8px; font-size: 17px; }
+    .notes p, .notes li { color: var(--muted); font-size: 13px; }
+    .notes ul { margin: 12px 0 0; padding-left: 18px; }
+    .notes li + li { margin-top: 7px; }
+    .notice { margin-top: 16px; padding: 10px 12px; border-radius: 11px; background: #eaf1ec; color: var(--green); font-size: 11px; font-weight: 700; }
     [data-theme="dark"] {
       color-scheme: dark;
       --ground: #121614; --sheet: #1c221f; --card: #232b26; --line: #2a332e;
@@ -143,302 +178,161 @@
     [data-theme="dark"] body { background: #0e120f; }
     [data-theme="dark"] .notes { border-color: #2a332e; background: #1c221f; }
     [data-theme="dark"] .row { border-color: #2a332e; }
-    [data-theme="dark"] .row:hover { background: #29322c; }
-    [data-theme="dark"] .icon { background: #26372d; }
-    [data-theme="dark"] .danger .icon { background: #3a2a22; }
-    [data-theme="dark"] .danger .title { color: #ffc0a8; }
-    [data-theme="dark"] .secondary { background: #26372d; }
-    [data-theme="dark"] .primary { color: #1a100c; }
-    [data-theme="dark"] .dialog-footer { border-color: #2a332e; }
-    [data-theme="dark"] .notice { background: #26372d; }
-    @media (max-width: 760px) {
-      .page { padding-top: 18px; }
-      .layout { grid-template-columns: 1fr; gap: 16px; }
-      .device { height: min(760px, calc(100dvh - 190px)); }
-      .notes { max-width: 420px; margin: auto; }
+    [data-theme="dark"] .icon, [data-theme="dark"] .tonal, [data-theme="dark"] .soft, [data-theme="dark"] .notice { background: #26372d; }
+    @media (max-width: 820px) {
+      .layout { grid-template-columns: 1fr; }
+      .notes { max-width: 430px; margin: auto; }
       .toolbar .theme { margin-left: 0; }
-    }
-    @media (max-height: 700px) {
-      .device { min-height: 0; height: 560px; }
     }
   </style>
 </head>
 <body>
   <main class="page">
-    <div class="eyebrow">Apricot Native · in-game menu mock</div>
-    <h1>A calmer pause menu</h1>
-    <p class="intro">Preview the left-side game menu, its fixed Stop action, and every settings category. Select a view below to move through the proposed flow.</p>
+    <div class="eyebrow">Apricot Native · in-game overlay mock</div>
+    <h1>Session menu, every section</h1>
+    <p class="intro">Click through the pause overlay the same way as on device. Graphics and Advanced stay off this menu. Sample data only.</p>
 
-    <nav class="toolbar" aria-label="Preview screens">
-      <button class="active" type="button" data-show="menu">Game menu</button>
-      <button type="button" data-show="settings">Game settings</button>
-      <button type="button" data-show="controls">Controls</button>
-      <button type="button" data-show="confirm">Quit confirm</button>
+    <nav class="toolbar" aria-label="Overlay sections">
+      <button class="active" type="button" data-jump="menu">Menu</button>
+      <button type="button" data-jump="save">Save</button>
+      <button type="button" data-jump="controls">Controls</button>
+      <button type="button" data-jump="mapping">Button mapping</button>
+      <button type="button" data-jump="multiplayer">Multiplayer</button>
+      <button type="button" data-jump="performance">Performance</button>
+      <button type="button" data-jump="amiibo">Amiibo</button>
+      <button type="button" data-jump="mods">Mods</button>
+      <button type="button" data-jump="cheats">Cheats</button>
+      <button type="button" data-jump="restart">Restart</button>
+      <button type="button" data-jump="stop">Stop</button>
+      <button type="button" data-jump="hud">HUD only</button>
       <button class="theme" id="theme-toggle" type="button">Dark preview</button>
     </nav>
+    <div class="scenarios" aria-label="Sample states">
+      <button class="active" type="button" data-flag="saves" data-on="1">Save states on</button>
+      <button type="button" data-flag="wireless" data-on="1">Wireless on</button>
+      <button type="button" data-flag="charging" data-on="0">Discharging</button>
+      <button type="button" data-flag="extras" data-on="1">Mods and cheats</button>
+    </div>
 
     <div class="layout">
-      <section class="device" aria-label="Interactive pause menu preview">
+      <section class="device" aria-label="Interactive overlay preview">
         <div class="game-screen">
           <div class="play-area">
             <div class="game-title">CLOCKWORK ORCHARD</div>
-            <div class="game-hud"><span>Paused</span><span>3DS</span></div>
+            <div class="hud" id="hud">
+              <span class="dot"></span>
+              <span>60</span><span class="muted">fps</span>
+              <span class="bars" aria-hidden="true"><i style="height:6px"></i><i style="height:9px"></i><i style="height:7px"></i><i style="height:11px"></i><i style="height:8px"></i><i style="height:6px"></i></span>
+              <span class="muted">1%L 54</span>
+              <span class="muted">42°</span>
+              <span class="muted" id="hud-battery">78%</span>
+              <span class="muted" id="hud-watts">6.4W</span>
+              <span class="muted" id="hud-left">2h10</span>
+              <span class="muted">7:49 PM</span>
+            </div>
           </div>
           <div class="lower-area"><div class="map">LOWER SCREEN</div></div>
         </div>
-        <div class="scrim">
-          <article class="dialog">
+
+        <div class="scrim" id="scrim">
+          <article class="drawer">
             <header class="dialog-head">
-              <button class="back" id="back-button" type="button" aria-label="Back">‹</button>
               <div class="cover-art" aria-hidden="true">3DS</div>
               <div class="game-info">
-                <div class="dialog-title" id="dialog-title">Clockwork Orchard</div>
-                <span class="paused-tag">Paused · Game menu</span>
+                <div class="dialog-title">Clockwork Orchard</div>
+                <span class="session">Playing for 12:04</span>
               </div>
             </header>
-            <div class="dialog-body">
-              <section class="screen" data-screen="menu">
-                <div class="card">
-                  <button class="row menu-row" type="button" data-resume>
-                    <span class="icon">▶</span>
-                    <span class="copy"><span class="title">Back to the game</span><span class="summary">Resume this session</span></span>
-                  </button>
-                  <button class="row menu-row" type="button" data-go="settings">
-                    <span class="icon">⚙</span>
-                    <span class="copy"><span class="title">Game settings</span><span class="summary">Graphics, speed, controls, and more</span></span>
-                    <span class="chevron">›</span>
-                  </button>
-                  <button class="row menu-row" type="button" data-go="controls">
-                    <span class="icon">⌖</span>
-                    <span class="copy"><span class="title">Edit touch controls</span><span class="summary">Adjust the on-screen pad</span></span>
-                  </button>
-                  <button class="row menu-row" type="button" data-confirm="restart">
-                    <span class="icon">↻</span>
-                    <span class="copy"><span class="title">Restart game</span><span class="summary">Start this game again</span></span>
-                    <span class="chevron">›</span>
-                  </button>
-                </div>
-              </section>
-
-              <section class="screen" data-screen="settings" hidden>
-                <p class="detail-note">Choose a category to adjust this game.</p>
-                <p class="section-label">Settings</p>
-                <div class="card">
-                  <button class="row" type="button" data-category="Graphics">
-                    <span class="icon">▣</span>
-                    <span class="copy"><span class="title">Graphics</span><span class="summary">Display and rendering</span></span>
-                    <span class="chevron">›</span>
-                  </button>
-                  <button class="row" type="button" data-category="Speed">
-                    <span class="icon">◷</span>
-                    <span class="copy"><span class="title">Speed</span><span class="summary">Performance settings</span></span>
-                    <span class="chevron">›</span>
-                  </button>
-                  <button class="row" type="button" data-category="Game options">
-                    <span class="icon">◇</span>
-                    <span class="copy"><span class="title">Game options</span><span class="summary">Language, region, and title options</span></span>
-                    <span class="chevron">›</span>
-                  </button>
-                  <button class="row" type="button" data-category="Controls">
-                    <span class="icon">⌖</span>
-                    <span class="copy"><span class="title">Controls</span><span class="summary">Input, mappings, motion, camera, and microphone</span></span>
-                    <span class="chevron">›</span>
-                  </button>
-                </div>
-                <p class="section-label">More</p>
-                <div class="card">
-                  <button class="row" type="button" data-category="Advanced">
-                    <span class="icon">⋯</span>
-                    <span class="copy"><span class="title">Advanced</span><span class="summary">Performance and compatibility options</span></span>
-                    <span class="chevron">›</span>
-                  </button>
-                </div>
-              </section>
-
-              <section class="screen" data-screen="category" hidden>
-                <p class="detail-note" id="category-note">Input options for this game.</p>
-                <p class="section-label" id="category-label">Controls</p>
-                <div id="category-rows"></div>
-              </section>
-
-              <section class="screen" data-screen="confirm" hidden>
-                <p class="detail-note" id="confirm-title">Quit Clockwork Orchard?</p>
-                <p class="confirm-copy">Progress since the last in-game save may be lost. You can return to the menu instead.</p>
-                <div class="confirm-actions">
-                  <button class="danger-button" id="confirm-yes" type="button">Quit game</button>
-                  <button class="secondary" type="button" id="confirm-no">Keep playing</button>
-                </div>
-              </section>
-            </div>
-            <footer class="dialog-footer">
-              <div id="stop-row">
-                <button class="danger-button" id="stop-button" type="button">Stop the game</button>
-              </div>
-              <div class="stop-confirm" id="stop-confirm" hidden>
-                <p>Stop this game and return to your library?</p>
-                <div class="stop-actions">
-                  <button class="secondary" id="keep-playing" type="button">Keep playing</button>
-                  <button class="danger-button" id="stop-yes" type="button">Stop game</button>
-                </div>
-              </div>
-              <button class="secondary" id="page-done" type="button" hidden>Done</button>
-            </footer>
+            <div class="dialog-body" id="menu-rows"></div>
+            <div class="stop-area" id="stop-area"></div>
           </article>
+        </div>
+
+        <div class="sheet" id="sheet" hidden>
+          <div class="sheet-card">
+            <div class="sheet-head" id="sheet-title">Save</div>
+            <div class="sheet-body" id="sheet-body"></div>
+            <div class="sheet-foot">
+              <div id="sheet-actions"></div>
+              <button class="tonal" id="sheet-close" type="button" style="width:100%">Close</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="picker" id="picker" hidden>
+          <div class="picker-card" id="picker-card"></div>
         </div>
         <div class="toast" id="toast" role="status">Mock action only</div>
       </section>
 
       <aside class="notes">
-        <h2>What this mock changes</h2>
-        <p>Keep the pause screen focused on the game session. Put the long settings list one level deeper, keep mappings inside Controls, and reserve the bottom edge for the Stop action.</p>
+        <h2>What you can test</h2>
+        <p>This mock follows the Android pause overlay. Use the section chips, then click rows inside the phone.</p>
         <ul>
-          <li>The left drawer follows Peanuts' game-menu structure with a game header and compact actions.</li>
-          <li><b>Game settings</b> opens Graphics, Speed, Game options, Controls, and Advanced.</li>
-          <li>Controller mappings are a separate section under Controls, never Advanced.</li>
-          <li>Stop confirmation stays inline at the bottom; Restart has a separate confirmation.</li>
-          <li>Game-specific profile options appear when the selected title provides them.</li>
+          <li><b>Menu</b> — resume, save, controls, multiplayer, performance, Amiibo, mods, cheats, restart, stop.</li>
+          <li><b>Save</b> — live picture, three slots, replace and load confirms. Turn save states off to see the empty sheet.</li>
+          <li><b>Controls</b> — button mapping, touch editor, and in-game input settings.</li>
+          <li><b>Multiplayer</b> — wireless, rooms, nearby invite/favorite/block, favorites, blocked, host kick.</li>
+          <li><b>Performance</b> — FPS, graph, power, battery time left, frame cap, stats layout. Toggle charging to hide time left.</li>
+          <li><b>HUD only</b> — closes the drawer so the performance pill is visible, including watts and time left.</li>
         </ul>
-        <div class="notice">Static HTML prototype · controls navigate the mock only; settings values are examples, not live game data.</div>
+        <div class="notice">Static HTML prototype. Values are examples, not live game data.</div>
       </aside>
     </div>
   </main>
   <script>
-    const root = document.documentElement;
-    const views = [...document.querySelectorAll("[data-screen]")];
-    const back = document.getElementById("back-button");
-    const pausedTag = document.querySelector(".paused-tag");
-    const tabs = [...document.querySelectorAll("[data-show]")];
-    const categoryRows = document.getElementById("category-rows");
-    const toast = document.getElementById("toast");
-    const stopRow = document.getElementById("stop-row");
-    const stopConfirm = document.getElementById("stop-confirm");
-    const pageDone = document.getElementById("page-done");
-    let current = "menu";
-    let previous = "settings";
-    let confirmAction = "quit";
-    let stopConfirmOpen = false;
-    let toastTimer;
-
-    const data = {
-      "Graphics": {
-        note: "Display and rendering options for this game.",
-        rows: [
-          ["Secondary display", "Bottom screen"], ["Screen layout", "Big top"],
-          ["Aspect ratio", "Original"], ["Stretch panels", "Off"],
-          ["Render resolution", "Native"], ["Smooth filtering", "Off"],
-          ["Frame interpolation", "Off"], ["Shader popup", "On"], ["Saving popup", "On"]
-        ]
+    const state = {
+      savesOn: true,
+      wireless: true,
+      charging: false,
+      extras: true,
+      selectedSlot: 1,
+      slots: [
+        { saved: true, when: "27 Dec, 19:12" },
+        { saved: false, when: "" },
+        { saved: true, when: "26 Dec, 21:40" }
+      ],
+      mapping: { A: "Default", B: "Default", X: "Default", Y: "Default", L: "Default", R: "Default", ZL: "L2", ZR: "R2", Start: "Default", Select: "Default" },
+      controls: {
+        touch_speed: "Default · Normal",
+        cursor: "Default · Auto",
+        buttons_layout: "Default · Nintendo",
+        left_stick: "Default · Circle pad",
+        dpad: "Default · D-pad",
+        right_stick: "Default · C-stick + ZL/ZR",
+        camera: "Default · Off",
+        microphone: "Default · Off",
+        motion: "Default · On",
+        gyro: "Default · 100%"
       },
-      "Speed": {
-        note: "Tune the frame rate and performance.",
-        rows: [["Frame cap", "30 FPS"], ["Power", "Balanced"], ["Performance HUD", "Off"]]
-      },
-      "Game options": {
-        note: "Language, region, and title-specific profile options.",
-        rows: [
-          ["Game language", "Default · English"], ["Game region", "Default"],
-          ["Title profile options", "Shown when available"]
-        ]
-      },
-      "Controls": {
-        note: "Device input and controller settings, with mappings kept in their own section.",
-        groups: [
-          {title: "Input and devices", rows: [
-            ["Touch cursor speed", "Normal"], ["Touch cursor", "Auto"],
-            ["A/B layout", "Nintendo"], ["Left stick", "Circle pad"],
-            ["D-pad", "D-pad"], ["Right stick", "C-stick + ZL/ZR"],
-            ["Camera", "Default · On"], ["Microphone", "Default · On"],
-            ["Motion sensors", "Default · On"], ["Gyroscope sensitivity", "1.0x"]
-          ]},
-          {title: "Controller mapping", rows: [
-            ["3DS A", "Default"], ["3DS B", "Default"], ["3DS X", "Default"],
-            ["3DS Y", "Default"], ["3DS L", "Default"], ["3DS R", "Default"],
-            ["3DS Start", "Default"], ["3DS Select", "Default"]
-          ]}
-        ]
-      },
-      "Advanced": {
-        note: "Performance and compatibility options. Reset is limited to this category.",
-        rows: [
-          ["Bottom screen skipping", "Off"], ["Skip the right eye", "Off"],
-          ["Frame skip", "Off"], ["Draw only shown frames", "Off"], ["Speed hacks", "Off"],
-          ["Quick surface checks", "Off"], ["Half-precision color", "Off"],
-          ["Fast vertex math", "Off"], ["Depth tiles on the GPU", "Off"],
-          ["Clears on the GPU", "Off"], ["Vertex arrays on the GPU", "Off"],
-          ["Trust cached meshes", "Off"], ["Trust cached textures", "Off"],
-          ["Small texture cache", "Off"], ["Hide scenery out of view", "Off"],
-          ["GPU renderer", "Off"], ["GPU vertex shading", "Off"],
-          ["GPU display transfers", "Off"], ["GPU drawn texture copies", "Off"],
-          ["Drawn textures in place", "Off"], ["Textures past a drawing", "Off"],
-          ["Compressed textures", "Off"], ["Compressed alpha textures", "Off"],
-          ["Generic shaders", "Off"], ["Generic lighting", "Off"], ["Vertex ranges", "Off"],
-          ["GPU thread", "Off"], ["Real-time GPU", "Off"], ["Recompiled CPU", "Off"],
-          ["Exact event timing", "Off"], ["Shader prewarm", "Off"], ["ROM read-ahead", "Off"],
-          ["Background shader compiling", "Off"], ["Shader stand-ins", "Off"],
-          ["Separable shaders", "Off"], ["New 3DS mode", "Off"],
-          ["New 3DS third core", "Off"], ["3DS second core", "Off"]
-        ]
-      }
+      room: "Host",
+      roomAddress: "Not set",
+      roomPassword: "None",
+      nearby: [
+        { name: "Riley", game: "Clockwork Orchard", address: "192.168.1.24:5000", favorite: true },
+        { name: "Sam", game: "Orchard Kart", address: "192.168.1.31:5000", favorite: false }
+      ],
+      favorites: ["Riley"],
+      blocked: ["Pat"],
+      mods: [{ name: "Orchard HUD", on: true }, { name: "Skip logos", on: false }],
+      cheats: [{ name: "Infinite fruit", on: false }, { name: "Moon jump", on: true }],
+      frameCap: 60,
+      layout: "Normal",
+      sheet: null,
+      stopConfirm: false
     };
 
-    function show(view) {
-      current = view;
-      views.forEach(item => { item.hidden = item.dataset.screen !== view; });
-      tabs.forEach(tab => tab.classList.toggle("active", tab.dataset.show === view));
-      const subtitle = view === "menu" ? "Game menu"
-        : view === "settings" ? "Game settings"
-        : view === "category" ? document.getElementById("category-label").textContent
-        : confirmAction === "restart" ? "Restart game" : "Quit game";
-      pausedTag.textContent = `Paused · ${subtitle}`;
-      back.classList.toggle("visible", view !== "menu");
-      stopRow.hidden = view !== "menu" || stopConfirmOpen;
-      stopConfirm.hidden = view !== "menu" || !stopConfirmOpen;
-      pageDone.hidden = view === "menu" || view === "confirm";
-      pageDone.textContent = view === "category" ? "Back to settings" : "Done";
-    }
-
-    function openCategory(name) {
-      const item = data[name] || data.Controls;
-      document.getElementById("category-label").textContent = name;
-      document.getElementById("category-note").textContent = item.note;
-      const groups = item.groups || [{title: null, rows: item.rows}];
-      const content = [];
-      groups.forEach(group => {
-        if (group.title) {
-          const heading = document.createElement("p");
-          heading.className = "section-label";
-          heading.textContent = group.title;
-          content.push(heading);
-        }
-        const card = document.createElement("div");
-        card.className = "card";
-        group.rows.forEach(([label, value]) => {
-          const row = document.createElement("div");
-          row.className = "row";
-          const icon = document.createElement("span");
-          icon.className = "icon";
-          icon.textContent = "•";
-          const copy = document.createElement("span");
-          copy.className = "copy";
-          const name = document.createElement("span");
-          name.className = "title";
-          name.textContent = label;
-          const summary = document.createElement("span");
-          summary.className = "summary";
-          summary.textContent = "This game's setting";
-          copy.append(name, summary);
-          const currentValue = document.createElement("span");
-          currentValue.className = "value";
-          currentValue.textContent = value;
-          row.append(icon, copy, currentValue);
-          card.append(row);
-        });
-        content.push(card);
-      });
-      categoryRows.replaceChildren(...content);
-      previous = "settings";
-      show("category");
-    }
+    const menuRows = document.getElementById("menu-rows");
+    const stopArea = document.getElementById("stop-area");
+    const sheet = document.getElementById("sheet");
+    const sheetTitle = document.getElementById("sheet-title");
+    const sheetBody = document.getElementById("sheet-body");
+    const sheetActions = document.getElementById("sheet-actions");
+    const picker = document.getElementById("picker");
+    const pickerCard = document.getElementById("picker-card");
+    const toast = document.getElementById("toast");
+    const scrim = document.getElementById("scrim");
+    let toastTimer;
 
     function flash(message) {
       toast.textContent = message;
@@ -447,67 +341,526 @@
       toastTimer = setTimeout(() => toast.classList.remove("visible"), 1700);
     }
 
-    document.addEventListener("click", event => {
-      const go = event.target.closest("[data-go]");
-      if (go) {
-        if (go.dataset.go === "controls") {
-          flash("Touch controls editor · mock action");
-          return;
-        }
-        show(go.dataset.go);
+    function row(icon, title, value, chevron, onClick) {
+      const button = document.createElement("button");
+      button.className = "row";
+      button.type = "button";
+      button.innerHTML = `<span class="icon">${icon}</span><span class="title">${title}</span><span class="value">${value || ""}</span><span class="chevron">${chevron ? "›" : ""}</span>`;
+      if (onClick) button.addEventListener("click", onClick);
+      else { button.disabled = true; button.style.cursor = "default"; }
+      return button;
+    }
+
+    function card(rows) {
+      const wrap = document.createElement("div");
+      wrap.className = "card";
+      rows.forEach(item => wrap.append(item));
+      return wrap;
+    }
+
+    function note(text) {
+      const p = document.createElement("p");
+      p.className = "note";
+      p.textContent = text;
+      return p;
+    }
+
+    function section(text) {
+      const p = document.createElement("p");
+      p.className = "section-label";
+      p.textContent = text;
+      return p;
+    }
+
+    function savedCount() {
+      return state.slots.filter(slot => slot.saved).length;
+    }
+
+    function renderMenu() {
+      const rows = [
+        row("▶", "Back to the game", "", false, () => flash("Resume · mock only")),
+        row("▣", "Save", savedCount() ? `${savedCount()} slots saved` : "No slots yet", true, () => openSheet("save")),
+        row("⌖", "Controls", "", true, () => openSheet("controls")),
+        row("◉", "Multiplayer", state.wireless ? "Hosting" : "Off", true, () => openSheet("multiplayer")),
+        row("◷", "Performance", "", true, () => openSheet("performance")),
+        row("◆", "Amiibo", "", true, () => openSheet("amiibo"))
+      ];
+      if (state.extras) {
+        rows.push(row("▤", "Mods", "", true, () => openSheet("mods")));
+        rows.push(row("✚", "Cheats", "", true, () => openSheet("cheats")));
+      }
+      rows.push(row("↻", "Restart game", "", false, () => confirmDanger("Restart?", "Unsaved progress is lost.", "Restart", () => flash("Restart · mock only"))));
+      menuRows.replaceChildren(...rows);
+      renderStop();
+    }
+
+    function renderStop() {
+      if (state.stopConfirm) {
+        stopArea.innerHTML = `<p class="note">Stop this game and return to your library?</p>`;
+        const actions = document.createElement("div");
+        actions.className = "actions";
+        const keep = document.createElement("button");
+        keep.className = "soft";
+        keep.type = "button";
+        keep.textContent = "Keep playing";
+        keep.addEventListener("click", () => { state.stopConfirm = false; renderStop(); });
+        const stop = document.createElement("button");
+        stop.className = "danger-button";
+        stop.type = "button";
+        stop.textContent = "Stop game";
+        stop.addEventListener("click", () => { state.stopConfirm = false; renderStop(); flash("Stop game · mock only"); });
+        actions.append(keep, stop);
+        stopArea.append(actions);
+      } else {
+        stopArea.replaceChildren(card([
+          row("■", "Stop the game", "", false, () => { state.stopConfirm = true; renderStop(); })
+        ]));
+      }
+    }
+
+    function openSheet(name) {
+      state.sheet = name;
+      sheet.hidden = false;
+      const titles = {
+        save: "Save", controls: "Controls", mapping: "Button mapping",
+        multiplayer: "Multiplayer", performance: "Performance monitor",
+        amiibo: "Amiibo", mods: "Mods", cheats: "Cheats"
+      };
+      sheetTitle.textContent = titles[name] || name;
+      const renderers = {
+        save: renderSave, controls: renderControls, mapping: renderMapping,
+        multiplayer: renderMultiplayer, performance: renderPerformance,
+        amiibo: renderAmiibo, mods: renderMods, cheats: renderCheats
+      };
+      sheetBody.replaceChildren();
+      sheetActions.replaceChildren();
+      renderers[name]();
+      sheetBody.scrollTop = 0;
+    }
+
+    function closeSheet() {
+      state.sheet = null;
+      sheet.hidden = true;
+    }
+
+    function renderSave() {
+      if (!state.savesOn) {
+        sheetBody.append(note("Save states are off. Turn them on in Settings › Performance, then restart this game."));
         return;
       }
-      const open = event.target.closest("[data-category]");
-      if (open) { openCategory(open.dataset.category); return; }
-      const confirm = event.target.closest("[data-confirm]");
-      if (confirm) {
-        confirmAction = confirm.dataset.confirm;
-        document.getElementById("confirm-title").textContent =
-          `${confirmAction === "restart" ? "Restart" : "Quit"} Clockwork Orchard?`;
-        document.getElementById("confirm-yes").textContent =
-          confirmAction === "restart" ? "Restart game" : "Quit game";
-        show("confirm");
-      }
-      if (event.target.closest("[data-resume]")) {
-        flash("Resume selected · mock only");
-      }
-    });
+      sheetBody.append(note("A state keeps this moment, with a picture of the game. Same game and this app version. Loading does not roll back the in-game save."));
+      const preview = document.createElement("div");
+      preview.className = "preview";
+      preview.id = "save-preview";
+      sheetBody.append(preview);
+      const title = document.createElement("div");
+      title.className = "slot-title";
+      title.id = "save-title";
+      const detail = note("");
+      detail.id = "save-detail";
+      sheetBody.append(title, detail);
+      const slots = document.createElement("div");
+      slots.className = "slots";
+      state.slots.forEach((slot, index) => {
+        const cell = document.createElement("button");
+        cell.className = "slot" + (state.selectedSlot === index + 1 ? " selected" : "");
+        cell.type = "button";
+        cell.innerHTML = `<span class="thumb ${slot.saved ? "saved" : "live"}"></span><span class="slot-label">Slot ${index + 1}</span><span class="slot-when">${slot.saved ? slot.when : "Empty"}</span>`;
+        cell.addEventListener("click", () => { state.selectedSlot = index + 1; renderSaveRefresh(); });
+        slots.append(cell);
+      });
+      sheetBody.append(slots);
+      const actions = document.createElement("div");
+      actions.className = "actions";
+      const save = document.createElement("button");
+      save.className = "primary";
+      save.type = "button";
+      save.textContent = "Save";
+      save.addEventListener("click", () => {
+        const slot = state.slots[state.selectedSlot - 1];
+        const write = () => {
+          slot.saved = true;
+          slot.when = "27 Dec, 19:49";
+          flash("Saved slot " + state.selectedSlot);
+          openSheet("save");
+          renderMenu();
+        };
+        if (slot.saved) confirmDanger("Replace slot " + state.selectedSlot + "?", "The saved picture and state in this slot are replaced.", "Replace", write);
+        else write();
+      });
+      const load = document.createElement("button");
+      load.className = "tonal";
+      load.type = "button";
+      load.textContent = "Load";
+      load.addEventListener("click", () => {
+        const slot = state.slots[state.selectedSlot - 1];
+        if (!slot.saved) { flash("Slot " + state.selectedSlot + " is empty"); return; }
+        confirmDanger("Load slot " + state.selectedSlot + "?", "Unsaved progress is lost.", "Load", () => flash("Loaded slot " + state.selectedSlot));
+      });
+      actions.append(save, load);
+      sheetActions.append(actions);
+      paintSave();
+    }
 
-    tabs.forEach(tab => tab.addEventListener("click", () => {
-      const target = tab.dataset.show;
-      if (target === "controls") openCategory("Controls");
-      else if (target === "confirm") { confirmAction = "quit"; show("confirm"); }
-      else show(target);
-    }));
+    function renderSaveRefresh() {
+      openSheet("save");
+    }
 
-    back.addEventListener("click", () => {
-      if (current === "category") show(previous);
-      else show("menu");
+    function paintSave() {
+      const slot = state.slots[state.selectedSlot - 1];
+      const title = document.getElementById("save-title");
+      const detail = document.getElementById("save-detail");
+      const preview = document.getElementById("save-preview");
+      if (!title) return;
+      title.textContent = slot.saved ? "Slot " + state.selectedSlot : "This moment";
+      detail.textContent = slot.saved ? slot.when : "Empty. Save keeps this moment with the live picture.";
+      preview.classList.toggle("empty", false);
+    }
+
+    function renderControls() {
+      sheetBody.append(note("Map the controller, edit on-screen buttons, and change this game's input."));
+      const mapped = Object.values(state.mapping).filter(value => value !== "Default").length;
+      sheetBody.append(card([
+        row("⌖", "Button mapping", mapped ? mapped + " buttons mapped" : "Default. Follows Settings.", true, () => openSheet("mapping")),
+        row("⌖", "Edit touch controls", "", false, () => flash("Touch editor · mock only"))
+      ]));
+      const groups = [
+        ["Touch", [["Touch cursor speed", "touch_speed", ["Default (global)", "Slow", "Normal", "Fast"]], ["Touch cursor", "cursor", ["Default (global)", "Auto", "Shown", "Hidden"]]]],
+        ["Controller", [["A/B layout", "buttons_layout", ["Default (global)", "Nintendo", "Xbox"]], ["Left stick", "left_stick", ["Default (global)", "Circle pad", "D-pad", "Touch cursor"]], ["D-pad", "dpad", ["Default (global)", "D-pad", "Circle pad", "Touch cursor"]], ["Right stick", "right_stick", ["Default", "C-stick + ZL/ZR", "Touch cursor"]]]],
+        ["Input", [["Camera", "camera", ["Default (global)", "Off", "On"]], ["Microphone", "microphone", ["Default (global)", "Off", "On"]], ["Motion sensors", "motion", ["Default (global)", "Off", "On"]], ["Gyroscope sensitivity", "gyro", ["Default (global)", "50%", "100%", "150%"]]]]
+      ];
+      groups.forEach(([heading, items]) => {
+        sheetBody.append(section(heading));
+        sheetBody.append(card(items.map(([label, key, choices]) =>
+          row("⌖", label, state.controls[key], true, () => choose(label, choices, state.controls[key], picked => {
+            state.controls[key] = picked.replace("Default (global)", "Default · " + state.controls[key].split("· ").pop());
+            if (!picked.startsWith("Default")) state.controls[key] = picked;
+            openSheet("controls");
+            if (key === "camera" || key === "microphone" || key === "motion") {
+              confirmDanger("Restart to apply?", "This setting needs a restart. Unsaved progress is lost.", "Restart", () => flash("Restart · mock only"));
+            }
+          }))
+        )));
+      });
+    }
+
+    function renderMapping() {
+      sheetBody.append(note("For Clockwork Orchard. Tap a 3DS button, then press the controller button for it. Default follows Settings. Applies from the next start."));
+      Object.keys(state.mapping).forEach(name => {
+        const value = state.mapping[name] === "Default" ? "Default mapping" : "Controller: " + state.mapping[name];
+        const item = row("⌖", "3DS " + name, value, true, () => {
+          choose("Press a button for 3DS " + name, ["Default", "A", "B", "X", "Y", "L", "R", "L2", "R2"], state.mapping[name], picked => {
+            state.mapping[name] = picked;
+            openSheet("mapping");
+          });
+        });
+        sheetBody.append(item);
+      });
+    }
+
+    function renderMultiplayer() {
+      sheetBody.append(note("Nearby play works with Apricot Native and Pocket Native 0.7.5 on the same processor. Azahar rooms are experimental."));
+      sheetBody.append(card([row("◉", "Session", state.wireless ? "Hosting" : "Off", false)]));
+      sheetBody.append(note(state.wireless ? "wlan0: 192.168.1.18:5000" : "Local wireless is not listening"));
+      sheetBody.append(note("Console ID: 00:1A:2B:3C:4D:5E"));
+      sheetBody.append(card([
+        row("◉", "Local wireless", state.wireless ? "On" : "Off", true, () => choose("Local wireless", ["Off", "On"], state.wireless ? "On" : "Off", picked => {
+          state.wireless = picked === "On";
+          syncFlags();
+          openSheet("multiplayer");
+          renderMenu();
+        })),
+        row("◉", "Online room", state.room, true, () => choose("Online room", ["Off", "Join", "Host"], state.room, picked => {
+          state.room = picked;
+          openSheet("multiplayer");
+        })),
+        row("⚙", "Room address", state.roomAddress, true, () => editText("Room address", state.roomAddress === "Not set" ? "" : state.roomAddress, "Host name or IP:port", value => {
+          state.roomAddress = value || "Not set";
+          openSheet("multiplayer");
+        })),
+        row("⚙", "Room password", state.roomPassword, true, () => editText("Room password", "", "Leave blank for no password", value => {
+          state.roomPassword = value ? "Set (edit or clear)" : "None";
+          openSheet("multiplayer");
+        }))
+      ]));
+      if (!state.wireless) {
+        sheetBody.append(note("Turn local wireless on to look for players."));
+      } else if (!state.nearby.length) {
+        sheetBody.append(note("No nearby players yet."));
+      } else {
+        sheetBody.append(section("Nearby players"));
+        sheetBody.append(card(state.nearby.map(player =>
+          row("◉", player.name + " · " + player.game, player.address, true, () => {
+            choose(player.name, ["Invite", player.favorite ? "Remove favorite" : "Favorite", "Block"], "Invite", picked => {
+              if (picked === "Invite") flash("Invite " + player.name);
+              if (picked === "Favorite") { player.favorite = true; if (!state.favorites.includes(player.name)) state.favorites.push(player.name); }
+              if (picked === "Remove favorite") { player.favorite = false; state.favorites = state.favorites.filter(name => name !== player.name); }
+              if (picked === "Block") { state.nearby = state.nearby.filter(item => item.name !== player.name); if (!state.blocked.includes(player.name)) state.blocked.push(player.name); }
+              openSheet("multiplayer");
+            });
+          })
+        )));
+      }
+      if (state.favorites.length) {
+        sheetBody.append(section("Favorites"));
+        sheetBody.append(card(state.favorites.map(name => row("◆", name, "Remove", false, () => {
+          state.favorites = state.favorites.filter(item => item !== name);
+          state.nearby.forEach(player => { if (player.name === name) player.favorite = false; });
+          openSheet("multiplayer");
+        }))));
+      }
+      if (state.blocked.length) {
+        sheetBody.append(section("Blocked"));
+        sheetBody.append(card(state.blocked.map(name => row("■", name, "Remove", false, () => {
+          state.blocked = state.blocked.filter(item => item !== name);
+          openSheet("multiplayer");
+        }))));
+      }
+      if (state.wireless && state.room === "Host") {
+        sheetBody.append(section("Room members"));
+        sheetBody.append(card([
+          row("■", "Riley", "Kick", false, () => flash("Kick Riley · mock only"))
+        ]));
+        sheetBody.append(note("Room ready"));
+      }
+    }
+
+    function renderPerformance() {
+      const heading = document.createElement("div");
+      heading.className = "slot-title";
+      heading.textContent = "Clockwork Orchard";
+      const fps = document.createElement("div");
+      fps.className = "fps";
+      fps.textContent = "60 / " + state.frameCap + " FPS";
+      const paceRow = document.createElement("div");
+      paceRow.className = "pace-row";
+      paceRow.innerHTML = `<span class="pace">ON PACE</span>`;
+      const graph = document.createElement("div");
+      graph.className = "graph";
+      [18, 22, 16, 28, 20, 17, 24, 19, 15, 21, 26, 18].forEach(height => {
+        const bar = document.createElement("i");
+        bar.style.height = height + "px";
+        graph.append(bar);
+      });
+      sheetBody.append(heading, fps, paceRow, graph);
+      const tiles = [
+        ["Frame", "16.7 ms"],
+        ["1% low", "54.0 FPS"]
+      ];
+      if (state.layout !== "Simple") tiles.push(["SoC", "42°C"]);
+      tiles.push(["Battery", "78%"], ["Power", "6.4 W"]);
+      tiles.push([state.charging ? "Charge" : "Time left", state.charging ? "Charging" : "2 h 10 min left"]);
+      if (state.layout === "Full") tiles.push(["RAM", "2140 / 8192 MB"]);
+      tiles.push(["Run", "12:04"]);
+      sheetBody.append(card(tiles.map(([label, value]) => row("•", label, value, false))));
+      const cap = document.createElement("button");
+      cap.className = "primary";
+      cap.type = "button";
+      cap.style.width = "100%";
+      cap.style.marginTop = "16px";
+      cap.textContent = "Frame cap";
+      cap.addEventListener("click", () => choose("Frame cap", ["15 FPS", "20 FPS", "30 FPS", "40 FPS", "45 FPS", "60 FPS"], state.frameCap + " FPS", picked => {
+        state.frameCap = parseInt(picked, 10);
+        openSheet("performance");
+      }));
+      const layout = document.createElement("button");
+      layout.className = "quiet";
+      layout.type = "button";
+      layout.style.width = "100%";
+      layout.style.marginTop = "8px";
+      layout.textContent = "Stats layout";
+      layout.addEventListener("click", () => choose("Stats layout", ["Simple", "Normal", "Full"], state.layout, picked => {
+        state.layout = picked;
+        openSheet("performance");
+      }));
+      sheetActions.append(cap, layout);
+    }
+
+    function renderAmiibo() {
+      sheetBody.append(note("Load a .bin dump or use physical NFC. Your active Amiibo appears below."));
+      sheetBody.append(card([row("◆", "Currently loaded", "None loaded", false)]));
+      sheetBody.append(section("Used in this game"));
+      sheetBody.append(note("Amiibo game data saved by this title will appear here."));
+      sheetBody.append(note("Amiibo options"));
+      sheetBody.append(card([
+        row("◆", "Choose from Amiibo library", "", false, () => flash("Amiibo library · mock only")),
+        row("⚙", "Load Amiibo dump (.bin)", "", false, () => flash("Load dump · mock only")),
+        row("▣", "Use physical NFC", "", false, () => flash("Physical NFC · mock only"))
+      ]));
+    }
+
+    function renderMods() {
+      sheetBody.append(note("A mod change applies after Restart. Code mods also need a rebuild from the Game page."));
+      sheetBody.append(card(state.mods.map(mod => row("▤", mod.name, mod.on ? "On" : "Off", true, () => {
+        choose(mod.name, ["Off", "On"], mod.on ? "On" : "Off", picked => {
+          mod.on = picked === "On";
+          openSheet("mods");
+          confirmDanger("Restart to apply?", "This setting needs a restart. Unsaved progress is lost.", "Restart", () => flash(mod.name + " · restart mock"));
+        });
+      }))));
+    }
+
+    function renderCheats() {
+      sheetBody.append(note("Memory cheats apply now. A code cheat needs Restart, and a rebuild if this pack was built without it."));
+      sheetBody.append(card(state.cheats.map(cheat => row("✚", cheat.name, cheat.on ? "On" : "Off", true, () => {
+        choose(cheat.name, ["Off", "On"], cheat.on ? "On" : "Off", picked => {
+          cheat.on = picked === "On";
+          openSheet("cheats");
+        });
+      }))));
+    }
+
+    function choose(title, choices, current, onPick) {
+      picker.hidden = false;
+      pickerCard.replaceChildren();
+      const heading = document.createElement("h2");
+      heading.textContent = title;
+      pickerCard.append(heading);
+      choices.forEach(choice => {
+        const button = document.createElement("button");
+        button.className = "choice" + (choice === current ? " selected" : "");
+        button.type = "button";
+        button.textContent = choice;
+        button.addEventListener("click", () => {
+          picker.hidden = true;
+          onPick(choice);
+        });
+        pickerCard.append(button);
+      });
+      const cancel = document.createElement("button");
+      cancel.className = "quiet";
+      cancel.type = "button";
+      cancel.style.width = "100%";
+      cancel.style.marginTop = "10px";
+      cancel.textContent = "Cancel";
+      cancel.addEventListener("click", () => { picker.hidden = true; });
+      pickerCard.append(cancel);
+    }
+
+    function confirmDanger(title, message, yes, onYes) {
+      picker.hidden = false;
+      pickerCard.innerHTML = `<h2>${title}</h2><p class="note">${message}</p>`;
+      const actions = document.createElement("div");
+      actions.className = "actions";
+      const cancel = document.createElement("button");
+      cancel.className = "soft";
+      cancel.type = "button";
+      cancel.textContent = "Cancel";
+      cancel.addEventListener("click", () => { picker.hidden = true; });
+      const ok = document.createElement("button");
+      ok.className = "danger-button";
+      ok.type = "button";
+      ok.textContent = yes;
+      ok.addEventListener("click", () => { picker.hidden = true; onYes(); });
+      actions.append(cancel, ok);
+      pickerCard.append(actions);
+    }
+
+    function editText(title, current, hint, onSave) {
+      picker.hidden = false;
+      pickerCard.innerHTML = `<h2>${title}</h2>`;
+      const field = document.createElement("input");
+      field.className = "field";
+      field.value = current;
+      field.placeholder = hint;
+      const actions = document.createElement("div");
+      actions.className = "actions";
+      const cancel = document.createElement("button");
+      cancel.className = "soft";
+      cancel.type = "button";
+      cancel.textContent = "Cancel";
+      cancel.addEventListener("click", () => { picker.hidden = true; });
+      const save = document.createElement("button");
+      save.className = "primary";
+      save.type = "button";
+      save.textContent = "Save";
+      save.addEventListener("click", () => { picker.hidden = true; onSave(field.value.trim()); });
+      actions.append(cancel, save);
+      pickerCard.append(field, actions);
+      field.focus();
+    }
+
+    function paintHud() {
+      document.getElementById("hud-left").textContent = state.charging ? "chg" : "2h10";
+    }
+
+    function syncFlags() {
+      const labels = {
+        saves: [state.savesOn, "Save states on", "Save states off"],
+        wireless: [state.wireless, "Wireless on", "Wireless off"],
+        charging: [state.charging, "Charging", "Discharging"],
+        extras: [state.extras, "Mods and cheats", "No mods or cheats"]
+      };
+      document.querySelectorAll("[data-flag]").forEach(button => {
+        const [on, yes, no] = labels[button.dataset.flag];
+        button.dataset.on = on ? "1" : "0";
+        button.classList.toggle("active", on);
+        button.textContent = on ? yes : no;
+      });
+    }
+
+    document.getElementById("sheet-close").addEventListener("click", closeSheet);
+    document.querySelectorAll("[data-jump]").forEach(button => {
+      button.addEventListener("click", () => {
+        document.querySelectorAll("[data-jump]").forEach(item => item.classList.toggle("active", item === button));
+        const jump = button.dataset.jump;
+        picker.hidden = true;
+        if (jump === "hud") {
+          closeSheet();
+          scrim.hidden = true;
+          return;
+        }
+        scrim.hidden = false;
+        if (jump === "menu") { closeSheet(); state.stopConfirm = false; renderMenu(); return; }
+        if (jump === "restart") {
+          closeSheet();
+          confirmDanger("Restart?", "Unsaved progress is lost.", "Restart", () => flash("Restart · mock only"));
+          return;
+        }
+        if (jump === "stop") {
+          closeSheet();
+          state.stopConfirm = true;
+          renderStop();
+          return;
+        }
+        openSheet(jump);
+      });
     });
-    document.getElementById("stop-button").addEventListener("click", () => {
-      stopConfirmOpen = true;
-      show("menu");
+    document.querySelectorAll("[data-flag]").forEach(button => {
+      button.addEventListener("click", () => {
+        const on = button.dataset.on !== "1";
+        button.dataset.on = on ? "1" : "0";
+        button.classList.toggle("active", on);
+        if (button.dataset.flag === "saves") {
+          state.savesOn = on;
+          if (state.sheet === "save") openSheet("save");
+        }
+        if (button.dataset.flag === "wireless") {
+          state.wireless = on;
+          renderMenu();
+          if (state.sheet === "multiplayer") openSheet("multiplayer");
+        }
+        if (button.dataset.flag === "charging") {
+          state.charging = on;
+          paintHud();
+          if (state.sheet === "performance") openSheet("performance");
+        }
+        if (button.dataset.flag === "extras") {
+          state.extras = on;
+          renderMenu();
+        }
+        syncFlags();
+      });
     });
-    document.getElementById("keep-playing").addEventListener("click", () => {
-      stopConfirmOpen = false;
-      show("menu");
-    });
-    document.getElementById("stop-yes").addEventListener("click", () => {
-      stopConfirmOpen = false;
-      flash("Stop game selected · mock only");
-      show("menu");
-    });
-    pageDone.addEventListener("click", () => show(current === "category" ? previous : "menu"));
-    document.getElementById("confirm-yes").addEventListener("click", () => {
-      flash(`${confirmAction === "restart" ? "Restart" : "Quit"} selected · mock only`);
-      show("menu");
-    });
-    document.getElementById("confirm-no").addEventListener("click", () => show("menu"));
     document.getElementById("theme-toggle").addEventListener("click", event => {
-      const dark = root.dataset.theme !== "dark";
-      root.dataset.theme = dark ? "dark" : "light";
+      const dark = document.documentElement.dataset.theme !== "dark";
+      document.documentElement.dataset.theme = dark ? "dark" : "light";
       event.currentTarget.textContent = dark ? "Light preview" : "Dark preview";
     });
+
+    renderMenu();
+    paintHud();
+    syncFlags();
   </script>
 </body>
 </html>
