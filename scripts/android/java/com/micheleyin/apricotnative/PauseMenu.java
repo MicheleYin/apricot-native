@@ -28,6 +28,8 @@ import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -66,6 +68,11 @@ final class PauseMenu {
     private static final AtomicBoolean OPEN = new AtomicBoolean(false);
     private static AlertDialog openDialog;
     private static AlertDialog rootDialog;
+    private static boolean wideDrawer;
+    private static FrameLayout wideDetailContent;
+    private static TextView wideDetailTitle;
+    private static ImageView wideDetailBack;
+    private static View wideDetailPage;
     private static Amiibo3dsDb amiiboDatabase;
     private static TextView amiiboStatusValue;
     private static View amiiboRemoveRow;
@@ -112,10 +119,54 @@ final class PauseMenu {
 
     /** Cancel the pause menu (Back / B). True when it was open. */
     static boolean cancelOpen() {
+        if (wideDrawer && rootDialog != null && openDialog == rootDialog
+                && wideDetailPage != null) {
+            showWideDrawerHome();
+            return true;
+        }
         AlertDialog dialog = openDialog != null ? openDialog : rootDialog;
         if (dialog == null || !OPEN.get()) return false;
         dialog.dismiss();
         return true;
+    }
+
+    private static void showWideDrawerHome() {
+        if (wideDetailContent == null || wideDetailTitle == null) return;
+        if (wideDetailPage != null) MenuFeel.back(wideDetailPage);
+        wideDetailTitle.setText("Pause menu");
+        if (wideDetailBack != null) wideDetailBack.setVisibility(View.GONE);
+        wideDetailContent.removeAllViews();
+        TextView prompt = PocketUi.small(
+                wideDetailContent.getContext(), "Choose a section from the menu.");
+        prompt.setGravity(Gravity.CENTER);
+        wideDetailContent.addView(prompt, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        wideDetailPage = null;
+    }
+
+    private static void showWideDrawerPage(String title, View page) {
+        if (wideDetailContent == null || wideDetailTitle == null) return;
+        wideDetailTitle.setText(title);
+        if (wideDetailBack != null) wideDetailBack.setVisibility(View.VISIBLE);
+        wideDetailContent.removeAllViews();
+        wideDetailContent.addView(page, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        wideDetailPage = page;
+        MenuFeel.open(page);
+        View focus = firstFocusable(page);
+        if (focus != null) {
+            page.post(() -> {
+                if (page.isShown() && !page.isInTouchMode()) focus.requestFocus();
+            });
+        }
+    }
+
+    private static void clearWideDrawer() {
+        wideDrawer = false;
+        wideDetailContent = null;
+        wideDetailTitle = null;
+        wideDetailBack = null;
+        wideDetailPage = null;
     }
 
     /**
@@ -137,6 +188,7 @@ final class PauseMenu {
                 OPEN.set(false);
                 openDialog = null;
                 rootDialog = null;
+                clearWideDrawer();
                 action.set(ACTION_RESUME);
                 done.countDown();
             }
@@ -148,6 +200,7 @@ final class PauseMenu {
             OPEN.set(false);
             openDialog = null;
             rootDialog = null;
+            clearWideDrawer();
         }
         String result = action.get();
         if (changed.get() && ACTION_RESUME.equals(result)) {
@@ -179,8 +232,12 @@ final class PauseMenu {
             widthDp = Math.round(activity.getResources().getDisplayMetrics().widthPixels
                     / activity.getResources().getDisplayMetrics().density);
         }
-        int panelWidth = PocketUi.dp(activity, Math.max(1,
-                Math.min(420, Math.round(widthDp * (widthDp < 600 ? 0.88f : 0.48f)))));
+        clearWideDrawer();
+        wideDrawer = widthDp >= 600;
+        int panelWidthDp = Math.max(1, wideDrawer
+                ? Math.min(960, Math.round(widthDp * 0.9f))
+                : Math.min(420, Math.round(widthDp * 0.88f)));
+        int panelWidth = PocketUi.dp(activity, panelWidthDp);
         LinearLayout panel = new LinearLayout(activity);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setBackgroundColor(PocketUi.background(activity));
@@ -232,8 +289,6 @@ final class PauseMenu {
         menuRows.setPadding(PocketUi.dp(activity, 10), PocketUi.dp(activity, 8),
                 PocketUi.dp(activity, 10), PocketUi.dp(activity, 8));
         scroll.addView(menuRows);
-        panel.addView(scroll, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
         View resumeRow = menuRow(activity, "play", "Back to the game", false, view -> {
             MenuFeel.select(view);
@@ -299,7 +354,55 @@ final class PauseMenu {
         stopArea.setPadding(PocketUi.dp(activity, 10), PocketUi.dp(activity, 8),
                 PocketUi.dp(activity, 10), PocketUi.dp(activity, 12));
         showStopRow(activity, stopArea, action, done);
-        panel.addView(stopArea);
+        if (wideDrawer) {
+            LinearLayout columns = new LinearLayout(activity);
+            columns.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout navigation = new LinearLayout(activity);
+            navigation.setOrientation(LinearLayout.VERTICAL);
+            int navigationWidth = Math.min(260, Math.max(208, Math.round(widthDp * 0.34f)));
+            navigation.addView(scroll, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+            navigation.addView(stopArea);
+            columns.addView(navigation, new LinearLayout.LayoutParams(
+                    PocketUi.dp(activity, navigationWidth), ViewGroup.LayoutParams.MATCH_PARENT));
+
+            View columnDivider = new View(activity);
+            columnDivider.setBackgroundColor(PocketUi.outlineColor(activity));
+            columns.addView(columnDivider, new LinearLayout.LayoutParams(
+                    Math.max(1, PocketUi.dp(activity, 1)), ViewGroup.LayoutParams.MATCH_PARENT));
+
+            LinearLayout detail = new LinearLayout(activity);
+            detail.setOrientation(LinearLayout.VERTICAL);
+            detail.setPadding(PocketUi.dp(activity, 20), 0,
+                    PocketUi.dp(activity, 20), 0);
+            LinearLayout detailHeader = new LinearLayout(activity);
+            detailHeader.setGravity(Gravity.CENTER_VERTICAL);
+            detailHeader.setMinimumHeight(PocketUi.dp(activity, 56));
+            wideDetailBack = PocketUi.back(activity, view -> showWideDrawerHome());
+            wideDetailBack.setVisibility(View.GONE);
+            detailHeader.addView(wideDetailBack, new LinearLayout.LayoutParams(
+                    PocketUi.dp(activity, 44), PocketUi.dp(activity, 44)));
+            wideDetailTitle = PocketUi.heading(activity, "Pause menu");
+            wideDetailTitle.setAccessibilityHeading(true);
+            LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+            titleParams.leftMargin = PocketUi.dp(activity, 12);
+            detailHeader.addView(wideDetailTitle, titleParams);
+            detail.addView(detailHeader);
+
+            wideDetailContent = new FrameLayout(activity);
+            detail.addView(wideDetailContent, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+            columns.addView(detail, new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+            panel.addView(columns, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+            showWideDrawerHome();
+        } else {
+            panel.addView(scroll, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+            panel.addView(stopArea);
+        }
 
         AlertDialog dialog = PocketUi.dialog(activity).setView(overlay).create();
         scrim.setOnClickListener(view -> dialog.dismiss());
@@ -309,6 +412,7 @@ final class PauseMenu {
         dialog.setOnDismissListener(ignored -> {
             openDialog = null;
             rootDialog = null;
+            clearWideDrawer();
             OPEN.set(false);
             controllerDirection = 0;
             lastControllerStep = 0;
@@ -624,7 +728,7 @@ final class PauseMenu {
         for (String id : ids) {
             JSONObject row = byId.get(id);
             if (row == null) continue;
-            card.addView(controlSettingRow(activity, folder, row, changed, requestRestart).view);
+            card.addView(controlSettingRow(activity, folder, row, changed, requestRestart));
             added++;
         }
         if (added == 0) return;
@@ -633,7 +737,7 @@ final class PauseMenu {
         page.addView(card, PocketUi.gapTop(activity, PocketUi.SPACE_2));
     }
 
-    private static PocketUi.Setting controlSettingRow(Game activity, File folder, JSONObject row,
+    private static LinearLayout controlSettingRow(Game activity, File folder, JSONObject row,
             AtomicBoolean changed, Runnable requestRestart) throws Exception {
         String id = row.getString("id");
         String label = row.getString("label");
@@ -659,33 +763,73 @@ final class PauseMenu {
         String shown = displayValue(choiceLabels, selected[0], false);
         String help = row.optString("help", "").trim();
         PocketUi.Setting[] hold = new PocketUi.Setting[1];
+        RadioGroup picker = new RadioGroup(activity);
+        picker.setOrientation(RadioGroup.VERTICAL);
+        picker.setVisibility(View.GONE);
+        picker.setPadding(PocketUi.dp(activity, 56), PocketUi.dp(activity, 4),
+                PocketUi.dp(activity, 12), PocketUi.dp(activity, 8));
+        int[] optionIds = new int[choiceLabels.size()];
+        for (int i = 0; i < choiceLabels.size(); i++) {
+            RadioButton option = new RadioButton(activity);
+            optionIds[i] = View.generateViewId();
+            option.setId(optionIds[i]);
+            option.setText(choiceLabels.get(i));
+            option.setMinHeight(PocketUi.dp(activity, 44));
+            picker.addView(option, new RadioGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        if (selected[0] >= 0 && selected[0] < optionIds.length) {
+            picker.check(optionIds[selected[0]]);
+        }
         hold[0] = PocketUi.setting(activity, "controller", label, view -> {
             MenuFeel.select(view);
-            AlertDialog parent = openDialog;
-            AlertDialog picker = PocketUi.choose(activity, label,
-                    choiceLabels.toArray(new String[0]), selected[0],
-                    which -> {
-                        boolean ok = GameSettingsBridge.set(
-                                folder.getAbsolutePath(),
-                                activity.getFilesDir().getAbsolutePath(),
-                                id,
-                                choiceValues.get(which));
-                        if (ok) {
-                            changed.set(true);
-                            selected[0] = which;
-                            hold[0].value(displayValue(choiceLabels, which, needsRestart));
-                            if (needsRestart && requestRestart != null) requestRestart.run();
-                        } else {
-                            Popups.warning(activity, "Could not save setting", "save-setting");
-                        }
-                    });
-            trackChildDialog(picker, parent);
+            picker.setVisibility(picker.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
         }).chevron(activity).value(shown);
+        LinearLayout rowContainer = new LinearLayout(activity);
+        rowContainer.setOrientation(LinearLayout.VERTICAL);
+        rowContainer.addView(hold[0].view);
+        rowContainer.addView(picker);
+        boolean[] restoring = { false };
+        picker.setOnCheckedChangeListener((group, checkedId) -> {
+            if (restoring[0]) return;
+            int which = -1;
+            for (int i = 0; i < optionIds.length; i++) {
+                if (optionIds[i] == checkedId) {
+                    which = i;
+                    break;
+                }
+            }
+            if (which < 0) return;
+            if (which == selected[0]) {
+                picker.setVisibility(View.GONE);
+                hold[0].view.requestFocus();
+                return;
+            }
+            boolean ok = GameSettingsBridge.set(folder.getAbsolutePath(),
+                    activity.getFilesDir().getAbsolutePath(), id, choiceValues.get(which));
+            if (ok) {
+                changed.set(true);
+                selected[0] = which;
+                String updated = displayValue(choiceLabels, which, needsRestart);
+                hold[0].value(updated);
+                hold[0].view.setContentDescription(help.isEmpty()
+                        ? label + ": " + updated
+                        : label + ". " + help + " Current: " + updated);
+                picker.setVisibility(View.GONE);
+                hold[0].view.requestFocus();
+                if (needsRestart && requestRestart != null) requestRestart.run();
+            } else {
+                restoring[0] = true;
+                picker.check(optionIds[selected[0]]);
+                restoring[0] = false;
+                Popups.warning(activity, "Could not save setting", "save-setting");
+            }
+        });
         neutralizeIcon(activity, hold[0]);
         if (!help.isEmpty()) {
             hold[0].view.setContentDescription(label + ". " + help + " Current: " + shown);
         }
-        return hold[0];
+        return rowContainer;
     }
 
     private static void showPausePerformance(Game activity, File folder, AtomicBoolean changed) {
@@ -921,6 +1065,10 @@ final class PauseMenu {
     }
 
     private static void showPauseSheet(Game activity, String title, LinearLayout page) {
+        if (wideDrawer && rootDialog != null && rootDialog.isShowing()) {
+            showWideDrawerPage(title, page);
+            return;
+        }
         AlertDialog parent = openDialog;
         AlertDialog sheet = PocketUi.sheet(activity, title, page)
                 .setPositiveButton("Close", null)
