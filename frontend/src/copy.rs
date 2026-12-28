@@ -155,7 +155,7 @@ const ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "show_performance",
-        "Live FPS, frame bars, 1% low, temp, battery and clock while playing.",
+        "Live FPS, frame bars, 1% low, temp, battery, power and time left while playing.",
     ),
     (
         "show_building",

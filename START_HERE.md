@@ -267,12 +267,15 @@ while you use one and come back when you touch the screen.
 Search fields and games' text-entry requests use Android's on-screen keyboard
 without opening the full-screen extract editor; in-game text entry appears in
 a dialog over the game.
-**Game settings** edits the same per-game values as the in-game menu, with
+**Game settings** edits per-game values, with
 Default following the global, game-profile or built-in value. **Reset all game
 settings** asks for confirmation and removes only that game's overrides;
 settings cannot be edited or reset while that title is running. Use the
 D-pad and A/Enter to navigate and choose; Android Back returns to the game
-list, and returning from a setting choice restores the focused row.
+list, and returning from a setting choice restores the focused row. The
+in-game menu is for play: Back to the game, Save, Controls, Multiplayer,
+Performance, Amiibo, Restart, and Stop. Graphics and Advanced stay on the
+Game page.
 
 **Settings › Library & storage** shows the chosen game folder and free space
 there. **Storage breakdown** lists how much space each game uses.
@@ -289,7 +292,9 @@ library to the new copy while leaving the original in place.
 
 - The on-screen **Menu** button, Android **Back**, and controller
   **Back/Mode** or **Menu** all open the same in-game menu. Press one again,
-  or **B**, to close it and resume.
+  or **B**, to close it and resume. **Save** keeps a picture of the moment
+  with the state. **Controls** maps the pad and edits on-screen buttons.
+  **Performance** shows FPS, power, and battery time left.
 - **Settings › Controls › Touch controls › Edit touch controls**, or
   **Controls > Edit touch controls** in the menu, lets you drag the
   buttons and sticks where you want them and make them bigger or
@@ -307,7 +312,7 @@ library to the new copy while leaving the original in place.
   closing the menu resumes gameplay and restores the live bottom screen.
   Without an active second display the option is unavailable and the menu
   stays on the main screen. These settings apply to every game; per-game options
-  are in Details > Game settings and the in-game menu. On a handheld with
+  are in Details > Game settings. On a handheld with
   two screens (AYN Thor, RG DS), Device also selects whether the bottom
   screen goes on the second
   one. **Copy game logs to Downloads** still exports the latest game's

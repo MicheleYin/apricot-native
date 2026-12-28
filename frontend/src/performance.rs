@@ -84,7 +84,7 @@ impl FrameHistory {
         let (screen_w, screen_h) = size;
         let height = (screen_h as f32 * 0.075).clamp(28.0, 40.0);
         // Wider than the Peanuts base pill: FPS + bars + 1%L + temp + battery + clock.
-        let width = (screen_w as f32 * 0.62).clamp(220.0, 400.0);
+        let width = (screen_w as f32 * 0.72).clamp(240.0, 460.0);
         if (screen_w as f32) < width + 12.0 || (screen_h as f32) < height + 12.0 {
             return;
         }
@@ -168,8 +168,14 @@ impl FrameHistory {
         let edge = right - height * 0.35;
         let mut phone_started = false;
         let battery = battery_percent();
+        let watts = power_watts();
+        let minutes_left = battery_minutes_left();
         let clock = clock_text();
-        let has_phone = temp_c.is_some() || battery.is_some() || !clock.is_empty();
+        let has_phone = temp_c.is_some()
+            || battery.is_some()
+            || watts.is_some()
+            || minutes_left.is_some()
+            || !clock.is_empty();
         if has_phone && !phone_started && x + 20.0 < edge {
             canvas.fill(
                 [x, top + height * 0.28, x + 1.0, bottom - height * 0.28],
@@ -215,6 +221,36 @@ impl FrameHistory {
                     false,
                 );
                 x += canvas.measure(SMALL, &bat_text) + 6.0;
+            }
+        }
+
+        if let Some(watts) = watts {
+            let watts_text = format!("{watts:.1}W");
+            if x + canvas.measure(SMALL, &watts_text) + 6.0 < edge {
+                canvas.text(
+                    SMALL,
+                    &watts_text,
+                    x,
+                    text_y + 1.0,
+                    rgba(SECONDARY, 255),
+                    false,
+                );
+                x += canvas.measure(SMALL, &watts_text) + 6.0;
+            }
+        }
+
+        if let Some(minutes) = minutes_left {
+            let left_text = time_left_text(minutes);
+            if x + canvas.measure(SMALL, &left_text) + 6.0 < edge {
+                canvas.text(
+                    SMALL,
+                    &left_text,
+                    x,
+                    text_y + 1.0,
+                    rgba(SECONDARY, 255),
+                    false,
+                );
+                x += canvas.measure(SMALL, &left_text) + 6.0;
             }
         }
 
@@ -299,6 +335,98 @@ pub fn battery_percent() -> Option<i64> {
         Some(battery.join("capacity"))
     });
     fs::read_to_string(capacity.as_ref()?).ok()?.trim().parse().ok()
+}
+
+fn battery_supply() -> Option<std::path::PathBuf> {
+    let supplies = fs::read_dir("/sys/class/power_supply").ok()?;
+    supplies.flatten().map(|supply| supply.path()).find(|supply| {
+        fs::read_to_string(supply.join("type")).is_ok_and(|kind| kind.trim() == "Battery")
+    })
+}
+
+fn read_i64(path: &std::path::Path) -> Option<i64> {
+    fs::read_to_string(path).ok()?.trim().parse().ok()
+}
+
+/// Draw in watts from the battery supply, when the kernel exposes it.
+pub fn power_watts() -> Option<f32> {
+    let battery = battery_supply()?;
+    if let Some(microwatts) = read_i64(&battery.join("power_now")).filter(|value| *value != 0) {
+        return Some(microwatts.unsigned_abs() as f32 / 1_000_000.0);
+    }
+    let current = read_i64(&battery.join("current_now"))?;
+    let voltage = read_i64(&battery.join("voltage_now"))?;
+    watts_from_readings(current, voltage)
+}
+
+pub fn watts_from_readings(current: i64, voltage: i64) -> Option<f32> {
+    if current == 0 || voltage == 0 {
+        return None;
+    }
+    let amps = if current.unsigned_abs() > 10_000 {
+        current.unsigned_abs() as f32 / 1_000_000.0
+    } else {
+        current.unsigned_abs() as f32 / 1_000.0
+    };
+    let volts = if voltage.unsigned_abs() > 100_000 {
+        voltage.unsigned_abs() as f32 / 1_000_000.0
+    } else {
+        voltage.unsigned_abs() as f32 / 1_000.0
+    };
+    Some(amps * volts)
+}
+
+/// Minutes of play left at the current draw. Charging hides the estimate.
+pub fn battery_minutes_left() -> Option<i32> {
+    let battery = battery_supply()?;
+    if let Ok(status) = fs::read_to_string(battery.join("status")) {
+        let status = status.trim();
+        if status.eq_ignore_ascii_case("Charging") || status.eq_ignore_ascii_case("Full") {
+            return None;
+        }
+    }
+    if let (Some(energy), Some(power)) = (
+        read_i64(&battery.join("energy_now")),
+        read_i64(&battery.join("power_now")),
+    ) {
+        return minutes_from_energy(energy, power);
+    }
+    let charge = read_i64(&battery.join("charge_now"))?;
+    let current = read_i64(&battery.join("current_now"))?;
+    minutes_from_charge(charge, current)
+}
+
+pub fn minutes_from_energy(energy_uwh: i64, power_uw: i64) -> Option<i32> {
+    let energy = energy_uwh.unsigned_abs();
+    let power = power_uw.unsigned_abs();
+    if energy == 0 || power == 0 {
+        return None;
+    }
+    let minutes = ((energy as f64) * 60.0 / power as f64).round() as i32;
+    (minutes > 0).then_some(minutes)
+}
+
+pub fn minutes_from_charge(charge_uah: i64, current: i64) -> Option<i32> {
+    if charge_uah == 0 || current == 0 {
+        return None;
+    }
+    let microamps = if current.unsigned_abs() > 10_000 {
+        current.unsigned_abs() as f64
+    } else {
+        current.unsigned_abs() as f64 * 1000.0
+    };
+    let minutes = ((charge_uah.unsigned_abs() as f64) * 60.0 / microamps).round() as i32;
+    (minutes > 0).then_some(minutes)
+}
+
+pub fn time_left_text(minutes: i32) -> String {
+    if minutes < 60 {
+        format!("{minutes}m")
+    } else if minutes % 60 == 0 {
+        format!("{}h", minutes / 60)
+    } else {
+        format!("{}h{:02}", minutes / 60, minutes % 60)
+    }
 }
 
 /// Local 12-hour clock for the performance pill.
@@ -487,6 +615,17 @@ mod tests {
         assert_eq!(aim_ms(0), None);
         assert!((aim_ms(60).unwrap() - 1000.0 / 60.0).abs() < 0.0001);
         assert_eq!(aim_ms(30), Some(1000.0 / 30.0));
+    }
+
+    #[test]
+    fn watts_and_time_left_follow_battery_readings() {
+        let watts = watts_from_readings(2_000_000, 4_000_000).unwrap();
+        assert!((watts - 8.0).abs() < 0.05);
+        assert_eq!(minutes_from_energy(8_000_000, 4_000_000), Some(120));
+        assert_eq!(minutes_from_charge(4_000_000, 2_000_000), Some(120));
+        assert_eq!(time_left_text(45), "45m");
+        assert_eq!(time_left_text(120), "2h");
+        assert_eq!(time_left_text(130), "2h10");
     }
 
     #[test]

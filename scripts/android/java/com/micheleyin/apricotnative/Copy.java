@@ -48,7 +48,7 @@ final class Copy {
   "local_wireless": "Local play with nearby Apricot Native or Pocket Native 0.7.5 devices. Off until you turn it on. Both need the same processor.",
   "room": "Experimental Azahar room in place of the LAN. Apricot Native and Pocket Native 0.7.5 can share a room.",
   "power": "How fast the CPU and GPU run. Performance is fastest and warmest; Saver lasts longest.",
-  "show_performance": "Live FPS, frame bars, 1% low, temp, battery and clock while playing.",
+  "show_performance": "Live FPS, frame bars, 1% low, temp, battery, power and time left while playing.",
   "show_building": "Top-left notice while new shaders build. Off hides it; they still build.",
   "show_saving": "Top-right Saving notice so you keep power on until writes finish.",
   "touch_speed": "Touch-cursor mode only: how fast the right stick moves the bottom-screen pointer. R2 touches.",
@@ -251,7 +251,7 @@ final class Copy {
         map.put("local_wireless", "Local play with nearby Apricot Native or Pocket Native 0.7.5 devices. Off until you turn it on. Both need the same processor.");
         map.put("room", "Experimental Azahar room in place of the LAN. Apricot Native and Pocket Native 0.7.5 can share a room.");
         map.put("power", "How fast the CPU and GPU run. Performance is fastest and warmest; Saver lasts longest.");
-        map.put("show_performance", "Live FPS, frame bars, 1% low, temp, battery and clock while playing.");
+        map.put("show_performance", "Live FPS, frame bars, 1% low, temp, battery, power and time left while playing.");
         map.put("show_building", "Top-left notice while new shaders build. Off hides it; they still build.");
         map.put("show_saving", "Top-right Saving notice so you keep power on until writes finish.");
         map.put("touch_speed", "Touch-cursor mode only: how fast the right stick moves the bottom-screen pointer. R2 touches.");
