@@ -1054,8 +1054,6 @@ final class LauncherSecondDisplay {
             Context context = getContext();
             LinearLayout column = column(context);
             exCard = PocketUi.card(context);
-            int pad = PocketUi.dp(context, 16);
-            exCard.setPadding(pad, pad, pad, pad);
             exTitle = PocketUi.text(context, "", wide ? 24 : 22,
                     PocketUi.textColor(context), 800);
             exTitle.setMaxLines(2);

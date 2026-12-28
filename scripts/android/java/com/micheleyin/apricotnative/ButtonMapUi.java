@@ -49,9 +49,7 @@ final class ButtonMapUi {
             Runnable done) {
         LinearLayout box = new LinearLayout(a);
         box.setOrientation(LinearLayout.VERTICAL);
-        int inset = PocketUi.dp(a, PocketUi.SPACE_5);
-        box.setPadding(inset, PocketUi.dp(a, PocketUi.SPACE_3), inset,
-                PocketUi.dp(a, PocketUi.SPACE_3));
+        PocketUi.padDialog(box);
         TextView description = PocketUi.small(a,
                 "For " + gameName + ". Tap a 3DS button, then press the controller button for it. "
                         + "Default follows Settings. Applies from the next start.");
@@ -141,8 +139,7 @@ final class ButtonMapUi {
 
     private static void capture(Activity a, String target, java.util.function.Consumer<String> picked) {
         FrameLayout f = new FrameLayout(a);
-        int inset = PocketUi.dp(a, PocketUi.SPACE_5);
-        f.setPadding(inset, inset, inset, inset);
+        PocketUi.padDialog(f);
         TextView t = PocketUi.small(a, "Press the controller button for 3DS " + target + ".");
         t.setTextSize(16);
         f.addView(t);

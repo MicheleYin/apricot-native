@@ -184,8 +184,10 @@ final class PauseMenu {
 
         LinearLayout header = new LinearLayout(activity);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(PocketUi.dp(activity, 16), PocketUi.dp(activity, 16),
-                PocketUi.dp(activity, 16), PocketUi.dp(activity, 14));
+        header.setPadding(PocketUi.dp(activity, PocketUi.SPACE_5),
+                PocketUi.dp(activity, PocketUi.SPACE_4),
+                PocketUi.dp(activity, PocketUi.SPACE_5),
+                PocketUi.dp(activity, PocketUi.SPACE_4));
         FrameLayout coverFrame = new FrameLayout(activity);
         int coverSize = PocketUi.dp(activity, 56);
         coverFrame.setBackgroundColor(PocketUi.tonalSurfaceColor(activity));
@@ -221,8 +223,10 @@ final class PauseMenu {
         scroll.setFillViewport(false);
         scroll.setFocusable(false);
         LinearLayout menuRows = PocketUi.column(activity);
-        menuRows.setPadding(PocketUi.dp(activity, 10), PocketUi.dp(activity, 8),
-                PocketUi.dp(activity, 10), PocketUi.dp(activity, 8));
+        menuRows.setPadding(PocketUi.dp(activity, 10),
+                PocketUi.dp(activity, PocketUi.SPACE_2),
+                PocketUi.dp(activity, 10),
+                PocketUi.dp(activity, PocketUi.SPACE_2));
         scroll.addView(menuRows);
         panel.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
@@ -281,8 +285,10 @@ final class PauseMenu {
         }).view);
 
         LinearLayout stopArea = PocketUi.column(activity);
-        stopArea.setPadding(PocketUi.dp(activity, 10), PocketUi.dp(activity, 8),
-                PocketUi.dp(activity, 10), PocketUi.dp(activity, 12));
+        stopArea.setPadding(PocketUi.dp(activity, 10),
+                PocketUi.dp(activity, PocketUi.SPACE_2),
+                PocketUi.dp(activity, 10),
+                PocketUi.dp(activity, PocketUi.SPACE_2));
         showStopRow(activity, stopArea, action, done);
         panel.addView(stopArea);
 
@@ -1692,8 +1698,10 @@ final class PauseMenu {
             AtomicReference<String> action, CountDownLatch done) {
         area.removeAllViews();
         TextView prompt = PocketUi.small(activity, "Stop this game and return to your library?");
-        prompt.setPadding(PocketUi.dp(activity, 10), PocketUi.dp(activity, 8),
-                PocketUi.dp(activity, 10), PocketUi.dp(activity, 10));
+        prompt.setPadding(PocketUi.dp(activity, 10),
+                PocketUi.dp(activity, PocketUi.SPACE_2),
+                PocketUi.dp(activity, 10),
+                PocketUi.dp(activity, PocketUi.SPACE_2));
         area.addView(prompt);
         LinearLayout choices = PocketUi.row(activity);
         View keepPlaying = PocketUi.button(activity, "Keep playing", PocketUi.Kind.SOFT,
@@ -1704,8 +1712,10 @@ final class PauseMenu {
         });
         choices.addView(keepPlaying,
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        choices.addView(stopGame,
-                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        LinearLayout.LayoutParams stopParams =
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        stopParams.leftMargin = PocketUi.dp(activity, PocketUi.SPACE_2);
+        choices.addView(stopGame, stopParams);
         area.addView(choices);
         keepPlaying.requestFocus();
     }

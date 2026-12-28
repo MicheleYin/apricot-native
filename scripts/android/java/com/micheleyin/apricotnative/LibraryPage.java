@@ -528,8 +528,10 @@ final class LibraryPage {
         pinnedTabsScroll.setClipToPadding(false);
         pinnedFilters = PocketUi.row(context);
         pinnedFilters.setGravity(Gravity.CENTER_VERTICAL);
-        pinnedFilters.setPadding(PocketUi.dp(context, 18), 0,
-                PocketUi.dp(context, 18), 0);
+        int filterSide = PocketUi.dp(context,
+                context.getResources().getConfiguration().screenWidthDp < 360
+                        ? PocketUi.SPACE_4 : PocketUi.SPACE_5);
+        pinnedFilters.setPadding(filterSide, 0, filterSide, 0);
         pinnedTabsScroll.addView(pinnedFilters, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         pinnedFilterBar.addView(pinnedTabsScroll, new FrameLayout.LayoutParams(
@@ -1713,8 +1715,6 @@ final class LibraryPage {
                 || source.filter == LibraryReadiness.FILTER_BUILDING) return;
         GameItem game = source.games.get(selectedIndex(source.games));
         LinearLayout card = PocketUi.card(context);
-        card.setPadding(PocketUi.dp(context, 16), PocketUi.dp(context, 18),
-                PocketUi.dp(context, 16), PocketUi.dp(context, 16));
         TextView art = PocketUi.tile(context, game.title, 176);
         if (game.iconPath != null) {
             android.graphics.Bitmap bitmap = BitmapFactory.decodeFile(game.iconPath);

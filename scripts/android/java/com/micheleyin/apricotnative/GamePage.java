@@ -406,7 +406,7 @@ final class GamePage {
             TextView status = PocketUi.status(context, model.launchStatus,
                     PocketUi.accentColor(context));
             status.setTag(BUILD_STATUS_TAG);
-            page.addView(status, PocketUi.gapTop(context, PocketUi.SPACE_2));
+            page.addView(status);
             ProgressBar strip = Strip.card(context);
             strip.setTag(BUILD_STRIP_TAG);
             strip.setMax(100);
@@ -438,8 +438,7 @@ final class GamePage {
             page.addView(openBuilds, PocketUi.gapTop(context, PocketUi.SPACE_2));
         }
         page.addView(buildSettings(context, model, callbacks),
-                PocketUi.gapTop(context, model.building
-                        ? PocketUi.SECTION_GAP : PocketUi.SPACE_2));
+                model.building ? PocketUi.gapTop(context, PocketUi.SECTION_GAP) : PocketUi.fill());
         return page;
     }
 
@@ -458,14 +457,14 @@ final class GamePage {
                 view -> callbacks.onSelectFolder(model.id, FolderTarget.SAVE))
                 .chevron(context).value(saveFolderLocation);
         watchAction(saveFolder.view, model.id, "folders", callbacks);
-        locations.addView(saveFolder.view, PocketUi.gapTop(context, PocketUi.SPACE_1));
+        locations.addView(saveFolder.view);
         PocketUi.Setting buildFolder = PocketUi.setting(context, "build",
                 "Build and shader data",
                 view -> callbacks.onSelectFolder(model.id, FolderTarget.BUILD))
                 .chevron(context).value(buildFolderLocation);
         watchAction(buildFolder.view, model.id, "folders", callbacks);
-        locations.addView(buildFolder.view, PocketUi.gapTop(context, PocketUi.SPACE_1));
-        page.addView(locations, PocketUi.gapTop(context, PocketUi.SPACE_2));
+        locations.addView(buildFolder.view);
+        page.addView(locations);
         Button resetFolders = PocketUi.button(context, "Use default save/build folders",
                 PocketUi.Kind.QUIET, view -> callbacks.onResetFolders(model.id));
         watchAction(resetFolders, model.id, "reset-folders", callbacks);
@@ -481,7 +480,7 @@ final class GamePage {
                 view -> callbacks.onPinShortcut(model.id)).chevron(context)
                 .value("Add this game to the home screen");
         watchAction(pin.view, model.id, "pin", callbacks);
-        pack.addView(pin.view, PocketUi.gapTop(context, PocketUi.SPACE_1));
+        pack.addView(pin.view);
         if (model.originalDumpAvailable) {
         }
         Button remove = PocketUi.button(context, "Remove from list", PocketUi.Kind.DANGER,
@@ -553,6 +552,7 @@ final class GamePage {
                 content.getPaddingRight(), 0);
         LinearLayout.LayoutParams headerParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        headerParams.bottomMargin = PocketUi.dp(context, PocketUi.SPACE_2);
         if (scrollContent != null) {
             for (int i = scrollContent.getChildCount() - 1; i >= 0; i--) {
                 if (scrollContent.getChildAt(i).getTag() == AREA_HEADER_TAG) {
@@ -604,6 +604,10 @@ final class GamePage {
         return findAreaTagged(root, AREA_CONTENT_TAG);
     }
 
+    static View areaHeader(View root) {
+        return findAreaTagged(root, AREA_HEADER_TAG);
+    }
+
     private static View findAreaTagged(View root, Object tag) {
         if (root == null) return null;
         if (root.getTag() == tag) return root;
@@ -621,11 +625,11 @@ final class GamePage {
             Runnable onBack) {
         OverviewPanel panel = new OverviewPanel(context);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(PocketUi.dp(context, PocketUi.SPACE_3),
-                PocketUi.dp(context, PocketUi.SPACE_3),
-                PocketUi.dp(context, PocketUi.SPACE_3),
-                PocketUi.dp(context, PocketUi.SPACE_3));
-        PocketUi.padBottomForSystemBars(panel, PocketUi.SPACE_3);
+        panel.setPadding(PocketUi.dp(context, PocketUi.SPACE_5),
+                PocketUi.dp(context, PocketUi.SPACE_5),
+                PocketUi.dp(context, PocketUi.SPACE_5),
+                PocketUi.dp(context, PocketUi.SPACE_5));
+        PocketUi.padBottomForSystemBars(panel, PocketUi.SPACE_5);
         if (onBack != null) {
             LinearLayout.LayoutParams backParams = new LinearLayout.LayoutParams(
                     PocketUi.dp(context, 40), PocketUi.dp(context, 40));
@@ -638,7 +642,7 @@ final class GamePage {
         if (bitmap != null) PocketUi.tileIcon(cover, bitmap);
         LinearLayout.LayoutParams coverParams = new LinearLayout.LayoutParams(
                 PocketUi.dp(context, 132), PocketUi.dp(context, 132));
-        coverParams.topMargin = PocketUi.dp(context, 10);
+        coverParams.topMargin = PocketUi.dp(context, PocketUi.SPACE_2);
         coverParams.gravity = Gravity.CENTER_HORIZONTAL;
         panel.addView(cover, coverParams);
         panel.setCover(cover);
@@ -879,11 +883,9 @@ final class GamePage {
         content.addView(PocketUi.setting(context, "cartridge", "Base", null)
                 .value(model.contentBase).view);
         content.addView(PocketUi.setting(context, "download", "Game update", null)
-                .value(model.contentGameUpdate).view,
-                PocketUi.gapTop(context, PocketUi.SPACE_2));
+                .value(model.contentGameUpdate).view);
         content.addView(PocketUi.setting(context, "dlc", "DLC", null)
-                .value(model.contentDlc).view,
-                PocketUi.gapTop(context, PocketUi.SPACE_2));
+                .value(model.contentDlc).view);
         page.addView(content, PocketUi.gapTop(context, PocketUi.SPACE_2));
         Button clear = PocketUi.button(context, "Clear build", PocketUi.Kind.DANGER,
                 view -> {
@@ -916,19 +918,21 @@ final class GamePage {
                 row.setGravity(Gravity.TOP);
                 // Narrow overview cards share a row height, same as Settings phone overview.
                 if (!wide) row.setBaselineAligned(false);
-                hub.addView(row, PocketUi.gapBottom(context, PocketUi.SPACE_2));
+                hub.addView(row, PocketUi.gapBottom(context, wide ? PocketUi.GAP : 10));
             }
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                     0, wide ? ViewGroup.LayoutParams.WRAP_CONTENT
                             : ViewGroup.LayoutParams.MATCH_PARENT, 1);
-            if (index % cols > 0) params.leftMargin = PocketUi.dp(context, PocketUi.SPACE_2);
+            if (index % cols > 0) {
+                params.leftMargin = PocketUi.dp(context, wide ? PocketUi.GAP : 10);
+            }
             row.addView(areaTile(context, model, callbacks, area, wide), params);
             index++;
         }
         GameAreas3ds.Area advanced = GameAreas3ds.area(AREA_ADVANCED);
         if (advanced != null) {
             hub.addView(areaTile(context, model, callbacks, advanced, wide),
-                    PocketUi.gapTop(context, PocketUi.SPACE_1));
+                    PocketUi.gapTop(context, wide ? PocketUi.GAP : 10));
         }
         return hub;
     }
@@ -948,7 +952,7 @@ final class GamePage {
         LinearLayout tile = new LinearLayout(context);
         tile.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
         tile.setGravity(Gravity.CENTER_VERTICAL);
-        int pad = PocketUi.dp(context, PocketUi.SPACE_3);
+        int pad = PocketUi.dp(context, wide ? PocketUi.SPACE_4 : 14);
         tile.setPadding(pad, pad, pad, pad);
         tile.setMinimumHeight(PocketUi.dp(context, wide ? 76 : 112));
         tile.setBackground(PocketUi.ripple(context,

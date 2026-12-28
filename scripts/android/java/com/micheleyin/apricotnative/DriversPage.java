@@ -118,7 +118,7 @@ final class DriversPage {
         body.addView(PocketUi.body(context, intro), PocketUi.gapTop(context, PocketUi.SPACE_2));
 
         body.addView(PocketUi.section(context, "On this phone"),
-                PocketUi.gapTop(context, PocketUi.SPACE_4));
+                PocketUi.gapTop(context, PocketUi.SECTION_GAP));
         LinearLayout list = PocketUi.listCard(context);
         String chosen = host.chosen();
         if (host.forGame()) {
@@ -134,7 +134,7 @@ final class DriversPage {
         body.addView(list, PocketUi.gapTop(context, PocketUi.SPACE_2));
 
         body.addView(PocketUi.section(context, "Download"),
-                PocketUi.gapTop(context, PocketUi.SPACE_4));
+                PocketUi.gapTop(context, PocketUi.SECTION_GAP));
         String family = DriverCatalog.family(gpu);
         if (family != null) {
             String hint = "mali".equals(family)
@@ -150,7 +150,7 @@ final class DriversPage {
         body.addView(sources, PocketUi.gapTop(context, PocketUi.SPACE_2));
 
         body.addView(PocketUi.section(context, "From a file"),
-                PocketUi.gapTop(context, PocketUi.SPACE_4));
+                PocketUi.gapTop(context, PocketUi.SECTION_GAP));
         LinearLayout files = PocketUi.listCard(context);
         files.addView(actionRow("Pick a zip or library",
                 "A driver zip with meta.json, or a 64-bit ARM library.",
@@ -175,13 +175,13 @@ final class DriversPage {
         Cached cached = READ.get(sourceRepo);
         if (cached == null || System.currentTimeMillis() - cached.at > CACHE_MS) {
             load(sourceRepo);
-            body.addView(waiting(), PocketUi.gapTop(context, PocketUi.SPACE_4));
+            body.addView(waiting(), PocketUi.gapTop(context, PocketUi.SPACE_2));
             return;
         }
         if (cached.error != null) {
             body.addView(PocketUi.body(context,
                     "The releases did not load: " + cached.error + "."),
-                    PocketUi.gapTop(context, PocketUi.SPACE_3));
+                    PocketUi.gapTop(context, PocketUi.SPACE_2));
             Button again = PocketUi.button(context, "Try again", PocketUi.Kind.TONAL, view -> {
                 READ.remove(sourceRepo);
                 render();
@@ -191,13 +191,13 @@ final class DriversPage {
         }
         if (cached.releases.isEmpty()) {
             body.addView(PocketUi.body(context, "This source has no driver zips in its releases."),
-                    PocketUi.gapTop(context, PocketUi.SPACE_3));
+                    PocketUi.gapTop(context, PocketUi.SPACE_2));
             return;
         }
         String phone = DriverCatalog.family(host.gpu());
         for (int i = 0; i < cached.releases.size() && i < shown; i++) {
             body.addView(releaseCard(cached.releases.get(i), phone),
-                    PocketUi.gapTop(context, PocketUi.SPACE_3));
+                    PocketUi.gapTop(context, PocketUi.SPACE_2));
         }
         if (cached.releases.size() > shown) {
             body.addView(PocketUi.button(context, "Show older releases", PocketUi.Kind.TONAL,
@@ -356,9 +356,9 @@ final class DriversPage {
 
     private View choice(String title, String line, boolean on, String name, boolean removable) {
         LinearLayout row = PocketUi.row(context);
-        row.setPadding(PocketUi.dp(context, 12), PocketUi.dp(context, 10),
-                PocketUi.dp(context, 12), PocketUi.dp(context, 10));
-        row.setMinimumHeight(PocketUi.dp(context, 56));
+        row.setPadding(PocketUi.dp(context, 10), PocketUi.dp(context, 7),
+                PocketUi.dp(context, 10), PocketUi.dp(context, 7));
+        row.setMinimumHeight(PocketUi.dp(context, 52));
         row.setFocusable(true);
         row.setClickable(true);
         row.setSelected(on);
@@ -422,8 +422,8 @@ final class DriversPage {
 
     private View actionRow(String title, String line, View.OnClickListener click) {
         LinearLayout row = PocketUi.row(context);
-        row.setPadding(PocketUi.dp(context, 8), PocketUi.dp(context, 8),
-                PocketUi.dp(context, 8), PocketUi.dp(context, 8));
+        row.setPadding(PocketUi.dp(context, 10), PocketUi.dp(context, 7),
+                PocketUi.dp(context, 10), PocketUi.dp(context, 7));
         row.setMinimumHeight(PocketUi.dp(context, 52));
         row.setFocusable(true);
         row.setClickable(true);

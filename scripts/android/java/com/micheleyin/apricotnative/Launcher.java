@@ -3048,11 +3048,7 @@ public final class Launcher extends Activity {
                     gameSettingsSearchText, selectedSectionId, sections, true,
                     gameSettingsCategoryHasOverrides(snapshot, areaId),
                     false, true, true, gameSettingsResetCategoryLabel(areaId),
-                    !GamePage.AREA_GRAPHICS.equals(areaId)
-                            && !GamePage.AREA_PROFILE_OPTIONS.equals(areaId)
-                            && !GamePage.AREA_CONTROLS.equals(areaId)
-                            && !GamePage.AREA_AMIIBO.equals(areaId)
-                            && !GamePage.AREA_ADVANCED.equals(areaId));
+                    false);
             gameSettingsPage = SettingsPage.bind(this, model, new SettingsPage.Callbacks() {
                 @Override public void onAction(String actionId) {
                     if ("browse-compatible-amiibo".equals(actionId)) {
@@ -3177,11 +3173,7 @@ public final class Launcher extends Activity {
             }
         }
 
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(10), dp(5), dp(10), dp(5));
-        card.setBackground(PocketUi.round(this, PocketUi.background(this),
-                PocketUi.RADIUS_CARD, PocketUi.outlineColor(this), 1));
+        LinearLayout card = PocketUi.card(this);
         String storageLabel = report == null ? "Storage · Measuring…"
                 : gameUsage == null ? "Storage · Unavailable"
                 : "Storage · " + (gameUsage.complete() ? ""
@@ -3191,9 +3183,9 @@ public final class Launcher extends Activity {
         card.addView(summary);
         if (gameUsage != null) {
             card.addView(StorageBreakdownDialog.meter(this, gameUsage),
-                    PocketUi.gapTop(this, 4));
+                    PocketUi.gapTop(this, PocketUi.SPACE_1));
             card.addView(StorageBreakdownDialog.legend(this, gameUsage),
-                    PocketUi.gapTop(this, 4));
+                    PocketUi.gapTop(this, PocketUi.SPACE_1));
         }
 
         if (report == null) {
@@ -3404,7 +3396,8 @@ public final class Launcher extends Activity {
             return;
         }
 
-        LinearLayout page = PocketUi.page(this);
+        LinearLayout page = PocketUi.column(this);
+        PocketUi.padDialog(page);
         String gameName = database.gameName(folder.getName());
         TextView resultCount = PocketUi.small(this, compatible.size() + " Amiibo listed for "
                 + (gameName == null ? name(folder) : gameName) + ".");
@@ -3418,10 +3411,11 @@ public final class Launcher extends Activity {
                     @Override public View getView(int position, View convertView, ViewGroup parent) {
                         TextView row = (TextView) super.getView(position, convertView, parent);
                         row.setTextColor(PocketUi.textColor(Launcher.this));
-                        row.setPadding(PocketUi.dp(Launcher.this, 12),
+                        row.setPadding(PocketUi.dp(Launcher.this, 10),
+                                PocketUi.dp(Launcher.this, 7),
                                 PocketUi.dp(Launcher.this, 10),
-                                PocketUi.dp(Launcher.this, 12),
-                                PocketUi.dp(Launcher.this, 10));
+                                PocketUi.dp(Launcher.this, 7));
+                        row.setMinHeight(PocketUi.dp(Launcher.this, 52));
                         return row;
                     }
                 };
@@ -3443,7 +3437,6 @@ public final class Launcher extends Activity {
             @Override public void afterTextChanged(android.text.Editable value) {}
         });
 
-        PocketUi.padDialog(page);
         AlertDialog dialog = PocketUi.dialog(this)
                 .setTitle("Compatible Amiibo")
                 .setView(page)
@@ -4681,7 +4674,7 @@ public final class Launcher extends Activity {
         summary.setFocusableInTouchMode(false);
         summary.setPadding(dp(PocketUi.SPACE_3), dp(PocketUi.SPACE_2),
                 dp(PocketUi.SPACE_3), dp(PocketUi.SPACE_2));
-        content.addView(summary, PocketUi.gapTop(this, PocketUi.SPACE_2));
+        content.addView(summary);
         Button save = PocketUi.button(this, "Save report", PocketUi.Kind.TONAL,
                 view -> startReportSave(folder));
         GamePage.watchAction(save, folder.getName(), "save-report", activeGamePageCallbacks);
@@ -4689,7 +4682,7 @@ public final class Launcher extends Activity {
         Button share = PocketUi.button(this, "Share report", PocketUi.Kind.TONAL,
                 view -> shareReport(folder));
         GamePage.watchAction(share, folder.getName(), "share-report", activeGamePageCallbacks);
-        content.addView(share, PocketUi.gapTop(this, PocketUi.SPACE_1));
+        content.addView(share, PocketUi.gapTop(this, PocketUi.SPACE_2));
         showGameAreaPage(folder, GamePage.AREA_HELP, content);
     }
 
@@ -4754,6 +4747,18 @@ public final class Launcher extends Activity {
                             + " deviceVisible=" + (devicePage.getVisibility() == View.VISIBLE));
                     showGameDetails(folder);
                 });
+        if (gameSettingsPage != null && content == gameSettingsPage.view()) {
+            View header = GamePage.areaHeader(page);
+            ImageView search = gameSettingsPage.searchButton();
+            if (header instanceof LinearLayout && search != null) {
+                if (search.getParent() instanceof ViewGroup) {
+                    ((ViewGroup) search.getParent()).removeView(search);
+                }
+                ((LinearLayout) header).addView(search, new LinearLayout.LayoutParams(
+                        PocketUi.dp(this, PocketUi.CONTROL_MIN),
+                        PocketUi.dp(this, PocketUi.CONTROL_MIN)));
+            }
+        }
         devicePage.removeAllViews();
         devicePage.addView(page, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -5269,7 +5274,7 @@ public final class Launcher extends Activity {
         ).chevron(this).value("Apricot, Citra/Azahar, or Checkpoint ZIP (current save is backed up first)");
         GamePage.watchAction(importSave.view, folder.getName(), "save-import",
                 activeGamePageCallbacks);
-        actions.addView(importSave.view, PocketUi.gapTop(this, PocketUi.SPACE_1));
+        actions.addView(importSave.view);
         if (GameSavesCatalog.includesRestoreWhenBackupExists(latest != null)) {
             PocketUi.Setting restore = PocketUi.setting(this, "history",
                     GameSavesCatalog.RESTORE_SAFETY, v ->
@@ -5277,9 +5282,9 @@ public final class Launcher extends Activity {
             ).chevron(this).value("Replace savedata with the last in-app safety backup");
             GamePage.watchAction(restore.view, folder.getName(), "save-restore",
                     activeGamePageCallbacks);
-            actions.addView(restore.view, PocketUi.gapTop(this, PocketUi.SPACE_1));
+            actions.addView(restore.view);
         }
-        page.addView(actions, PocketUi.gapTop(this, PocketUi.SPACE_2));
+        page.addView(actions);
         Button clearSave = PocketUi.button(this, GameSavesCatalog.CLEAR_SAVE,
                 PocketUi.Kind.DANGER, view -> confirmSaveDelete(folder));
         clearSave.setEnabled(hasSave);
@@ -5305,9 +5310,10 @@ public final class Launcher extends Activity {
                             prefs().edit().remove(FolderLocations.saveKey(folder.getName())).apply();
                             Popups.success(this, "Save folder reset to default", null);
                             showGameSavesPage(folder);
-                        });
-            }).chevron(this).value("Clear the per-game override").view,
-                    PocketUi.gapTop(this, PocketUi.SPACE_1));
+                        })
+                        .setNegativeButton("Cancel", null)
+                        .show();
+            }).chevron(this).value("Clear the per-game override").view);
         }
         page.addView(folderCard, PocketUi.gapTop(this, PocketUi.SECTION_GAP));
 
@@ -5329,8 +5335,7 @@ public final class Launcher extends Activity {
                 if (!state.isFile()) return;
                 if (state.delete()) showGameSavesPage(folder);
                 else Popups.warning(this, "Could not delete slot " + chosen, null);
-            }).value(state.isFile() ? "Saved · tap to delete" : "Empty").view,
-                    PocketUi.gapTop(this, PocketUi.SPACE_1));
+            }).value(state.isFile() ? "Saved · tap to delete" : "Empty").view);
         }
         page.addView(stateCard, PocketUi.gapTop(this, PocketUi.SPACE_2));
 
@@ -5522,7 +5527,7 @@ public final class Launcher extends Activity {
                 Launcher.deleteAll(mod.folder);
                 showGameContentPage(folder);
             });
-            modsList.addView(remove.view, PocketUi.gapTop(this, PocketUi.SPACE_1));
+            modsList.addView(remove.view);
         }
         if (!mods.isEmpty()) page.addView(modsList, PocketUi.gapTop(this, PocketUi.SPACE_2));
         page.addView(PocketUi.button(this, "Import mod", PocketUi.Kind.PRIMARY, v -> startContentImport(folder, IMPORT_MOD)),
@@ -5693,11 +5698,10 @@ public final class Launcher extends Activity {
                         })).chevron(this).value(wireless ? "On" : "Off").view);
         list.addView(PocketUi.setting(this, "settings", "Console name", v -> editPlayText(
                 folder, "Console name", play.optString("name", "Player"), "name")).chevron(this)
-                .value(play.optString("name", "Player")).view, PocketUi.gapTop(this, PocketUi.SPACE_1));
+                .value(play.optString("name", "Player")).view);
         list.addView(PocketUi.setting(this, "settings", "Addresses broadcasts miss", v -> editPlayText(
                 folder, "Addresses", play.optString("wireless_peers", ""), "wireless_peers")).chevron(this)
-                .value(play.optString("wireless_peers", "").isEmpty() ? "None" : play.optString("wireless_peers")).view,
-                PocketUi.gapTop(this, PocketUi.SPACE_1));
+                .value(play.optString("wireless_peers", "").isEmpty() ? "None" : play.optString("wireless_peers")).view);
         String room = play.optString("room", "off");
         list.addView(PocketUi.setting(this, "game", "Azahar room", v ->
                 choosePageSetting("Azahar room", new String[] {"Off", "Join", "Host"},
@@ -5705,16 +5709,13 @@ public final class Launcher extends Activity {
                             applyDeviceSetting("room", value);
                             showGameMultiplayerPage(folder);
                         })).chevron(this)
-                .value("host".equals(room) ? "Host" : "join".equals(room) ? "Join" : "Off").view,
-                PocketUi.gapTop(this, PocketUi.SPACE_1));
+                .value("host".equals(room) ? "Host" : "join".equals(room) ? "Join" : "Off").view);
         list.addView(PocketUi.setting(this, "settings", "Room address", v -> editPlayText(
                 folder, "Room address", play.optString("room_address", ""), "room_address")).chevron(this)
-                .value(play.optString("room_address", "").isEmpty() ? "None" : play.optString("room_address")).view,
-                PocketUi.gapTop(this, PocketUi.SPACE_1));
+                .value(play.optString("room_address", "").isEmpty() ? "None" : play.optString("room_address")).view);
         list.addView(PocketUi.setting(this, "settings", "Room password", v -> editPlayText(
                 folder, "Room password", "", "room_password")).chevron(this)
-                .value(play.optBoolean("room_password") ? "Set" : "None").view,
-                PocketUi.gapTop(this, PocketUi.SPACE_1));
+                .value(play.optBoolean("room_password") ? "Set" : "None").view);
         page.addView(list, PocketUi.gapTop(this, PocketUi.SPACE_2));
         addPlayerList(page, folder, "Favorites", play.optJSONArray("favorites"), false);
         addPlayerList(page, folder, "Blocked", play.optJSONArray("blocked"), true);
@@ -5752,7 +5753,15 @@ public final class Launcher extends Activity {
 
     /** Same inset field box as the console-name dialog. */
     private LinearLayout paddedDialogField(EditText field) {
-        return PocketUi.dialogFieldBox(this, field);
+        field.setTextColor(PocketUi.textColor(this));
+        field.setHintTextColor(PocketUi.mutedColor(this));
+        PocketUi.padField(field);
+        field.setMinHeight(dp(PocketUi.CONTROL_MIN));
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        PocketUi.padDialog(box);
+        box.addView(field, PocketUi.fill());
+        return box;
     }
 
     /** Choice dialog used by game-page settings, matching device and per-game settings. */
@@ -9101,6 +9110,9 @@ public final class Launcher extends Activity {
         PocketUi.halfScreenKeyboard(coins);
         coins.setText(Integer.toString(currentPlayCoins()));
         coins.setSelection(coins.length());
+        LinearLayout box = new LinearLayout(this);
+        PocketUi.padDialog(box);
+        box.addView(coins, PocketUi.fill());
         PocketUi.dialog(this)
                 .setTitle("Play Coins")
                 .setMessage(Copy.get("play_coins"))
@@ -9129,6 +9141,9 @@ public final class Launcher extends Activity {
         PocketUi.halfScreenKeyboard(name);
         name.setText(serializedSetting("name", "\"\""));
         name.setSelection(name.length());
+        LinearLayout box = new LinearLayout(this);
+        PocketUi.padDialog(box);
+        box.addView(name, PocketUi.fill());
         PocketUi.dialog(this)
                 .setTitle("Console name")
                 .setView(paddedDialogField(name))
@@ -9190,7 +9205,8 @@ public final class Launcher extends Activity {
     private void showSystemPlayers(boolean blocked) {
         JSONObject play = playSettings();
         JSONArray players = play.optJSONArray(blocked ? "blocked" : "favorites");
-        LinearLayout page = PocketUi.page(this);
+        LinearLayout page = PocketUi.column(this);
+        PocketUi.padDialog(page);
         AlertDialog[] open = new AlertDialog[1];
         if (players == null || players.length() == 0) {
             page.addView(PocketUi.small(this, blocked ? "No blocked players." : "No favorite players."));
