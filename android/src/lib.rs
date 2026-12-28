@@ -548,6 +548,7 @@ fn android_main(app: AndroidApp) {
         let _ = std::env::set_current_dir(&folder);
         std::env::set_var("POCKET_NATIVE_LOG", data.join("log.txt"));
         std::env::set_var("POCKET_NATIVE_CONFIG", own.join("config"));
+        std::env::remove_var("POCKET_NATIVE_TOUCH_LAYOUT");
         std::env::set_var("POCKET_NATIVE_DRIVERS", own.join("drivers"));
         std::env::set_var("TMPDIR", &data);
     } else {
@@ -765,6 +766,7 @@ fn set_up(
     std::env::set_var("ZAKURO_VERTEX_LIST", folder.join("vertex").join("vertex.txt"));
     std::env::set_var("POCKET_NATIVE_TITLES", own.join("titles"));
     std::env::set_var("POCKET_NATIVE_CONFIG", own.join("config"));
+    std::env::set_var("POCKET_NATIVE_TOUCH_LAYOUT", data.join("touch.toml"));
     std::env::set_var("POCKET_NATIVE_DRIVERS", own.join("drivers"));
     let drops = data.join("drops.txt");
     if let Ok(rules) = std::fs::read_to_string(drops) {

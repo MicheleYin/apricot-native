@@ -125,8 +125,48 @@ pub struct Controls {
     down: HashSet<i32>,
 }
 
-fn path() -> std::path::PathBuf {
+fn global_path() -> std::path::PathBuf {
     crate::settings::config_dir().join("touch.toml")
+}
+
+fn game_path() -> Option<std::path::PathBuf> {
+    std::env::var_os("POCKET_NATIVE_TOUCH_LAYOUT")
+        .filter(|path| !path.is_empty())
+        .map(std::path::PathBuf::from)
+}
+
+fn custom_path(
+    game_path: Option<&std::path::Path>,
+    global_path: &std::path::Path,
+) -> std::path::PathBuf {
+    game_path.map_or_else(|| global_path.to_path_buf(), std::path::Path::to_path_buf)
+}
+
+fn load_custom(
+    game_path: Option<&std::path::Path>,
+    global_path: &std::path::Path,
+) -> Custom {
+    let path = game_path.filter(|path| path.is_file()).unwrap_or(global_path);
+    crate::settings::load(path)
+}
+
+fn save_custom(
+    custom: &Custom,
+    game_path: Option<&std::path::Path>,
+    global_path: &std::path::Path,
+) {
+    crate::settings::save(&custom_path(game_path, global_path), custom);
+}
+
+fn remove_game_override(path: &std::path::Path) -> std::io::Result<()> {
+    for candidate in [path.with_extension("new"), path.to_path_buf()] {
+        match std::fs::remove_file(candidate) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(())
 }
 
 /// the control nearest a point, within its reach, of those which takes.
@@ -232,7 +272,28 @@ fn label_for(presses: &[String], name: &str) -> String {
 impl Controls {
     /// the controls, as the player last edited them.
     pub fn load() -> Controls {
-        Controls { custom: crate::settings::load(&path()), ..Default::default() }
+        let global_path = global_path();
+        let game_path = game_path();
+        Controls {
+            custom: load_custom(game_path.as_deref(), &global_path),
+            ..Default::default()
+        }
+    }
+
+    /// Discard this game's touch layout and immediately restore the global one.
+    pub fn use_global_layout(&mut self) -> std::io::Result<()> {
+        let game_path = game_path().ok_or_else(|| {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "no per-game touch layout is configured",
+            )
+        })?;
+        remove_game_override(&game_path)?;
+        self.custom = crate::settings::load(&global_path());
+        self.rest();
+        self.around = None;
+        self.drawn = None;
+        Ok(())
     }
 
     /// let every finger go, when the overlay hides or the game pauses.
@@ -764,7 +825,8 @@ impl Controls {
         }
         self.place(font, size, screens);
         if done {
-            crate::settings::save(&path(), &self.custom);
+            let global_path = global_path();
+            save_custom(&self.custom, game_path().as_deref(), &global_path);
             self.drawn = None;
         } else {
             self.editing = Some(editing);
@@ -1131,6 +1193,42 @@ fn finish(canvas: Canvas) -> Arc<Overlay> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn game_touch_layout_inherits_global_until_overridden_and_cleared() {
+        let root = std::env::temp_dir().join(format!(
+            "apricot-touch-layout-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let global_path = root.join("global/touch.toml");
+        let game_path = root.join("game/data/touch.toml");
+        let mut global = Custom::default();
+        global.grid = true;
+        global.look = "light".into();
+        save_custom(&global, None, &global_path);
+
+        assert!(load_custom(Some(&game_path), &global_path).grid);
+
+        let mut game = Custom::default();
+        game.look = "red_blue".into();
+        save_custom(&game, Some(&game_path), &global_path);
+        let overridden = load_custom(Some(&game_path), &global_path);
+        assert!(!overridden.grid);
+        assert_eq!(overridden.look, "red_blue");
+        assert!(load_custom(None, &global_path).grid);
+
+        std::fs::write(game_path.with_extension("new"), "interrupted write").unwrap();
+        remove_game_override(&game_path).unwrap();
+        let inherited = load_custom(Some(&game_path), &global_path);
+        assert!(inherited.grid);
+        assert_eq!(inherited.look, "light");
+
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     fn bottom() -> Option<[i32; 4]> {
         Some([135, 648, 810, 607])

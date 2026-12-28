@@ -122,6 +122,16 @@
     .dialog.mapping-open { width: min(96%, 860px); }
     .layout.mapping-open { grid-template-columns: minmax(320px, 860px) minmax(240px, 1fr); }
     .layout.mapping-open .device { width: min(100%, 860px); }
+    .dialog.touch-open { width: min(96%, 860px); }
+    .layout.touch-open { grid-template-columns: minmax(320px, 860px) minmax(240px, 1fr); }
+    .layout.touch-open .device { width: min(100%, 860px); }
+    .dialog.settings-wide { width: min(96%, 860px); }
+    .layout.settings-wide { grid-template-columns: minmax(320px, 860px) minmax(240px, 1fr); }
+    .layout.settings-wide .device { width: min(100%, 860px); }
+    .dialog.settings-wide .dialog-body { display: grid; min-height: 0; grid-template-columns: minmax(200px, .7fr) minmax(350px, 1.3fr); gap: 12px; overflow: hidden; }
+    .dialog.settings-wide .screen[data-screen="settings"], .dialog.settings-wide .screen[data-screen="category"] { min-width: 0; min-height: 0; height: 100%; overflow: auto; }
+    .dialog.settings-wide .screen[data-screen="category"] { border-left: 1px solid var(--line); padding-left: 12px; }
+    .dialog.settings-wide [data-category].active { border-color: var(--green); background: #eaf1e8; }
     .mapping-layout { display: grid; grid-template-columns: minmax(180px, .8fr) minmax(250px, 1.2fr); gap: 12px; }
     .mapping-preview, .mapping-list { min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
     .controller-art { display: grid; min-height: 180px; place-items: center; }
@@ -136,6 +146,16 @@
     .mapping-row:hover, .mapping-row.waiting { border-color: var(--green); background: #eaf1e8; }
     .mapping-row .value { flex: 0 0 auto; }
     .mapping-actions { display: flex; justify-content: flex-end; margin-top: 9px; }
+    .touch-editor-preview { position: relative; min-height: 250px; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: linear-gradient(145deg, #26382c, #111b15); }
+    .touch-game-surface { position: absolute; inset: 12px 14px 58px; display: grid; place-items: center; border: 1px solid #91a28c; border-radius: 12px; background: radial-gradient(ellipse at 68% 32%, #ffd17a 0 3%, transparent 3.5%), linear-gradient(145deg, #9bbd87, #526b50 52%, #334736); color: #fff; font-size: 13px; font-weight: 850; text-shadow: 0 2px 6px #000; }
+    .touch-control { position: absolute; display: grid; width: 42px; height: 42px; place-items: center; border: 1px solid #f3f5e1aa; border-radius: 50%; background: #dce5d2aa; color: #263c2d; font-size: 12px; font-weight: 900; box-shadow: 0 2px 8px #0005; }
+    .touch-control.dpad { left: 25px; bottom: 69px; }
+    .touch-control.stick { left: 76px; bottom: 69px; }
+    .touch-control.a { right: 26px; bottom: 68px; }
+    .touch-control.b { right: 75px; bottom: 88px; }
+    .touch-control.l { left: 24px; top: 20px; width: 34px; height: 24px; border-radius: 8px; }
+    .touch-editor-tools { position: absolute; right: 12px; bottom: 12px; left: 12px; overflow: hidden; color: #e9f2e6; font-size: 9px; font-weight: 850; letter-spacing: .04em; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+    .touch-layout-actions { display: grid; gap: 8px; margin-top: 12px; }
     [data-theme="dark"] .mapping-row:hover, [data-theme="dark"] .mapping-row.waiting { background: #26372d; }
     .dialog-footer { padding: 10px 12px max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--sheet); }
     .stop-confirm { display: grid; gap: 8px; }
@@ -184,6 +204,8 @@
       .layout { grid-template-columns: 1fr; gap: 16px; }
       .device { height: min(760px, calc(100dvh - 190px)); }
       .layout.mapping-open { grid-template-columns: 1fr; }
+      .layout.touch-open { grid-template-columns: 1fr; }
+      .layout.settings-wide { grid-template-columns: 1fr; }
       .mapping-layout { grid-template-columns: 1fr; }
       .mapping-targets { max-height: 250px; }
       .notes { max-width: 420px; margin: auto; }
@@ -236,12 +258,12 @@
                   </button>
                   <button class="row menu-row" type="button" data-go="settings">
                     <span class="icon">⚙</span>
-                    <span class="copy"><span class="title">Game settings</span><span class="summary">Graphics, speed, controls, and more</span></span>
+                    <span class="copy"><span class="title">Game settings</span><span class="summary">Graphics, controls, and more</span></span>
                     <span class="chevron">›</span>
                   </button>
-                  <button class="row menu-row" type="button" data-go="controls">
+                  <button class="row menu-row" type="button" data-touch-layout-menu>
                     <span class="icon">⌖</span>
-                    <span class="copy"><span class="title">Edit touch controls</span><span class="summary">Adjust the on-screen pad</span></span>
+                    <span class="copy"><span class="title">Edit touch controls for this game</span><span class="summary">Adjust this game's on-screen pad only</span></span>
                   </button>
                   <button class="row menu-row" type="button" data-confirm="restart">
                     <span class="icon">↻</span>
@@ -260,11 +282,6 @@
                     <span class="copy"><span class="title">Graphics</span><span class="summary">Display and rendering</span></span>
                     <span class="chevron">›</span>
                   </button>
-                  <button class="row" type="button" data-category="Speed">
-                    <span class="icon">◷</span>
-                    <span class="copy"><span class="title">Speed</span><span class="summary">Performance settings</span></span>
-                    <span class="chevron">›</span>
-                  </button>
                   <button class="row" type="button" data-category="Game options">
                     <span class="icon">◇</span>
                     <span class="copy"><span class="title">Game options</span><span class="summary">Language, region, and title options</span></span>
@@ -280,7 +297,7 @@
                 <div class="card">
                   <button class="row" type="button" data-category="Advanced">
                     <span class="icon">⋯</span>
-                    <span class="copy"><span class="title">Advanced</span><span class="summary">Performance and compatibility options</span></span>
+                    <span class="copy"><span class="title">Advanced</span><span class="summary">Compatibility and emulator options</span></span>
                     <span class="chevron">›</span>
                   </button>
                 </div>
@@ -290,6 +307,25 @@
                 <p class="detail-note" id="category-note">Input options for this game.</p>
                 <p class="section-label" id="category-label">Controls</p>
                 <div id="category-rows"></div>
+              </section>
+
+              <section class="screen" data-screen="touch-layout" hidden>
+                <p class="detail-note" id="touch-layout-note">Edits are saved only for this game.</p>
+                <div class="touch-editor-preview" aria-label="Touch controls layout preview">
+                  <div class="touch-game-surface">Clockwork Orchard</div>
+                  <span class="touch-control l">L</span>
+                  <span class="touch-control dpad">✣</span>
+                  <span class="touch-control stick">◉</span>
+                  <span class="touch-control a">A</span>
+                  <span class="touch-control b">B</span>
+                  <div class="touch-editor-tools">UNDO · GRID · ADD · BUTTONS · COLORS · RESET · DONE</div>
+                </div>
+                <p class="section-label">This game's touch layout</p>
+                <p class="detail-note">Move, resize, hide, and map the on-screen controls. Other games keep their own layout or follow Settings.</p>
+                <div class="touch-layout-actions">
+                  <button class="primary" id="touch-layout-save" type="button">Save layout for this game</button>
+                  <button class="secondary" id="touch-layout-inherit" type="button">Use global touch layout</button>
+                </div>
               </section>
 
               <section class="screen" data-screen="mapping" hidden>
@@ -349,8 +385,10 @@
         <p>Keep the pause screen focused on the game session. Put the long settings list one level deeper, keep mappings inside Controls, and reserve the bottom edge for the Stop action.</p>
         <ul>
           <li>The left drawer follows Peanuts' game-menu structure with a game header and compact actions.</li>
-          <li><b>Game settings</b> opens Graphics, Speed, Game options, Controls, and Advanced.</li>
+          <li><b>Game settings</b> keeps categories beside details on wide screens; narrow screens use a single page with Back.</li>
+          <li>The pause menu omits the Performance subsection.</li>
           <li>Controller mappings are a separate section under Controls, never Advanced.</li>
+          <li>Touch layout edits start from Settings, save per game, and can revert to the global layout.</li>
           <li>Stop confirmation stays inline at the bottom; Restart has a separate confirmation.</li>
           <li>Game-specific profile options appear when the selected title provides them.</li>
         </ul>
@@ -371,10 +409,13 @@
     const stopConfirm = document.getElementById("stop-confirm");
     const pageDone = document.getElementById("page-done");
     let current = "menu";
-    let previous = "settings";
     let confirmAction = "quit";
     let stopConfirmOpen = false;
     let toastTimer;
+    let lastCategory = "Graphics";
+    let touchLayoutReturnTo = "menu";
+    let touchOverrideActive = false;
+    const wideSettings = () => window.matchMedia("(min-width: 761px)").matches;
     const mapTargetNames = ["A", "B", "X", "Y", "L", "R", "ZL", "ZR", "Start", "Select", "Blow"];
     const gameMappings = Object.fromEntries(mapTargetNames.map(name => [name, "Default"]));
     let waitingMapTarget = null;
@@ -389,10 +430,6 @@
           ["Frame interpolation", "Off"], ["Shader popup", "On"], ["Saving popup", "On"]
         ]
       },
-      "Speed": {
-        note: "Tune the frame rate and performance.",
-        rows: [["Frame cap", "30 FPS"], ["Power", "Balanced"], ["Performance HUD", "Off"]]
-      },
       "Game options": {
         note: "Language, region, and title-specific profile options.",
         rows: [
@@ -401,8 +438,14 @@
         ]
       },
       "Controls": {
-        note: "Device input and controller settings, with mappings kept in their own section.",
+        note: "Controller, touch layout, and device settings for this game.",
         groups: [
+          {title: "Touch layout", rows: [
+            ["Edit touch controls for this game", "Starts from global layout"]
+          ], touchEditor: true},
+          {title: "Touch layout override", rows: [
+            ["Use global touch layout", "Discard this game's custom layout"]
+          ], resetTouchLayout: true},
           {title: "Input and devices", rows: [
             ["Touch cursor speed", "Normal"], ["Touch cursor", "Auto"],
             ["A/B layout", "Nintendo"], ["Left stick", "Circle pad"],
@@ -416,7 +459,7 @@
         ]
       },
       "Advanced": {
-        note: "Performance and compatibility options. Reset is limited to this category.",
+        note: "Compatibility and emulator options. Reset is limited to this category.",
         rows: [
           ["Bottom screen skipping", "Off"], ["Skip the right eye", "Off"],
           ["Frame skip", "Off"], ["Draw only shown frames", "Off"], ["Speed hacks", "Off"],
@@ -440,25 +483,44 @@
     };
 
     function show(view) {
+      if (view === "settings" && wideSettings()) {
+        openCategory(lastCategory);
+        return;
+      }
       current = view;
-      views.forEach(item => { item.hidden = item.dataset.screen !== view; });
-      tabs.forEach(tab => tab.classList.toggle("active", tab.dataset.show === view));
+      const twoPaneSettings = wideSettings()
+        && (view === "settings" || view === "category");
+      views.forEach(item => {
+        item.hidden = twoPaneSettings
+          ? !["settings", "category"].includes(item.dataset.screen)
+          : item.dataset.screen !== view;
+      });
+      const activeTab = twoPaneSettings ? "settings" : view;
+      tabs.forEach(tab => tab.classList.toggle("active", tab.dataset.show === activeTab));
       const subtitle = view === "menu" ? "Game menu"
         : view === "settings" ? "Game settings"
         : view === "category" ? document.getElementById("category-label").textContent
+        : view === "touch-layout" ? "Touch controls"
         : view === "mapping" ? "Controller mapping"
         : confirmAction === "restart" ? "Restart game" : "Quit game";
       pausedTag.textContent = `Paused · ${subtitle}`;
       document.querySelector(".dialog").classList.toggle("mapping-open", view === "mapping");
       document.querySelector(".layout").classList.toggle("mapping-open", view === "mapping");
-      back.classList.toggle("visible", view !== "menu");
+      document.querySelector(".dialog").classList.toggle("touch-open", view === "touch-layout");
+      document.querySelector(".layout").classList.toggle("touch-open", view === "touch-layout");
+      document.querySelector(".dialog").classList.toggle("settings-wide", twoPaneSettings);
+      document.querySelector(".layout").classList.toggle("settings-wide", twoPaneSettings);
+      back.classList.toggle("visible", view !== "menu" && !twoPaneSettings);
       stopRow.hidden = view !== "menu" || stopConfirmOpen;
       stopConfirm.hidden = view !== "menu" || !stopConfirmOpen;
       pageDone.hidden = view === "menu" || view === "confirm";
-      pageDone.textContent = view === "category" ? "Back to settings" : "Done";
+      pageDone.textContent = view === "category" && !twoPaneSettings
+        ? "Back to settings" : view === "touch-layout"
+          ? "Save layout for this game" : "Done";
     }
 
     function openCategory(name) {
+      lastCategory = name;
       const item = data[name] || data.Controls;
       document.getElementById("category-label").textContent = name;
       document.getElementById("category-note").textContent = item.note;
@@ -474,11 +536,16 @@
         const card = document.createElement("div");
         card.className = "card";
         group.rows.forEach(([label, value]) => {
-          const row = document.createElement(group.editor ? "button" : "div");
-          if (group.editor) {
+          const actionable = group.editor || group.touchEditor || group.resetTouchLayout;
+          const row = document.createElement(actionable ? "button" : "div");
+          if (actionable) {
             row.type = "button";
+          }
+          if (group.editor) {
             row.dataset.mappingEditor = "true";
           }
+          if (group.touchEditor) row.dataset.touchEditor = "true";
+          if (group.resetTouchLayout) row.dataset.resetTouchLayout = "true";
           row.className = "row";
           const icon = document.createElement("span");
           icon.className = "icon";
@@ -490,12 +557,20 @@
           name.textContent = label;
           const summary = document.createElement("span");
           summary.className = "summary";
-          summary.textContent = "This game's setting";
+          summary.textContent = group.touchEditor
+            ? "Edits apply only to this game"
+            : group.resetTouchLayout
+              ? "Remove this game's override"
+              : "This game's setting";
           copy.append(name, summary);
           const currentValue = document.createElement("span");
           currentValue.className = "value";
-          currentValue.textContent = value;
-          if (group.editor) {
+          currentValue.textContent = group.touchEditor
+            ? touchOverrideActive ? "Custom for this game" : "Follows global"
+            : group.resetTouchLayout
+              ? touchOverrideActive ? "Custom override" : "No override"
+              : value;
+          if (actionable) {
             const chevron = document.createElement("span");
             chevron.className = "chevron";
             chevron.textContent = "›";
@@ -508,7 +583,9 @@
         content.push(card);
       });
       categoryRows.replaceChildren(...content);
-      previous = "settings";
+      document.querySelectorAll("[data-category]").forEach(row => {
+        row.classList.toggle("active", row.dataset.category === name);
+      });
       show("category");
     }
 
@@ -536,6 +613,32 @@
       show("mapping");
     }
 
+    function openTouchEditor(returnTo) {
+      touchLayoutReturnTo = returnTo;
+      document.getElementById("touch-layout-note").textContent = touchOverrideActive
+        ? "Editing the custom touch layout for this game."
+        : "This starts from the global layout; saved edits apply only to this game.";
+      show("touch-layout");
+    }
+
+    function leaveTouchEditor() {
+      if (touchLayoutReturnTo === "category") openCategory("Controls");
+      else show("menu");
+    }
+
+    function saveTouchLayout() {
+      touchOverrideActive = true;
+      flash("Touch layout saved for this game · mock only");
+      leaveTouchEditor();
+    }
+
+    function useGlobalTouchLayout() {
+      touchOverrideActive = false;
+      flash("This game now follows the global touch layout · mock only");
+      if (current === "touch-layout") leaveTouchEditor();
+      else openCategory("Controls");
+    }
+
     function flash(message) {
       toast.textContent = message;
       toast.classList.add("visible");
@@ -547,10 +650,22 @@
       const go = event.target.closest("[data-go]");
       if (go) {
         if (go.dataset.go === "controls") {
-          flash("Touch controls editor · mock action");
+          openCategory("Controls");
           return;
         }
         show(go.dataset.go);
+        return;
+      }
+      if (event.target.closest("[data-touch-layout-menu]")) {
+        openTouchEditor("menu");
+        return;
+      }
+      if (event.target.closest("[data-touch-editor]")) {
+        openTouchEditor("category");
+        return;
+      }
+      if (event.target.closest("[data-reset-touch-layout]")) {
+        useGlobalTouchLayout();
         return;
       }
       if (event.target.closest("[data-mapping-editor]")) {
@@ -588,8 +703,11 @@
     renderMappingTargets();
 
     back.addEventListener("click", () => {
-      if (current === "mapping") show("category");
-      else if (current === "category") show(previous);
+      if (current === "touch-layout") {
+        leaveTouchEditor();
+      } else if (current === "mapping") show("category");
+      else if (current === "category") show("settings");
+      else if (current === "settings") show("menu");
       else show("menu");
     });
     document.getElementById("stop-button").addEventListener("click", () => {
@@ -607,7 +725,9 @@
     });
     pageDone.addEventListener("click", () => {
       if (current === "mapping") show("category");
-      else show(current === "category" ? previous : "menu");
+      else if (current === "touch-layout") saveTouchLayout();
+      else if (current === "category" && !wideSettings()) show("settings");
+      else show("menu");
     });
     document.addEventListener("keydown", event => {
       if (current !== "mapping" || waitingMapTarget == null) return;
@@ -630,6 +750,8 @@
       renderMappingTargets();
       flash("Mappings reset · mock only");
     });
+    document.getElementById("touch-layout-save").addEventListener("click", saveTouchLayout);
+    document.getElementById("touch-layout-inherit").addEventListener("click", useGlobalTouchLayout);
     document.getElementById("confirm-yes").addEventListener("click", () => {
       flash(`${confirmAction === "restart" ? "Restart" : "Quit"} selected · mock only`);
       show("menu");
