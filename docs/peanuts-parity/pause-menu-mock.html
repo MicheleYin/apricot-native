@@ -20,6 +20,16 @@
       --shadow: 0 24px 70px #080c0a55;
       font: 14px/1.45 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     }
+    if (event.target.closest("[data-mapping-editor]")) {
+      openMappingEditor();
+      return;
+    }
+    const mapTarget = event.target.closest("[data-map-target]");
+    if (mapTarget) {
+      waitingMapTarget = mapTarget.dataset.mapTarget;
+      renderMappingTargets();
+      return;
+    }
 
     * { box-sizing: border-box; }
     body { margin: 0; background: #e4e9e6; color: var(--ink); }
@@ -109,6 +119,24 @@
     .danger .icon { background: #fff0ec; color: #b94a2a; }
     .danger .title { color: #7d2c19; }
     .detail-note { margin: 0 2px 12px; color: var(--muted); font-size: 12px; }
+    .dialog.mapping-open { width: min(96%, 860px); }
+    .layout.mapping-open { grid-template-columns: minmax(320px, 860px) minmax(240px, 1fr); }
+    .layout.mapping-open .device { width: min(100%, 860px); }
+    .mapping-layout { display: grid; grid-template-columns: minmax(180px, .8fr) minmax(250px, 1.2fr); gap: 12px; }
+    .mapping-preview, .mapping-list { min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+    .controller-art { display: grid; min-height: 180px; place-items: center; }
+    .controller-body { position: relative; display: grid; width: min(100%, 270px); height: 118px; place-items: center; border: 1px solid #d5dccd; border-radius: 48px 48px 38px 38px; background: linear-gradient(135deg, #f8f8ef, #cbd4c3); box-shadow: 0 9px 18px #17231b22; }
+    .controller-screen { width: 46%; height: 52px; border: 4px solid #38483e; border-radius: 7px; background: linear-gradient(145deg, #b9d1ad, #e1e9d8); }
+    .controller-control { position: absolute; display: grid; place-items: center; width: 38px; height: 38px; border: 1px solid #b5c1b4; border-radius: 50%; background: #e8eee4; color: #3e5745; font-size: 9px; font-weight: 850; }
+    .controller-control.left { left: 12px; top: 39px; }
+    .controller-control.right { right: 12px; top: 39px; }
+    .controller-control.center { bottom: 8px; width: 25px; height: 15px; border-radius: 8px; font-size: 7px; }
+    .mapping-targets { display: grid; grid-auto-flow: column; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; max-height: 390px; gap: 5px; overflow: auto; }
+    .mapping-row { display: flex; min-width: 0; min-height: 40px; align-items: center; justify-content: space-between; gap: 5px; padding: 7px 8px; border: 1px solid var(--line); border-radius: 9px; background: var(--card); color: var(--ink); text-align: left; }
+    .mapping-row:hover, .mapping-row.waiting { border-color: var(--green); background: #eaf1e8; }
+    .mapping-row .value { flex: 0 0 auto; }
+    .mapping-actions { display: flex; justify-content: flex-end; margin-top: 9px; }
+    [data-theme="dark"] .mapping-row:hover, [data-theme="dark"] .mapping-row.waiting { background: #26372d; }
     .dialog-footer { padding: 10px 12px max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--sheet); }
     .stop-confirm { display: grid; gap: 8px; }
     .stop-confirm p { margin: 0 2px 3px; color: var(--muted); font-size: 12px; }
@@ -155,6 +183,9 @@
       .page { padding-top: 18px; }
       .layout { grid-template-columns: 1fr; gap: 16px; }
       .device { height: min(760px, calc(100dvh - 190px)); }
+      .layout.mapping-open { grid-template-columns: 1fr; }
+      .mapping-layout { grid-template-columns: 1fr; }
+      .mapping-targets { max-height: 250px; }
       .notes { max-width: 420px; margin: auto; }
       .toolbar .theme { margin-left: 0; }
     }
@@ -261,6 +292,31 @@
                 <div id="category-rows"></div>
               </section>
 
+              <section class="screen" data-screen="mapping" hidden>
+                <p class="detail-note">For Clockwork Orchard · mappings are saved per game.</p>
+                <div class="mapping-layout">
+                  <div class="mapping-preview">
+                    <p class="section-label">Controller</p>
+                    <div class="controller-art" aria-label="Controller illustration">
+                      <div class="controller-body">
+                        <span class="controller-screen"></span>
+                        <span class="controller-control left">D-pad</span>
+                        <span class="controller-control right">ABXY</span>
+                        <span class="controller-control center">START</span>
+                      </div>
+                    </div>
+                    <p class="detail-note" id="mapping-hint">Select a 3DS button, then press the controller button for it.</p>
+                  </div>
+                  <div class="mapping-list">
+                    <p class="section-label">3DS buttons</p>
+                    <div class="mapping-targets" id="mapping-targets"></div>
+                    <div class="mapping-actions">
+                      <button class="secondary" id="mapping-reset" type="button">Reset to defaults</button>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
               <section class="screen" data-screen="confirm" hidden>
                 <p class="detail-note" id="confirm-title">Quit Clockwork Orchard?</p>
                 <p class="confirm-copy">Progress since the last in-game save may be lost. You can return to the menu instead.</p>
@@ -309,6 +365,7 @@
     const pausedTag = document.querySelector(".paused-tag");
     const tabs = [...document.querySelectorAll("[data-show]")];
     const categoryRows = document.getElementById("category-rows");
+    const mappingTargets = document.getElementById("mapping-targets");
     const toast = document.getElementById("toast");
     const stopRow = document.getElementById("stop-row");
     const stopConfirm = document.getElementById("stop-confirm");
@@ -318,6 +375,9 @@
     let confirmAction = "quit";
     let stopConfirmOpen = false;
     let toastTimer;
+    const mapTargetNames = ["A", "B", "X", "Y", "L", "R", "ZL", "ZR", "Start", "Select", "Blow"];
+    const gameMappings = Object.fromEntries(mapTargetNames.map(name => [name, "Default"]));
+    let waitingMapTarget = null;
 
     const data = {
       "Graphics": {
@@ -351,10 +411,8 @@
             ["Motion sensors", "Default · On"], ["Gyroscope sensitivity", "1.0x"]
           ]},
           {title: "Controller mapping", rows: [
-            ["3DS A", "Default"], ["3DS B", "Default"], ["3DS X", "Default"],
-            ["3DS Y", "Default"], ["3DS L", "Default"], ["3DS R", "Default"],
-            ["3DS Start", "Default"], ["3DS Select", "Default"]
-          ]}
+            ["Open controller setup", "11 buttons · per game"]
+          ], editor: true}
         ]
       },
       "Advanced": {
@@ -388,8 +446,11 @@
       const subtitle = view === "menu" ? "Game menu"
         : view === "settings" ? "Game settings"
         : view === "category" ? document.getElementById("category-label").textContent
+        : view === "mapping" ? "Controller mapping"
         : confirmAction === "restart" ? "Restart game" : "Quit game";
       pausedTag.textContent = `Paused · ${subtitle}`;
+      document.querySelector(".dialog").classList.toggle("mapping-open", view === "mapping");
+      document.querySelector(".layout").classList.toggle("mapping-open", view === "mapping");
       back.classList.toggle("visible", view !== "menu");
       stopRow.hidden = view !== "menu" || stopConfirmOpen;
       stopConfirm.hidden = view !== "menu" || !stopConfirmOpen;
@@ -413,7 +474,11 @@
         const card = document.createElement("div");
         card.className = "card";
         group.rows.forEach(([label, value]) => {
-          const row = document.createElement("div");
+          const row = document.createElement(group.editor ? "button" : "div");
+          if (group.editor) {
+            row.type = "button";
+            row.dataset.mappingEditor = "true";
+          }
           row.className = "row";
           const icon = document.createElement("span");
           icon.className = "icon";
@@ -430,7 +495,14 @@
           const currentValue = document.createElement("span");
           currentValue.className = "value";
           currentValue.textContent = value;
-          row.append(icon, copy, currentValue);
+          if (group.editor) {
+            const chevron = document.createElement("span");
+            chevron.className = "chevron";
+            chevron.textContent = "›";
+            row.append(icon, copy, currentValue, chevron);
+          } else {
+            row.append(icon, copy, currentValue);
+          }
           card.append(row);
         });
         content.push(card);
@@ -438,6 +510,30 @@
       categoryRows.replaceChildren(...content);
       previous = "settings";
       show("category");
+    }
+
+    function renderMappingTargets() {
+      mappingTargets.style.gridTemplateRows = `repeat(${Math.ceil(mapTargetNames.length / 2)}, auto)`;
+      mappingTargets.replaceChildren(...mapTargetNames.map(target => {
+        const row = document.createElement("button");
+        row.type = "button";
+        row.className = "mapping-row" + (waitingMapTarget === target ? " waiting" : "");
+        row.dataset.mapTarget = target;
+        const label = document.createElement("span");
+        label.textContent = `3DS ${target}`;
+        const value = document.createElement("span");
+        value.className = "value";
+        value.textContent = waitingMapTarget === target
+          ? "Press a button…" : gameMappings[target];
+        row.append(label, value);
+        return row;
+      }));
+    }
+
+    function openMappingEditor() {
+      waitingMapTarget = null;
+      renderMappingTargets();
+      show("mapping");
     }
 
     function flash(message) {
@@ -455,6 +551,16 @@
           return;
         }
         show(go.dataset.go);
+        return;
+      }
+      if (event.target.closest("[data-mapping-editor]")) {
+        openMappingEditor();
+        return;
+      }
+      const mapTarget = event.target.closest("[data-map-target]");
+      if (mapTarget) {
+        waitingMapTarget = mapTarget.dataset.mapTarget;
+        renderMappingTargets();
         return;
       }
       const open = event.target.closest("[data-category]");
@@ -479,9 +585,11 @@
       else if (target === "confirm") { confirmAction = "quit"; show("confirm"); }
       else show(target);
     }));
+    renderMappingTargets();
 
     back.addEventListener("click", () => {
-      if (current === "category") show(previous);
+      if (current === "mapping") show("category");
+      else if (current === "category") show(previous);
       else show("menu");
     });
     document.getElementById("stop-button").addEventListener("click", () => {
@@ -497,7 +605,31 @@
       flash("Stop game selected · mock only");
       show("menu");
     });
-    pageDone.addEventListener("click", () => show(current === "category" ? previous : "menu"));
+    pageDone.addEventListener("click", () => {
+      if (current === "mapping") show("category");
+      else show(current === "category" ? previous : "menu");
+    });
+    document.addEventListener("keydown", event => {
+      if (current !== "mapping" || waitingMapTarget == null) return;
+      const key = event.key.length === 1 ? event.key.toUpperCase() : event.key;
+      if (key === "ESCAPE") {
+        waitingMapTarget = null;
+        renderMappingTargets();
+        return;
+      }
+      if (!["A", "B", "X", "Y", "L", "R", "L2", "R2", "START", "SELECT"].includes(key)) return;
+      event.preventDefault();
+      gameMappings[waitingMapTarget] = key;
+      waitingMapTarget = null;
+      renderMappingTargets();
+      flash("Mapping captured · mock only");
+    });
+    document.getElementById("mapping-reset").addEventListener("click", () => {
+      mapTargetNames.forEach(target => { gameMappings[target] = "Default"; });
+      waitingMapTarget = null;
+      renderMappingTargets();
+      flash("Mappings reset · mock only");
+    });
     document.getElementById("confirm-yes").addEventListener("click", () => {
       flash(`${confirmAction === "restart" ? "Restart" : "Quit"} selected · mock only`);
       show("menu");
