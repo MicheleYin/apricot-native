@@ -5310,9 +5310,7 @@ public final class Launcher extends Activity {
                             prefs().edit().remove(FolderLocations.saveKey(folder.getName())).apply();
                             Popups.success(this, "Save folder reset to default", null);
                             showGameSavesPage(folder);
-                        })
-                        .setNegativeButton("Cancel", null)
-                        .show();
+                        });
             }).chevron(this).value("Clear the per-game override").view);
         }
         page.addView(folderCard, PocketUi.gapTop(this, PocketUi.SECTION_GAP));
