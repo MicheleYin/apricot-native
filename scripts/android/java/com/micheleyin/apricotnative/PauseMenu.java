@@ -859,7 +859,6 @@ final class PauseMenu {
                 Popups.warning(activity, "Could not save setting", "save-setting");
             }
         });
-        neutralizeIcon(activity, hold[0]);
         if (!help.isEmpty()) {
             hold[0].view.setContentDescription(label + ". " + help + " Current: " + shown);
         }
@@ -1975,7 +1974,6 @@ final class PauseMenu {
                     });
             trackChildDialog(picker, parent);
         }).chevron(activity).value(shown);
-        neutralizeIcon(activity, hold[0]);
         if (!help.isEmpty()) {
             hold[0].view.setContentDescription(label + ". " + help + " Current: " + shown);
         }
@@ -2012,14 +2010,6 @@ final class PauseMenu {
         if ("Speed".equals(section)) return "cpu";
         if ("Picture".equals(section)) return "display";
         return "settings";
-    }
-
-    private static void neutralizeIcon(Game activity, PocketUi.Setting row) {
-        android.graphics.drawable.Drawable foreground = row.tile.getForeground();
-        if (foreground == null) return;
-        foreground = foreground.mutate();
-        foreground.setTint(PocketUi.textColor(activity));
-        row.tile.setForeground(foreground);
     }
 
     private static void trackChildDialog(AlertDialog dialog, AlertDialog parent) {
@@ -2079,7 +2069,6 @@ final class PauseMenu {
             boolean chevron, View.OnClickListener listener) {
         PocketUi.Setting row = PocketUi.setting(activity, icon, title, listener);
         if (chevron) row.chevron(activity);
-        neutralizeIcon(activity, row);
         row.view.setContentDescription(title);
         return row;
     }

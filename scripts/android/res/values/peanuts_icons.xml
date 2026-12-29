@@ -5,19 +5,19 @@
     <attr name="pnIconInk" format="color" />
     <attr name="pnIconKernel" format="color" />
 
-    <!-- A row's tile, a page's button: the text colour, the kernel in the accent (apricot in both themes) -->
+    <!-- Resolve icon colours from the active Apricot theme. -->
     <style name="PeanutsIcon">
-        <item name="pnIconInk">@color/bn_text</item>
-        <item name="pnIconKernel">@color/bn_accent</item>
+        <item name="pnIconInk">?attr/anText</item>
+        <item name="pnIconKernel">?attr/anAccent</item>
     </style>
     <!-- A sidebar or drawer entry that is not selected: the quieter text colour -->
     <style name="PeanutsIconQuiet" parent="PeanutsIcon">
-        <item name="pnIconInk">@color/bn_text_2</item>
+        <item name="pnIconInk">?attr/anText2</item>
     </style>
-    <!-- The selected entry, on apricot: shell and kernel in the brown of text on yellow -->
+    <!-- A selected entry on banana uses the theme's on-banana ink. -->
     <style name="PeanutsIconOnBanana">
-        <item name="pnIconInk">@color/bn_on_banana</item>
-        <item name="pnIconKernel">@color/bn_on_banana</item>
+        <item name="pnIconInk">?attr/anOnBanana</item>
+        <item name="pnIconKernel">?attr/anOnBanana</item>
     </style>
 
     <!-- The drawer of the sections on a phone (dev.peanuts.ui.SettingsPage): it slides in a little from the left and fades in (Motion.ENTER), out with a fade -->

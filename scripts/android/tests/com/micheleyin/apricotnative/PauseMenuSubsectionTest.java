@@ -9,6 +9,8 @@ public final class PauseMenuSubsectionTest {
     public static void main(String[] args) throws IOException {
         String source = Files.readString(Paths.get(
                 "scripts/android/java/com/micheleyin/apricotnative/PauseMenu.java"));
+        check(!source.contains("neutralizeIcon("),
+                "pause-menu rows preserve theme-aware icon colors");
         checkMenuOrder(source);
         check(source.contains("Math.min(widthDp, metricsWidthDp)"),
                 "the pause sheet uses the available device width");
