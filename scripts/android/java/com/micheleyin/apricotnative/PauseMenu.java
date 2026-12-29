@@ -370,23 +370,23 @@ final class PauseMenu {
                     PocketUi.gapTop(activity, PocketUi.SPACE_2));
         }
         if (folder != null) {
-            menuRows.addView(menuRow(activity, "saves", "Save", true, view -> {
+            menuRows.addView(menuRow(activity, "game", "Game options", true, view -> {
                 MenuFeel.select(view);
-                showPauseStates(activity, folder, action, done);
-            }).value(saveSummary(folder)).view);
+                showGameOptions(activity, folder, changed, requestRestart, action, done);
+            }).view);
             menuRows.addView(menuRow(activity, "controller", "Controls", true, view -> {
                 MenuFeel.select(view);
                 showPauseControls(activity, folder, changed, requestRestart, action, done);
             }).view);
-            menuRows.addView(menuRow(activity, "game", "Multiplayer", true, view -> {
-                MenuFeel.select(view);
-                showPauseMultiplayer(activity, folder, changed, action, done);
-            }).value(playSnapshot(activity).optString("status", "Off")).view);
             menuRows.addView(menuRow(activity, "game", "Amiibo", true, view -> {
                 MenuFeel.select(view);
                 showAmiiboOptions(activity, folder, changed, requestRestart, action, done,
                         false, false);
             }).view);
+            menuRows.addView(menuRow(activity, "saves", "Save", true, view -> {
+                MenuFeel.select(view);
+                showPauseStates(activity, folder, action, done);
+            }).value(saveSummary(folder)).view);
             if (!ContentFiles.mods(folder).isEmpty()) {
                 menuRows.addView(menuRow(activity, "build", "Mods", true, view -> {
                     MenuFeel.select(view);
@@ -402,10 +402,10 @@ final class PauseMenu {
                 }
             } catch (IOException ignored) {
             }
-            menuRows.addView(menuRow(activity, "game", "Game options", true, view -> {
+            menuRows.addView(menuRow(activity, "game", "Multiplayer", true, view -> {
                 MenuFeel.select(view);
-                showGameOptions(activity, folder, changed, requestRestart, action, done);
-            }).view);
+                showPauseMultiplayer(activity, folder, changed, action, done);
+            }).value(playSnapshot(activity).optString("status", "Off")).view);
             menuRows.addView(menuRow(activity, "display", "Display", true, view -> {
                 MenuFeel.select(view);
                 showPauseQuickSettings(activity, folder, "Display", changed, requestRestart,

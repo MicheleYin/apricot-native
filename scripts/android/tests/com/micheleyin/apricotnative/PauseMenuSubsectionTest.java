@@ -9,6 +9,7 @@ public final class PauseMenuSubsectionTest {
     public static void main(String[] args) throws IOException {
         String source = Files.readString(Paths.get(
                 "scripts/android/java/com/micheleyin/apricotnative/PauseMenu.java"));
+        checkMenuOrder(source);
         check(source.contains("Math.min(widthDp, metricsWidthDp)"),
                 "the pause sheet uses the available device width");
         check(source.contains("Math.min(metrics.widthPixels, PocketUi.dp(activity, panelWidthDp))"),
@@ -44,6 +45,25 @@ public final class PauseMenuSubsectionTest {
         check(narrow.contains("narrowContent.removeAllViews();"),
                 "narrow detail pages replace the menu in the same space");
         System.out.println("PauseMenuSubsectionTest passed");
+    }
+
+    private static void checkMenuOrder(String source) {
+        String[] options = {
+            "menuRow(activity, \"game\", \"Game options\"",
+            "menuRow(activity, \"controller\", \"Controls\"",
+            "menuRow(activity, \"game\", \"Amiibo\"",
+            "menuRow(activity, \"saves\", \"Save\"",
+            "menuRow(activity, \"build\", \"Mods\"",
+            "menuRow(activity, \"game\", \"Cheats\"",
+            "menuRow(activity, \"game\", \"Multiplayer\"",
+            "menuRow(activity, \"display\", \"Display\""
+        };
+        int previous = -1;
+        for (String option : options) {
+            int current = source.indexOf(option, previous + 1);
+            check(current > previous, "pause menu order includes " + option);
+            previous = current;
+        }
     }
 
     private static String method(String source, String start, String end) {
