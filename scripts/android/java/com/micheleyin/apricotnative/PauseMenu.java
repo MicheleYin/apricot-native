@@ -1019,7 +1019,29 @@ final class PauseMenu {
     }
 
     private static void showPauseSheet(Game activity, String title, LinearLayout page) {
+        showPauseSheet(activity, title, page, null);
+    }
+
+    private static void showPauseSheet(Game activity, String title, LinearLayout page,
+            Runnable onClose) {
         if (wideDrawer && rootDialog != null && rootDialog.isShowing()) {
+            if (onClose != null) {
+                page.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                    private boolean attached;
+
+                    @Override
+                    public void onViewAttachedToWindow(View view) {
+                        attached = true;
+                    }
+
+                    @Override
+                    public void onViewDetachedFromWindow(View view) {
+                        if (!attached) return;
+                        page.removeOnAttachStateChangeListener(this);
+                        onClose.run();
+                    }
+                });
+            }
             showWideDrawerPage(title, page);
             return;
         }
@@ -1031,6 +1053,7 @@ final class PauseMenu {
         sheet.setOnDismissListener(ignored -> {
             if (openDialog == sheet) openDialog = parent;
             MenuFeel.back(page);
+            if (onClose != null) onClose.run();
         });
         PocketUi.onShow(sheet, ignored -> {
             configureDialogWindow(sheet, page, firstFocusable(page), false);
@@ -1143,23 +1166,10 @@ final class PauseMenu {
         amiiboStatusValue = displayedStatus;
         amiiboRemoveRow = displayedRemoveAction;
         amiiboStateChanged(activity);
-
-        AlertDialog parent = openDialog;
-        AlertDialog sheet = PocketUi.sheet(activity, "Amiibo", page)
-                .setPositiveButton("Close", null)
-                .create();
-        sheet.setOnDismissListener(ignored -> {
-            if (openDialog == sheet) openDialog = parent;
+        showPauseSheet(activity, "Amiibo", page, () -> {
             if (amiiboStatusValue == displayedStatus) amiiboStatusValue = null;
             if (amiiboRemoveRow == displayedRemoveAction) amiiboRemoveRow = null;
-            MenuFeel.back(page);
         });
-        openDialog = sheet;
-        PocketUi.onShow(sheet, ignored -> {
-            configureDialogWindow(sheet, page, firstFocusable(page), false);
-            MenuFeel.open(page);
-        });
-        sheet.show();
     }
 
     private static void showUsedAmiiboRows(Game activity, LinearLayout page, File folder,
