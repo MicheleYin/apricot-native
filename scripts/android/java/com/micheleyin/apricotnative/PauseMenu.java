@@ -698,12 +698,13 @@ final class PauseMenu {
                 byId.put(row.getString("id"), row);
             }
             addPauseControlGroup(activity, page, folder, byId, changed, requestRestart,
-                    "Touch", "touch_speed", "cursor");
+                    null, null, "Touch", "touch_speed", "cursor");
             addPauseControlGroup(activity, page, folder, byId, changed, requestRestart,
-                    "Controller", "buttons_layout", "left_stick", "dpad", "right_stick");
+                    null, null, "Controller", "buttons_layout", "left_stick", "dpad",
+                    "right_stick");
             addPauseControlGroup(activity, page, folder, byId, changed, requestRestart,
-                    "Input", "camera_enabled", "microphone_enabled", "motion_enabled",
-                    "gyro_sensitivity");
+                    null, null, "Input", "camera_enabled", "microphone_enabled",
+                    "motion_enabled", "gyro_sensitivity");
         } catch (Exception ignored) {
         }
     }
@@ -1922,6 +1923,22 @@ final class PauseMenu {
         String base = selected >= 0 && selected < choiceLabels.size()
                 ? choiceLabels.get(selected) : "";
         return pendingRestart ? PocketUi.joined(base, "Restart to apply") : base;
+    }
+
+    private static PocketUi.Setting actionRow(Game activity, String icon, String label,
+            String value, View.OnClickListener listener) {
+        return PocketUi.setting(activity, icon, label, listener)
+                .chevron(activity)
+                .value(value);
+    }
+
+    private static String iconFor(String id, String section) {
+        String icon = PageModels.itemIcon("performance", id);
+        if (icon != null) return icon;
+        if ("Controls".equals(section)) return "controller";
+        if ("Speed".equals(section)) return "cpu";
+        if ("Picture".equals(section)) return "display";
+        return "settings";
     }
 
     private static void neutralizeIcon(Game activity, PocketUi.Setting row) {
