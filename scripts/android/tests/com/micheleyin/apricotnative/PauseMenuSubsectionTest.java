@@ -4,11 +4,16 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 
-/** JDK-only check that the Amiibo pause-menu page uses the shared wide-drawer route. */
+/** JDK-only checks for responsive PauseMenu subsection navigation. */
 public final class PauseMenuSubsectionTest {
     public static void main(String[] args) throws IOException {
         String source = Files.readString(Paths.get(
                 "scripts/android/java/com/micheleyin/apricotnative/PauseMenu.java"));
+        check(source.contains("Math.min(widthDp, metricsWidthDp)"),
+                "the pause sheet uses the available device width");
+        check(source.contains("Math.min(metrics.widthPixels, PocketUi.dp(activity, panelWidthDp))"),
+                "the sheet width stays within the display");
+
         String amiibo = method(source, "private static void showAmiiboOptions(",
                 "private static void showUsedAmiiboRows(");
         check(amiibo.contains("showPauseSheet(activity, \"Amiibo\", page,"),
@@ -21,8 +26,23 @@ public final class PauseMenuSubsectionTest {
                 "private static void refreshPauseChild(");
         check(subsection.contains("showWideDrawerPage(title, page);"),
                 "wide mode presents the subsection in the drawer");
+        check(subsection.contains("showNarrowDrawerPage(activity, title, page);"),
+                "narrow mode presents the subsection in the same sheet");
         check(subsection.contains("onClose.run();"),
                 "the Amiibo status views are cleared when the subsection closes");
+
+        String wide = method(source, "private static void showWideDrawerPage(",
+                "private static void showNarrowDrawerHome(");
+        check(wide.contains("ScrollView scroll = new ScrollView(page.getContext());"),
+                "the wide detail pane scrolls");
+        check(!wide.contains("PocketUi.back("), "wide mode has no detail back button");
+
+        String narrow = method(source, "private static void showNarrowDrawerPage(",
+                "private static void clearPauseNavigation(");
+        check(narrow.contains("PocketUi.back(activity, view -> showNarrowDrawerHome())"),
+                "narrow detail pages have a back button");
+        check(narrow.contains("narrowContent.removeAllViews();"),
+                "narrow detail pages replace the menu in the same space");
         System.out.println("PauseMenuSubsectionTest passed");
     }
 

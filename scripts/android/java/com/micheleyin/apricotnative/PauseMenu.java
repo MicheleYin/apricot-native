@@ -73,8 +73,10 @@ final class PauseMenu {
     private static boolean wideDrawer;
     private static FrameLayout wideDetailContent;
     private static TextView wideDetailTitle;
-    private static ImageView wideDetailBack;
     private static View wideDetailPage;
+    private static FrameLayout narrowContent;
+    private static View narrowHome;
+    private static View narrowDetailPage;
     private static Amiibo3dsDb amiiboDatabase;
     private static TextView amiiboStatusValue;
     private static View amiiboRemoveRow;
@@ -121,10 +123,15 @@ final class PauseMenu {
 
     /** Cancel the pause menu (Back / B). True when it was open. */
     static boolean cancelOpen() {
-        if (wideDrawer && rootDialog != null && openDialog == rootDialog
-                && wideDetailPage != null) {
-            showWideDrawerHome();
-            return true;
+        if (rootDialog != null && openDialog == rootDialog) {
+            if (wideDrawer && wideDetailPage != null) {
+                showWideDrawerHome();
+                return true;
+            }
+            if (!wideDrawer && narrowDetailPage != null) {
+                showNarrowDrawerHome();
+                return true;
+            }
         }
         AlertDialog dialog = openDialog != null ? openDialog : rootDialog;
         if (dialog == null || !OPEN.get()) return false;
@@ -136,7 +143,6 @@ final class PauseMenu {
         if (wideDetailContent == null || wideDetailTitle == null) return;
         if (wideDetailPage != null) MenuFeel.back(wideDetailPage);
         wideDetailTitle.setText("Pause menu");
-        if (wideDetailBack != null) wideDetailBack.setVisibility(View.GONE);
         wideDetailContent.removeAllViews();
         TextView prompt = PocketUi.small(
                 wideDetailContent.getContext(), "Choose a section from the menu.");
@@ -149,9 +155,14 @@ final class PauseMenu {
     private static void showWideDrawerPage(String title, View page) {
         if (wideDetailContent == null || wideDetailTitle == null) return;
         wideDetailTitle.setText(title);
-        if (wideDetailBack != null) wideDetailBack.setVisibility(View.VISIBLE);
         wideDetailContent.removeAllViews();
-        wideDetailContent.addView(page, new FrameLayout.LayoutParams(
+        ScrollView scroll = new ScrollView(page.getContext());
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setFillViewport(true);
+        scroll.setClipToPadding(false);
+        scroll.addView(page, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        wideDetailContent.addView(scroll, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         wideDetailPage = page;
         MenuFeel.open(page);
@@ -163,12 +174,64 @@ final class PauseMenu {
         }
     }
 
-    private static void clearWideDrawer() {
+    private static void showNarrowDrawerHome() {
+        if (narrowContent == null || narrowHome == null) return;
+        if (narrowDetailPage != null) MenuFeel.back(narrowDetailPage);
+        narrowContent.removeAllViews();
+        narrowContent.addView(narrowHome, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        narrowDetailPage = null;
+    }
+
+    private static void showNarrowDrawerPage(Game activity, String title, View page) {
+        if (narrowContent == null) return;
+        LinearLayout detail = PocketUi.column(activity);
+        LinearLayout header = new LinearLayout(activity);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setMinimumHeight(PocketUi.dp(activity, 56));
+        header.setPadding(PocketUi.dp(activity, PocketUi.SPACE_2), 0,
+                PocketUi.dp(activity, PocketUi.SPACE_2), 0);
+        View back = PocketUi.back(activity, view -> showNarrowDrawerHome());
+        header.addView(back, new LinearLayout.LayoutParams(
+                PocketUi.dp(activity, 44), PocketUi.dp(activity, 44)));
+        TextView heading = PocketUi.heading(activity, title);
+        heading.setAccessibilityHeading(true);
+        LinearLayout.LayoutParams headingParams = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        headingParams.leftMargin = PocketUi.dp(activity, PocketUi.SPACE_2);
+        header.addView(heading, headingParams);
+        detail.addView(header);
+
+        ScrollView scroll = new ScrollView(activity);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setFillViewport(false);
+        scroll.setClipToPadding(false);
+        scroll.addView(page, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        detail.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+
+        narrowContent.removeAllViews();
+        narrowContent.addView(detail, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        narrowDetailPage = page;
+        MenuFeel.open(page);
+        View focus = firstFocusable(page);
+        if (focus != null) {
+            page.post(() -> {
+                if (page.isShown() && !page.isInTouchMode()) focus.requestFocus();
+            });
+        }
+    }
+
+    private static void clearPauseNavigation() {
         wideDrawer = false;
         wideDetailContent = null;
         wideDetailTitle = null;
-        wideDetailBack = null;
         wideDetailPage = null;
+        narrowContent = null;
+        narrowHome = null;
+        narrowDetailPage = null;
     }
 
     /**
@@ -190,7 +253,7 @@ final class PauseMenu {
                 OPEN.set(false);
                 openDialog = null;
                 rootDialog = null;
-                clearWideDrawer();
+                clearPauseNavigation();
                 action.set(ACTION_RESUME);
                 done.countDown();
             }
@@ -202,7 +265,7 @@ final class PauseMenu {
             OPEN.set(false);
             openDialog = null;
             rootDialog = null;
-            clearWideDrawer();
+            clearPauseNavigation();
         }
         String result = action.get();
         if (changed.get() && ACTION_RESUME.equals(result)) {
@@ -229,17 +292,17 @@ final class PauseMenu {
         overlay.addView(scrim, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
+        android.util.DisplayMetrics metrics = activity.getResources().getDisplayMetrics();
         int widthDp = activity.getResources().getConfiguration().screenWidthDp;
-        if (widthDp <= 0) {
-            widthDp = Math.round(activity.getResources().getDisplayMetrics().widthPixels
-                    / activity.getResources().getDisplayMetrics().density);
-        }
-        clearWideDrawer();
+        int metricsWidthDp = Math.round(metrics.widthPixels / metrics.density);
+        if (widthDp <= 0) widthDp = metricsWidthDp;
+        else if (metricsWidthDp > 0) widthDp = Math.min(widthDp, metricsWidthDp);
+        clearPauseNavigation();
         wideDrawer = widthDp >= 600;
         int panelWidthDp = Math.max(1, wideDrawer
                 ? Math.min(960, Math.round(widthDp * 0.9f))
                 : Math.min(420, Math.round(widthDp * 0.88f)));
-        int panelWidth = PocketUi.dp(activity, panelWidthDp);
+        int panelWidth = Math.min(metrics.widthPixels, PocketUi.dp(activity, panelWidthDp));
         LinearLayout panel = new LinearLayout(activity);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setBackgroundColor(PocketUi.background(activity));
@@ -392,15 +455,10 @@ final class PauseMenu {
             LinearLayout detailHeader = new LinearLayout(activity);
             detailHeader.setGravity(Gravity.CENTER_VERTICAL);
             detailHeader.setMinimumHeight(PocketUi.dp(activity, 56));
-            wideDetailBack = PocketUi.back(activity, view -> showWideDrawerHome());
-            wideDetailBack.setVisibility(View.GONE);
-            detailHeader.addView(wideDetailBack, new LinearLayout.LayoutParams(
-                    PocketUi.dp(activity, 44), PocketUi.dp(activity, 44)));
             wideDetailTitle = PocketUi.heading(activity, "Pause menu");
             wideDetailTitle.setAccessibilityHeading(true);
             LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-            titleParams.leftMargin = PocketUi.dp(activity, 12);
             detailHeader.addView(wideDetailTitle, titleParams);
             detail.addView(detailHeader);
 
@@ -413,7 +471,11 @@ final class PauseMenu {
                     ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
             showWideDrawerHome();
         } else {
-            panel.addView(scroll, new LinearLayout.LayoutParams(
+            narrowContent = new FrameLayout(activity);
+            narrowHome = scroll;
+            narrowContent.addView(scroll, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            panel.addView(narrowContent, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
             panel.addView(stopArea);
         }
@@ -426,7 +488,7 @@ final class PauseMenu {
         dialog.setOnDismissListener(ignored -> {
             openDialog = null;
             rootDialog = null;
-            clearWideDrawer();
+            clearPauseNavigation();
             OPEN.set(false);
             controllerDirection = 0;
             lastControllerStep = 0;
@@ -1024,7 +1086,7 @@ final class PauseMenu {
 
     private static void showPauseSheet(Game activity, String title, LinearLayout page,
             Runnable onClose) {
-        if (wideDrawer && rootDialog != null && rootDialog.isShowing()) {
+        if (rootDialog != null && rootDialog.isShowing()) {
             if (onClose != null) {
                 page.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
                     private boolean attached;
@@ -1042,7 +1104,8 @@ final class PauseMenu {
                     }
                 });
             }
-            showWideDrawerPage(title, page);
+            if (wideDrawer) showWideDrawerPage(title, page);
+            else showNarrowDrawerPage(activity, title, page);
             return;
         }
         AlertDialog parent = openDialog;

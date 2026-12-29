@@ -909,7 +909,9 @@ final class GamePage {
         List<GameAreas3ds.Area> areas = GameAreas3ds.shown();
         int availableWidth = LibraryCovers.contentWidthDp(
                 context.getResources().getConfiguration().screenWidthDp);
-        int cols = HomeViews.columnsForWidth(availableWidth, 240, PocketUi.GAP, 3);
+        int cols = wide
+                ? HomeViews.columnsForWidth(availableWidth, 240, PocketUi.GAP, 3)
+                : 2;
         LinearLayout row = null;
         int index = 0;
         for (GameAreas3ds.Area area : areas) {
