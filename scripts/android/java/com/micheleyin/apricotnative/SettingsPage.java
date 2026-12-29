@@ -1098,8 +1098,9 @@ final class SettingsPage {
     private LinearLayout buildHub() {
         LinearLayout col = new LinearLayout(context);
         col.setOrientation(LinearLayout.VERTICAL);
-        int avail = context.getResources().getConfiguration().screenWidthDp - 40;
-        int cols = Math.max(2, Math.min(4, Math.max(1, avail / 160)));
+        int avail = LibraryCovers.contentWidthDp(
+                context.getResources().getConfiguration().screenWidthDp);
+        int cols = HomeViews.columnsForWidth(avail, 160, PocketUi.GAP, 4);
         LinearLayout row = null;
         int n = 0;
         for (PageModels.Section section : model.sections) {

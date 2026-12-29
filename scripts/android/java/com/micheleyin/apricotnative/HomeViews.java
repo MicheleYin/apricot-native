@@ -159,17 +159,26 @@ final class HomeViews {
     }
 
     static int columns(int view, int widthDp) {
+        int contentWidth = LibraryCovers.contentWidthDp(widthDp);
         switch (clamp(view)) {
             case COVERS:
-                return widthDp >= 700 ? 6 : widthDp >= 540 ? 5 : 4;
+                return columnsForWidth(contentWidth, 130, 10, 6);
             case COMPACT:
-                return widthDp >= 540 ? 2 : 1;
+                return columnsForWidth(contentWidth, 210, 12, 2);
             case ROW:
             case CAROUSEL:
                 return 1;
             default:
-                return widthDp >= 700 ? 4 : widthDp >= 540 ? 3 : 2;
+                return columnsForWidth(contentWidth, 168, 12, 4);
         }
+    }
+
+    static int columnsForWidth(int availableWidthDp, int minimumCellWidthDp, int gapDp,
+            int maximumColumns) {
+        int cell = Math.max(1, minimumCellWidthDp);
+        int gap = Math.max(0, gapDp);
+        int fitting = (Math.max(0, availableWidthDp) + gap) / (cell + gap);
+        return Math.max(1, Math.min(Math.max(1, maximumColumns), fitting));
     }
 
     static int columns(int view, int widthDp, int zoom) {

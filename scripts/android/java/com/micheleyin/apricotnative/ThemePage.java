@@ -98,8 +98,10 @@ public final class ThemePage extends Activity {
         page.addView(PocketUi.header(this, PocketUi.back(this, v -> finish()),
                 "Theme", "The background and the colours. Games never change.", null));
         String now = Themes.current(this);
-        boolean wide = getResources().getConfiguration().screenWidthDp >= 600;
-        int cols = wide ? 4 : 1;
+        int contentWidth = LibraryCovers.contentWidthDp(
+                getResources().getConfiguration().screenWidthDp);
+        int cols = HomeViews.columnsForWidth(contentWidth, 270, 12, 4);
+        boolean across = cols > 1;
         LinearLayout grid = new LinearLayout(this);
         grid.setOrientation(LinearLayout.VERTICAL);
         LinearLayout row = null;
@@ -115,7 +117,7 @@ public final class ThemePage extends Activity {
                 grid.addView(row);
             }
             boolean inUse = k.equals(now);
-            View themeCard = card(k, inUse, !wide);
+            View themeCard = card(k, inUse, across);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
             lp.setMargins(margin, margin, margin, margin);

@@ -46,6 +46,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
@@ -62,6 +63,7 @@ final class PauseMenu {
     static final String ACTION_QUIT = "quit";
     static final String ACTION_RESET = "reset";
     static final String ACTION_EDIT_CONTROLS = "edit_controls";
+    static final String ACTION_RESET_TOUCH_LAYOUT = "reset_touch_layout";
     static final String ACTION_CHANGED = "changed";
 
     private static Game screen;
@@ -341,6 +343,16 @@ final class PauseMenu {
                 }
             } catch (IOException ignored) {
             }
+            menuRows.addView(menuRow(activity, "game", "Game options", true, view -> {
+                MenuFeel.select(view);
+                showGameOptions(activity, folder, changed, requestRestart, action, done);
+            }).view);
+            menuRows.addView(menuRow(activity, "display", "Display", true, view -> {
+                MenuFeel.select(view);
+                showPauseQuickSettings(activity, folder, "Display", changed, requestRestart,
+                        action, done, "layout", "filter", "aspect", "small_corner",
+                        "small_size", "small_solid", "smooth");
+            }).view);
         } else {
             menuRows.addView(menuRow(activity, "controller", "Edit touch controls", false, view -> {
                 MenuFeel.select(view);
@@ -677,32 +689,6 @@ final class PauseMenu {
         showPauseSheet(activity, "Save", page);
     }
 
-    private static void showPauseControls(Game activity, File folder, AtomicBoolean changed,
-            Runnable requestRestart, AtomicReference<String> action, CountDownLatch done) {
-        LinearLayout page = PocketUi.page(activity);
-        page.addView(PocketUi.small(activity,
-                "Map the controller, edit on-screen buttons, and change this game's input."));
-        LinearLayout list = PocketUi.listCard(activity);
-        String mapping = ButtonMapUi.label(folder.getAbsolutePath(),
-                activity.getFilesDir().getAbsolutePath());
-        list.addView(menuRow(activity, "controller", "Button mapping", true, view -> {
-            MenuFeel.select(view);
-            ButtonMapUi.forGame(activity, folder.getAbsolutePath(),
-                    activity.getFilesDir().getAbsolutePath(), folder.getName(),
-                    () -> {
-                        changed.set(true);
-                        if (requestRestart != null) requestRestart.run();
-                    });
-        }).value(mapping).view);
-        list.addView(menuRow(activity, "controller", "Edit touch controls", false, view -> {
-            MenuFeel.select(view);
-            finish(ACTION_EDIT_CONTROLS, action, done);
-        }).view);
-        page.addView(list, PocketUi.gapTop(activity, PocketUi.SPACE_2));
-        addPauseControlSettings(activity, page, folder, changed, requestRestart);
-        showPauseSheet(activity, "Controls", page);
-    }
-
     private static void addPauseControlSettings(Game activity, LinearLayout page, File folder,
             AtomicBoolean changed, Runnable requestRestart) {
         String encoded = GameSettingsBridge.snapshot(
@@ -724,23 +710,6 @@ final class PauseMenu {
                     "gyro_sensitivity");
         } catch (Exception ignored) {
         }
-    }
-
-    private static void addPauseControlGroup(Game activity, LinearLayout page, File folder,
-            Map<String, JSONObject> byId, AtomicBoolean changed, Runnable requestRestart,
-            String heading, String... ids) throws Exception {
-        LinearLayout card = PocketUi.listCard(activity);
-        int added = 0;
-        for (String id : ids) {
-            JSONObject row = byId.get(id);
-            if (row == null) continue;
-            card.addView(controlSettingRow(activity, folder, row, changed, requestRestart));
-            added++;
-        }
-        if (added == 0) return;
-        page.addView(PocketUi.section(activity, heading),
-                PocketUi.gapTop(activity, PocketUi.SECTION_GAP));
-        page.addView(card, PocketUi.gapTop(activity, PocketUi.SPACE_2));
     }
 
     private static LinearLayout controlSettingRow(Game activity, File folder, JSONObject row,
@@ -1132,6 +1101,9 @@ final class PauseMenu {
                         + "NFC.";
             }
         }
+        if (folder != null) {
+            addAmiiboSupportSetting(activity, page, folder, changed, requestRestart, action, done);
+        }
         if (!activity.amiiboEnabled()) {
             page.addView(PocketUi.small(activity,
                     "Amiibo support is off. Turn it on for this game from the Game page, then restart."));
@@ -1263,7 +1235,7 @@ final class PauseMenu {
         page.addView(PocketUi.small(activity, areas + " for this game. Data is stored in this "
                 + "game pack and does not change the Amiibo or its source dump."));
         page.addView(PocketUi.small(activity,
-                "To reset this data, close the game and use Game Settings › NFC / Amiibo."),
+                "To reset this data, close the game and reset this entry from its Amiibo page."),
                 PocketUi.gapTop(activity, PocketUi.SPACE_2));
 
         final AlertDialog[] sheetRef = new AlertDialog[1];
@@ -1624,6 +1596,342 @@ final class PauseMenu {
             }
         }
         return null;
+    }
+
+    private static void showGameOptions(Game activity, File folder, AtomicBoolean changed,
+            Runnable requestRestart, AtomicReference<String> action, CountDownLatch done) {
+        try {
+            List<JSONObject> options = new ArrayList<>();
+            for (JSONObject row : gameSettingsRows(activity, folder)) {
+                String section = row.optString("section", "");
+                if ("Profile".equals(section) || "Profile options".equals(section)) {
+                    options.add(row);
+                }
+            }
+            LinearLayout page = PocketUi.page(activity);
+            if (options.isEmpty()) {
+                page.addView(PocketUi.small(activity, "No game options are available."));
+            } else {
+                populateGameOptions(activity, page, folder, options, changed,
+                        requestRestart, action, done);
+            }
+            showPauseSheet(activity, "Game options", page);
+        } catch (Exception error) {
+            android.util.Log.e("ApricotNative", "Could not build game options", error);
+            Popups.warning(activity, "Could not open game options.", "open-game-options");
+        }
+    }
+
+    private static void showPauseControls(Game activity, File folder, AtomicBoolean changed,
+            Runnable requestRestart, AtomicReference<String> action, CountDownLatch done) {
+        try {
+            List<JSONObject> controls = new ArrayList<>();
+            for (JSONObject row : gameSettingsRows(activity, folder)) {
+                if ("Controls".equals(row.optString("section", ""))) controls.add(row);
+            }
+            LinearLayout page = PocketUi.page(activity);
+            if (controls.isEmpty()) {
+                page.addView(PocketUi.small(activity, "No game controls are available."));
+            } else {
+                addPauseControls(activity, page, folder, controls, changed, requestRestart,
+                        action, done);
+            }
+            showPauseSheet(activity, "Controls", page);
+        } catch (Exception error) {
+            android.util.Log.e("ApricotNative", "Could not build game controls", error);
+            Popups.warning(activity, "Could not open game controls.", "open-game-controls");
+        }
+    }
+
+    private static void showPauseQuickSettings(Game activity, File folder, String title,
+            AtomicBoolean changed, Runnable requestRestart,
+            AtomicReference<String> action, CountDownLatch done, String... settingIds) {
+        try {
+            Set<String> selectedIds = new HashSet<>();
+            for (String id : settingIds) selectedIds.add(id);
+            List<JSONObject> selectedRows = new ArrayList<>();
+            for (JSONObject row : gameSettingsRows(activity, folder)) {
+                if (selectedIds.contains(row.optString("id", ""))) selectedRows.add(row);
+            }
+            LinearLayout page = PocketUi.page(activity);
+            page.addView(PocketUi.small(activity,
+                    "These quick settings apply when you resume; no restart is needed."));
+            if (selectedRows.isEmpty()) {
+                page.addView(PocketUi.small(activity, "No " + title.toLowerCase(Locale.ROOT)
+                        + " settings are available."), PocketUi.gapTop(activity, PocketUi.SPACE_2));
+            } else {
+                populateGameOptions(activity, page, folder, selectedRows, changed,
+                        requestRestart, action, done);
+            }
+            showPauseSheet(activity, title, page);
+        } catch (Exception error) {
+            android.util.Log.e("ApricotNative", "Could not build " + title + " quick settings",
+                    error);
+            Popups.warning(activity, "Could not open " + title.toLowerCase(Locale.ROOT)
+                    + " settings.", "open-pause-quick-settings");
+        }
+    }
+
+    private static List<JSONObject> gameSettingsRows(Game activity, File folder)
+            throws Exception {
+        String encoded = GameSettingsBridge.snapshot(
+                folder.getAbsolutePath(), activity.getFilesDir().getAbsolutePath());
+        if (encoded == null) throw new IllegalStateException("Game settings were unavailable.");
+        JSONArray rows = new JSONObject(encoded).getJSONArray("rows");
+        List<JSONObject> visible = new ArrayList<>();
+        for (int i = 0; i < rows.length(); i++) {
+            JSONObject row = rows.getJSONObject(i);
+            if (!row.optBoolean("hide", false)) visible.add(row);
+        }
+        return visible;
+    }
+
+    private static void addAmiiboSupportSetting(Game activity, LinearLayout page, File folder,
+            AtomicBoolean changed, Runnable requestRestart,
+            AtomicReference<String> action, CountDownLatch done) {
+        try {
+            for (JSONObject row : gameSettingsRows(activity, folder)) {
+                if (!"amiibo_enabled".equals(row.optString("id", ""))) continue;
+                LinearLayout support = PocketUi.listCard(activity);
+                support.addView(settingRow(activity, folder, row, changed, requestRestart,
+                        action, done).view);
+                page.addView(PocketUi.section(activity, "Per-game support"));
+                page.addView(support, PocketUi.gapTop(activity, PocketUi.SPACE_2));
+                return;
+            }
+            throw new IllegalStateException("Per-game Amiibo setting was missing.");
+        } catch (Exception error) {
+            android.util.Log.e("ApricotNative", "Could not load per-game Amiibo setting", error);
+            Popups.warning(activity, "Could not load per-game Amiibo settings.",
+                    "open-game-amiibo-settings");
+        }
+    }
+
+    private static void populateGameOptions(Game activity, LinearLayout page, File folder,
+            List<JSONObject> rows, AtomicBoolean changed, Runnable requestRestart,
+            AtomicReference<String> action, CountDownLatch done) throws Exception {
+        String group = "";
+        LinearLayout card = null;
+        for (JSONObject row : rows) {
+            String next = row.optString("group", "").trim();
+            if (card == null || (!next.isEmpty() && !next.equals(group))) {
+                if (!next.isEmpty()) {
+                    group = next;
+                    page.addView(PocketUi.section(activity, group),
+                            PocketUi.gapTop(activity, PocketUi.SECTION_GAP));
+                }
+                card = PocketUi.listCard(activity);
+                page.addView(card, PocketUi.gapTop(activity, PocketUi.SPACE_2));
+            }
+            card.addView(settingRow(activity, folder, row, changed, requestRestart,
+                    action, done).view);
+        }
+    }
+
+    private static void addPauseControls(Game activity, LinearLayout page, File folder,
+            List<JSONObject> rows, AtomicBoolean changed, Runnable requestRestart,
+            AtomicReference<String> action, CountDownLatch done) throws Exception {
+        Map<String, JSONObject> byId = new LinkedHashMap<>();
+        for (JSONObject row : rows) byId.put(row.getString("id"), row);
+        String folderPath = folder.getAbsolutePath();
+        String internalPath = activity.getFilesDir().getAbsolutePath();
+        String mapping = ButtonMapUi.label(folderPath, internalPath);
+        PocketUi.Setting[] mappingRow = new PocketUi.Setting[1];
+        mappingRow[0] = actionRow(activity, "controller", "Button mapping",
+                mapping, view -> {
+                    MenuFeel.select(view);
+                    ButtonMapUi.forGame(activity, folderPath, internalPath, folder.getName(),
+                            () -> {
+                                changed.set(true);
+                                mappingRow[0].value(ButtonMapUi.label(folderPath, internalPath));
+                            });
+                });
+        mappingRow[0].value(mapping);
+        LinearLayout mappingCard = PocketUi.listCard(activity);
+        mappingCard.addView(mappingRow[0].view);
+        page.addView(mappingCard);
+
+        addPauseControlGroup(activity, page, folder, byId, changed, requestRestart, action, done,
+                "Touch controls", "touch_speed", "cursor");
+        boolean hasTouchOverride = new File(new File(folder, "data"), "touch.toml").isFile();
+        LinearLayout touchLayoutCard = PocketUi.listCard(activity);
+        touchLayoutCard.addView(actionRow(activity, "controller",
+                "Edit touch controls for this game",
+                hasTouchOverride
+                        ? "Custom layout saved for this game"
+                        : "Starts from the global layout; changes stay with this game",
+                view -> {
+                    MenuFeel.select(view);
+                    finish(ACTION_EDIT_CONTROLS, action, done);
+                }).view);
+        touchLayoutCard.addView(actionRow(activity, "settings",
+                "Use global touch layout",
+                "Discard this game's layout override and follow Settings",
+                view -> {
+                    MenuFeel.select(view);
+                    confirmDanger(activity, "Use global touch layout?",
+                            "This removes the custom layout for this game.",
+                            "Use global", () -> finish(ACTION_RESET_TOUCH_LAYOUT, action, done));
+                }).view);
+        page.addView(PocketUi.section(activity, "Touch layout"),
+                PocketUi.gapTop(activity, PocketUi.SECTION_GAP));
+        page.addView(touchLayoutCard, PocketUi.gapTop(activity, PocketUi.SPACE_2));
+        addPauseControlGroup(activity, page, folder, byId, changed, requestRestart, action, done,
+                "Controller mapping", "buttons_layout", "left_stick", "dpad", "right_stick");
+        addPauseControlGroup(activity, page, folder, byId, changed, requestRestart, action, done,
+                "Input", "camera_enabled", "microphone_enabled", "motion_enabled",
+                "gyro_sensitivity");
+    }
+
+    private static void addPauseControlGroup(Game activity, LinearLayout page, File folder,
+            Map<String, JSONObject> byId, AtomicBoolean changed, Runnable requestRestart,
+            AtomicReference<String> action, CountDownLatch done, String heading, String... ids)
+            throws Exception {
+        LinearLayout card = PocketUi.listCard(activity);
+        int added = 0;
+        for (String id : ids) {
+            JSONObject row = byId.get(id);
+            if (row == null) continue;
+            card.addView(settingRow(activity, folder, row, changed, requestRestart,
+                    action, done).view);
+            added++;
+        }
+        if (added == 0) return;
+        page.addView(PocketUi.section(activity, heading),
+                PocketUi.gapTop(activity, PocketUi.SECTION_GAP));
+        page.addView(card, PocketUi.gapTop(activity, PocketUi.SPACE_2));
+    }
+
+    private static PocketUi.Setting settingRow(Game activity, File folder, JSONObject row,
+            AtomicBoolean changed, Runnable requestRestart,
+            AtomicReference<String> action, CountDownLatch done) throws Exception {
+        String id = row.getString("id");
+        String label = row.getString("label");
+        String value = row.getString("value");
+        boolean follows = row.optBoolean("followsDefault", false);
+        boolean needsRestart = row.optBoolean("requiresRestart", false);
+        JSONArray choices = row.getJSONArray("choices");
+        List<String> choiceLabels = new ArrayList<>();
+        List<String> choiceValues = new ArrayList<>();
+        int defaultIndex = -1;
+        int valueIndex = -1;
+        for (int c = 0; c < choices.length(); c++) {
+            JSONObject choice = choices.getJSONObject(c);
+            choiceLabels.add(choice.getString("label"));
+            String choiceValue = choice.getString("value");
+            choiceValues.add(choiceValue);
+            if ("default".equals(choiceValue)) defaultIndex = c;
+            if (choiceValue.equals(value)) valueIndex = c;
+        }
+        int selectedIndex = follows && defaultIndex >= 0
+                ? defaultIndex : valueIndex >= 0 ? valueIndex : 0;
+        final int[] selected = { selectedIndex };
+        String shown = displayValue(choiceLabels, selected[0], false);
+        String help = row.optString("help", "").trim();
+        String icon = iconFor(id, row.getString("section"));
+        PocketUi.Setting[] hold = new PocketUi.Setting[1];
+        hold[0] = PocketUi.setting(activity, icon, label, view -> {
+            MenuFeel.select(view);
+            AlertDialog parent = openDialog;
+            if (DownscaleScale.isDownscaleId(id)) {
+                AlertDialog picker = DownscaleSlider.show(activity, label, value, follows,
+                        choiceValues.contains("default"), chosen -> {
+                            boolean ok = GameSettingsBridge.set(
+                                    folder.getAbsolutePath(),
+                                    activity.getFilesDir().getAbsolutePath(),
+                                    id,
+                                    chosen);
+                            if (ok) {
+                                changed.set(true);
+                                MenuFeel.select(view);
+                                String shownNow = "default".equals(chosen)
+                                        ? "Default · " + DownscaleScale.label(DownscaleScale.parse(value))
+                                        : DownscaleScale.label(DownscaleScale.parse(chosen));
+                                hold[0].value(needsRestart
+                                        ? PocketUi.joined(shownNow, "Restart to apply")
+                                        : shownNow);
+                                if (needsRestart && requestRestart != null) requestRestart.run();
+                            } else {
+                                Popups.warning(activity, "Could not save setting", "save-setting");
+                            }
+                        });
+                trackChildDialog(picker, parent);
+                return;
+            }
+            if (ResolutionScale.isResolutionId(id)) {
+                AlertDialog picker = ResolutionSlider.show(activity, label, value, follows,
+                        choiceValues.contains("default"), chosen -> {
+                            boolean ok = GameSettingsBridge.set(
+                                    folder.getAbsolutePath(),
+                                    activity.getFilesDir().getAbsolutePath(),
+                                    id,
+                                    chosen);
+                            if (ok) {
+                                changed.set(true);
+                                MenuFeel.select(view);
+                                String shownNow = "default".equals(chosen)
+                                        ? "Default · " + ResolutionScale.label(ResolutionScale.parse(value))
+                                        : ResolutionScale.label(ResolutionScale.parse(chosen));
+                                hold[0].value(needsRestart
+                                        ? PocketUi.joined(shownNow, "Restart to apply")
+                                        : shownNow);
+                                if (needsRestart && requestRestart != null) requestRestart.run();
+                            } else {
+                                Popups.warning(activity, "Could not save setting", "save-setting");
+                            }
+                        });
+                trackChildDialog(picker, parent);
+                return;
+            }
+            AlertDialog picker = PocketUi.choose(activity, label,
+                    choiceLabels.toArray(new String[0]), selected[0],
+                    which -> {
+                        boolean ok = GameSettingsBridge.set(
+                                folder.getAbsolutePath(),
+                                activity.getFilesDir().getAbsolutePath(),
+                                id,
+                                choiceValues.get(which));
+                        if (ok) {
+                            if ("global:screens".equals(id)) {
+                                applyScreensLive(activity, choiceValues.get(which));
+                            }
+                            changed.set(true);
+                            selected[0] = which;
+                            MenuFeel.select(view);
+                            hold[0].value(displayValue(choiceLabels, which, needsRestart));
+                            if (needsRestart && requestRestart != null) {
+                                requestRestart.run();
+                            } else if ("global:screens".equals(id) && action != null && done != null) {
+                                String mode = choiceValues.get(which);
+                                String toast = "off".equals(mode) || "both".equals(mode)
+                                        ? "Secondary off — both screens on main"
+                                        : "top".equals(mode)
+                                                ? "Top screen on the secondary display"
+                                                : "Bottom screen on the secondary display";
+                                Popups.info(activity, toast, null);
+                                // Close so layout::shown reloads with/without second_window.
+                                finish(ACTION_CHANGED, action, done);
+                            }
+                        } else {
+                            Popups.warning(activity, "Could not save setting", "save-setting");
+                        }
+                    });
+            trackChildDialog(picker, parent);
+        }).chevron(activity).value(shown);
+        neutralizeIcon(activity, hold[0]);
+        if (!help.isEmpty()) {
+            hold[0].view.setContentDescription(label + ". " + help + " Current: " + shown);
+        }
+        return hold[0];
+    }
+
+    /** Match Azahar secondary: Off dismisses companion; Bottom/Top show it. */
+    private static void applyScreensLive(Game activity, String value) {
+        if ("off".equals(value) || "both".equals(value)) {
+            SecondScreen.hide();
+        } else if (DisplayScreens.available(activity)) {
+            SecondScreen.show(activity);
+        }
     }
 
     private static String displayValue(List<String> choiceLabels, int selected,

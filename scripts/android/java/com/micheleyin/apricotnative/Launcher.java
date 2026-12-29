@@ -5310,9 +5310,7 @@ public final class Launcher extends Activity {
                             prefs().edit().remove(FolderLocations.saveKey(folder.getName())).apply();
                             Popups.success(this, "Save folder reset to default", null);
                             showGameSavesPage(folder);
-                        })
-                        .setNegativeButton("Cancel", null)
-                        .show();
+                        });
             }).chevron(this).value("Clear the per-game override").view);
         }
         page.addView(folderCard, PocketUi.gapTop(this, PocketUi.SECTION_GAP));
@@ -6464,6 +6462,7 @@ public final class Launcher extends Activity {
         }
         Intent intent = new Intent(this, Game.class);
         intent.putExtra("game", folder.getAbsolutePath());
+        intent.putExtra("name", name(folder));
         intent.putExtra("panel_pad", ControllerPrefs.panelPad(this));
         intent.putExtra("quick_key", ControllerPrefs.quickKey(this));
         intent.putExtra("gyro_source", ControllerPrefs.gyroSource(this));

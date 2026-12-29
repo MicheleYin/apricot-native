@@ -340,6 +340,56 @@
     const scrim = document.getElementById("scrim");
     let toastTimer;
 
+    function renderMappingTargets() {
+      mappingTargets.style.gridTemplateRows = `repeat(${Math.ceil(mapTargetNames.length / 2)}, auto)`;
+      mappingTargets.replaceChildren(...mapTargetNames.map(target => {
+        const row = document.createElement("button");
+        row.type = "button";
+        row.className = "mapping-row" + (waitingMapTarget === target ? " waiting" : "");
+        row.dataset.mapTarget = target;
+        const label = document.createElement("span");
+        label.textContent = `3DS ${target}`;
+        const value = document.createElement("span");
+        value.className = "value";
+        value.textContent = waitingMapTarget === target
+          ? "Press a button…" : gameMappings[target];
+        row.append(label, value);
+        return row;
+      }));
+    }
+
+    function openMappingEditor() {
+      waitingMapTarget = null;
+      renderMappingTargets();
+      show("mapping");
+    }
+
+    function openTouchEditor(returnTo) {
+      touchLayoutReturnTo = returnTo;
+      document.getElementById("touch-layout-note").textContent = touchOverrideActive
+        ? "Editing the custom touch layout for this game."
+        : "This starts from the global layout; saved edits apply only to this game.";
+      show("touch-layout");
+    }
+
+    function leaveTouchEditor() {
+      if (touchLayoutReturnTo === "category") openCategory("Controls");
+      else show("menu");
+    }
+
+    function saveTouchLayout() {
+      touchOverrideActive = true;
+      flash("Touch layout saved for this game · mock only");
+      leaveTouchEditor();
+    }
+
+    function useGlobalTouchLayout() {
+      touchOverrideActive = false;
+      flash("This game now follows the global touch layout · mock only");
+      if (current === "touch-layout") leaveTouchEditor();
+      else openCategory("Controls");
+    }
+
     function flash(message) {
       toast.textContent = message;
       toast.classList.add("visible");

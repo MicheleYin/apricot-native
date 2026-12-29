@@ -1146,6 +1146,13 @@ pub fn run_with_media(
                                 controls.start_editing();
                                 edit_controls = true;
                             }
+                            "reset_touch_layout" => {
+                                if let Err(error) = controls.use_global_layout() {
+                                    log::error!("touch: could not restore the global layout: {error}");
+                                }
+                                (overlay, status, next) = (None, None, Instant::now());
+                                reopen = true;
+                            }
                             "changed" | "apply" => {
                                 reload_pause_settings(
                                     &settings_path,

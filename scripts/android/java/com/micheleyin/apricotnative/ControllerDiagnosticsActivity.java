@@ -35,11 +35,9 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 
 /** Device-level diagnostics for Apricot's Nintendo 3DS controller inputs. */
@@ -63,33 +61,24 @@ public final class ControllerDiagnosticsActivity extends Activity
     private TextView axesSummary;
     private TextView checkSummary;
     private TextView setupStatus;
-    private TextView setupPrompt;
-    private TextView setupHint;
     private TextView gyroSourceSummary;
     private TextView gyroTestReadout;
     private Button setupButton;
-    private Button setupBackButton;
-    private Button setupSkipButton;
     private Button stickButton;
     private Button hapticsButton;
     private Button inputCheckButton;
     private Button gyroSourceButton;
     private Button gyroTestButton;
     private LinearLayout deviceChoices;
-    private LinearLayout buttonMappingRows;
-    private LinearLayout setupNavigation;
     private LinearLayout page;
     private LinearLayout motionCard;
     private AlertDialog setupDialog;
     private AlertDialog buttonMappingsDialog;
-    private AlertDialog buttonCaptureDialog;
-    private PocketUi.Setting buttonMappingsEntry;
+    private ControllerMappingPanel buttonMappingPanel;
     private ControllerSetup controllerSetup;
     private int controllerSetupDeviceId = -1;
-    private ControllerSetup setupDraft;
-    private final Map<String, Integer> setupCaptured = new HashMap<>();
-    private int setupStep;
-    private boolean settingUp;
+    private ControllerSetup mappingDraft;
+    private String waitingMappingTarget;
     private float leftX;
     private float leftY;
     private float rightX;
@@ -243,17 +232,6 @@ public final class ControllerDiagnosticsActivity extends Activity
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         String name = ControllerDiagnosticsModel.buttonName(event.getKeyCode());
-        if (settingUp && name != null && belongsToSelection(event.getDeviceId())) {
-            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
-                if (setupCaptured.containsValue(event.getKeyCode())) {
-                    updateSetupPrompt("Already used. Press a different button.");
-                    return true;
-                }
-                setupCaptured.put(ControllerSetup.TARGETS[setupStep], event.getKeyCode());
-                advanceButtonSetup();
-            }
-            return true;
-        }
         if (PocketUi.isBack(event.getKeyCode()) && hasWindowFocus() && !dialogOpen()) {
             if (name != null && belongsToSelection(event.getDeviceId())) {
                 if (event.getAction() == KeyEvent.ACTION_DOWN) {
@@ -285,8 +263,7 @@ public final class ControllerDiagnosticsActivity extends Activity
     }
 
     private boolean dialogOpen() {
-        return setupDialog != null || buttonMappingsDialog != null
-                || buttonCaptureDialog != null;
+        return setupDialog != null || buttonMappingsDialog != null;
     }
 
     @Override
@@ -414,42 +391,17 @@ public final class ControllerDiagnosticsActivity extends Activity
         setupCard.addView(PocketUi.heading(this, "This controller"));
         setupStatus = PocketUi.small(this, "Xbox · 0 mapped · sticks 10% / 10%");
         setupCard.addView(setupStatus, top(PocketUi.SPACE_1));
-        buttonMappingsEntry = PocketUi.setting(this, "controller", "Button mapping",
-                view -> showButtonMappings()).chevron(this);
-        buttonMappingsEntry.value("Edit this controller’s buttons");
-        setupCard.addView(buttonMappingsEntry.view, top(PocketUi.SPACE_2));
         LinearLayout actions = PocketUi.row(this);
         stickButton = PocketUi.button(this, "Calibrate", PocketUi.Kind.SOFT,
                 view -> showStickCalibration());
         hapticsButton = PocketUi.button(this, "Haptics", PocketUi.Kind.SOFT,
                 view -> showRumbleSettings());
         setupButton = PocketUi.button(this, "Set up", PocketUi.Kind.PRIMARY,
-                view -> {
-                    if (settingUp) cancelButtonSetup();
-                    else startButtonSetup();
-                });
+                view -> showButtonMappings());
         addAction(actions, setupButton);
         addAction(actions, stickButton);
         addAction(actions, hapticsButton);
         setupCard.addView(actions, top(PocketUi.SPACE_2));
-        setupPrompt = PocketUi.body(this, "");
-        setupPrompt.setVisibility(View.GONE);
-        setupCard.addView(setupPrompt, top(PocketUi.SPACE_1));
-        setupHint = PocketUi.caption(this,
-                "Skipped buttons keep their mapping; reassigned inputs swap.");
-        setupHint.setVisibility(View.GONE);
-        setupCard.addView(setupHint, top(PocketUi.SPACE_1));
-        setupNavigation = PocketUi.row(this);
-        setupBackButton = PocketUi.button(this, "Back", PocketUi.Kind.SOFT,
-                view -> backButtonSetup());
-        setupBackButton.setContentDescription("Return to the previous button");
-        setupSkipButton = PocketUi.button(this, "Skip", PocketUi.Kind.TONAL,
-                view -> skipButtonSetup());
-        setupSkipButton.setContentDescription("Skip this button");
-        addAction(setupNavigation, setupBackButton);
-        addAction(setupNavigation, setupSkipButton);
-        setupNavigation.setVisibility(View.GONE);
-        setupCard.addView(setupNavigation, top(PocketUi.SPACE_1));
 
         motionCard = compactCard();
         motionCard.addView(PocketUi.heading(this, "Motion"));
@@ -500,9 +452,6 @@ public final class ControllerDiagnosticsActivity extends Activity
             pressed.clear();
             seenInputs.clear();
             leftX = leftY = rightX = rightY = leftTrigger = rightTrigger = 0f;
-            settingUp = false;
-            setupDraft = null;
-            setupCaptured.clear();
         }
         renderDeviceChoices();
         renderDeviceDetails();
@@ -542,9 +491,6 @@ public final class ControllerDiagnosticsActivity extends Activity
         dismissSetupDialog();
         stopGyroTest();
         selected = device;
-        settingUp = false;
-        setupDraft = null;
-        setupCaptured.clear();
         checking = false;
         checkSummary.setText("0/" + ControllerDiagnosticsModel.CHECK_INPUTS.size());
         inputCheckButton.setText(CHECK_INPUTS_LABEL);
@@ -745,26 +691,12 @@ public final class ControllerDiagnosticsActivity extends Activity
             stickButton.setEnabled(false);
             hapticsButton.setEnabled(false);
             inputCheckButton.setEnabled(false);
-            setupPrompt.setVisibility(View.GONE);
-            if (setupHint != null) setupHint.setVisibility(View.GONE);
-            if (setupNavigation != null) setupNavigation.setVisibility(View.GONE);
-            if (buttonMappingsEntry != null) {
-                buttonMappingsEntry.view.setEnabled(false);
-                buttonMappingsEntry.view.setClickable(false);
-            }
             return;
         }
-        if (buttonMappingsEntry != null) {
-            buttonMappingsEntry.view.setEnabled(true);
-            buttonMappingsEntry.view.setClickable(true);
-            buttonMappingsEntry.value(controllerSetup.buttonMap.isEmpty() ? "Default mapping"
-                    : controllerSetup.buttonMap.size() + " custom buttons");
-        }
         setupButton.setEnabled(true);
-        stickButton.setEnabled(!settingUp);
-        hapticsButton.setEnabled(!settingUp);
-        inputCheckButton.setEnabled(!settingUp);
-        setupButton.setText(settingUp ? "Cancel" : "Set up");
+        stickButton.setEnabled(true);
+        hapticsButton.setEnabled(true);
+        inputCheckButton.setEnabled(true);
         String buttons = controllerSetup.buttonMap.isEmpty() ? "Default buttons"
                 : controllerSetup.buttonMap.size() + " custom buttons";
         String summary = String.format(Locale.ROOT,
@@ -773,73 +705,6 @@ public final class ControllerDiagnosticsActivity extends Activity
                 percent(controllerSetup.leftDeadzone < 0f ? 0.1f : controllerSetup.leftDeadzone),
                 percent(controllerSetup.rightDeadzone < 0f ? 0.1f : controllerSetup.rightDeadzone));
         setupStatus.setText(summary);
-        updateSetupPrompt(null);
-    }
-
-    private void startButtonSetup() {
-        if (selected == null || controllerSetup == null) return;
-        setupDraft = controllerSetup.copy();
-        setupCaptured.clear();
-        setupStep = 0;
-        settingUp = true;
-        renderControllerSetup();
-    }
-
-    private void cancelButtonSetup() {
-        settingUp = false;
-        setupDraft = null;
-        setupCaptured.clear();
-        renderControllerSetup();
-    }
-
-    private void backButtonSetup() {
-        if (!settingUp || setupStep == 0) return;
-        setupStep--;
-        setupCaptured.remove(ControllerSetup.TARGETS[setupStep]);
-        updateSetupPrompt(null);
-    }
-
-    private void skipButtonSetup() {
-        if (!settingUp) return;
-        setupCaptured.remove(ControllerSetup.TARGETS[setupStep]);
-        advanceButtonSetup();
-    }
-
-    private void advanceButtonSetup() {
-        setupStep++;
-        if (setupStep == ControllerSetup.TARGETS.length) {
-            finishButtonSetup();
-        } else {
-            updateSetupPrompt(null);
-        }
-    }
-
-    private void finishButtonSetup() {
-        setupDraft.applyCaptured(setupCaptured);
-        controllerSetup = setupDraft;
-        ControllerPrefs.setup(this, selected, controllerSetup);
-        settingUp = false;
-        setupDraft = null;
-        setupCaptured.clear();
-        Toast.makeText(this, "Button setup saved.", Toast.LENGTH_SHORT).show();
-        renderControllerSetup();
-    }
-
-    private void updateSetupPrompt(String message) {
-        if (setupPrompt == null) return;
-        boolean active = settingUp && setupDraft != null;
-        setupPrompt.setVisibility(active ? View.VISIBLE : View.GONE);
-        if (setupHint != null) setupHint.setVisibility(active ? View.VISIBLE : View.GONE);
-        if (setupNavigation != null) setupNavigation.setVisibility(active ? View.VISIBLE : View.GONE);
-        if (!active) return;
-        setupBackButton.setEnabled(setupStep > 0);
-        if (message != null) {
-            setupPrompt.setText(message);
-            return;
-        }
-        String target = ControllerSetup.TARGETS[setupStep];
-        setupPrompt.setText((setupStep + 1) + " of " + ControllerSetup.TARGETS.length
-                + " · Press " + target);
     }
 
     private static String percent(float value) {
@@ -1037,148 +902,90 @@ public final class ControllerDiagnosticsActivity extends Activity
 
     private void showButtonMappings() {
         if (selected == null || controllerSetup == null) return;
-        buttonMappingRows = PocketUi.column(this);
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(buttonMappingRows, new ScrollView.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        int screenHeight = getResources().getConfiguration().screenHeightDp;
-        int dialogHeight = PocketUi.dp(this, Math.max(240, Math.min(560, screenHeight - 180)));
-        scroll.setLayoutParams(new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dialogHeight));
-        renderButtonMappingRows();
-
+        mappingDraft = controllerSetup.copy();
+        waitingMappingTarget = null;
+        buttonMappingPanel = new ControllerMappingPanel(this, selected,
+               "Select a 3DS button, then press the controller button for it. "
+                       + "The preview highlights the pressed button.",
+                ControllerSetup.TARGETS, (panel, target) -> {
+                    waitingMappingTarget = target;
+                    panel.setValue(target, "Press…", true);
+                });
+        renderButtonMappingPanel();
         AlertDialog dialog = PocketUi.dialog(this)
-                .setTitle("Button mapping")
-                .setView(scroll)
-                .setNeutralButton("Reset", null)
-                .setPositiveButton("Close", null)
+                .setTitle("Controller setup")
+                .setView(buttonMappingPanel.view())
+                .setNeutralButton("Reset to default", null)
+                .setPositiveButton("Save", (shown, which) -> {
+                    if (selected == null || mappingDraft == null) return;
+                    controllerSetup = mappingDraft.copy();
+                    ControllerPrefs.setup(this, selected, controllerSetup);
+                    renderControllerSetup();
+                    Toast.makeText(this, "Button mappings saved.", Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("Cancel", null)
                 .create();
         buttonMappingsDialog = dialog;
         dialog.setOnDismissListener(ignored -> {
             if (buttonMappingsDialog == dialog) buttonMappingsDialog = null;
-            buttonMappingRows = null;
+            buttonMappingPanel = null;
+            mappingDraft = null;
+            waitingMappingTarget = null;
+        });
+        dialog.setOnKeyListener((shown, keyCode, event) -> {
+            if (waitingMappingTarget == null) return false;
+            String source = ControllerDiagnosticsModel.buttonName(keyCode);
+            if (source != null) {
+                if (!belongsToSelection(event.getDeviceId())) return false;
+                if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                    buttonMappingPanel.highlight(source);
+                } else if (event.getAction() == KeyEvent.ACTION_UP) {
+                    mappingDraft.assignButton(waitingMappingTarget, keyCode);
+                    waitingMappingTarget = null;
+                    renderButtonMappingPanel();
+                    buttonMappingPanel.highlight(null);
+                }
+                return true;
+            }
+            if (PocketUi.isBack(keyCode)) {
+                PocketUi.markBackConsumed(event);
+                if (event.getAction() == KeyEvent.ACTION_UP) {
+                    waitingMappingTarget = null;
+                    renderButtonMappingPanel();
+                }
+                return true;
+            }
+            return false;
         });
         PocketUi.onShow(dialog, ignored -> {
             dialog.getButton(DialogInterface.BUTTON_NEUTRAL)
-                    .setOnClickListener(view -> confirmResetButtonMappings());
+                    .setOnClickListener(view -> {
+                        if (mappingDraft == null) return;
+                        mappingDraft.buttonMap.clear();
+                        mappingDraft.setUp = false;
+                        waitingMappingTarget = null;
+                        renderButtonMappingPanel();
+                    });
         });
         dialog.show();
+        ControllerMappingPanel.sizeDialog(this, dialog);
     }
 
-    private void renderButtonMappingRows() {
-        if (buttonMappingRows == null || controllerSetup == null) return;
-        buttonMappingRows.removeAllViews();
-        for (int i = 0; i < ControllerSetup.TARGETS.length; i++) {
-            String target = ControllerSetup.TARGETS[i];
-            Integer keyCode = controllerSetup.buttonMap.get(target);
+    private void renderButtonMappingPanel() {
+        if (buttonMappingPanel == null || mappingDraft == null) return;
+        for (String target : ControllerSetup.TARGETS) {
+            Integer keyCode = mappingDraft.buttonMap.get(target);
             String source = keyCode == null ? "Default"
                     : ControllerDiagnosticsModel.buttonName(keyCode);
             if (source == null) source = "Key " + keyCode;
-            PocketUi.Setting row = PocketUi.setting(this, "controller", "3DS " + target,
-                    view -> chooseButtonMapping(target));
-            row.value(keyCode == null ? "Default mapping" : "Controller: " + source)
-                    .chevron(this);
-            row.view.setContentDescription("3DS " + target + ", "
-                    + (keyCode == null ? "default mapping" : "controller " + source)
-                    + ". Change button mapping");
-            buttonMappingRows.addView(row.view);
-            if (i + 1 < ControllerSetup.TARGETS.length) {
-                buttonMappingRows.addView(PocketUi.divider(this));
-            }
+            buttonMappingPanel.setValue(target, source, target.equals(waitingMappingTarget));
         }
-    }
-
-    private void chooseButtonMapping(String target) {
-        PocketUi.dialog(this)
-                .setTitle("3DS " + target)
-                .setItems(new String[] {"Press a button", "Use default"}, (shown, which) -> {
-                    if (which == 0) captureButton(target);
-                    else clearButtonMapping(target);
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
-    }
-
-    private void captureButton(String target) {
-        FrameLayout content = new FrameLayout(this);
-        TextView prompt = PocketUi.body(this, "Press the controller button for 3DS " + target + ".");
-        PocketUi.padDialog(content);
-        content.addView(prompt);
-        content.setFocusable(true);
-        content.setFocusableInTouchMode(true);
-        AlertDialog dialog = PocketUi.dialog(this)
-                .setTitle("Map 3DS " + target)
-                .setView(content)
-                .setNegativeButton("Cancel", null)
-                .create();
-        buttonCaptureDialog = dialog;
-        dialog.setOnKeyListener((shown, keyCode, event) -> {
-            if (PocketUi.isBack(keyCode)) {
-                PocketUi.markBackConsumed(event);
-                if (event.getAction() == KeyEvent.ACTION_UP) shown.cancel();
-                return true;
-            }
-            if (!belongsToSelection(event.getDeviceId())
-                    || ControllerDiagnosticsModel.buttonName(keyCode) == null) return false;
-            if (event.getAction() == KeyEvent.ACTION_UP) {
-                assignButtonMapping(target, keyCode);
-                shown.dismiss();
-            }
-            return true;
-        });
-        dialog.setOnDismissListener(ignored -> {
-            if (buttonCaptureDialog == dialog) buttonCaptureDialog = null;
-        });
-        PocketUi.onShow(dialog, ignored -> content.requestFocus());
-        dialog.show();
-    }
-
-    private void assignButtonMapping(String target, int keyCode) {
-        if (selected == null || controllerSetup == null) return;
-        ControllerSetup updated = controllerSetup.copy();
-        updated.assignButton(target, keyCode);
-        controllerSetup = updated;
-        ControllerPrefs.setup(this, selected, controllerSetup);
-        renderControllerSetup();
-        renderButtonMappingRows();
-        Toast.makeText(this, "3DS " + target + " mapped to "
-                + ControllerDiagnosticsModel.buttonName(keyCode) + ".", Toast.LENGTH_SHORT).show();
-    }
-
-    private void clearButtonMapping(String target) {
-        if (selected == null || controllerSetup == null) return;
-        ControllerSetup updated = controllerSetup.copy();
-        updated.clearButton(target);
-        controllerSetup = updated;
-        ControllerPrefs.setup(this, selected, controllerSetup);
-        renderControllerSetup();
-        renderButtonMappingRows();
-        Toast.makeText(this, "3DS " + target + " uses the default mapping.",
-                Toast.LENGTH_SHORT).show();
-    }
-
-    private void confirmResetButtonMappings() {
-        PocketUi.confirmDanger(this, "Reset button mappings?",
-                "Only this controller’s custom buttons will be cleared.",
-                "Reset", () -> {
-                    if (selected == null || controllerSetup == null) return;
-                    controllerSetup = controllerSetup.copy();
-                    controllerSetup.buttonMap.clear();
-                    controllerSetup.setUp = false;
-                    ControllerPrefs.setup(this, selected, controllerSetup);
-                    renderControllerSetup();
-                    renderButtonMappingRows();
-                    Toast.makeText(this, "Button mappings reset.", Toast.LENGTH_SHORT).show();
-                });
     }
 
     private void dismissSetupDialog() {
         AlertDialog dialog = setupDialog;
         setupDialog = null;
         if (dialog != null) dialog.dismiss();
-        AlertDialog capture = buttonCaptureDialog;
-        buttonCaptureDialog = null;
-        if (capture != null) capture.dismiss();
         AlertDialog mappings = buttonMappingsDialog;
         buttonMappingsDialog = null;
         if (mappings != null) mappings.dismiss();
@@ -1186,11 +993,7 @@ public final class ControllerDiagnosticsActivity extends Activity
 
     @Override
     public void onBackPressed() {
-        if (settingUp) {
-            cancelButtonSetup();
-        } else {
-            super.onBackPressed();
-        }
+        super.onBackPressed();
     }
 
     private void updateFeedback(String message) {

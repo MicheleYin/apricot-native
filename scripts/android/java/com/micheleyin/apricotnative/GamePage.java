@@ -907,8 +907,9 @@ final class GamePage {
         LinearLayout hub = new LinearLayout(context);
         hub.setOrientation(LinearLayout.VERTICAL);
         List<GameAreas3ds.Area> areas = GameAreas3ds.shown();
-        int cols = wide && context.getResources().getConfiguration().screenWidthDp >= 900
-                ? 3 : 2;
+        int availableWidth = LibraryCovers.contentWidthDp(
+                context.getResources().getConfiguration().screenWidthDp);
+        int cols = HomeViews.columnsForWidth(availableWidth, 240, PocketUi.GAP, 3);
         LinearLayout row = null;
         int index = 0;
         for (GameAreas3ds.Area area : areas) {

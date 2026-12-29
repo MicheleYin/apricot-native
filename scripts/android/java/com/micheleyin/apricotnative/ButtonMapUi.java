@@ -5,11 +5,6 @@ import android.app.AlertDialog;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
-import android.view.ViewGroup;
-import android.widget.FrameLayout;
-import android.widget.LinearLayout;
-import android.widget.ScrollView;
-import android.widget.TextView;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -20,7 +15,7 @@ import org.json.JSONObject;
  */
 final class ButtonMapUi {
     private static final String[] TARGETS = {
-            "A", "B", "X", "Y", "L", "R", "ZL", "ZR", "Start", "Select"
+            "A", "B", "X", "Y", "L", "R", "ZL", "ZR", "Start", "Select", "Blow"
     };
 
     private ButtonMapUi() {}
@@ -47,40 +42,22 @@ final class ButtonMapUi {
 
     static void forGame(Activity a, String folderPath, String internalPath, String gameName,
             Runnable done) {
-        LinearLayout box = new LinearLayout(a);
-        box.setOrientation(LinearLayout.VERTICAL);
-        PocketUi.padDialog(box);
-        TextView description = PocketUi.small(a,
-                "For " + gameName + ". Tap a 3DS button, then press the controller button for it. "
-                        + "Default follows Settings. Applies from the next start.");
-        description.setPadding(0, PocketUi.dp(a, PocketUi.SPACE_2),
-                0, PocketUi.dp(a, PocketUi.SPACE_2));
-        box.addView(description);
-        PocketUi.Setting[] rows = new PocketUi.Setting[TARGETS.length];
         String[] assigned = loadAssigned(folderPath, internalPath);
-        Runnable refresh = () -> {
-            for (int i = 0; i < TARGETS.length; i++) {
-                rows[i].value("Default".equals(assigned[i])
-                        ? "Default mapping"
-                        : "Controller: " + assigned[i]);
-            }
-        };
-        for (int i = 0; i < TARGETS.length; i++) {
-            final int index = i;
-            rows[i] = PocketUi.setting(a, "controller", "3DS " + TARGETS[i], v ->
-                    capture(a, TARGETS[index], key -> {
-                        assigned[index] = key;
-                        refresh.run();
-                    })).chevron(a);
-            box.addView(rows[i].view, PocketUi.gapTop(a, PocketUi.SPACE_2));
-        }
-        refresh.run();
-        ScrollView scroll = new ScrollView(a);
-        scroll.addView(box, new ScrollView.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        PocketUi.dialog(a)
+        InputDevice device = Pads.pad(a);
+        int[] waiting = {-1};
+        ControllerMappingPanel panel = new ControllerMappingPanel(a, device,
+                "For " + gameName + ". Select a 3DS button, then press the controller button "
+                        + "for it. The preview highlights the pressed button. "
+                        + "Default follows Settings.",
+                TARGETS, (selectedPanel, target) -> {
+                    waiting[0] = indexOf(target);
+                    refresh(selectedPanel, assigned, waiting[0]);
+                });
+        refresh(panel, assigned, -1);
+
+        AlertDialog dialog = PocketUi.dialog(a)
                 .setTitle("Button mapping")
-                .setView(scroll)
+                .setView(panel.view())
                 .setPositiveButton("Save", (d, w) -> {
                     boolean ok = true;
                     for (int i = 0; i < TARGETS.length; i++) {
@@ -107,7 +84,81 @@ final class ButtonMapUi {
                     if (done != null) done.run();
                 })
                 .setNegativeButton("Cancel", null)
-                .show();
+                .create();
+        dialog.setOnKeyListener((shown, code, event) -> {
+            if (waiting[0] < 0) return false;
+            String key = keyName(code);
+            if (key != null) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                    panel.highlight(previewName(key));
+                } else if (event.getAction() == KeyEvent.ACTION_UP) {
+                    assigned[waiting[0]] = key;
+                    waiting[0] = -1;
+                    refresh(panel, assigned, -1);
+                    panel.highlight(null);
+                }
+                return true;
+            }
+            if (PocketUi.isBack(code)) {
+                PocketUi.markBackConsumed(event);
+                if (event.getAction() == KeyEvent.ACTION_UP) {
+                    waiting[0] = -1;
+                    refresh(panel, assigned, -1);
+                }
+                return true;
+            }
+            return false;
+        });
+        panel.view().setOnGenericMotionListener((view, event) -> {
+            if (waiting[0] < 0 || event.getAction() != MotionEvent.ACTION_MOVE
+                    || (event.getSource() & InputDevice.SOURCE_JOYSTICK)
+                            != InputDevice.SOURCE_JOYSTICK) {
+                return false;
+            }
+            String key = triggerName(event);
+            if (key != null) {
+                assigned[waiting[0]] = key;
+                waiting[0] = -1;
+                refresh(panel, assigned, -1);
+                panel.highlight(null);
+                return true;
+            }
+            return false;
+        });
+        dialog.show();
+        ControllerMappingPanel.sizeDialog(a, dialog);
+    }
+
+    private static int indexOf(String target) {
+        for (int i = 0; i < TARGETS.length; i++) {
+            if (TARGETS[i].equals(target)) return i;
+        }
+        return -1;
+    }
+
+    private static void refresh(ControllerMappingPanel panel, String[] assigned, int waiting) {
+        for (int i = 0; i < TARGETS.length; i++) {
+            String value;
+            if (i == waiting) value = "Press…";
+            else if ("Default".equals(assigned[i])) value = "Default";
+            else if ("Off".equals(assigned[i])) value = "Off";
+            else value = assigned[i];
+            panel.setValue(TARGETS[i], value, i == waiting);
+        }
+    }
+
+    private static String triggerName(MotionEvent event) {
+        if (Math.max(event.getAxisValue(MotionEvent.AXIS_LTRIGGER),
+                event.getAxisValue(MotionEvent.AXIS_BRAKE)) > 0.5f) return "L2";
+        if (Math.max(event.getAxisValue(MotionEvent.AXIS_RTRIGGER),
+                event.getAxisValue(MotionEvent.AXIS_GAS)) > 0.5f) return "R2";
+        return null;
+    }
+
+    private static String previewName(String key) {
+        if ("L2".equals(key)) return "ZL";
+        if ("R2".equals(key)) return "ZR";
+        return key;
     }
 
     private static String[] loadAssigned(String folderPath, String internalPath) {
@@ -135,50 +186,6 @@ final class ButtonMapUi {
         } catch (Exception ignored) {
         }
         return assigned;
-    }
-
-    private static void capture(Activity a, String target, java.util.function.Consumer<String> picked) {
-        FrameLayout f = new FrameLayout(a);
-        PocketUi.padDialog(f);
-        TextView t = PocketUi.small(a, "Press the controller button for 3DS " + target + ".");
-        t.setTextSize(16);
-        f.addView(t);
-        f.setFocusable(true);
-        f.setFocusableInTouchMode(true);
-        AlertDialog d = PocketUi.dialog(a)
-                .setTitle("3DS " + target)
-                .setView(f)
-                .setNegativeButton("Cancel", null)
-                .create();
-        boolean[] done = {false};
-        java.util.function.Consumer<String> take = key -> {
-            if (done[0] || key == null) return;
-            done[0] = true;
-            picked.accept(key);
-            d.dismiss();
-        };
-        d.setOnKeyListener((x, code, e) -> {
-            String key = keyName(code);
-            if (key == null) return false;
-            if (e.getAction() == KeyEvent.ACTION_UP) take.accept(key);
-            return true;
-        });
-        f.setOnGenericMotionListener((v, e) -> {
-            if ((e.getSource() & InputDevice.SOURCE_JOYSTICK) != InputDevice.SOURCE_JOYSTICK
-                    || e.getAction() != MotionEvent.ACTION_MOVE) {
-                return false;
-            }
-            if (Math.max(e.getAxisValue(MotionEvent.AXIS_LTRIGGER),
-                    e.getAxisValue(MotionEvent.AXIS_BRAKE)) > 0.5f) {
-                take.accept("L2");
-            } else if (Math.max(e.getAxisValue(MotionEvent.AXIS_RTRIGGER),
-                    e.getAxisValue(MotionEvent.AXIS_GAS)) > 0.5f) {
-                take.accept("R2");
-            }
-            return true;
-        });
-        PocketUi.onShow(d, ignored -> f.requestFocus());
-        d.show();
     }
 
     /** Handheld Key name for GameSettingsBridge, or null if not a mappable pad key. */

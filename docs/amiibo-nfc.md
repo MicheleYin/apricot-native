@@ -1,17 +1,17 @@
 # NFC and Amiibo
 
-Enable **Amiibo support** in global Settings, or set a per-game override in
-**Game settings → NFC / Amiibo**. It is off by default. Changes take effect
-when the game next starts. In the in-game pause menu, open **NFC / Amiibo →
-Amiibo** to access tag-source actions.
+Enable **Amiibo support** in global Settings, or set a per-game override from
+the in-game pause menu's **Amiibo → Per-game support** setting. It is off by
+default. Per-game changes take effect when the game next starts. The pause
+menu's **Amiibo** entry also provides tag-source actions.
 
 The **Amiibo** submenu contains:
 
 - **Used in this game** lists Amiibo with saved application-area data in this
   game pack. Open one to use it again. To reset an Amiibo's data, close the
-  game and use **Game settings → NFC / Amiibo → Used in this game**. Reset
-  removes only that Amiibo's data from this game pack; it does not change the
-  Amiibo or its source dump.
+  game and reset its saved entry from the game's Amiibo page. Reset removes
+  only that Amiibo's data from this game pack; it does not change the Amiibo
+  or its source dump.
 - **Choose from Amiibo library** selects an entry from the bundled 3DS catalog
   and presents its public identity as a virtual tag. No `.bin` dump or keys
   are needed. Game-written application-area data is stored locally for that
@@ -40,11 +40,11 @@ does not add NFC hardware to devices without an Android NFC adapter; simulated
 
 ## 3DS Amiibo catalog
 
-Per-game **Game settings → NFC / Amiibo** includes a searchable list of Amiibo
-that AmiiboAPI associates with that title's `games3DS` entries. The catalog is
-bundled locally and works offline. It is a metadata reference, not a guarantee
-that every listed Amiibo works in every game mode, and an unlisted tag may
-still be accepted by a game.
+The in-game **Amiibo → Choose from Amiibo library** action searches the
+bundled list of Amiibo that AmiiboAPI associates with that title's `games3DS`
+entries. The catalog works offline. It is a metadata reference, not a
+guarantee that every listed Amiibo works in every game mode, and an unlisted
+tag may still be accepted by a game.
 
 The generated list contains 810 Amiibo across 105 3DS title IDs. It uses
 AmiiboAPI's catalog and `games_info.json` from commit

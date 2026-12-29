@@ -67,8 +67,9 @@ public final class TouchControlsActivity extends Activity {
         controls.addView(PocketUi.small(this,
                 "Auto shows touch controls when a gamepad is not being used."),
                 top(PocketUi.SPACE_1));
-        modeRow = choiceRow(controls, "Touch controls", "On-screen button visibility",
-                this::chooseMode, MODE_LABELS[indexOf(mode, MODE_VALUES)]);
+        modeRow = choiceRow(controls, "controller", "Touch controls",
+                "On-screen button visibility", this::chooseMode,
+                MODE_LABELS[indexOf(mode, MODE_VALUES)]);
         PocketUi.Setting edit = PocketUi.setting(this, "controller", "Edit touch controls",
                 view -> openEditor()).chevron(this);
         edit.value("Move, size, hide and map the on-screen pad");
@@ -80,16 +81,16 @@ public final class TouchControlsActivity extends Activity {
         LinearLayout cursorCard = PocketUi.card(this);
         cursorCard.addView(PocketUi.text(this, "Touch cursor",
                 PocketUi.TEXT_HEADING, PocketUi.textColor(this), 600));
-        speedRow = choiceRow(cursorCard, "Cursor speed", "How quickly touch moves the cursor",
-                this::chooseSpeed, speed);
-        cursorRow = choiceRow(cursorCard, "Cursor visibility", "Show or hide the touch cursor",
-                this::chooseCursor, cursor);
+        speedRow = choiceRow(cursorCard, "gauge", "Cursor speed",
+                "How quickly touch moves the cursor", this::chooseSpeed, speed);
+        cursorRow = choiceRow(cursorCard, "aim", "Cursor visibility",
+                "Show or hide the touch cursor", this::chooseCursor, cursor);
         page.addView(cursorCard, top(PocketUi.SPACE_2));
     }
 
-    private PocketUi.Setting choiceRow(LinearLayout card, String title, String description,
-            View.OnClickListener action, String value) {
-        PocketUi.Setting row = PocketUi.setting(this, "", title, action)
+    private PocketUi.Setting choiceRow(LinearLayout card, String icon, String title,
+            String description, View.OnClickListener action, String value) {
+        PocketUi.Setting row = PocketUi.setting(this, icon, title, action)
                 .chevron(this).value(value);
         row.view.setContentDescription(title + ": " + value + ". " + description);
         card.addView(row.view, top(PocketUi.SPACE_2));

@@ -243,7 +243,7 @@ Icon drawables already match (`pi_*` 94 / `pis_*` 17). Remaining divergences are
 
 **Peanuts:** `GameMenu` / `Rail` / `Look` / `MenuFeel` as Android Views over the game.
 
-**Pocket today:** Back/FN on Android opens `PauseMenu` — a blocking PocketUi sheet (same cards/type/radii as launcher Settings) with Picture / Speed / Controls / Game actions, Advanced sub-sheet, and `MenuFeel` haptics. Rust `menu.rs` remains for Linux handhelds and as a fallback if the sheet fails. Performance is one toggleable HUD (`show_performance`) drawn as a Peanuts-style dark pill (FPS, level bars, 1%L).
+**Pocket today:** Back/FN on Android opens `PauseMenu` — a blocking PocketUi sheet (same cards/type/radii as launcher Settings) with quick actions and top-level Game options, Display, Performance, Controls, and Amiibo entries. Display and Performance expose a small set of no-restart per-game options; Controls brings button mapping and touch-layout editing together; the existing Amiibo page owns per-game Amiibo support. There is no nested Game settings category picker, and restart-required Graphics and Advanced options remain omitted. Rust `menu.rs` remains for Linux handhelds and as a fallback if the sheet fails. Performance is one toggleable HUD (`show_performance`) drawn as a Peanuts-style dark pill (FPS, level bars, 1%L).
 
 **Follow-ups (optional)**
 
