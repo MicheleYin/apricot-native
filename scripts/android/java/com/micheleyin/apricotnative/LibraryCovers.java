@@ -32,9 +32,13 @@ final class LibraryCovers {
 
     static int cellDp(int widthDp, int columns, int gapDp) {
         int cols = Math.max(1, columns);
-        int side = widthDp < 360 ? SIDE_NARROW_DP : SIDE_DP;
         int gaps = Math.max(0, gapDp) * (cols - 1);
-        return Math.max(72, (Math.min(widthDp, 900) - side * 2 - gaps) / cols);
+        return Math.max(72, (contentWidthDp(widthDp) - gaps) / cols);
+    }
+
+    static int contentWidthDp(int widthDp) {
+        int side = widthDp < 360 ? SIDE_NARROW_DP : SIDE_DP;
+        return Math.max(1, Math.min(widthDp, 900) - side * 2);
     }
 
     /** Square art size: cell less 4 dp padding on each side for the focus ring. */

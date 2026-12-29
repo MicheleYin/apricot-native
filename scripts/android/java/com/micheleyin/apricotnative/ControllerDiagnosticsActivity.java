@@ -905,7 +905,8 @@ public final class ControllerDiagnosticsActivity extends Activity
         mappingDraft = controllerSetup.copy();
         waitingMappingTarget = null;
         buttonMappingPanel = new ControllerMappingPanel(this, selected,
-                "Select a 3DS button, then press the controller button for it.",
+               "Select a 3DS button, then press the controller button for it. "
+                       + "The preview highlights the pressed button.",
                 ControllerSetup.TARGETS, (panel, target) -> {
                     waitingMappingTarget = target;
                     panel.setValue(target, "Press…", true);
@@ -933,6 +934,19 @@ public final class ControllerDiagnosticsActivity extends Activity
         });
         dialog.setOnKeyListener((shown, keyCode, event) -> {
             if (waitingMappingTarget == null) return false;
+            String source = ControllerDiagnosticsModel.buttonName(keyCode);
+            if (source != null) {
+                if (!belongsToSelection(event.getDeviceId())) return false;
+                if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                    buttonMappingPanel.highlight(source);
+                } else if (event.getAction() == KeyEvent.ACTION_UP) {
+                    mappingDraft.assignButton(waitingMappingTarget, keyCode);
+                    waitingMappingTarget = null;
+                    renderButtonMappingPanel();
+                    buttonMappingPanel.highlight(null);
+                }
+                return true;
+            }
             if (PocketUi.isBack(keyCode)) {
                 PocketUi.markBackConsumed(event);
                 if (event.getAction() == KeyEvent.ACTION_UP) {
@@ -941,18 +955,7 @@ public final class ControllerDiagnosticsActivity extends Activity
                 }
                 return true;
             }
-            if (!belongsToSelection(event.getDeviceId())) return false;
-            String source = ControllerDiagnosticsModel.buttonName(keyCode);
-            if (source == null) return false;
-            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
-                buttonMappingPanel.highlight(source);
-            } else if (event.getAction() == KeyEvent.ACTION_UP) {
-                mappingDraft.assignButton(waitingMappingTarget, keyCode);
-                waitingMappingTarget = null;
-                renderButtonMappingPanel();
-                buttonMappingPanel.highlight(null);
-            }
-            return true;
+            return false;
         });
         PocketUi.onShow(dialog, ignored -> {
             dialog.getButton(DialogInterface.BUTTON_NEUTRAL)
@@ -965,14 +968,7 @@ public final class ControllerDiagnosticsActivity extends Activity
                     });
         });
         dialog.show();
-        if (dialog.getWindow() != null) {
-            int width = Math.min(PocketUi.dp(this, 900),
-                    getResources().getDisplayMetrics().widthPixels - PocketUi.dp(this, 40));
-            int height = Math.min(getResources().getDisplayMetrics().heightPixels
-                            - PocketUi.dp(this, 72),
-                    PocketUi.dp(this, 760));
-            dialog.getWindow().setLayout(Math.max(1, width), Math.max(1, height));
-        }
+        ControllerMappingPanel.sizeDialog(this, dialog);
     }
 
     private void renderButtonMappingPanel() {

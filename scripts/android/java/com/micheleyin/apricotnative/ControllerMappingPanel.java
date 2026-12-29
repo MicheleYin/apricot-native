@@ -1,6 +1,7 @@
 package com.micheleyin.apricotnative;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.view.InputDevice;
 import android.view.View;
 import android.view.ViewGroup;
@@ -15,6 +16,13 @@ import java.util.Set;
 
 /** Shared controller illustration and inline mapping rows for controller setup dialogs. */
 final class ControllerMappingPanel {
+    private static final String[] LEFT_TARGETS = {
+            "L", "ZL", "L3", "Up", "Down", "Left", "Right", "Select"
+    };
+    private static final String[] RIGHT_TARGETS = {
+            "R", "ZR", "R3", "A", "B", "X", "Y", "Start"
+    };
+
     interface Listener {
         void onTargetSelected(ControllerMappingPanel panel, String target);
     }
@@ -27,7 +35,7 @@ final class ControllerMappingPanel {
             String[] targets, Listener listener) {
         int width = activity.getResources().getConfiguration().screenWidthDp;
         int height = activity.getResources().getConfiguration().screenHeightDp;
-        boolean sideBySide = width >= 680;
+        boolean sideBySide = width >= 760;
 
         root = new LinearLayout(activity);
         root.setOrientation(sideBySide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
@@ -46,34 +54,38 @@ final class ControllerMappingPanel {
         preview.addView(hint, PocketUi.gapTop(activity, PocketUi.SPACE_2));
 
         LinearLayout mappings = PocketUi.column(activity);
-        mappings.addView(PocketUi.heading(activity, "3DS buttons"));
-        int leftCount = (targets.length + 1) / 2;
-        LinearLayout leftColumn = PocketUi.column(activity);
-        LinearLayout rightColumn = PocketUi.column(activity);
-        for (int i = 0; i < targets.length; i++) {
-            String target = targets[i];
-            PocketUi.Setting row = PocketUi.setting(activity, "controller",
-                    "3DS " + target, view -> listener.onTargetSelected(this, target))
-                    .chevron(activity);
-            rows.put(target, row);
-            LinearLayout column = i < leftCount ? leftColumn : rightColumn;
-            if (column.getChildCount() > 0) column.addView(PocketUi.divider(activity));
-            column.addView(row.view);
+        LinearLayout mappingContent = PocketUi.column(activity);
+        mappingContent.addView(PocketUi.heading(activity, "3DS buttons"));
+        LinearLayout left = group(activity, "Left side", targets, LEFT_TARGETS, listener);
+        LinearLayout right = group(activity, "Right side", targets, RIGHT_TARGETS, listener);
+        LinearLayout other = otherGroup(activity, targets, listener);
+        LinearLayout groups = sideBySide ? PocketUi.row(activity) : PocketUi.column(activity);
+        if (sideBySide) {
+            if (left != null) {
+                groups.addView(left, new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            }
+            if (right != null) {
+                LinearLayout.LayoutParams rightParams = new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                if (left != null) rightParams.leftMargin = PocketUi.dp(activity, PocketUi.SPACE_2);
+                groups.addView(right, rightParams);
+            }
+        } else {
+            if (left != null) groups.addView(left, PocketUi.fill());
+            if (right != null) groups.addView(right, PocketUi.gapTop(activity, PocketUi.SPACE_2));
         }
-        LinearLayout columns = PocketUi.row(activity);
-        columns.addView(leftColumn, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        LinearLayout.LayoutParams rightParams = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        rightParams.leftMargin = PocketUi.dp(activity, PocketUi.SPACE_2);
-        columns.addView(rightColumn, rightParams);
+        mappingContent.addView(groups);
+        if (other != null) {
+            mappingContent.addView(other, PocketUi.gapTop(activity, PocketUi.SPACE_2));
+        }
         ScrollView scroll = new ScrollView(activity);
         scroll.setFillViewport(true);
-        scroll.addView(columns, new ScrollView.LayoutParams(
+        scroll.addView(mappingContent, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         int listHeight = sideBySide
-                ? Math.max(180, Math.min(520, height - 260))
-                : Math.max(180, Math.min(340, height - artworkHeight - 260));
+                ? Math.max(180, Math.min(580, height - 240))
+                : Math.max(180, Math.min(520, height - artworkHeight - 240));
         mappings.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, PocketUi.dp(activity, listHeight)));
 
@@ -106,5 +118,57 @@ final class ControllerMappingPanel {
         Set<String> pressed = buttonName == null
                 ? Collections.emptySet() : Collections.singleton(buttonName);
         illustration.setState(pressed, 0f, 0f, 0f, 0f, 0f, 0f);
+    }
+
+    static void sizeDialog(Activity activity, AlertDialog dialog) {
+        android.view.Window window = dialog.getWindow();
+        if (window == null) return;
+        android.util.DisplayMetrics metrics = activity.getResources().getDisplayMetrics();
+        int width = Math.min(PocketUi.dp(activity, 1120),
+                metrics.widthPixels - PocketUi.dp(activity, 32));
+        int height = Math.min(PocketUi.dp(activity, 900),
+                metrics.heightPixels - PocketUi.dp(activity, 48));
+        window.setLayout(Math.max(1, width), Math.max(1, height));
+    }
+
+    private LinearLayout group(Activity activity, String title, String[] targets,
+            String[] orderedTargets, Listener listener) {
+        LinearLayout group = PocketUi.column(activity);
+        boolean hasTargets = false;
+        for (String target : orderedTargets) {
+            if (!contains(targets, target)) continue;
+            if (!hasTargets) group.addView(PocketUi.section(activity, title));
+            addTarget(activity, group, target, listener);
+            hasTargets = true;
+        }
+        return hasTargets ? group : null;
+    }
+
+    private LinearLayout otherGroup(Activity activity, String[] targets, Listener listener) {
+        LinearLayout group = PocketUi.column(activity);
+        boolean hasTargets = false;
+        for (String target : targets) {
+            if (contains(LEFT_TARGETS, target) || contains(RIGHT_TARGETS, target)) continue;
+            if (!hasTargets) group.addView(PocketUi.section(activity, "Other"));
+            addTarget(activity, group, target, listener);
+            hasTargets = true;
+        }
+        return hasTargets ? group : null;
+    }
+
+    private void addTarget(Activity activity, LinearLayout group, String target, Listener listener) {
+        PocketUi.Setting row = PocketUi.setting(activity, "controller",
+                "3DS " + target, view -> listener.onTargetSelected(this, target))
+                .chevron(activity);
+        rows.put(target, row);
+        if (group.getChildCount() > 1) group.addView(PocketUi.divider(activity));
+        group.addView(row.view);
+    }
+
+    private static boolean contains(String[] targets, String target) {
+        for (String candidate : targets) {
+            if (candidate.equals(target)) return true;
+        }
+        return false;
     }
 }

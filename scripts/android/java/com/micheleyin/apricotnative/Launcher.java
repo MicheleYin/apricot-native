@@ -6462,6 +6462,7 @@ public final class Launcher extends Activity {
         }
         Intent intent = new Intent(this, Game.class);
         intent.putExtra("game", folder.getAbsolutePath());
+        intent.putExtra("name", name(folder));
         intent.putExtra("panel_pad", ControllerPrefs.panelPad(this));
         intent.putExtra("quick_key", ControllerPrefs.quickKey(this));
         intent.putExtra("gyro_source", ControllerPrefs.gyroSource(this));

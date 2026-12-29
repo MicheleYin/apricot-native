@@ -78,20 +78,26 @@ public final class HomeViewsTest {
                 "shelf settles at the nearest game");
         check(HomeViews.settle(2.8f, 20f, 3) == 2,
                 "shelf does not scroll past its last game");
-        check(HomeViews.columns(HomeViews.GRID, 700) == 4, "grid columns");
-        check(HomeViews.columns(HomeViews.COVERS, 700) == 6, "covers columns");
+        check(HomeViews.columns(HomeViews.GRID, 700) == 3, "grid columns fit tile width");
+        check(HomeViews.columns(HomeViews.COVERS, 700) == 4, "cover columns fit tile width");
+        check(HomeViews.columns(HomeViews.GRID, 320) == 1,
+                "narrow screens use one grid column");
+        check(HomeViews.columnsForWidth(320, 220, 12, 4) == 1,
+                "responsive columns never force a second narrow column");
+        check(HomeViews.columnsForWidth(900, 220, 12, 3) == 3,
+                "responsive columns respect their maximum");
         check(HomeViews.columns(HomeViews.COMPACT, 390) == 1, "compact phone column");
         check(HomeViews.columns(HomeViews.COMPACT, 540) == 2,
                 "compact uses two columns on wider screens");
-        check(HomeViews.columns(HomeViews.GRID, 700, 1) == 5,
+        check(HomeViews.columns(HomeViews.GRID, 700, 1) == 4,
                 "grid zoom adds a column");
-        check(HomeViews.columns(HomeViews.COVERS, 700, -1) == 5,
+        check(HomeViews.columns(HomeViews.COVERS, 700, -1) == 3,
                 "covers zoom removes a column");
         check(HomeViews.columns(HomeViews.COVERS, 700, 20) == 10,
                 "covers zoom is capped");
         check(HomeViews.columns(HomeViews.COVERS, 700, -20) == 3,
                 "covers zoom keeps its minimum");
-        check(HomeViews.zoomStep(HomeViews.GRID, 700, 3, 1) == 3,
+        check(HomeViews.zoomStep(HomeViews.GRID, 700, 4, 1) == 4,
                 "grid zoom stops at its maximum");
         check(HomeViews.zoomStep(HomeViews.ROW, 700, 0, 1) == 0,
                 "row does not zoom");

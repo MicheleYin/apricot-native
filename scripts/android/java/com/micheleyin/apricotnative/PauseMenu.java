@@ -271,7 +271,7 @@ final class PauseMenu {
             menuRows.addView(menuRow(activity, "settings", "Game settings", true, view -> {
                 MenuFeel.select(view);
                 showSettingsSections(activity, folder, changed, requestRestart, action,
-                        done, secondAvailable, dualActive);
+                        done);
             }).view);
         }
         String touchEditorTitle = folder == null
@@ -697,8 +697,7 @@ final class PauseMenu {
             if (folder != null) {
                 page.addView(menuRow(activity, "settings", "Game settings", true, view -> {
                     MenuFeel.select(view);
-                    showSettingsSections(activity, folder, changed, requestRestart, action, done,
-                            secondAvailable, dualActive);
+                    showSettingsSections(activity, folder, changed, requestRestart, action, done);
                 }).view, PocketUi.gapTop(activity, PocketUi.SPACE_2));
             }
             showUsedAmiiboRows(activity, page, folder, action, done);
@@ -1190,8 +1189,7 @@ final class PauseMenu {
 
     private static void showSettingsSections(Game activity, File folder,
             AtomicBoolean changed, Runnable requestRestart,
-            AtomicReference<String> action, CountDownLatch done,
-            boolean secondAvailable, boolean dualActive) {
+            AtomicReference<String> action, CountDownLatch done) {
         String encoded = GameSettingsBridge.snapshot(
                 folder.getAbsolutePath(), activity.getFilesDir().getAbsolutePath());
         if (encoded == null) {
@@ -1201,13 +1199,15 @@ final class PauseMenu {
         try {
             JSONObject snapshot = new JSONObject(encoded);
             JSONArray rows = snapshot.getJSONArray("rows");
-            adaptPictureRows(rows, secondAvailable, dualActive);
             Map<String, List<JSONObject>> grouped = new LinkedHashMap<>();
             for (int i = 0; i < rows.length(); i++) {
                 JSONObject row = rows.getJSONObject(i);
                 if (row.optBoolean("hide", false)) continue;
                 String section = row.getString("section");
-                if ("Speed".equals(section)) continue;
+                if ("Speed".equals(section) || "Picture".equals(section)
+                        || "Graphics".equals(section) || "Advanced".equals(section)) {
+                    continue;
+                }
                 String category = "Profile".equals(section) || "Profile options".equals(section)
                         ? "Game options" : section;
                 grouped.computeIfAbsent(category, key -> new ArrayList<>()).add(row);
@@ -1222,23 +1222,27 @@ final class PauseMenu {
             overview.addView(PocketUi.section(activity, "Settings"),
                     PocketUi.gapTop(activity, PocketUi.SECTION_GAP));
             String[] preferredOrder = {
-                    "Picture", "Game options", "Controls", "NFC / Amiibo", "Advanced"
+                    "Game options", "Controls", "NFC / Amiibo"
             };
             String[] initialSection = {null};
+            Map<String, PocketUi.Setting> categoryRows = new LinkedHashMap<>();
             LinearLayout detail = PocketUi.column(activity);
             for (String section : preferredOrder) {
                 List<JSONObject> sectionRows = grouped.get(section);
                 if (sectionRows == null) continue;
                 if (initialSection[0] == null) initialSection[0] = section;
-                addCategoryRow(activity, categories, section, () -> {
-                    if (wide) {
-                        renderSettingsCategory(activity, detail, folder, section,
-                                sectionRows, changed, requestRestart, action, done);
-                    } else {
-                        showNarrowSettingsCategory(activity, page, overview, folder,
-                                section, sectionRows, changed, requestRestart, action, done);
-                    }
-                });
+                PocketUi.Setting categoryRow = addCategoryRow(activity, categories, section, wide,
+                        () -> {
+                            selectCategoryRow(activity, categoryRows, section);
+                            if (wide) {
+                                renderSettingsCategory(activity, detail, folder, section,
+                                        sectionRows, changed, requestRestart, action, done);
+                            } else {
+                                showNarrowSettingsCategory(activity, page, overview, folder,
+                                        section, sectionRows, changed, requestRestart, action, done);
+                            }
+                        });
+                categoryRows.put(section, categoryRow);
             }
             for (Map.Entry<String, List<JSONObject>> entry : grouped.entrySet()) {
                 boolean preferred = false;
@@ -1252,19 +1256,27 @@ final class PauseMenu {
                     String section = entry.getKey();
                     List<JSONObject> sectionRows = entry.getValue();
                     if (initialSection[0] == null) initialSection[0] = section;
-                    addCategoryRow(activity, categories, section, () -> {
-                        if (wide) {
-                            renderSettingsCategory(activity, detail, folder, section,
-                                    sectionRows, changed, requestRestart, action, done);
-                        } else {
-                            showNarrowSettingsCategory(activity, page, overview, folder,
-                                    section, sectionRows, changed, requestRestart, action, done);
-                        }
-                    });
+                    PocketUi.Setting categoryRow = addCategoryRow(activity, categories, section,
+                            wide, () -> {
+                                selectCategoryRow(activity, categoryRows, section);
+                                if (wide) {
+                                    renderSettingsCategory(activity, detail, folder, section,
+                                            sectionRows, changed, requestRestart, action, done);
+                                } else {
+                                    showNarrowSettingsCategory(activity, page, overview, folder,
+                                            section, sectionRows, changed, requestRestart, action,
+                                            done);
+                                }
+                            });
+                    categoryRows.put(section, categoryRow);
                 }
             }
 
-            if (wide) {
+            if (initialSection[0] == null) {
+                page.addView(PocketUi.small(activity,
+                        "No additional game settings are available here."));
+            } else if (wide) {
+                selectCategoryRow(activity, categoryRows, initialSection[0]);
                 page.addView(PocketUi.small(activity, "Choose a category to adjust this game."));
                 LinearLayout panes = PocketUi.row(activity);
                 int paneHeight = Math.max(300, Math.min(760,
@@ -1323,26 +1335,21 @@ final class PauseMenu {
     }
 
     private static String categoryTitle(String section) {
-        if ("Picture".equals(section)) return "Graphics";
         return section;
     }
 
     private static String categoryIcon(String section) {
-        if ("Picture".equals(section)) return "display";
         if ("Controls".equals(section)) return "controller";
         if ("NFC / Amiibo".equals(section)) return "game";
-        if ("Advanced".equals(section)) return "settings";
         return "game";
     }
 
     private static String categorySummary(String section) {
-        if ("Picture".equals(section)) return "Display and rendering";
         if ("Game options".equals(section)) return "Language, region, and title options";
         if ("Controls".equals(section)) {
             return "Button mapping, touch controls, sticks, and input";
         }
         if ("NFC / Amiibo".equals(section)) return "Amiibo support for this game";
-        if ("Advanced".equals(section)) return "Compatibility and emulator options";
         return "";
     }
 
@@ -1413,71 +1420,6 @@ final class PauseMenu {
                         action, done).view);
             }
         }
-        if ("Advanced".equals(title)) {
-            page.addView(PocketUi.button(activity, "Reset advanced settings only",
-                    PocketUi.Kind.DANGER, view -> {
-                        MenuFeel.select(view);
-                        boolean ok = GameSettingsBridge.set(folder.getAbsolutePath(),
-                                activity.getFilesDir().getAbsolutePath(),
-                                "advanced-reset", "default");
-                        if (ok) {
-                            changed.set(true);
-                            Popups.success(activity, "Advanced settings reset",
-                                    "reset-advanced-ok");
-                            if (requestRestart != null) requestRestart.run();
-                        } else {
-                            Popups.warning(activity, "Could not reset advanced settings",
-                                    "reset-advanced-fail");
-                        }
-                    }), PocketUi.gapTop(activity, PocketUi.SPACE_4));
-        }
-    }
-
-    /**
-     * Azahar-shaped Picture rows: Secondary / Stretch panels when a companion
-     * exists; full Screen layout always (noted when secondary is live). Dual
-     * aspect collapses to keep-shape vs stretch-to-fill — other ratios idle.
-     */
-    private static void adaptPictureRows(JSONArray rows, boolean secondAvailable,
-            boolean dualActive) throws Exception {
-        for (int i = 0; i < rows.length(); i++) {
-            JSONObject row = rows.getJSONObject(i);
-            String id = row.getString("id");
-            if ("global:screens".equals(id)) {
-                row.put("hide", !secondAvailable);
-                continue;
-            }
-            if ("global:stretched".equals(id)) {
-                // Show whenever a companion can be used (pre-set before enabling).
-                row.put("hide", !secondAvailable);
-                continue;
-            }
-            if ("layout".equals(id) && dualActive) {
-                String label = row.optString("label", "Screen layout");
-                if (!label.contains("when Off")) {
-                    row.put("label", "Screen layout (when Off)");
-                }
-                continue;
-            }
-            if ("global:aspect".equals(id) && dualActive) {
-                // Dual path only honours letterbox vs Aspect Stretch (and Stretch panels).
-                String current = row.optString("value", "Original");
-                boolean stretch = "Stretch".equals(current);
-                row.put("value", stretch ? "Stretch" : "Original");
-                row.put("label", "Aspect ratio (dual)");
-                JSONArray choices = new JSONArray();
-                choices.put(choiceJson("Keep shape", "Original"));
-                choices.put(choiceJson("Stretch to fill", "Stretch"));
-                row.put("choices", choices);
-            }
-        }
-    }
-
-    private static JSONObject choiceJson(String label, String value) throws Exception {
-        JSONObject choice = new JSONObject();
-        choice.put("label", label);
-        choice.put("value", value);
-        return choice;
     }
 
     private static void addPauseControls(Game activity, LinearLayout page, File folder,
@@ -1720,7 +1662,8 @@ final class PauseMenu {
         openDialog = dialog;
     }
 
-    private static void addCategoryRow(Game activity, LinearLayout categories, String section,
+    private static PocketUi.Setting addCategoryRow(Game activity, LinearLayout categories,
+            String section, boolean selectOnFocus,
             Runnable onSelected) {
         String title = categoryTitle(section);
         String summary = categorySummary(section);
@@ -1729,7 +1672,40 @@ final class PauseMenu {
                     MenuFeel.select(view);
                     onSelected.run();
                 });
-        categories.addView(category.value(summary).view);
+        category.value(summary);
+        if (selectOnFocus) {
+            category.view.setOnFocusChangeListener((view, focused) -> {
+                if (focused) onSelected.run();
+            });
+        }
+        categories.addView(category.view);
+        return category;
+    }
+
+    private static void selectCategoryRow(Game activity,
+            Map<String, PocketUi.Setting> categoryRows, String selectedSection) {
+        for (Map.Entry<String, PocketUi.Setting> entry : categoryRows.entrySet()) {
+            boolean selected = entry.getKey().equals(selectedSection);
+            PocketUi.Setting row = entry.getValue();
+            row.view.setSelected(selected);
+            row.view.setBackground(selected
+                   ? PocketUi.round(activity, PocketUi.bananaColor(activity),
+                           PocketUi.RADIUS_CONTROL, 0, 0)
+                   : PocketUi.ripple(activity,
+                           PocketUi.round(activity, android.graphics.Color.TRANSPARENT,
+                                   PocketUi.RADIUS_CONTROL, 0, 0)));
+            row.title.setTextColor(selected
+                   ? PocketUi.onBananaColor(activity) : PocketUi.textColor(activity));
+            row.value.setTextColor(selected
+                   ? PocketUi.onBananaColor(activity) : PocketUi.mutedColor(activity));
+            android.graphics.drawable.Drawable icon = row.tile.getForeground();
+            if (icon != null) {
+                icon = icon.mutate();
+                icon.setTint(selected
+                       ? PocketUi.onBananaColor(activity) : PocketUi.textColor(activity));
+                row.tile.setForeground(icon);
+            }
+        }
     }
 
     private static void showStopRow(Game activity, LinearLayout area,

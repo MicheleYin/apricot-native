@@ -47,7 +47,8 @@ final class ButtonMapUi {
         int[] waiting = {-1};
         ControllerMappingPanel panel = new ControllerMappingPanel(a, device,
                 "For " + gameName + ". Select a 3DS button, then press the controller button "
-                        + "for it. Default follows Settings.",
+                        + "for it. The preview highlights the pressed button. "
+                        + "Default follows Settings.",
                 TARGETS, (selectedPanel, target) -> {
                     waiting[0] = indexOf(target);
                     refresh(selectedPanel, assigned, waiting[0]);
@@ -86,6 +87,18 @@ final class ButtonMapUi {
                 .create();
         dialog.setOnKeyListener((shown, code, event) -> {
             if (waiting[0] < 0) return false;
+            String key = keyName(code);
+            if (key != null) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                    panel.highlight(previewName(key));
+                } else if (event.getAction() == KeyEvent.ACTION_UP) {
+                    assigned[waiting[0]] = key;
+                    waiting[0] = -1;
+                    refresh(panel, assigned, -1);
+                    panel.highlight(null);
+                }
+                return true;
+            }
             if (PocketUi.isBack(code)) {
                 PocketUi.markBackConsumed(event);
                 if (event.getAction() == KeyEvent.ACTION_UP) {
@@ -94,17 +107,7 @@ final class ButtonMapUi {
                 }
                 return true;
             }
-            String key = keyName(code);
-            if (key == null) return false;
-            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
-                panel.highlight(previewName(key));
-            } else if (event.getAction() == KeyEvent.ACTION_UP) {
-                assigned[waiting[0]] = key;
-                waiting[0] = -1;
-                refresh(panel, assigned, -1);
-                panel.highlight(null);
-            }
-            return true;
+            return false;
         });
         panel.view().setOnGenericMotionListener((view, event) -> {
             if (waiting[0] < 0 || event.getAction() != MotionEvent.ACTION_MOVE
@@ -123,14 +126,7 @@ final class ButtonMapUi {
             return false;
         });
         dialog.show();
-        if (dialog.getWindow() != null) {
-            int width = Math.min(PocketUi.dp(a, 900),
-                    a.getResources().getDisplayMetrics().widthPixels - PocketUi.dp(a, 40));
-            int height = Math.min(a.getResources().getDisplayMetrics().heightPixels
-                            - PocketUi.dp(a, 72),
-                    PocketUi.dp(a, 760));
-            dialog.getWindow().setLayout(Math.max(1, width), Math.max(1, height));
-        }
+        ControllerMappingPanel.sizeDialog(a, dialog);
     }
 
     private static int indexOf(String target) {
