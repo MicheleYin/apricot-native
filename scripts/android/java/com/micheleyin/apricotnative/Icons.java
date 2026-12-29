@@ -73,6 +73,7 @@ final class Icons {
             if (s == 0) return null;
             t = c.getResources().newTheme();
             t.setTo(c.getTheme());
+            Themes.apply(c, t);
             t.applyStyle(s, true);
             THEMES.put(ink, t);
         }

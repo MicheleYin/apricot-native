@@ -9,6 +9,8 @@ public final class IconsThemeTest {
     public static void main(String[] args) throws IOException {
         String styles = Files.readString(Paths.get(
                 "scripts/android/res/values/peanuts_icons.xml"));
+        String icons = Files.readString(Paths.get(
+                "scripts/android/java/com/micheleyin/apricotnative/Icons.java"));
         check(styles.contains("<item name=\"pnIconInk\">?attr/anText</item>"),
                 "normal icon ink follows the active theme");
         check(styles.contains("<item name=\"pnIconKernel\">?attr/anAccent</item>"),
@@ -18,6 +20,11 @@ public final class IconsThemeTest {
         check(styles.contains("<item name=\"pnIconInk\">?attr/anOnBanana</item>")
                         && styles.contains("<item name=\"pnIconKernel\">?attr/anOnBanana</item>"),
                 "selected icon colors follow the active theme");
+        int copyTheme = icons.indexOf("t.setTo(c.getTheme());");
+        int applyPalette = icons.indexOf("Themes.apply(c, t);");
+        int applyIconStyle = icons.indexOf("t.applyStyle(s, true);");
+        check(copyTheme >= 0 && copyTheme < applyPalette && applyPalette < applyIconStyle,
+                "icons apply the active palette when the Activity theme omits its color attrs");
         System.out.println("IconsThemeTest passed");
     }
 

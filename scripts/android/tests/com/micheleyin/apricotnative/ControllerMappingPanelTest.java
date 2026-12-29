@@ -27,6 +27,11 @@ public final class ControllerMappingPanelTest {
                         && panel.contains("dialogWidthDp - PocketUi.SPACE_5 * 2")
                         && panel.contains("int width = dialogWidthPx(activity);"),
                 "mapping columns use the actual dialog content width");
+        check(panel.contains("scroll.setFillViewport(false);")
+                        && panel.contains("params.bottomMargin = 0;")
+                        && panel.contains("ViewGroup.LayoutParams.WRAP_CONTENT);")
+                        && !panel.contains("int listHeight"),
+                "mapping dialog wraps its content without a forced blank bottom area");
         check(!buttonMap.contains("previewName(") && !buttonMap.contains(".highlight("),
                 "button capture no longer drives a controller preview");
         check(!diagnostics.contains("buttonMappingPanel.highlight(")

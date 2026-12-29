@@ -95,19 +95,19 @@ final class ControllerMappingPanel {
                 row.addView(new View(activity), params);
             }
         }
+        if (row != null) {
+            LinearLayout.LayoutParams params =
+                    (LinearLayout.LayoutParams) row.getLayoutParams();
+            params.bottomMargin = 0;
+            row.setLayoutParams(params);
+        }
 
         ScrollView scroll = new ScrollView(activity);
-        scroll.setFillViewport(true);
+        scroll.setFillViewport(false);
         scroll.addView(grid, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        int screenHeightDp = activity.getResources().getConfiguration().screenHeightDp;
-        if (screenHeightDp <= 0) {
-            android.util.DisplayMetrics metrics = activity.getResources().getDisplayMetrics();
-            screenHeightDp = Math.round(metrics.heightPixels / metrics.density);
-        }
-        int listHeight = Math.max(180, Math.min(760, screenHeightDp - 260));
         root.addView(scroll, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, PocketUi.dp(activity, listHeight)));
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     }
 
     View view() {
@@ -125,11 +125,8 @@ final class ControllerMappingPanel {
     static void sizeDialog(Activity activity, AlertDialog dialog) {
         android.view.Window window = dialog.getWindow();
         if (window == null) return;
-        android.util.DisplayMetrics metrics = activity.getResources().getDisplayMetrics();
         int width = dialogWidthPx(activity);
-        int height = Math.min(PocketUi.dp(activity, 900),
-                metrics.heightPixels - PocketUi.dp(activity, 48));
-        window.setLayout(Math.max(1, width), Math.max(1, height));
+        window.setLayout(Math.max(1, width), ViewGroup.LayoutParams.WRAP_CONTENT);
     }
 
     private static int dialogContentWidthDp(Activity activity) {
