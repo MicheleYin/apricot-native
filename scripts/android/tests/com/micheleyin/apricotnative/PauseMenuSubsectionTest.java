@@ -9,8 +9,17 @@ public final class PauseMenuSubsectionTest {
     public static void main(String[] args) throws IOException {
         String source = Files.readString(Paths.get(
                 "scripts/android/java/com/micheleyin/apricotnative/PauseMenu.java"));
+        String game = Files.readString(Paths.get(
+                "scripts/android/java/com/micheleyin/apricotnative/Game.java"));
         check(!source.contains("neutralizeIcon("),
                 "pause-menu rows preserve theme-aware icon colors");
+        check(source.contains("static void onConfigurationChanged()")
+                        && source.contains("configurationRebuild = showMenu;")
+                        && source.contains("showWideDrawerPage(title, page);")
+                        && source.contains("showNarrowDrawerPage(activity, title, page);"),
+                "an open pause menu rebuilds in its new width mode");
+        check(game.contains("PauseMenu.onConfigurationChanged();"),
+                "Game forwards configuration changes to the pause menu");
         checkMenuOrder(source);
         check(source.contains("Math.min(widthDp, metricsWidthDp)"),
                 "the pause sheet uses the available device width");

@@ -77,6 +77,11 @@ final class PauseMenu {
     private static FrameLayout narrowContent;
     private static View narrowHome;
     private static View narrowDetailPage;
+    private static View activeDrawerPage;
+    private static String activeDrawerTitle;
+    private static Runnable configurationRebuild;
+    private static boolean rebuildingForConfiguration;
+    private static boolean pendingConfigurationChange;
     private static Amiibo3dsDb amiiboDatabase;
     private static TextView amiiboStatusValue;
     private static View amiiboRemoveRow;
@@ -102,6 +107,7 @@ final class PauseMenu {
     static void gone(Game activity) {
         if (screen == activity) {
             screen = null;
+            configurationRebuild = null;
             amiiboStatusValue = null;
             amiiboRemoveRow = null;
             MenuFeel.release();
@@ -119,6 +125,39 @@ final class PauseMenu {
 
     static boolean isOpen() {
         return OPEN.get();
+    }
+
+    static void onConfigurationChanged() {
+        if (!OPEN.get() || rootDialog == null || !rootDialog.isShowing()) return;
+        if (openDialog != rootDialog) {
+            pendingConfigurationChange = true;
+            return;
+        }
+        Game activity = screen;
+        Runnable rebuild = configurationRebuild;
+        if (activity == null || rebuild == null) return;
+
+        View page = activeDrawerPage;
+        String title = activeDrawerTitle;
+        AlertDialog previous = rootDialog;
+        pendingConfigurationChange = false;
+        rebuildingForConfiguration = true;
+        try {
+            previous.setOnDismissListener(null);
+            previous.dismiss();
+            if (rootDialog == previous) rootDialog = null;
+            if (openDialog == previous) openDialog = null;
+            if (page != null && page.getParent() instanceof ViewGroup) {
+                ((ViewGroup) page.getParent()).removeView(page);
+            }
+            rebuild.run();
+            if (page != null && rootDialog != null && rootDialog.isShowing()) {
+                if (wideDrawer) showWideDrawerPage(title, page);
+                else showNarrowDrawerPage(activity, title, page);
+            }
+        } finally {
+            rebuildingForConfiguration = false;
+        }
     }
 
     /** Cancel the pause menu (Back / B). True when it was open. */
@@ -150,6 +189,8 @@ final class PauseMenu {
         wideDetailContent.addView(prompt, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         wideDetailPage = null;
+        activeDrawerPage = null;
+        activeDrawerTitle = null;
     }
 
     private static void showWideDrawerPage(String title, View page) {
@@ -165,6 +206,8 @@ final class PauseMenu {
         wideDetailContent.addView(scroll, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         wideDetailPage = page;
+        activeDrawerPage = page;
+        activeDrawerTitle = title;
         MenuFeel.open(page);
         View focus = firstFocusable(page);
         if (focus != null) {
@@ -181,6 +224,8 @@ final class PauseMenu {
         narrowContent.addView(narrowHome, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         narrowDetailPage = null;
+        activeDrawerPage = null;
+        activeDrawerTitle = null;
     }
 
     private static void showNarrowDrawerPage(Game activity, String title, View page) {
@@ -215,6 +260,8 @@ final class PauseMenu {
         narrowContent.addView(detail, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         narrowDetailPage = page;
+        activeDrawerPage = page;
+        activeDrawerTitle = title;
         MenuFeel.open(page);
         View focus = firstFocusable(page);
         if (focus != null) {
@@ -232,6 +279,8 @@ final class PauseMenu {
         narrowContent = null;
         narrowHome = null;
         narrowDetailPage = null;
+        activeDrawerPage = null;
+        activeDrawerTitle = null;
     }
 
     /**
@@ -246,18 +295,23 @@ final class PauseMenu {
         CountDownLatch done = new CountDownLatch(1);
         AtomicReference<String> action = new AtomicReference<>(ACTION_RESUME);
         AtomicBoolean changed = new AtomicBoolean(false);
-        activity.runOnUiThread(() -> captureThen(activity, () -> {
+        Runnable showMenu = () -> {
             try {
                 show(activity, changed, action, done);
             } catch (RuntimeException error) {
+                android.util.Log.e("ApricotNative", "Could not show pause menu", error);
                 OPEN.set(false);
                 openDialog = null;
                 rootDialog = null;
                 clearPauseNavigation();
+                configurationRebuild = null;
+                pendingConfigurationChange = false;
                 action.set(ACTION_RESUME);
                 done.countDown();
             }
-        }));
+        };
+        configurationRebuild = showMenu;
+        activity.runOnUiThread(() -> captureThen(activity, showMenu));
         try {
             done.await();
         } catch (InterruptedException error) {
@@ -266,6 +320,8 @@ final class PauseMenu {
             openDialog = null;
             rootDialog = null;
             clearPauseNavigation();
+            configurationRebuild = null;
+            pendingConfigurationChange = false;
         }
         String result = action.get();
         if (changed.get() && ACTION_RESUME.equals(result)) {
@@ -486,9 +542,12 @@ final class PauseMenu {
         panel.setOnClickListener(view -> {});
         dialog.setCanceledOnTouchOutside(false);
         dialog.setOnDismissListener(ignored -> {
+            if (rebuildingForConfiguration) return;
             openDialog = null;
             rootDialog = null;
             clearPauseNavigation();
+            configurationRebuild = null;
+            pendingConfigurationChange = false;
             OPEN.set(false);
             controllerDirection = 0;
             lastControllerStep = 0;
@@ -1099,7 +1158,7 @@ final class PauseMenu {
                     public void onViewDetachedFromWindow(View view) {
                         if (!attached) return;
                         page.removeOnAttachStateChangeListener(this);
-                        onClose.run();
+                        if (!rebuildingForConfiguration) onClose.run();
                     }
                 });
             }
@@ -2018,6 +2077,9 @@ final class PauseMenu {
                 ? null : dialog.getWindow().getDecorView(), choices, false);
         dialog.setOnDismissListener(ignored -> {
             if (openDialog == dialog) openDialog = parent;
+            if (pendingConfigurationChange && openDialog == rootDialog) {
+                onConfigurationChanged();
+            }
         });
         openDialog = dialog;
     }

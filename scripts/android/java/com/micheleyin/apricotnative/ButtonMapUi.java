@@ -43,12 +43,10 @@ final class ButtonMapUi {
     static void forGame(Activity a, String folderPath, String internalPath, String gameName,
             Runnable done) {
         String[] assigned = loadAssigned(folderPath, internalPath);
-        InputDevice device = Pads.pad(a);
         int[] waiting = {-1};
-        ControllerMappingPanel panel = new ControllerMappingPanel(a, device,
+        ControllerMappingPanel panel = new ControllerMappingPanel(a,
                 "For " + gameName + ". Select a 3DS button, then press the controller button "
-                        + "for it. The preview highlights the pressed button. "
-                        + "Default follows Settings.",
+                        + "for it. Default follows Settings.",
                 TARGETS, (selectedPanel, target) -> {
                     waiting[0] = indexOf(target);
                     refresh(selectedPanel, assigned, waiting[0]);
@@ -89,13 +87,10 @@ final class ButtonMapUi {
             if (waiting[0] < 0) return false;
             String key = keyName(code);
             if (key != null) {
-                if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
-                    panel.highlight(previewName(key));
-                } else if (event.getAction() == KeyEvent.ACTION_UP) {
+                if (event.getAction() == KeyEvent.ACTION_UP) {
                     assigned[waiting[0]] = key;
                     waiting[0] = -1;
                     refresh(panel, assigned, -1);
-                    panel.highlight(null);
                 }
                 return true;
             }
@@ -120,7 +115,6 @@ final class ButtonMapUi {
                 assigned[waiting[0]] = key;
                 waiting[0] = -1;
                 refresh(panel, assigned, -1);
-                panel.highlight(null);
                 return true;
             }
             return false;
@@ -153,12 +147,6 @@ final class ButtonMapUi {
         if (Math.max(event.getAxisValue(MotionEvent.AXIS_RTRIGGER),
                 event.getAxisValue(MotionEvent.AXIS_GAS)) > 0.5f) return "R2";
         return null;
-    }
-
-    private static String previewName(String key) {
-        if ("L2".equals(key)) return "ZL";
-        if ("R2".equals(key)) return "ZR";
-        return key;
     }
 
     private static String[] loadAssigned(String folderPath, String internalPath) {

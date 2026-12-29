@@ -904,9 +904,9 @@ public final class ControllerDiagnosticsActivity extends Activity
         if (selected == null || controllerSetup == null) return;
         mappingDraft = controllerSetup.copy();
         waitingMappingTarget = null;
-        buttonMappingPanel = new ControllerMappingPanel(this, selected,
+        buttonMappingPanel = new ControllerMappingPanel(this,
                "Select a 3DS button, then press the controller button for it. "
-                       + "The preview highlights the pressed button.",
+                       + "Default follows Settings.",
                 ControllerSetup.TARGETS, (panel, target) -> {
                     waitingMappingTarget = target;
                     panel.setValue(target, "Press…", true);
@@ -937,13 +937,10 @@ public final class ControllerDiagnosticsActivity extends Activity
             String source = ControllerDiagnosticsModel.buttonName(keyCode);
             if (source != null) {
                 if (!belongsToSelection(event.getDeviceId())) return false;
-                if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
-                    buttonMappingPanel.highlight(source);
-                } else if (event.getAction() == KeyEvent.ACTION_UP) {
+                if (event.getAction() == KeyEvent.ACTION_UP) {
                     mappingDraft.assignButton(waitingMappingTarget, keyCode);
                     waitingMappingTarget = null;
                     renderButtonMappingPanel();
-                    buttonMappingPanel.highlight(null);
                 }
                 return true;
             }

@@ -3,6 +3,7 @@ package com.micheleyin.apricotnative;
 import android.app.NativeActivity;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
+import android.content.res.Configuration;
 import android.database.Cursor;
 import android.hardware.input.InputManager;
 import android.net.Uri;
@@ -167,6 +168,12 @@ public final class Game extends NativeActivity {
      * Pause-hosted Orchard Mist Settings sheet (PocketUi). Returns the host
      * action: resume, changed, quit, reset, edit_controls.
      */
+    @Override
+    public void onConfigurationChanged(Configuration configuration) {
+        super.onConfigurationChanged(configuration);
+        PauseMenu.onConfigurationChanged();
+    }
+
     public String presentPauseMenu() {
         return PauseMenu.present();
     }
