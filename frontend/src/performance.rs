@@ -5,6 +5,11 @@ use std::collections::VecDeque;
 use std::fs;
 
 use crate::font::{rgba, Canvas};
+use crate::settings::{
+    HUD_ITEM_BATTERY, HUD_ITEM_CLOCK, HUD_ITEM_FRAME_TIME, HUD_ITEM_FPS, HUD_ITEM_GRAPH,
+    HUD_ITEM_ONE_PERCENT_LOW, HUD_ITEM_PACE, HUD_ITEM_POWER, HUD_ITEM_SOC_TEMP,
+    HUD_ITEM_TIME_LEFT,
+};
 
 const HISTORY_LIMIT: usize = 512;
 /// Newest frames drawn in the pill histogram (Peanuts Hud.PILL_FRAMES).
@@ -80,11 +85,15 @@ impl FrameHistory {
         presented_fps: u32,
         target_fps: u32,
         temp_c: Option<i32>,
+        item_mask: u16,
     ) {
+        if item_mask == 0 {
+            return;
+        }
         let (screen_w, screen_h) = size;
         let height = (screen_h as f32 * 0.075).clamp(28.0, 40.0);
-        // Wider than the Peanuts base pill: FPS + bars + 1%L + temp + battery + clock.
-        let width = (screen_w as f32 * 0.72).clamp(240.0, 460.0);
+        let width = (screen_w as f32 * (0.28 + item_mask.count_ones() as f32 * 0.045))
+            .clamp(180.0, 460.0);
         if (screen_w as f32) < width + 12.0 || (screen_h as f32) < height + 12.0 {
             return;
         }
@@ -109,29 +118,41 @@ impl FrameHistory {
             (Some(ms), Some(target)) => level(ms, target),
             _ => 0,
         };
-        canvas.disc([x + 4.0, top + height * 0.5], 4.0, rgba(level_rgb(pace_level), 255));
-        x += 14.0;
+        if item_mask & HUD_ITEM_PACE != 0 {
+            canvas.disc([x + 4.0, top + height * 0.5], 4.0, rgba(level_rgb(pace_level), 255));
+            x += 14.0;
+        }
 
-        let fps_color = rgba(
-            if target_ms.is_some() {
-                warn_rgb(pace_level)
+        if item_mask & HUD_ITEM_FPS != 0 {
+            let fps_color = rgba(
+                if target_ms.is_some() {
+                    warn_rgb(pace_level)
+                } else {
+                    WHITE
+                },
+                255,
+            );
+            let fps_text = if game_fps != presented_fps {
+                format!("{game_fps}→{presented_fps}")
             } else {
-                WHITE
-            },
-            255,
-        );
-        let fps_text = if game_fps != presented_fps {
-            format!("{game_fps}→{presented_fps}")
-        } else {
-            format!("{game_fps}")
-        };
-        canvas.text(BIG, &fps_text, x, text_y - 1.0, fps_color, false);
-        x += canvas.measure(BIG, &fps_text) + 4.0;
-        canvas.text(SMALL, "fps", x, text_y + 1.0, rgba(GREY, 255), false);
-        x += canvas.measure(SMALL, "fps") + 8.0;
+                format!("{game_fps}")
+            };
+            canvas.text(BIG, &fps_text, x, text_y - 1.0, fps_color, false);
+            x += canvas.measure(BIG, &fps_text) + 4.0;
+            canvas.text(SMALL, "fps", x, text_y + 1.0, rgba(GREY, 255), false);
+            x += canvas.measure(SMALL, "fps") + 8.0;
+        }
 
-        if let Some(target) = target_ms {
-            if self.samples.len() >= 10 {
+        if item_mask & HUD_ITEM_FRAME_TIME != 0 {
+            if let Some(frame_ms) = latest {
+                let frame_text = format!("{frame_ms:.1}ms");
+                canvas.text(SMALL, &frame_text, x, text_y + 1.0, rgba(SECONDARY, 255), false);
+                x += canvas.measure(SMALL, &frame_text) + 8.0;
+            }
+        }
+
+        if item_mask & HUD_ITEM_GRAPH != 0 && self.samples.len() >= 10 {
+            if let Some(target) = target_ms {
                 let bars_w = (height * 1.35).max(36.0);
                 let bars_h = height * 0.55;
                 let bars_top = top + (height - bars_h) * 0.5;
@@ -145,48 +166,55 @@ impl FrameHistory {
                     target,
                 );
                 x += bars_w + 8.0;
-
-                if let Some(low) = self.one_percent_low_fps() {
-                    canvas.text(SMALL, "1%L", x, text_y + 1.0, rgba(GREY, 255), false);
-                    x += canvas.measure(SMALL, "1%L") + 4.0;
-                    let low_level = level(1000.0 / low.max(0.01), target);
-                    let low_text = format!("{low:.0}");
-                    canvas.text(
-                        SMALL,
-                        &low_text,
-                        x,
-                        text_y + 1.0,
-                        rgba(secondary_rgb(low_level), 255),
-                        false,
-                    );
-                    x += canvas.measure(SMALL, &low_text) + 8.0;
-                }
             }
         }
 
-        // Phone group: SoC temp, battery, clock (replaces the old corner overlays).
+        if item_mask & HUD_ITEM_ONE_PERCENT_LOW != 0 {
+            if let (Some(low), Some(target)) = (self.one_percent_low_fps(), target_ms) {
+                canvas.text(SMALL, "1%L", x, text_y + 1.0, rgba(GREY, 255), false);
+                x += canvas.measure(SMALL, "1%L") + 4.0;
+                let low_level = level(1000.0 / low.max(0.01), target);
+                let low_text = format!("{low:.0}");
+                canvas.text(
+                    SMALL,
+                    &low_text,
+                    x,
+                    text_y + 1.0,
+                    rgba(secondary_rgb(low_level), 255),
+                    false,
+                );
+                x += canvas.measure(SMALL, &low_text) + 8.0;
+            }
+        }
+
         let edge = right - height * 0.35;
-        let mut phone_started = false;
-        let battery = battery_percent();
-        let watts = power_watts();
-        let minutes_left = battery_minutes_left();
-        let clock = clock_text();
-        let has_phone = temp_c.is_some()
+        let battery = (item_mask & HUD_ITEM_BATTERY != 0)
+            .then(battery_percent)
+            .flatten();
+        let watts = (item_mask & HUD_ITEM_POWER != 0)
+            .then(power_watts)
+            .flatten();
+        let minutes_left = (item_mask & HUD_ITEM_TIME_LEFT != 0)
+            .then(battery_minutes_left)
+            .flatten();
+        let clock = (item_mask & HUD_ITEM_CLOCK != 0)
+            .then(clock_text)
+            .unwrap_or_default();
+        let temp = (item_mask & HUD_ITEM_SOC_TEMP != 0).then_some(temp_c).flatten();
+        let has_phone = temp.is_some()
             || battery.is_some()
             || watts.is_some()
             || minutes_left.is_some()
             || !clock.is_empty();
-        if has_phone && !phone_started && x + 20.0 < edge {
+        if has_phone && x + 20.0 < edge {
             canvas.fill(
                 [x, top + height * 0.28, x + 1.0, bottom - height * 0.28],
                 rgba(SEP, 115),
             );
             x += 8.0;
-            phone_started = true;
         }
-        let _ = phone_started;
 
-        if let Some(temp) = temp_c {
+        if let Some(temp) = temp {
             let temp_level = if temp >= 80 {
                 2
             } else if temp >= 70 {
@@ -254,7 +282,7 @@ impl FrameHistory {
             }
         }
 
-        if x + canvas.measure(SMALL, &clock) + 4.0 < edge {
+        if !clock.is_empty() && x + canvas.measure(SMALL, &clock) + 4.0 < edge {
             canvas.text(
                 SMALL,
                 &clock,

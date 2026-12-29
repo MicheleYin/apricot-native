@@ -4,26 +4,113 @@ import java.util.Locale;
 
 /** Battery draw and time left, from the numbers a phone or sysfs can report. */
 final class DevicePower {
+    private static final long MIN_DRAIN_SAMPLE_MS = 5 * 60_000L;
+    private static final int MIN_DRAIN_DROP_PERCENT = 2;
+
     private DevicePower() {}
+
+    static final class Reading {
+        final float watts;
+        final Integer minutesLeft;
+        final boolean charging;
+        final boolean full;
+
+        Reading(float watts, Integer minutesLeft, boolean charging, boolean full) {
+            this.watts = watts;
+            this.minutesLeft = minutesLeft;
+            this.charging = charging;
+            this.full = full;
+        }
+
+        String timeLeftLabel() {
+            if (charging) return full ? "Full" : "Charging";
+            return DevicePower.timeLeftLabel(minutesLeft);
+        }
+    }
+
+    static final class Meter {
+        private float averageAmps = Float.NaN;
+        private boolean hasChargingState;
+        private boolean charging;
+        private int baselineLevel = -1;
+        private long baselineAtMs;
+
+        Reading update(long current, int voltageMv, long chargeUah, int level,
+                boolean charging, boolean full, long nowMs) {
+            charging |= full;
+            if (!hasChargingState || this.charging != charging) {
+                averageAmps = Float.NaN;
+                baselineLevel = validLevel(level) ? level : -1;
+                baselineAtMs = nowMs;
+                this.charging = charging;
+                hasChargingState = true;
+            } else if (validLevel(level)
+                    && (baselineLevel < 0 || level > baselineLevel)) {
+                baselineLevel = level;
+                baselineAtMs = nowMs;
+            }
+
+            float sampleAmps = amps(current);
+            if (!Float.isNaN(sampleAmps)) {
+                averageAmps = Float.isNaN(averageAmps)
+                        ? sampleAmps : averageAmps + (sampleAmps - averageAmps) * 0.3f;
+            }
+
+            Integer minutes = charging ? null : minutesLeft(chargeUah, averageAmps);
+            if (!charging && minutes == null) {
+                minutes = minutesLeftFromLevel(level, baselineLevel, baselineAtMs, nowMs);
+            }
+            return new Reading(watts(averageAmps, voltageMv), minutes, charging, full);
+        }
+    }
 
     /**
      * Watts drawn now. {@code current} may be microamps or milliamps; phones
      * disagree. {@code voltageMv} is millivolts. NaN when either reading is missing.
      */
     static float watts(int current, int voltageMv) {
-        if (current == 0 || voltageMv <= 0) return Float.NaN;
-        float amps = Math.abs(current) > 10_000 ? Math.abs(current) / 1_000_000f
-                : Math.abs(current) / 1_000f;
+        return watts(amps(current), voltageMv);
+    }
+
+    static float watts(float amps, int voltageMv) {
+        if (!(amps > 0f) || voltageMv <= 0) return Float.NaN;
         return amps * (voltageMv / 1000f);
+    }
+
+    static float amps(long current) {
+        if (current == 0L || current == Integer.MIN_VALUE || current == Long.MIN_VALUE) {
+            return Float.NaN;
+        }
+        long magnitude = Math.abs(current);
+        return magnitude < 20_000L ? magnitude / 1_000f : magnitude / 1_000_000f;
     }
 
     /** Minutes left from remaining charge (µAh) and draw (µA or mA). */
     static Integer minutesLeft(long chargeUah, int current) {
-        if (chargeUah <= 0L || current == 0) return null;
-        float microamps = Math.abs(current) > 10_000 ? Math.abs(current) : Math.abs(current) * 1000f;
-        if (microamps < 1f) return null;
-        int minutes = Math.round(chargeUah * 60f / microamps);
+        return minutesLeft(chargeUah, amps(current));
+    }
+
+    static Integer minutesLeft(long chargeUah, float amps) {
+        if (chargeUah <= 0L || !(amps > 0.02f)) return null;
+        int minutes = Math.round(chargeUah / 1_000_000f / amps * 60f);
         return minutes > 0 ? minutes : null;
+    }
+
+    private static Integer minutesLeftFromLevel(int level, int fromLevel,
+            long fromMs, long nowMs) {
+        long elapsedMs = nowMs - fromMs;
+        int drop = fromLevel - level;
+        if (!validLevel(level) || !validLevel(fromLevel)
+                || elapsedMs < MIN_DRAIN_SAMPLE_MS || drop < MIN_DRAIN_DROP_PERCENT) {
+            return null;
+        }
+        float percentPerHour = drop * 3_600_000f / elapsedMs;
+        int minutes = Math.round(level / percentPerHour * 60f);
+        return minutes > 0 ? minutes : null;
+    }
+
+    private static boolean validLevel(int level) {
+        return level >= 0 && level <= 100;
     }
 
     /** Minutes left from energy (µWh) and power (µW). */

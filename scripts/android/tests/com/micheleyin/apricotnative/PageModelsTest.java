@@ -51,6 +51,7 @@ public final class PageModelsTest {
         serializedSettings.put("interpolate_to", "0");
         serializedSettings.put("show_fps", "false");
         serializedSettings.put("show_performance", "true");
+        serializedSettings.put("hud_mode", "normal");
         serializedSettings.put("show_clock", "true");
         serializedSettings.put("show_building", "true");
         serializedSettings.put("show_saving", "false");
@@ -131,7 +132,7 @@ public final class PageModelsTest {
                 && item(sections, "advanced", "advanced-reset").enabled,
                 "Reset advanced defaults is enabled when a global override exists");
         check(itemIds(sections, "performance").equals(Arrays.asList(
-                "frame_cap", "fast_forward", "power", "interpolate_to", "show_performance",
+                "frame_cap", "fast_forward", "power", "interpolate_to", "hud_mode",
                 "show_building", "show_saving", "save_states")),
                 "Performance exposes GPU backend/driver rows and supported serialized settings");
         check(itemIds(sections, "controls").equals(Arrays.asList(
@@ -344,7 +345,7 @@ public final class PageModelsTest {
                                 "choose-packs-folder", "choose-originals-folder",
                                 "show-storage-usage")
                         && uniqueIcons("performance", "frame_cap", "power", "interpolate_to",
-                                "show_performance", "show_building", "show_saving")
+                                "hud_mode", "show_building", "show_saving")
                         && uniqueIcons("help", "help-shortcuts", "help-ready", "help-back",
                                 "save-report", "share-report")
                         && uniqueIcons("about", "about-app", "about-zakuro", "about-recompiler",
@@ -501,7 +502,8 @@ public final class PageModelsTest {
         setting(sections, "performance", "power", "Performance",
                 "Saver", "Balanced", "Performance");
         setting(sections, "performance", "interpolate_to", "0", "0", "30", "60");
-        setting(sections, "performance", "show_performance", "true", "false", "true");
+        setting(sections, "performance", "hud_mode", "normal",
+                "off", "minimal", "normal", "full", "custom");
         setting(sections, "performance", "show_building", "true", "false", "true");
         setting(sections, "performance", "show_saving", "false", "false", "true");
         setting(sections, "controls", "buttons", "Nintendo", "Nintendo", "Xbox");
@@ -518,7 +520,7 @@ public final class PageModelsTest {
         check(!((PageModels.Setting) item(sections, "display", "bottom-screen")).enabled
                 && !((PageModels.Setting) item(sections, "display", "screens")).enabled
                 && !((PageModels.Setting) item(sections, "display", "paused-menu-screen")).enabled
-                && ((PageModels.Setting) item(sections, "performance", "show_performance")).enabled,
+                && ((PageModels.Setting) item(sections, "performance", "hud_mode")).enabled,
                 "second-display settings are disabled when no second display exists; Performance HUD stays available");
 
         List<PageModels.Section> withSecondDisplay = PageModels.deviceSettings(
@@ -530,7 +532,7 @@ public final class PageModelsTest {
                 && ((PageModels.Setting) item(withSecondDisplay, "display", "screens")).enabled
                 && ((PageModels.Setting) item(withSecondDisplay, "display", "paused-menu-screen")).enabled
                 && ((PageModels.Setting) item(withSecondDisplay, "performance",
-                        "show_performance")).enabled,
+                        "hud_mode")).enabled,
                 "second-display settings enable when a second display exists; Bottom screen can be off");
         check(PageModels.ROM_EXTENSIONS.equals(Arrays.asList(
                 ".3ds", ".cci", ".cia", ".zcci", ".zcia")),

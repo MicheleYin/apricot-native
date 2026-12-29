@@ -11,8 +11,8 @@ use crate::font::{rgba, Canvas};
 use crate::input::{self, A, B, DOWN, LEFT, MAPPED, RIGHT, UP};
 use crate::profile::Profile;
 use crate::settings::{
-    Advanced, Aspect, Buttons, Cursor, Dpad, GameSettings, Key, Layout, Power, RightStick,
-    Rotation, Settings, Speed, Stick, Stretch, Widescreen, FAST_FORWARD, UNLIMITED,
+    Advanced, Aspect, Buttons, Cursor, Dpad, GameSettings, Key, Layout, PerformanceHudMode, Power,
+    RightStick, Rotation, Settings, Speed, Stick, Stretch, Widescreen, FAST_FORWARD, UNLIMITED,
 };
 
 // Orchard Mist (PocketUi.java) — pause menu sheet over the game.
@@ -428,7 +428,17 @@ fn label(field: Field, settings: &Settings, game: &GameSettings, profile: &Profi
         ),
         Field::Interpolate => ("Frame interpolation", if settings.interpolate_to == 0 { "Off".into() } else { format!("Up to {} fps", settings.interpolate_to) }),
         Field::MenuBottomScreen => ("Menu on bottom screen", if settings.menu_bottom_screen { "On" } else { "Off" }.into()),
-        Field::ShowPerformance => ("Performance HUD", if settings.show_performance { "On" } else { "Off" }.into()),
+        Field::ShowPerformance => (
+            "Performance HUD mode",
+            match settings.resolved_performance_hud_mode() {
+                PerformanceHudMode::Off => "Off",
+                PerformanceHudMode::Minimal => "Minimal",
+                PerformanceHudMode::Normal => "Normal",
+                PerformanceHudMode::Full => "Full",
+                PerformanceHudMode::Custom => "Custom",
+            }
+            .into(),
+        ),
         Field::ShowBuilding => ("Shader popup", if settings.show_building { "On" } else { "Off" }.into()),
         Field::ShowSaving => ("Saving popup", if settings.show_saving { "On" } else { "Off" }.into()),
         Field::Rotation => {
@@ -668,7 +678,20 @@ fn change(field: Field, by: isize, settings: &mut Settings, game: &mut GameSetti
         }
         Field::Interpolate => settings.interpolate_to = step(&[0, 30, 60], settings.interpolate_to, by),
         Field::MenuBottomScreen => settings.menu_bottom_screen = !settings.menu_bottom_screen,
-        Field::ShowPerformance => settings.show_performance = !settings.show_performance,
+        Field::ShowPerformance => {
+            let modes = [
+                PerformanceHudMode::Off,
+                PerformanceHudMode::Minimal,
+                PerformanceHudMode::Normal,
+                PerformanceHudMode::Full,
+                PerformanceHudMode::Custom,
+            ];
+            let current = settings.resolved_performance_hud_mode();
+            let at = modes.iter().position(|&mode| mode == current).unwrap_or(0) as isize;
+            let mode = modes[(at + by).rem_euclid(modes.len() as isize) as usize];
+            settings.performance_hud_mode = Some(mode);
+            settings.show_performance = mode != PerformanceHudMode::Off;
+        }
         Field::ShowBuilding => settings.show_building = !settings.show_building,
         Field::ShowSaving => settings.show_saving = !settings.show_saving,
         Field::Rotation => settings.rotation = step(&[Rotation::Auto, Rotation::Clockwise, Rotation::CounterClockwise, Rotation::Off], settings.rotation, by),
@@ -1592,8 +1615,12 @@ mod tests {
         change(Field::ShowPerformance, 1, &mut settings, &mut game, &profile);
         assert!(settings.menu_bottom_screen);
         assert!(settings.show_performance);
+        assert_eq!(
+            settings.resolved_performance_hud_mode(),
+            PerformanceHudMode::Minimal
+        );
         change(Field::MenuBottomScreen, 1, &mut settings, &mut game, &profile);
-        change(Field::ShowPerformance, 1, &mut settings, &mut game, &profile);
+        change(Field::ShowPerformance, -1, &mut settings, &mut game, &profile);
         assert!(!settings.menu_bottom_screen);
         assert!(!settings.show_performance);
     }

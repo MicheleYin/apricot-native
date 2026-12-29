@@ -46,7 +46,8 @@ final class InGameStats {
             try {
                 String title = gameTitle(activity);
                 File folder = gameFolder(activity);
-                StatsView.show(activity, title, new StatsView.Host() {
+                StatsView.show(activity, title,
+                        folder == null ? null : folder.getAbsolutePath(), new StatsView.Host() {
                     @Override
                     public void setFrameCap(int fps) {
                         if (folder == null) return;

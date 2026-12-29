@@ -3046,7 +3046,7 @@ public final class Launcher extends Activity {
             String subtitle = "";
             SettingsPage.Model model = new SettingsPage.Model(title, subtitle, "",
                     gameSettingsSearchText, selectedSectionId, sections, true,
-                    gameSettingsCategoryHasOverrides(snapshot, areaId),
+                    gameSettingsCategoryHasOverrides(snapshot, areaId, folder),
                     false, true, true, gameSettingsResetCategoryLabel(areaId),
                     false);
             gameSettingsPage = SettingsPage.bind(this, model, new SettingsPage.Callbacks() {
@@ -4391,6 +4391,10 @@ public final class Launcher extends Activity {
                         gameSettingsFocusId = id;
                         refreshGameSettingsRowsInPlace(folder);
                         dialog.dismiss();
+                        if (StatsConfig.MODE_ID.equals(id) && "custom".equals(values[which])) {
+                            StatsView.editHudItems(this, folder.getAbsolutePath(),
+                                    () -> refreshGameSettingsRowsInPlace(folder));
+                        }
                         updateLauncherSecondDisplay();
                     })
                     .setNegativeButton("Cancel", null)
@@ -4419,10 +4423,6 @@ public final class Launcher extends Activity {
         return -1;
     }
 
-    /**
-     * Re-read the game settings snapshot and patch visible rows in place so a
-     * value change does not rebuild the page (keeps scroll and focus).
-     */
     private void refreshGameSettingsRowsInPlace(File folder) {
         if (gameSettingsPage == null || folder == null) return;
         gameAreaSummaryId = "";
@@ -4493,7 +4493,7 @@ public final class Launcher extends Activity {
                 }
             }
             gameSettingsPage.setResetCategoryEnabled(
-                    gameSettingsCategoryHasOverrides(snapshot, activeGameSettingsArea));
+                    gameSettingsCategoryHasOverrides(snapshot, activeGameSettingsArea, folder));
         } catch (org.json.JSONException ignored) {
         }
     }
@@ -4512,12 +4512,16 @@ public final class Launcher extends Activity {
                 "Reset " + areaTitle, () -> {
                     if (titleIsRunning(folder)) {
                         Popups.warning(this, "Close this game before resetting its settings", null);
-                    } else if (!GameSettingsBridge.resetCategory(
-                            folder.getAbsolutePath(), gameSettingsResetCategory(areaId))) {
+                        return;
+                    }
+                    boolean reset = GameSettingsBridge.resetCategory(
+                            folder.getAbsolutePath(), gameSettingsResetCategory(areaId));
+                    if (!reset) {
                         Popups.warning(this, "Could not reset " + areaTitle.toLowerCase(Locale.ROOT)
                                 + " settings", "reset-game-category-fail");
                     } else {
-                        Popups.success(this, areaTitle + " settings reset", "reset-game-category-ok");
+                        Popups.success(this, areaTitle + " settings reset",
+                                "reset-game-category-ok");
                         refreshGameSettingsRowsInPlace(folder);
                         updateLauncherSecondDisplay();
                     }
@@ -4539,8 +4543,11 @@ public final class Launcher extends Activity {
         return "Reset " + gameSettingsAreaTitle(areaId) + " only";
     }
 
-    private boolean gameSettingsCategoryHasOverrides(JSONObject snapshot, String areaId)
+    private boolean gameSettingsCategoryHasOverrides(
+            JSONObject snapshot, String areaId, File folder)
             throws org.json.JSONException {
+        if (GamePage.AREA_GRAPHICS.equals(areaId)
+                && snapshot.optBoolean("hudItemsOverride", false)) return true;
         if (GamePage.AREA_ADVANCED.equals(areaId)) {
             return snapshot.optBoolean("advancedOverride", false);
         }
@@ -8664,7 +8671,15 @@ public final class Launcher extends Activity {
                         deviceFocusSectionId = sectionId;
                         deviceFocusItemId = chosen.id;
                         deviceSettingFocusLabel = chosen.title;
-                        applyDeviceSetting(chosen.id, value);
+                        if (StatsConfig.MODE_ID.equals(chosen.id)) {
+                            if (!HudModeSettings.setMode(this, null, value)) {
+                                Popups.warning(this, "Could not save global performance HUD mode.",
+                                        "save-hud-mode");
+                                return;
+                            }
+                        } else {
+                            applyDeviceSetting(chosen.id, value);
+                        }
                         if ("smooth_experience".equals(chosen.id)) {
                             dialog.dismiss();
                             showDevice(true);
@@ -8682,6 +8697,14 @@ public final class Launcher extends Activity {
                             }
                         }
                         dialog.dismiss();
+                        if (StatsConfig.MODE_ID.equals(chosen.id) && "custom".equals(value)) {
+                            StatsView.editHudItems(this, null, () -> {
+                                if (deviceSettingsPage != null) {
+                                    deviceSettingsPage.applySettingValue(
+                                            sectionId, chosen.id, value, false);
+                                }
+                            });
+                        }
                         updateLauncherSecondDisplay();
                     }
                 })
@@ -8818,6 +8841,7 @@ public final class Launcher extends Activity {
         values.put("interpolate_to", serializedSetting("interpolate_to", "0"));
         values.put("show_fps", serializedSetting("show_fps", "false"));
         values.put("show_performance", serializedSetting("show_performance", "false"));
+        values.put(StatsConfig.MODE_ID, "off");
         values.put("show_clock", serializedSetting("show_clock", "true"));
         values.put("show_building", serializedSetting("show_building", "true"));
         values.put("show_saving", serializedSetting("show_saving", "true"));
@@ -8877,6 +8901,7 @@ public final class Launcher extends Activity {
             if (encoded == null || encoded.isEmpty()) return;
             JSONObject json = new JSONObject(encoded);
             values.put("advanced_override", json.optBoolean("override", false) ? "true" : "false");
+            values.put(StatsConfig.MODE_ID, json.optString(StatsConfig.MODE_ID, "off"));
             values.put("language", json.optString("language", "default"));
             values.put("region", json.optString("region", "default"));
             values.put("local_wireless", json.optString("local_wireless", "false"));
@@ -8955,7 +8980,12 @@ public final class Launcher extends Activity {
     }
 
     private void applyDeviceSetting(String id, String value) {
-        if ("language".equals(id) || "region".equals(id)
+        if (StatsConfig.MODE_ID.equals(id)) {
+            if (!HudModeSettings.setMode(this, null, value)) {
+                Popups.warning(this, "Could not save global performance HUD mode.",
+                        "save-hud-mode");
+            }
+        } else if ("language".equals(id) || "region".equals(id)
                 || (id != null && id.startsWith("profile_option:"))) {
             try {
                 Builder.ensureNative();

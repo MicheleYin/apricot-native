@@ -76,6 +76,7 @@ final class PageModels {
             case "performance/frame_cap": return "gauge";
             case "performance/power": return "cpu";
             case "performance/interpolate_to": return "frame";
+            case "performance/hud_mode":
             case "performance/show_performance": return "list";
             case "performance/show_building": return "build";
             case "performance/show_saving": return "saves";
@@ -694,10 +695,11 @@ final class PageModels {
                         values.settingValue("interpolate_to"),
                         choices("Off", "0", "Up to 30 fps", "30", "Up to 60 fps", "60"),
                         "frame interpolation fps", true),
-                shared("show_performance", "Performance HUD",
-                        values.settingValue("show_performance"),
-                        choices("Off", "false", "On", "true"),
-                        "performance hud fps battery clock temperature", true),
+                shared("hud_mode", "Performance HUD mode",
+                        values.settingValue("hud_mode"),
+                        choices("Off", "off", "Minimal", "minimal", "Normal", "normal",
+                                "Full", "full", "Custom", "custom"),
+                        "performance hud mode fps battery power time left custom", true),
                 shared("show_building", "Shader popup",
                         values.settingValue("show_building"),
                         choices("Off", "false", "On", "true"), "shader building popup", true),

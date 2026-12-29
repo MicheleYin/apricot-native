@@ -6,9 +6,11 @@ use serde_json::{json, Value};
 
 use crate::profile::{self, Profile};
 use crate::settings::{
-    self, Advanced, Aspect, Buttons, Corner, Cursor, Dpad, GameSettings, Key, Layout, Power,
-    RightStick, SecondaryDisplay, Settings, Speed, Stick, Stretch, TouchControls, Widescreen,
-    FAST_FORWARD, FRAME_CAPS, GYRO_SENSITIVITY_PERCENT, SMALL_SIZES, SMALL_SOLIDS, UNLIMITED,
+    self, Advanced, Aspect, Buttons, Corner, Cursor, Dpad, GameSettings, Key, Layout, PerformanceHudMode,
+    Power, RightStick, SecondaryDisplay, Settings, Speed, Stick, Stretch, TouchControls, Widescreen,
+    FAST_FORWARD, FRAME_CAPS, GYRO_SENSITIVITY_PERCENT, HUD_ITEM_BATTERY, HUD_ITEM_CLOCK,
+    HUD_ITEM_FRAME_TIME, HUD_ITEM_FPS, HUD_ITEM_GRAPH, HUD_ITEM_ONE_PERCENT_LOW, HUD_ITEM_PACE,
+    HUD_ITEM_POWER, HUD_ITEM_SOC_TEMP, HUD_ITEM_TIME_LEFT, SMALL_SIZES, SMALL_SOLIDS, UNLIMITED,
 };
 
 #[derive(Clone)]
@@ -30,6 +32,46 @@ fn bool_override_choices() -> Vec<Choice> {
         choice("Off", "false"),
         choice("On", "true"),
     ]
+}
+
+fn hud_items_mask(value: &str) -> Result<u16, String> {
+    let mut mask = 0;
+    for item in value.split(',').filter(|item| !item.is_empty()) {
+        let bit = match item {
+            "fps" => HUD_ITEM_FPS,
+            "pace" => HUD_ITEM_PACE,
+            "graph" => HUD_ITEM_GRAPH,
+            "frame" => HUD_ITEM_FRAME_TIME,
+            "one_percent_low" => HUD_ITEM_ONE_PERCENT_LOW,
+            "soc" => HUD_ITEM_SOC_TEMP,
+            "battery" => HUD_ITEM_BATTERY,
+            "power" => HUD_ITEM_POWER,
+            "time_left" => HUD_ITEM_TIME_LEFT,
+            "clock" => HUD_ITEM_CLOCK,
+            _ => return Err(format!("unknown HUD item: {item}")),
+        };
+        mask |= bit;
+    }
+    Ok(mask)
+}
+
+fn hud_items_value(mask: u16) -> String {
+    [
+        ("fps", HUD_ITEM_FPS),
+        ("pace", HUD_ITEM_PACE),
+        ("graph", HUD_ITEM_GRAPH),
+        ("frame", HUD_ITEM_FRAME_TIME),
+        ("one_percent_low", HUD_ITEM_ONE_PERCENT_LOW),
+        ("soc", HUD_ITEM_SOC_TEMP),
+        ("battery", HUD_ITEM_BATTERY),
+        ("power", HUD_ITEM_POWER),
+        ("time_left", HUD_ITEM_TIME_LEFT),
+        ("clock", HUD_ITEM_CLOCK),
+    ]
+    .into_iter()
+    .filter_map(|(name, bit)| (mask & bit != 0).then_some(name))
+    .collect::<Vec<_>>()
+    .join(",")
 }
 
 fn sensitivity_label(percent: u16) -> &'static str {
@@ -836,18 +878,36 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
         false,
         vec![choice("Off", "false"), choice("On", "true")],
     ));
+    let hud_follows_default =
+        game.performance_hud_mode.is_none() && game.show_performance.is_none();
+    let hud_mode = game
+        .performance_hud_mode
+        .or_else(|| {
+            game.show_performance.map(|enabled| {
+                if enabled {
+                    PerformanceHudMode::Full
+                } else {
+                    PerformanceHudMode::Off
+                }
+            })
+        })
+        .unwrap_or_else(|| global.resolved_performance_hud_mode());
     rows.push(row(
         "Speed",
-        "show_performance",
-        "Performance HUD",
-        if game.show_performance.unwrap_or(global.show_performance) {
-            "true"
-        } else {
-            "false"
-        },
-        game.show_performance.is_none(),
-        bool_override_choices(),
-    )); // FPS, battery and clock are drawn on this pill — no separate toggles.
+        "hud_mode",
+        "Performance HUD mode",
+        hud_mode.as_str(),
+        hud_follows_default,
+        std::iter::once(choice("Default (global)", "default"))
+            .chain([
+                choice("Off", "off"),
+                choice("Minimal", "minimal"),
+                choice("Normal", "normal"),
+                choice("Full", "full"),
+                choice("Custom", "custom"),
+            ])
+            .collect(),
+    ));
 
     rows.push(row(
         "Controls",
@@ -1206,6 +1266,8 @@ pub fn snapshot(folder: &Path, internal: &Path) -> Result<String, String> {
     serde_json::to_string(&json!({
         "title": folder.file_name().unwrap_or_default().to_string_lossy(),
         "advancedOverride": game.advanced.is_some() || !game.advanced_defaults.is_empty(),
+        "hudItems": hud_items_value(game.performance_hud_items.unwrap_or(global.performance_hud_items)),
+        "hudItemsOverride": game.performance_hud_items.is_some(),
         "rows": rows
     }))
     .map_err(|error| error.to_string())
@@ -1352,16 +1414,37 @@ pub fn set(folder: &Path, internal: &Path, id: &str, value: &str) -> Result<(), 
                 Some(fps)
             };
         }
-        "show_performance" => {
-            game.show_performance = if value == "default" {
+        "hud_mode" => {
+            if value == "default" {
+                game.performance_hud_mode = None;
+                game.show_performance = None;
+            } else {
+                let mode = PerformanceHudMode::parse(value)
+                    .ok_or_else(|| "unknown performance HUD mode".to_string())?;
+                game.performance_hud_mode = Some(mode);
+                game.show_performance = Some(mode != PerformanceHudMode::Off);
+            }
+        }
+        "hud_items" => {
+            game.performance_hud_items = if value == "default" {
                 None
             } else {
-                Some(
-                    value
-                        .parse::<bool>()
-                        .map_err(|_| "invalid show_performance")?,
-                )
+                Some(hud_items_mask(value)?)
             };
+        }
+        "show_performance" => {
+            if value == "default" {
+                game.show_performance = None;
+                game.performance_hud_mode = None;
+            } else {
+                let enabled = value.parse::<bool>().map_err(|_| "invalid show_performance")?;
+                game.performance_hud_mode = Some(if enabled {
+                    PerformanceHudMode::Full
+                } else {
+                    PerformanceHudMode::Off
+                });
+                game.show_performance = Some(enabled);
+            }
         }
         "show_building" => {
             game.show_building = if value == "default" {
@@ -1857,10 +1940,24 @@ fn set_global(internal: &Path, id: &str, value: &str) -> Result<(), String> {
         "show_fps" => {
             settings.show_fps = value.parse::<bool>().map_err(|_| "invalid show_fps")?;
         }
+        "hud_mode" => {
+            let mode = PerformanceHudMode::parse(value)
+                .ok_or_else(|| "unknown performance HUD mode".to_string())?;
+            settings.performance_hud_mode = Some(mode);
+            settings.show_performance = mode != PerformanceHudMode::Off;
+        }
+        "hud_items" => {
+            settings.performance_hud_items = hud_items_mask(value)?;
+        }
         "show_performance" => {
             settings.show_performance = value
                 .parse::<bool>()
                 .map_err(|_| "invalid show_performance")?;
+            settings.performance_hud_mode = Some(if settings.show_performance {
+                PerformanceHudMode::Full
+            } else {
+                PerformanceHudMode::Off
+            });
         }
         "show_clock" => {
             settings.show_clock = value
@@ -2070,6 +2167,14 @@ pub fn global_settings_snapshot(internal: &Path) -> Result<String, String> {
     }
     rows.insert("save_states".into(), json!(settings.save_states.to_string()));
     rows.insert(
+        "hud_mode".into(),
+        json!(settings.resolved_performance_hud_mode().as_str()),
+    );
+    rows.insert(
+        "hud_items".into(),
+        json!(hud_items_value(settings.performance_hud_items)),
+    );
+    rows.insert(
         "renderer".into(),
         json!(match settings.renderer(&settings::remembered_gpu(), settings::crashed() != settings::Crashed::No) {
             settings::Renderer::Vulkan => "vulkan",
@@ -2212,6 +2317,8 @@ pub fn reset_category(folder: &Path, category: &str) -> Result<(), String> {
             game.gpu_driver = None;
             game.interpolate_to = None;
             game.show_performance = None;
+            game.performance_hud_mode = None;
+            game.performance_hud_items = None;
             game.show_building = None;
             game.show_saving = None;
             game.frame_cap = None;
@@ -2590,7 +2697,7 @@ mod tests {
             "resolution",
             "smooth",
             "interpolate_to",
-            "show_performance",
+            "hud_mode",
             "show_building",
             "show_saving",
             "power",
@@ -2605,7 +2712,7 @@ mod tests {
             ("resolution", "2.0"),
             ("smooth", "false"),
             ("interpolate_to", "60"),
-            ("show_performance", "true"),
+            ("hud_mode", "normal"),
             ("show_building", "false"),
             ("show_saving", "true"),
             ("power", "Saver"),
@@ -2643,7 +2750,7 @@ mod tests {
             ("resolution", "3.0"),
             ("smooth", "true"),
             ("interpolate_to", "30"),
-            ("show_performance", "false"),
+            ("hud_mode", "custom"),
             ("show_building", "true"),
             ("show_saving", "false"),
             ("power", "Performance"),
@@ -2665,7 +2772,7 @@ mod tests {
             "resolution",
             "smooth",
             "interpolate_to",
-            "show_performance",
+            "hud_mode",
             "show_building",
             "show_saving",
             "power",
@@ -2678,6 +2785,54 @@ mod tests {
         for id in ["touch_speed", "cursor", "buttons_layout", "left_stick", "dpad"] {
             assert_eq!(read_row(id)["followsDefault"], true, "{id}");
         }
+        fixture.drop_fixture();
+    }
+
+    #[test]
+    fn hud_mode_and_custom_items_inherit_and_reset_together() {
+        let fixture = Fixture::new();
+        let folder = fixture.folder();
+        let internal = &fixture.0;
+        set(&folder, internal, "global:hud_mode", "normal").unwrap();
+        set(&folder, internal, "global:hud_items", "fps,pace,power").unwrap();
+        assert!(set(&folder, internal, "global:hud_items", "fps,invalid").is_err());
+
+        let global: Value =
+            serde_json::from_str(&global_settings_snapshot(internal).unwrap()).unwrap();
+        assert_eq!(global["hud_mode"], "normal");
+        assert_eq!(global["hud_items"], "fps,pace,power");
+
+        let read_game = || {
+            serde_json::from_str::<Value>(&snapshot(&folder, internal).unwrap()).unwrap()
+        };
+        let mode_row = |game: &Value| {
+            game["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["id"] == "hud_mode")
+                .unwrap()
+                .clone()
+        };
+        let inherited = read_game();
+        assert_eq!(mode_row(&inherited)["value"], "normal");
+        assert_eq!(mode_row(&inherited)["followsDefault"], true);
+        assert_eq!(inherited["hudItems"], "fps,pace,power");
+        assert_eq!(inherited["hudItemsOverride"], false);
+
+        set(&folder, internal, "hud_mode", "custom").unwrap();
+        set(&folder, internal, "hud_items", "fps,clock").unwrap();
+        let overridden = read_game();
+        assert_eq!(mode_row(&overridden)["value"], "custom");
+        assert_eq!(mode_row(&overridden)["followsDefault"], false);
+        assert_eq!(overridden["hudItems"], "fps,clock");
+        assert_eq!(overridden["hudItemsOverride"], true);
+
+        reset_category(&folder, "graphics").unwrap();
+        let reset = read_game();
+        assert_eq!(mode_row(&reset)["followsDefault"], true);
+        assert_eq!(reset["hudItems"], "fps,pace,power");
+        assert_eq!(reset["hudItemsOverride"], false);
         fixture.drop_fixture();
     }
 

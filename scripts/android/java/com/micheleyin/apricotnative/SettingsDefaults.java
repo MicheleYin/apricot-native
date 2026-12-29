@@ -44,6 +44,7 @@ final class SettingsDefaults {
             case "power": return "Performance";
             case "interpolate_to": return "Off";
             case "show_performance": return "Off";
+            case "hud_mode": return "Off";
             case "show_building": return "On";
             case "show_saving": return "On";
             case "touch_speed": return "Normal";

@@ -151,18 +151,6 @@
     .choice { display: block; width: 100%; margin-top: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); text-align: left; }
     .choice.selected { border-color: var(--orange); background: var(--orange-soft); }
     .field { width: 100%; margin: 8px 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
-    .graph {
-      display: flex; align-items: flex-end; gap: 2px; height: 40px; margin-top: 6px; padding: 5px;
-      border-radius: 12px; background: #1c1610;
-    }
-    .graph i { flex: 1; background: #4caf50; }
-    .fps { margin: 4px 0 0; text-align: center; font-size: 20px; font-weight: 800; }
-    .metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
-    .metric { padding: 6px 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
-    .metric b { display: block; color: var(--muted); font-size: 11px; font-weight: 750; }
-    .metric span { font-size: 14px; font-weight: 800; }
-    .pace { display: inline-block; margin: 8px auto 0; padding: 4px 10px; border-radius: 999px; background: #e4f3ea; color: var(--green); font-size: 11px; font-weight: 800; }
-    .pace-row { text-align: center; }
     .toast {
       position: absolute; top: 14px; left: 50%; z-index: 6; padding: 9px 13px; border-radius: 999px;
       background: #202722; color: #fff; font-size: 12px; opacity: 0; transform: translate(-50%, -8px);
@@ -203,7 +191,6 @@
       <button type="button" data-jump="controls">Controls</button>
       <button type="button" data-jump="mapping">Button mapping</button>
       <button type="button" data-jump="multiplayer">Multiplayer</button>
-      <button type="button" data-jump="performance">Performance</button>
       <button type="button" data-jump="amiibo">Amiibo</button>
       <button type="button" data-jump="mods">Mods</button>
       <button type="button" data-jump="cheats">Cheats</button>
@@ -273,12 +260,11 @@
         <h2>What you can test</h2>
         <p>This mock follows the Android pause overlay. Use the section chips, then click rows inside the phone.</p>
         <ul>
-          <li><b>Menu</b> — resume, save, controls, multiplayer, performance, Amiibo, mods, cheats, restart, stop.</li>
+          <li><b>Menu</b> — resume, save, controls, multiplayer, Amiibo, mods, cheats, restart, stop.</li>
           <li><b>Save</b> — live picture, three slots, replace and load confirms. Turn save states off to see the empty sheet.</li>
           <li><b>Controls</b> — button mapping, touch editor, and in-game input settings.</li>
           <li><b>Multiplayer</b> — wireless, rooms, nearby invite/favorite/block, favorites, blocked, host kick.</li>
           <li><b>Amiibo</b> — load from the library, a dump, or NFC, then remove it.</li>
-          <li><b>Performance</b> — FPS, graph, power, battery time left, frame cap, stats layout. Toggle charging to hide time left.</li>
           <li><b>HUD only</b> — closes the drawer so the performance pill is visible, including watts and time left.</li>
         </ul>
         <div class="notice">Static HTML prototype. Values are examples, not live game data.</div>
@@ -321,8 +307,6 @@
       blocked: ["Pat"],
       mods: [{ name: "Orchard HUD", on: true }, { name: "Skip logos", on: false }],
       cheats: [{ name: "Infinite fruit", on: false }, { name: "Moon jump", on: true }],
-      frameCap: 60,
-      layout: "Normal",
       amiibo: "",
       sheet: null,
       stopConfirm: false
@@ -438,7 +422,6 @@
         row("▣", "Save", savedCount() ? `${savedCount()} slots saved` : "No slots yet", true, () => openSheet("save")),
         row("⌖", "Controls", "", true, () => openSheet("controls")),
         row("◉", "Multiplayer", state.wireless ? "Hosting" : "Off", true, () => openSheet("multiplayer")),
-        row("◷", "Performance", "", true, () => openSheet("performance")),
         row("◆", "Amiibo", "", true, () => openSheet("amiibo"))
       ];
       if (state.extras) {
@@ -479,13 +462,13 @@
       sheet.hidden = false;
       const titles = {
         save: "Save", controls: "Controls", mapping: "Button mapping",
-        multiplayer: "Multiplayer", performance: "Performance monitor",
+        multiplayer: "Multiplayer",
         amiibo: "Amiibo", mods: "Mods", cheats: "Cheats"
       };
       sheetTitle.textContent = titles[name] || name;
       const renderers = {
         save: renderSave, controls: renderControls, mapping: renderMapping,
-        multiplayer: renderMultiplayer, performance: renderPerformance,
+        multiplayer: renderMultiplayer,
         amiibo: renderAmiibo, mods: renderMods, cheats: renderCheats
       };
       sheetBody.replaceChildren();
@@ -681,65 +664,6 @@
       }
     }
 
-    function renderPerformance() {
-      const heading = document.createElement("div");
-      heading.className = "slot-title";
-      heading.textContent = "Clockwork Orchard";
-      const fps = document.createElement("div");
-      fps.className = "fps";
-      fps.textContent = "60 / " + state.frameCap + " FPS";
-      const paceRow = document.createElement("div");
-      paceRow.className = "pace-row";
-      paceRow.innerHTML = `<span class="pace">ON PACE</span>`;
-      const graph = document.createElement("div");
-      graph.className = "graph";
-      [18, 22, 16, 28, 20, 17, 24, 19, 15, 21, 26, 18].forEach(height => {
-        const bar = document.createElement("i");
-        bar.style.height = height + "px";
-        graph.append(bar);
-      });
-      sheetBody.append(heading, fps, paceRow, graph);
-      const tiles = [
-        ["Frame", "16.7 ms"],
-        ["1% low", "54.0 FPS"]
-      ];
-      if (state.layout !== "Simple") tiles.push(["SoC", "42°C"]);
-      tiles.push(["Battery", "78%"], ["Power", "6.4 W"]);
-      tiles.push([state.charging ? "Charge" : "Time left", state.charging ? "Charging" : "2 h 10 min left"]);
-      if (state.layout === "Full") tiles.push(["RAM", "2140 / 8192 MB"]);
-      tiles.push(["Run", "12:04"]);
-      const metrics = document.createElement("div");
-      metrics.className = "metrics";
-      tiles.forEach(([label, value]) => {
-        const tile = document.createElement("div");
-        tile.className = "metric";
-        tile.innerHTML = `<b>${label}</b><span>${value}</span>`;
-        metrics.append(tile);
-      });
-      sheetBody.append(metrics);
-      const cap = document.createElement("button");
-      cap.className = "primary";
-      cap.type = "button";
-      cap.style.width = "100%";
-      cap.style.marginTop = "16px";
-      cap.textContent = "Frame cap";
-      cap.addEventListener("click", () => choose("Frame cap", ["15 FPS", "20 FPS", "30 FPS", "40 FPS", "45 FPS", "60 FPS"], state.frameCap + " FPS", picked => {
-        state.frameCap = parseInt(picked, 10);
-        openSheet("performance");
-      }));
-      const layout = document.createElement("button");
-      layout.className = "quiet";
-      layout.type = "button";
-      layout.style.width = "100%";
-      layout.style.marginTop = "8px";
-      layout.textContent = "Stats layout";
-      layout.addEventListener("click", () => choose("Stats layout", ["Simple", "Normal", "Full"], state.layout, picked => {
-        state.layout = picked;
-        openSheet("performance");
-      }));
-      sheetActions.append(cap, layout);
-    }
-
     function renderAmiibo() {
       sheetBody.append(note("Load a .bin dump or use physical NFC. Your active Amiibo appears below."));
       sheetBody.append(card([row("◆", "Currently loaded", state.amiibo || "None loaded", false)]));
@@ -929,7 +853,6 @@
         if (button.dataset.flag === "charging") {
           state.charging = on;
           paintHud();
-          if (state.sheet === "performance") openSheet("performance");
         }
         if (button.dataset.flag === "extras") {
           state.extras = on;

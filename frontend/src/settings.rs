@@ -142,6 +142,69 @@ pub enum Widescreen {
     Off,
 }
 
+pub const HUD_ITEM_FPS: u16 = 1 << 0;
+pub const HUD_ITEM_PACE: u16 = 1 << 1;
+pub const HUD_ITEM_GRAPH: u16 = 1 << 2;
+pub const HUD_ITEM_FRAME_TIME: u16 = 1 << 3;
+pub const HUD_ITEM_ONE_PERCENT_LOW: u16 = 1 << 4;
+pub const HUD_ITEM_SOC_TEMP: u16 = 1 << 5;
+pub const HUD_ITEM_BATTERY: u16 = 1 << 6;
+pub const HUD_ITEM_POWER: u16 = 1 << 7;
+pub const HUD_ITEM_TIME_LEFT: u16 = 1 << 8;
+pub const HUD_ITEM_CLOCK: u16 = 1 << 9;
+pub const HUD_ITEMS_MINIMAL: u16 = HUD_ITEM_FPS | HUD_ITEM_GRAPH;
+pub const HUD_ITEMS_NORMAL: u16 = HUD_ITEMS_MINIMAL
+    | HUD_ITEM_PACE
+    | HUD_ITEM_ONE_PERCENT_LOW
+    | HUD_ITEM_SOC_TEMP
+    | HUD_ITEM_BATTERY
+    | HUD_ITEM_POWER
+    | HUD_ITEM_TIME_LEFT;
+pub const HUD_ITEMS_FULL: u16 = (1 << 10) - 1;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PerformanceHudMode {
+    Off,
+    Minimal,
+    Normal,
+    Full,
+    Custom,
+}
+
+impl PerformanceHudMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Minimal => "minimal",
+            Self::Normal => "normal",
+            Self::Full => "full",
+            Self::Custom => "custom",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "off" => Some(Self::Off),
+            "minimal" => Some(Self::Minimal),
+            "normal" => Some(Self::Normal),
+            "full" => Some(Self::Full),
+            "custom" => Some(Self::Custom),
+            _ => None,
+        }
+    }
+
+    pub fn items(self, custom_items: u16) -> u16 {
+        match self {
+            Self::Off => 0,
+            Self::Minimal => HUD_ITEMS_MINIMAL,
+            Self::Normal => HUD_ITEMS_NORMAL,
+            Self::Full => HUD_ITEMS_FULL,
+            Self::Custom => custom_items & HUD_ITEMS_FULL,
+        }
+    }
+}
+
 impl Widescreen {
     pub fn as_str(self) -> &'static str {
         match self {
@@ -346,6 +409,12 @@ pub struct Settings {
     pub show_fps: bool,
     /// the live performance HUD on a second display, when one is available.
     pub show_performance: bool,
+    /// New mode selector; None keeps compatibility with the legacy boolean.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub performance_hud_mode: Option<PerformanceHudMode>,
+    /// Custom HUD item selection, stored as a bit mask.
+    #[serde(default = "default_hud_items")]
+    pub performance_hud_items: u16,
     /// the battery and the time under the screens.
     pub show_clock: bool,
     /// the box while new shaders build.
@@ -514,6 +583,8 @@ impl Default for Settings {
             interpolate_to: 0,
             show_fps: false,
             show_performance: false,
+            performance_hud_mode: None,
+            performance_hud_items: HUD_ITEMS_FULL,
             show_clock: true,
             show_building: true,
             show_saving: true,
@@ -906,9 +977,26 @@ pub fn fast_forward_label(speed: u32) -> String {
 }
 
 impl Settings {
+    pub fn resolved_performance_hud_mode(&self) -> PerformanceHudMode {
+        self.performance_hud_mode.unwrap_or(if self.show_performance {
+            PerformanceHudMode::Full
+        } else {
+            PerformanceHudMode::Off
+        })
+    }
+
+    pub fn resolved_performance_hud_items(&self) -> u16 {
+        self.resolved_performance_hud_mode()
+            .items(self.performance_hud_items)
+    }
+
     pub fn hides_preparing_notice(&self) -> bool {
         self.smooth_experience && self.smooth_warm
     }
+}
+
+fn default_hud_items() -> u16 {
+    HUD_ITEMS_FULL
 }
 
 /// On-screen touch controls mode (Peanuts Auto / On / Off).
@@ -1003,6 +1091,10 @@ pub struct GameSettings {
     pub smooth: Option<bool>,
     pub interpolate_to: Option<u32>,
     pub show_performance: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub performance_hud_mode: Option<PerformanceHudMode>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub performance_hud_items: Option<u16>,
     pub show_building: Option<bool>,
     pub show_saving: Option<bool>,
     pub frame_cap: Option<u32>,
@@ -1076,6 +1168,8 @@ impl Default for GameSettings {
             smooth: None,
             interpolate_to: None,
             show_performance: None,
+            performance_hud_mode: None,
+            performance_hud_items: None,
             show_building: None,
             show_saving: None,
             frame_cap: None,
@@ -1423,8 +1517,30 @@ pub fn write_safely(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 mod tests {
     use super::{
         crashed_in, drivers, linux_vulkan_default, starting_in, turnip_draws_on, Advanced, Crashed, Renderer,
-        Settings, Widescreen,
+        PerformanceHudMode, Settings, Widescreen, HUD_ITEMS_FULL, HUD_ITEMS_MINIMAL,
+        HUD_ITEMS_NORMAL,
     };
+
+    #[test]
+    fn performance_hud_modes_select_their_metric_sets() {
+        assert_eq!(PerformanceHudMode::Off.items(HUD_ITEMS_FULL), 0);
+        assert_eq!(
+            PerformanceHudMode::Minimal.items(HUD_ITEMS_FULL),
+            HUD_ITEMS_MINIMAL
+        );
+        assert_eq!(
+            PerformanceHudMode::Normal.items(HUD_ITEMS_FULL),
+            HUD_ITEMS_NORMAL
+        );
+        assert_eq!(
+            PerformanceHudMode::Full.items(0),
+            HUD_ITEMS_FULL
+        );
+        assert_eq!(
+            PerformanceHudMode::Custom.items(HUD_ITEMS_FULL | (1 << 15)),
+            HUD_ITEMS_FULL
+        );
+    }
 
     #[test]
     fn paused_menu_screen_defaults_to_main_and_loads_saved_choice() {

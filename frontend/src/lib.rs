@@ -72,7 +72,8 @@ use crate::menu::{Action, Menu, Status};
 use crate::performance::FrameHistory;
 use crate::profile::Profile;
 use crate::settings::{
-    Advanced, Cursor, Dpad, GameSettings, Layout, Power, RightStick, Rotation, Settings, Stick,
+    Advanced, Cursor, Dpad, GameSettings, Layout, PerformanceHudMode, Power, RightStick, Rotation,
+    Settings, Stick,
 };
 
 /// the exit code that asks the launcher to start the game again.
@@ -346,6 +347,19 @@ fn apply_game_settings(settings: &mut Settings, game: &GameSettings) {
     settings.smooth = game.smooth.unwrap_or(settings.smooth);
     settings.interpolate_to = game.interpolate_to.unwrap_or(settings.interpolate_to);
     settings.show_performance = game.show_performance.unwrap_or(settings.show_performance);
+    if let Some(mode) = game.performance_hud_mode {
+        settings.performance_hud_mode = Some(mode);
+        settings.show_performance = mode != PerformanceHudMode::Off;
+    } else if let Some(enabled) = game.show_performance {
+        settings.performance_hud_mode = Some(if enabled {
+            PerformanceHudMode::Full
+        } else {
+            PerformanceHudMode::Off
+        });
+    }
+    if let Some(items) = game.performance_hud_items {
+        settings.performance_hud_items = items;
+    }
     settings.show_building = game.show_building.unwrap_or(settings.show_building);
     settings.show_saving = game.show_saving.unwrap_or(settings.show_saving);
     settings.frame_cap = game.frame_cap.unwrap_or(settings.frame_cap);
@@ -387,6 +401,8 @@ fn save_settings(
     global.smooth = global_settings.smooth;
     global.interpolate_to = global_settings.interpolate_to;
     global.show_performance = global_settings.show_performance;
+    global.performance_hud_mode = global_settings.performance_hud_mode;
+    global.performance_hud_items = global_settings.performance_hud_items;
     global.show_building = global_settings.show_building;
     global.show_saving = global_settings.show_saving;
     global.frame_cap = global_settings.frame_cap;
@@ -438,6 +454,16 @@ fn save_game_controls(game: &mut GameSettings, settings: &Settings, global: &Set
     }
     if game.show_performance.is_some() || settings.show_performance != global.show_performance {
         game.show_performance = Some(settings.show_performance);
+    }
+    let hud_mode = settings.resolved_performance_hud_mode();
+    if game.performance_hud_mode.is_some() || hud_mode != global.resolved_performance_hud_mode() {
+        game.performance_hud_mode = Some(hud_mode);
+        game.show_performance = Some(hud_mode != PerformanceHudMode::Off);
+    }
+    if game.performance_hud_items.is_some()
+        || settings.performance_hud_items != global.performance_hud_items
+    {
+        game.performance_hud_items = Some(settings.performance_hud_items);
     }
     if game.show_building.is_some() || settings.show_building != global.show_building {
         game.show_building = Some(settings.show_building);
@@ -1789,7 +1815,8 @@ pub fn run_with_media(
             let count = zakuro_gpu::copy_panel_times(&mut frame_times);
             frame_history.replace_samples(&frame_times[..count]);
             frame_bridge::replace_times(&frame_times[..count]);
-            if settings.show_performance {
+            let hud_items = settings.resolved_performance_hud_items();
+            if hud_items != 0 {
                 if last_performance_draw.elapsed() >= Duration::from_millis(250) {
                     let mut canvas = Canvas::new(&font, PANEL);
                     frame_history.draw(
@@ -1799,6 +1826,7 @@ pub fn run_with_media(
                         rates.presented_fps,
                         target,
                         performance::soc_temp_c(),
+                        hud_items,
                     );
                     let mut drawn = canvas.finish();
                     drawn.bottom = zakuro_gpu::second_window() || zakuro_gpu::stacked();

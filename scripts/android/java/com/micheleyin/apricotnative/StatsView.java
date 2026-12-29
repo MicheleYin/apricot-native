@@ -11,6 +11,7 @@ import android.graphics.RectF;
 import android.os.BatteryManager;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -20,10 +21,12 @@ import android.widget.TextView;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
+import java.text.DateFormat;
+import java.util.Date;
 
 /**
  * Pause-hosted performance card: FPS, frame graph, metric tiles, power,
- * battery time left, layout gear, and a quick frame-cap.
+ * battery time left, HUD modes, and a quick frame-cap.
  */
 final class StatsView {
     interface Host {
@@ -47,8 +50,11 @@ final class StatsView {
         return true;
     }
 
-    static void show(Activity activity, String title, Host host) {
-        StatsConfig config = StatsConfig.load(activity);
+    static void show(Activity activity, String title, String gameId, Host host) {
+        StatsConfig config = HudModeSettings.load(activity, gameId);
+        StatsConfig[] activeConfig = {config};
+        final boolean[] changed = {false};
+        DevicePower.Meter batteryMeter = new DevicePower.Meter();
         LinearLayout root = PocketUi.page(activity);
         TextView heading = PocketUi.heading(activity, title == null || title.isEmpty()
                 ? "Performance" : title);
@@ -79,22 +85,25 @@ final class StatsView {
         actions.setOrientation(LinearLayout.VERTICAL);
         actions.addView(PocketUi.button(activity, "Frame cap", PocketUi.Kind.PRIMARY,
                 view -> showFrameCapPicker(activity, host)));
-        actions.addView(PocketUi.button(activity, "Stats layout", PocketUi.Kind.QUIET,
-                view -> showLayoutSheet(activity, config.preset, chosen -> {
-                    StatsConfig.save(activity, chosen);
-                    refresh(activity, fpsLine, pace, graph, tiles, new StatsConfig(chosen));
-                })),
+        actions.addView(PocketUi.button(activity, "HUD mode", PocketUi.Kind.QUIET,
+                view -> showHudModeSheet(activity, gameId,
+                        activeConfig[0], chosen -> {
+                            activeConfig[0] = chosen;
+                            changed[0] = true;
+                            refresh(activity, fpsLine, paceRow, pace, graph, tiles,
+                                    chosen, batteryMeter);
+                        })),
                 PocketUi.gapTop(activity, PocketUi.SPACE_2));
         root.addView(actions, PocketUi.gapTop(activity, PocketUi.SECTION_GAP));
 
         Handler handler = new Handler(Looper.getMainLooper());
-        final boolean[] changed = {false};
         Host live = new Host() {
             @Override
             public void setFrameCap(int fps) {
                 if (host != null) host.setFrameCap(fps);
                 changed[0] = true;
-                refresh(activity, fpsLine, pace, graph, tiles, StatsConfig.load(activity));
+                refresh(activity, fpsLine, paceRow, pace, graph, tiles,
+                        activeConfig[0], batteryMeter);
             }
 
             @Override
@@ -108,7 +117,8 @@ final class StatsView {
         Runnable tick = new Runnable() {
             @Override
             public void run() {
-                refresh(activity, fpsLine, pace, graph, tiles, StatsConfig.load(activity));
+                refresh(activity, fpsLine, paceRow, pace, graph, tiles,
+                        activeConfig[0], batteryMeter);
                 handler.postDelayed(this, 500);
             }
         };
@@ -125,15 +135,20 @@ final class StatsView {
         openDialog = dialog;
         PocketUi.onShow(dialog, null);
         dialog.show();
-        refresh(activity, fpsLine, pace, graph, tiles, config);
+        refresh(activity, fpsLine, paceRow, pace, graph, tiles, config, batteryMeter);
     }
 
-    private static void refresh(Context context, TextView fpsLine, TextView pace,
-            FrameGraphView graph, LinearLayout tiles, StatsConfig config) {
+    private static void refresh(Context context, TextView fpsLine, View paceRow, TextView pace,
+            FrameGraphView graph, LinearLayout tiles, StatsConfig config,
+            DevicePower.Meter batteryMeter) {
         GameStats stats = GameStats.poll();
         String measuredFps = stats.fps == stats.presentedFps
                 ? String.valueOf(stats.fps)
                 : stats.fps + "→" + stats.presentedFps;
+        fpsLine.setVisibility(config.enabled && config.fps ? View.VISIBLE : View.GONE);
+        paceRow.setVisibility(config.enabled && config.pace ? View.VISIBLE : View.GONE);
+        graph.setVisibility(config.enabled && config.graph ? View.VISIBLE : View.GONE);
+        tiles.setVisibility(config.enabled && config.hasItems() ? View.VISIBLE : View.GONE);
         fpsLine.setText(stats.targetFps > 0
                 ? measuredFps + " / " + stats.targetFps + " FPS"
                 : measuredFps + " FPS");
@@ -141,51 +156,56 @@ final class StatsView {
         graph.setSamples(stats.frameTimes, FrameStats.aimMs(stats.targetFps));
 
         tiles.removeAllViews();
-        if (config.frame) {
+        if (config.enabled && config.frame) {
             tiles.addView(tile(context, "Frame",
                     stats.medianMs == null ? "—" : String.format("%.1f ms", stats.medianMs)));
         }
-        if (config.onePercentLow) {
+        if (config.enabled && config.onePercentLow) {
             tiles.addView(tile(context, "1% low",
                     stats.onePercentLowFps == null
                             ? "—"
                             : String.format("%.1f FPS", stats.onePercentLowFps)),
                     PocketUi.gapTop(context, PocketUi.SPACE_2));
         }
-        if (config.soc) {
+        if (config.enabled && config.soc) {
             String temp = readSocTemp();
             if (temp != null) {
                 tiles.addView(tile(context, "SoC", temp),
                         PocketUi.gapTop(context, PocketUi.SPACE_2));
             }
         }
-        if (config.battery) {
+        if (config.enabled && config.battery) {
             String battery = readBattery(context);
             if (battery != null) {
                 tiles.addView(tile(context, "Battery", battery),
                         PocketUi.gapTop(context, PocketUi.SPACE_2));
             }
-            String power = readPower(context);
-            if (power != null) {
-                tiles.addView(tile(context, "Power", power),
-                        PocketUi.gapTop(context, PocketUi.SPACE_2));
-            }
-            String left = readTimeLeft(context);
-            if (left != null) {
-                tiles.addView(tile(context, left.startsWith("Charg") ? "Charge" : "Time left", left),
-                        PocketUi.gapTop(context, PocketUi.SPACE_2));
-            }
         }
-        if (config.ram) {
-            String ram = readRam();
-            if (ram != null) {
-                tiles.addView(tile(context, "RAM", ram),
+        if (config.enabled && (config.power || config.timeLeft)) {
+            DevicePower.Reading batteryMetrics = readBatteryMetrics(context, batteryMeter);
+            if (config.power) {
+                String power = DevicePower.wattsLabel(batteryMetrics.watts);
+                if (power == null) power = sysfsPower();
+                if (power != null) {
+                    tiles.addView(tile(context, "Power", power),
+                            PocketUi.gapTop(context, PocketUi.SPACE_2));
+                }
+            }
+            if (config.enabled && config.clock) {
+                tiles.addView(tile(context, "Clock",
+                        DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date())),
                         PocketUi.gapTop(context, PocketUi.SPACE_2));
             }
-        }
-        if (config.runClock) {
-            tiles.addView(tile(context, "Run", GameStats.formatRunClock(stats.runElapsedMs)),
-                    PocketUi.gapTop(context, PocketUi.SPACE_2));
+            if (config.timeLeft) {
+                String left = batteryMetrics.timeLeftLabel();
+                if (left == null) left = sysfsTimeLeft();
+                if (left != null) {
+                    String label = left.startsWith("Charg") || "Full".equals(left)
+                            ? "Charge" : "Time left";
+                    tiles.addView(tile(context, label, left),
+                            PocketUi.gapTop(context, PocketUi.SPACE_2));
+                }
+            }
         }
     }
 
@@ -206,24 +226,72 @@ final class StatsView {
         });
     }
 
-    private interface PresetPick {
-        void onChosen(StatsConfig.Preset preset);
+    private interface ConfigPick {
+        void onChosen(StatsConfig config);
     }
 
-    private static void showLayoutSheet(Activity activity, StatsConfig.Preset current,
-            PresetPick pick) {
-        StatsConfig.Preset[] presets = StatsConfig.Preset.values();
-        String[] labels = new String[presets.length];
-        int selected = 0;
-        for (int i = 0; i < presets.length; i++) {
-            labels[i] = StatsConfig.label(presets[i]);
-            if (presets[i] == current) selected = i;
+    static void editHudItems(Activity activity, String gameId, Runnable onUpdated) {
+        showCustomItems(activity, HudModeSettings.load(activity, gameId), gameId,
+                config -> {
+                    if (onUpdated != null) onUpdated.run();
+                });
+    }
+
+    private static void showHudModeSheet(Activity activity, String gameId,
+            StatsConfig current, ConfigPick pick) {
+        String[] modes;
+        if (gameId == null || gameId.isEmpty()) {
+            modes = StatsConfig.MODE_LABELS;
+        } else {
+            modes = new String[StatsConfig.MODE_LABELS.length + 1];
+            modes[0] = "Use general setting";
+            System.arraycopy(StatsConfig.MODE_LABELS, 0, modes, 1,
+                    StatsConfig.MODE_LABELS.length);
         }
-        PocketUi.choose(activity, "Stats layout", labels, selected, which -> {
-            if (pick != null && which >= 0 && which < presets.length) {
-                pick.onChosen(presets[which]);
+        PocketUi.choose(activity, "Performance HUD", modes,
+                HudModeSettings.pickerIndex(current, gameId), which -> {
+            String value = gameId != null && !gameId.isEmpty() && which == 0
+                    ? "default"
+                    : StatsConfig.valueForIndex(which
+                            - (gameId == null || gameId.isEmpty() ? 0 : 1));
+            if (!HudModeSettings.setMode(activity, gameId, value)) {
+                Popups.warning(activity, "Could not save performance HUD mode.",
+                        "save-hud-mode");
+                return;
+            }
+            StatsConfig chosen = HudModeSettings.load(activity, gameId);
+            if ("custom".equals(value)) {
+                showCustomItems(activity, chosen, gameId, pick);
+            } else if (pick != null) {
+                pick.onChosen(chosen);
             }
         });
+    }
+
+    private static void showCustomItems(Activity activity, StatsConfig current,
+            String gameId, ConfigPick pick) {
+        boolean[] selected = current.itemSelection();
+        AlertDialog.Builder builder = PocketUi.dialog(activity);
+        builder.setTitle("Custom HUD items");
+        builder.setMessage("Choose the metrics shown in the performance HUD.");
+        builder.setMultiChoiceItems(StatsConfig.ITEM_LABELS, selected,
+                (choiceDialog, which, checked) -> selected[which] = checked);
+        builder.setNegativeButton("Cancel", (choiceDialog, which) -> {
+            if (pick != null) pick.onChosen(HudModeSettings.load(activity, gameId));
+        });
+        builder.setPositiveButton("Done", (choiceDialog, which) -> {
+            if (!HudModeSettings.saveItems(activity, gameId, selected)) {
+                Popups.warning(activity, "Could not save custom HUD items.",
+                        "save-hud-items");
+                return;
+            }
+            if (pick != null) pick.onChosen(HudModeSettings.load(activity, gameId));
+        });
+        AlertDialog dialog = builder.show();
+        MenuFeel.open(dialog.getWindow() == null ? null : dialog.getWindow().getDecorView());
+        if (dialog.getWindow() != null) {
+            MenuFeel.watch(dialog.getWindow(), dialog.getWindow().getDecorView());
+        }
     }
 
     private static String readSocTemp() {
@@ -257,41 +325,30 @@ final class StatsView {
         return null;
     }
 
-    private static String readPower(Context context) {
-        int[] sample = batterySample(context);
-        if (sample == null) return sysfsPower();
-        return DevicePower.wattsLabel(DevicePower.watts(sample[0], sample[1]));
-    }
-
-    private static String readTimeLeft(Context context) {
+    private static DevicePower.Reading readBatteryMetrics(Context context,
+            DevicePower.Meter meter) {
         Intent battery = context.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        int level = -1;
+        int voltage = -1;
+        int status = -1;
+        int plugged = 0;
         if (battery != null) {
-            int status = battery.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
-            if (status == BatteryManager.BATTERY_STATUS_CHARGING
-                    || status == BatteryManager.BATTERY_STATUS_FULL) {
-                return status == BatteryManager.BATTERY_STATUS_FULL ? "Full" : "Charging";
-            }
+            int rawLevel = battery.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+            int scale = battery.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+            if (rawLevel >= 0 && scale > 0) level = rawLevel * 100 / scale;
+            voltage = battery.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1);
+            status = battery.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
+            plugged = battery.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0);
         }
         BatteryManager manager = context.getSystemService(BatteryManager.class);
-        int[] sample = batterySample(context);
-        if (manager != null && sample != null) {
-            long charge = manager.getLongProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER);
-            Integer minutes = DevicePower.minutesLeft(charge, sample[0]);
-            String label = DevicePower.timeLeftLabel(minutes);
-            if (label != null) return label;
-        }
-        return sysfsTimeLeft();
-    }
-
-    /** current and voltageMv, or null */
-    private static int[] batterySample(Context context) {
-        BatteryManager manager = context.getSystemService(BatteryManager.class);
-        Intent battery = context.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-        if (manager == null || battery == null) return null;
-        int current = manager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);
-        int voltage = battery.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0);
-        if (current == 0 || current == Integer.MIN_VALUE || voltage <= 0) return null;
-        return new int[] {current, voltage};
+        long current = manager == null ? 0L
+                : manager.getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);
+        long charge = manager == null ? -1L
+                : manager.getLongProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER);
+        boolean full = status == BatteryManager.BATTERY_STATUS_FULL;
+        boolean charging = full || status == BatteryManager.BATTERY_STATUS_CHARGING || plugged != 0;
+        return meter.update(current, voltage, charge, level, charging, full,
+                SystemClock.elapsedRealtime());
     }
 
     private static String sysfsPower() {

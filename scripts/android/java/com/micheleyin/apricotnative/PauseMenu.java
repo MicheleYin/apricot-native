@@ -319,10 +319,6 @@ final class PauseMenu {
                 MenuFeel.select(view);
                 showPauseMultiplayer(activity, folder, changed, action, done);
             }).value(playSnapshot(activity).optString("status", "Off")).view);
-            menuRows.addView(menuRow(activity, "gauge", "Performance", true, view -> {
-                MenuFeel.select(view);
-                showPausePerformance(activity, folder, changed);
-            }).view);
             menuRows.addView(menuRow(activity, "game", "Amiibo", true, view -> {
                 MenuFeel.select(view);
                 showAmiiboOptions(activity, folder, changed, requestRestart, action, done,
@@ -805,24 +801,6 @@ final class PauseMenu {
             hold[0].view.setContentDescription(label + ". " + help + " Current: " + shown);
         }
         return rowContainer;
-    }
-
-    private static void showPausePerformance(Game activity, File folder, AtomicBoolean changed) {
-        StatsView.show(activity, folder.getName(), new StatsView.Host() {
-            @Override
-            public void setFrameCap(int fps) {
-                boolean ok = GameSettingsBridge.set(folder.getAbsolutePath(),
-                        activity.getFilesDir().getAbsolutePath(),
-                        "frame_cap", Integer.toString(fps));
-                if (ok) changed.set(true);
-                else Popups.warning(activity, "Could not set frame cap", "frame-cap");
-            }
-
-            @Override
-            public void onDismissed(boolean settingsChanged) {
-                if (settingsChanged) changed.set(true);
-            }
-        });
     }
 
     private static void showPauseMultiplayer(Game activity, File folder, AtomicBoolean changed,
@@ -1604,7 +1582,8 @@ final class PauseMenu {
             List<JSONObject> options = new ArrayList<>();
             for (JSONObject row : gameSettingsRows(activity, folder)) {
                 String section = row.optString("section", "");
-                if ("Profile".equals(section) || "Profile options".equals(section)) {
+                if ("Profile".equals(section) || "Profile options".equals(section)
+                        || StatsConfig.MODE_ID.equals(row.optString("id", ""))) {
                     options.add(row);
                 }
             }
@@ -1911,6 +1890,10 @@ final class PauseMenu {
                                 Popups.info(activity, toast, null);
                                 // Close so layout::shown reloads with/without second_window.
                                 finish(ACTION_CHANGED, action, done);
+                            }
+                            if (StatsConfig.MODE_ID.equals(id)
+                                    && "custom".equals(choiceValues.get(which))) {
+                                StatsView.editHudItems(activity, folder.getAbsolutePath(), null);
                             }
                         } else {
                             Popups.warning(activity, "Could not save setting", "save-setting");
